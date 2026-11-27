@@ -8,3 +8,4 @@ Every change to the team's files has an entry here, newest first. A release turn
 - The implementation plan, draft 0.1.
 - The initial structure of the repository. No part of the team is built yet.
 - The development environment: Python 3.12 and pytest, built by uv.
+- P1-1: the repository's own checks, as tests under `tests/repo/`, and its CI workflow.

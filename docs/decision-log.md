@@ -40,3 +40,15 @@ Not taken:  3.9, the version that macOS ships, as the lowest version: it was the
             and would have kept the system's Python usable as a fallback
 Evidence:   docs/deployment.md, Sections 2 and 7, version 1.1; pyproject.toml; .python-version
 ```
+
+```
+D-3 · 2026-11-28 · how the packages of Phases 1 to 3 reach main · class 1 · decided by the author
+Trigger:    the author asked for all packages to be built in one go, with attention to testing
+Decision:   each package is built, tested and committed by itself; the packages of a phase reach
+            main as one pull request, three in all, instead of one pull request for each package.
+            No issue is opened for these packages. From Phase 4 on, the maintenance design applies
+            as written. By the author's instruction; the grouping by phase is the maintainer's
+Not taken:  nineteen pull requests, each waiting for the author's merge before the next is built
+Evidence:   docs/implementation-plan.md, Section 3; the commits of the branches build/phase-1,
+            build/phase-2 and build/phase-3, one for each package
+```

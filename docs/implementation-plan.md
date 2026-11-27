@@ -1,7 +1,7 @@
 # Implementation plan
 
-> **Draft 0.2, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.1: I1 to I4 are decided: a shared module, Phase 0 first, `pytest`, and Python 3.12 with a development environment built by `uv`. I5 is new and open: what a guard does when it cannot decide.
+> **Draft 0.3, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.2: on the author's word, the packages of Phases 1 to 3 are built one after another without waiting for a merge, and reach `main` as one pull request for each phase (decision log, D-3). I5 is built as proposed, for the author to confirm.
 > How the accepted design is built: the work packages, their order, their tests, and the state of the repository today. It turns Section 11 of `docs/DESIGN.md` into work that can be done and checked piece by piece. It changes nothing in the design.
 > Section 9 lists the points to confirm.
 > The Chinese version is `docs/implementation-plan_ZH.md`, section for section and table for table.
@@ -43,7 +43,7 @@ An empty folder holds one file, `.gitkeep`, so that git keeps the folder. No fil
 
 | Rule | Detail |
 |---|---|
-| One package, one pull request | Each work package of Section 4 is one issue, one branch `c/<issue>-<short-name>` and one pull request that the author merges (maintenance design, Section 4). It carries its tests and its line in `CHANGELOG.md` |
+| One package, one commit; one pull request for each phase | Each work package of Section 4 is built, tested and committed by itself. The packages of Phases 1 to 3 are built without waiting for a merge between them, as the author asked on 28 Nov 2026, and reach `main` as one pull request for each phase, which the author merges (decision log, D-3). From Phase 4 on, each change is one issue, one branch `c/<issue>-<short-name>` and one pull request (maintenance design, Section 4). Every package carries its tests and its line in `CHANGELOG.md` |
 | Nothing is a placeholder | A file is added when it does its job and its test passes. There is no empty role file and no stub script |
 | The design is the specification | A package builds what its documents say. Where a document is unclear or wrong, the package stops and the point goes to the author. The answer is recorded in `docs/decision-log.md`, and the document is corrected in the same pull request, in both languages |
 | Facts about Claude Code are recorded | Every field, hook event and behaviour that a package relies on is entered in `docs/dependencies.md`, with its page and the date it was confirmed. What the documentation does not settle is marked for the trial |
@@ -190,4 +190,4 @@ The way a guard refuses, and the fields of the role files and the skills, are co
 | I2 | Building before `main` is protected | **Decided, 28 Nov 2026:** Phase 0 first. The design branch is pushed with this plan, and every package is a pull request from the start | — |
 | I3 | The test framework | **Decided, 28 Nov 2026:** `pytest` | — |
 | I4 | The Python version | **Decided, 28 Nov 2026:** 3.12 or later for what is deployed, and development in a virtual environment built by `uv` (decision log, D-2) | — |
-| I5 | What a guard does when it cannot decide: an error inside it, or a Python that is too old. To be decided before P2-2 | Proposed: it refuses the call and says why, so that a broken guard is noticed at once | It lets the call through, so that a broken guard never blocks work; the check at review is then the only control until it is repaired |
+| I5 | What a guard does when it cannot decide: an error inside it, or a Python that is too old | Built as proposed, for the author to confirm: it refuses the call and says why, so that a broken guard is noticed at once. Claude Code itself lets a call through when a hook fails in any other way | It lets the call through, so that a broken guard never blocks work; the check at review is then the only control until it is repaired |
