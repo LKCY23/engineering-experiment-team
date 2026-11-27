@@ -1,0 +1,715 @@
+"""Shared code of the Engineering Experiment Team's hooks and tools.
+
+Deployed to `.claude/team/` beside `check.py` and `role.py`; the hooks load it from
+there (docs/deployment.md, Sections 2 and 3). It uses only Python's standard library.
+
+It holds what every script needs in the same way: the project map, path patterns,
+the headers and forms of the records, the role markers, and questions to git.
+"""
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+MIN_PYTHON = (3, 12)
+
+ROLES = ("coordinator", "developer", "experimenter", "reviewer", "mathematician", "librarian", "analyst")
+KINDS = ("code", "runs", "results", "mathematics", "card")
+OWNER_OF_KIND = {"code": "developer", "runs": "experimenter", "results": "analyst",
+                 "mathematics": "mathematician", "card": "librarian"}
+RECORD_TYPES = ("brief", "inner", "report", "review", "audit", "note", "math", "card",
+                "answer", "change", "request", "lessons")
+STATUSES = ("draft", "submitted", "checked", "accepted", "superseded")
+VERDICTS = ("pass", "changes requested", "blocked")
+WEIGHTS = ("blocks", "to fix", "note", "question")
+MAX_ROUNDS = 3
+
+TASK_ID = re.compile(r"S(\d+)-([TV])(\d+)")
+MAP_FILE = "team/project.json"
+LOCK_FILE = "team/deploy-lock.json"
+MARKER_FOLDER = "team-roles"
+
+# The deployed files: whatever lies under these folders belongs to the team, and
+# nobody edits it in a project (docs/deployment.md, Section 3).
+DEPLOYED = (".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
+            ".github/workflows/team-ci.yml")
+
+
+class TeamError(Exception):
+    """Something in the project's team files is missing or wrong, in a way the caller reports."""
+
+
+# ---------------------------------------------------------------------------
+# git
+
+
+def git(folder, *args, check=True):
+    """Run git in a folder and return what it prints, without the last line break."""
+    done = subprocess.run(["git", "-C", str(folder)] + list(args), capture_output=True, text=True)
+    if check and done.returncode != 0:
+        raise TeamError("git " + " ".join(args) + ": " + done.stderr.strip())
+    return done.stdout.rstrip("\n")
+
+
+def git_ok(folder, *args):
+    """Whether a git command succeeds."""
+    return subprocess.run(["git", "-C", str(folder)] + list(args), capture_output=True).returncode == 0
+
+
+def worktree_root(folder):
+    """The top folder of the worktree that holds this folder, or None outside a repository."""
+    done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    return Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else None
+
+
+def common_dir(folder):
+    """The git folder that all worktrees of the repository share."""
+    path = Path(git(folder, "rev-parse", "--git-common-dir"))
+    return path if path.is_absolute() else (Path(folder) / path).resolve()
+
+
+def show(folder, ref, path):
+    """The content of a file at a commit or branch, or None if it is not there."""
+    done = subprocess.run(["git", "-C", str(folder), "show", ref + ":" + path], capture_output=True, text=True)
+    return done.stdout if done.returncode == 0 else None
+
+
+def list_files(folder, ref, path):
+    """The files under a path at a commit or branch."""
+    done = subprocess.run(["git", "-C", str(folder), "ls-tree", "-r", "--name-only", ref, "--", path],
+                          capture_output=True, text=True)
+    return done.stdout.split("\n")[:-1] if done.returncode == 0 else []
+
+
+def existing_folder(path):
+    """The nearest folder that exists at or above a path."""
+    path = Path(path)
+    while not path.is_dir():
+        if path.parent == path:
+            break
+        path = path.parent
+    return path
+
+
+# ---------------------------------------------------------------------------
+# the project map
+
+
+class ProjectMap:
+    """`team/project.json`: where each record lives, and who may write where."""
+
+    def __init__(self, data, root):
+        self.data = data
+        self.root = Path(root)
+
+    @classmethod
+    def load(cls, root):
+        path = Path(root) / MAP_FILE
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raise TeamError("no project map at " + str(path))
+        except ValueError as error:
+            raise TeamError("the project map is not valid JSON: " + str(error))
+        if not isinstance(data, dict):
+            raise TeamError("the project map is not a list of fields")
+        return cls(data, root)
+
+    @classmethod
+    def at(cls, folder, ref):
+        """The map as a branch or commit has it."""
+        text = show(folder, ref, MAP_FILE)
+        if text is None:
+            raise TeamError("no project map at " + ref)
+        return cls(json.loads(text), folder)
+
+    def path(self, key):
+        try:
+            return self.data["paths"][key].rstrip("/")
+        except KeyError:
+            raise TeamError("the project map names no path for " + repr(key))
+
+    def writes(self, role):
+        return list(self.data.get("writes", {}).get(role, []))
+
+    @property
+    def sealed(self):
+        return list(self.data.get("sealed", []))
+
+    @property
+    def guarded(self):
+        return list(self.data.get("guarded", []))
+
+    @property
+    def reserved(self):
+        return {name: list(patterns) for name, patterns in self.data.get("reserved", {}).items()}
+
+    @property
+    def default_branch(self):
+        return self.data.get("default_branch", "main")
+
+    @property
+    def remote(self):
+        return self.data.get("remote", "origin")
+
+    @property
+    def learning(self):
+        return self.data.get("learning", "on") == "on"
+
+    def commands(self, kind):
+        return list(self.data.get("commands", {}).get(kind, []))
+
+    def default_ref(self):
+        """The default branch as the remote has it, or the local one where no remote copy exists."""
+        remote = self.remote + "/" + self.default_branch
+        if git_ok(self.root, "rev-parse", "--verify", "--quiet", "refs/remotes/" + remote):
+            return remote
+        return self.default_branch
+
+    def reserved_classes(self, path):
+        """The classes R1 to R6 whose patterns this path matches."""
+        return [name for name, patterns in sorted(self.reserved.items()) if matches_any(path, patterns)]
+
+    def to_fill(self):
+        """The fields that still say TODO."""
+        found = []
+
+        def walk(value, where):
+            if value == "TODO":
+                found.append(where)
+            elif isinstance(value, dict):
+                for key, inner in value.items():
+                    walk(inner, where + "." + key if where else key)
+            elif isinstance(value, list):
+                for inner in value:
+                    walk(inner, where)
+
+        walk(self.data, "")
+        return found
+
+
+def project_root(path):
+    """The top folder of the project that holds a path: the nearest folder above it with a project map."""
+    here = existing_folder(Path(path).resolve())
+    for folder in [here] + list(here.parents):
+        if (folder / MAP_FILE).is_file():
+            return folder
+    return None
+
+
+def relative(path, root):
+    """A path as the project writes it: relative to the root, with forward slashes. None if outside."""
+    try:
+        return Path(os.path.abspath(path)).relative_to(Path(os.path.abspath(root))).as_posix()
+    except ValueError:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# path patterns
+
+
+def _pattern_regex(pattern):
+    pattern = pattern.strip("/")
+    out = []
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out))
+
+
+def matches(path, pattern):
+    """Whether a path matches a pattern of the project map.
+
+    `*` stands for any text inside one folder name, `**` for any number of folders.
+    A pattern without a wildcard matches that file, and everything under that folder.
+    """
+    path = path.strip("/")
+    regex = _pattern_regex(pattern)
+    if regex.fullmatch(path):
+        return True
+    if not any(char in pattern for char in "*?"):
+        return path.startswith(pattern.strip("/") + "/")
+    return False
+
+
+def matches_any(path, patterns):
+    return any(matches(path, pattern) for pattern in patterns)
+
+
+def literal_prefix(pattern):
+    """The part of a pattern before its first wildcard: the folder or file it starts at."""
+    cut = len(pattern)
+    for char in "*?":
+        if char in pattern:
+            cut = min(cut, pattern.index(char))
+    return pattern[:cut].rstrip("/")
+
+
+def is_deployed(path):
+    """Whether a path is one of the team's deployed files."""
+    return any(path == prefix or path.startswith(prefix) for prefix in DEPLOYED)
+
+
+# ---------------------------------------------------------------------------
+# records: the header and the labelled lines of a body
+
+_INT_FIELDS = ("round", "stage")
+
+
+def _header_value(key, text):
+    text = text.strip()
+    if text.startswith("[") and text.endswith("]"):
+        inner = text[1:-1].strip()
+        return [part.strip() for part in inner.split(",")] if inner else []
+    if text in ("true", "false"):
+        return text == "true"
+    if key in _INT_FIELDS and text.isdigit():
+        return int(text)
+    return text
+
+
+def split_record(text):
+    """The header of a record as a mapping, and its body. A file without a header has an empty one."""
+    if not text.startswith("---\n"):
+        return {}, text
+    end = text.find("\n---", 4)
+    if end == -1:
+        raise TeamError("the header is not closed")
+    header = {}
+    for line in text[4:end].split("\n"):
+        if not line.strip():
+            continue
+        if ":" not in line:
+            raise TeamError("a line of the header has no colon: " + line)
+        key, value = line.split(":", 1)
+        header[key.strip()] = _header_value(key.strip(), value)
+    rest = text[end + 4:]
+    return header, rest[1:] if rest.startswith("\n") else rest
+
+
+_LABEL = re.compile(r"^([A-Z][A-Za-z' ]*?(?: \d+)?):(.*)$")
+
+
+def labelled(body):
+    """The labelled parts of a body: each label with its text, continuation lines included."""
+    parts = {}
+    label = None
+    for line in body.split("\n"):
+        match = _LABEL.match(line)
+        if match:
+            label = match.group(1)
+            parts[label] = match.group(2).strip()
+        elif label is not None and (line.startswith(" ") or not line.strip()):
+            parts[label] = (parts[label] + "\n" + line.strip()).strip("\n") if line.strip() else parts[label]
+        else:
+            label = None
+    return parts
+
+
+def first_line(body):
+    for line in body.split("\n"):
+        if line.strip():
+            return line.strip()
+    return ""
+
+
+_FINDING_ID = re.compile(r"^\s*(F\d+)\s*$")
+_FINDING_FIELD = re.compile(r"^\s*(Statement|Evidence|Affects|Weight):\s*(.*)$")
+
+
+def findings(body):
+    """The findings of an inner check or a review, each with its fields."""
+    found = []
+    current = None
+    field = None
+    for line in body.split("\n"):
+        start = _FINDING_ID.match(line)
+        if start:
+            current = {"id": start.group(1)}
+            found.append(current)
+            field = None
+            continue
+        if current is None:
+            continue
+        match = _FINDING_FIELD.match(line)
+        if match:
+            field = match.group(1).lower()
+            current[field] = match.group(2).strip()
+        elif field and line.startswith(" ") and line.strip():
+            current[field] += " " + line.strip()
+        elif line.strip():
+            current = None
+    return found
+
+
+_ANSWER = re.compile(r"^\s*(?:(review-\d+)\s+)?(F\d+)\s+(.*)$")
+
+
+def answers(text):
+    """Lines such as `F1 fixed in 4f2c9e1` or `review-1 F2 withdrawn: brief.md`.
+
+    Returns (source, finding, what was said), with the source None where the line names none.
+    """
+    found = []
+    for line in text.split("\n"):
+        match = _ANSWER.match(line)
+        if match:
+            found.append((match.group(1), match.group(2), match.group(3).strip()))
+    return found
+
+
+# ---------------------------------------------------------------------------
+# tasks
+
+
+def task_stage(task_id):
+    match = TASK_ID.fullmatch(task_id)
+    return int(match.group(1)) if match else None
+
+
+def task_of_branch(branch):
+    """The task id that a branch name stands for: `s1/t3-loaders` is S1-T3. None for any other branch."""
+    match = re.fullmatch(r"s(\d+)/([tv])(\d+)-[A-Za-z0-9._-]+?(-w\d+)?", branch)
+    if not match:
+        return None
+    return "S" + match.group(1) + "-" + match.group(2).upper() + match.group(3)
+
+
+class Task:
+    """The folder of one task, read from the files of a worktree or from a branch."""
+
+    def __init__(self, task_id, files, read):
+        self.id = task_id
+        self.files = sorted(files)
+        self._read = read
+
+    @classmethod
+    def in_worktree(cls, root, pmap, task_id):
+        folder = Path(root) / pmap.path("tasks") / task_id
+        files = [path.name for path in folder.iterdir() if path.is_file()] if folder.is_dir() else []
+        return cls(task_id, files, lambda name: (folder / name).read_text(encoding="utf-8"))
+
+    @classmethod
+    def at(cls, root, pmap, task_id, ref):
+        folder = pmap.path("tasks") + "/" + task_id
+        files = [name.rsplit("/", 1)[1] for name in list_files(root, ref, folder + "/")]
+        return cls(task_id, files, lambda name: show(root, ref, folder + "/" + name) or "")
+
+    def exists(self):
+        return bool(self.files)
+
+    def record(self, name):
+        return split_record(self._read(name))
+
+    def briefs(self):
+        names = [name for name in self.files if re.fullmatch(r"brief(-\d+)?\.md", name)]
+        return sorted(names, key=lambda name: int(re.search(r"\d+", name).group()) if "-" in name else 1)
+
+    def brief(self):
+        """The header of the brief in force: the newest one."""
+        names = self.briefs()
+        return self.record(names[-1])[0] if names else {}
+
+    def rounds(self, kind):
+        """The rounds for which a record of this kind exists: inner, report or review."""
+        found = []
+        for name in self.files:
+            match = re.fullmatch(kind + r"-(\d+)\.md", name)
+            if match:
+                found.append(int(match.group(1)))
+        return sorted(found)
+
+    def last_round(self):
+        every = self.rounds("inner") + self.rounds("report") + self.rounds("review")
+        return max(every) if every else 0
+
+    def verdict(self, round_number):
+        header, body = self.record("review-" + str(round_number) + ".md")
+        return header.get("verdict") or first_line(body).split(" · ")[-1]
+
+    def state(self):
+        """The state that the folder shows: in progress, handed over, changes requested, passed or blocked."""
+        if "dropped.md" in self.files:
+            return "dropped"
+        reviews, reports = self.rounds("review"), self.rounds("report")
+        if reviews and (not reports or reviews[-1] >= reports[-1]):
+            verdict = self.verdict(reviews[-1])
+            return {"pass": "passed", "blocked": "blocked"}.get(verdict, "changes requested")
+        if reports:
+            return "handed over"
+        return "in progress"
+
+    def holder(self):
+        """Who may push to the task's branch: the owner's role, `reviewer`, or None after a pass."""
+        state = self.state()
+        if state == "passed" or state == "dropped":
+            return None
+        if state == "handed over":
+            return "reviewer"
+        return self.brief().get("owner")
+
+
+# ---------------------------------------------------------------------------
+# the board, the logs, the delegations
+
+
+def table_rows(text):
+    """The rows of every Markdown table in a text, as lists of cells, separator rows left out."""
+    rows = []
+    for line in text.split("\n"):
+        if line.startswith("|"):
+            cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
+            if not all(set(cell) <= set("-: ") for cell in cells):
+                rows.append(cells)
+    return rows
+
+
+def board_tasks(text):
+    """The tasks of a board: id mapped to its row, as a mapping from column name to cell."""
+    rows = table_rows(text)
+    if not rows:
+        return {}
+    columns = rows[0]
+    tasks = {}
+    for row in rows[1:]:
+        cells = dict(zip(columns, row))
+        match = TASK_ID.search(cells.get("Task", ""))
+        if match:
+            tasks[match.group(0)] = cells
+    return tasks
+
+
+def task_on_board(root, pmap, task_id):
+    """Whether a task is on the board: in the worktree, on the default branch, or on the branch `records`."""
+    board = pmap.path("board")
+    texts = []
+    here = Path(root) / board
+    if here.is_file():
+        texts.append(here.read_text(encoding="utf-8"))
+    for ref in (pmap.default_ref(), pmap.remote + "/records", "records"):
+        text = show(root, ref, board)
+        if text is not None:
+            texts.append(text)
+    return any(task_id in board_tasks(text) for text in texts)
+
+
+_ENTRY = re.compile(r"^### (D-\d+) · (\S+) · (.*) · class ([123]) · (.+)$")
+
+
+def log_entries(text):
+    """The entries of a decision log in the default form, in order."""
+    entries = []
+    current = None
+    in_fence = False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            in_fence = not in_fence
+            current = None
+            continue
+        if in_fence:
+            continue
+        match = _ENTRY.match(line)
+        if match:
+            current = {"id": match.group(1), "date": match.group(2), "about": match.group(3),
+                       "class": int(match.group(4)), "status": match.group(5), "text": ""}
+            entries.append(current)
+        elif line.startswith("#"):
+            current = None
+        elif current is not None:
+            current["text"] += line + "\n"
+    for entry in entries:
+        entry.update({"fields": labelled(entry["text"])})
+    return entries
+
+
+_DELEGATION = re.compile(r"^## (G-\d+) · (.*)$")
+
+
+def delegations(text):
+    """The entries of a delegations file: number mapped to title, fields and the lines of the entry."""
+    found = {}
+    current = None
+    in_fence = False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = _DELEGATION.match(line)
+        if match:
+            current = {"title": match.group(2), "lines": []}
+            found[match.group(1)] = current
+        elif line.startswith("#"):
+            current = None
+        elif current is not None and line.strip():
+            current["lines"].append(line.rstrip())
+    for entry in found.values():
+        entry["fields"] = labelled("\n".join(entry["lines"]))
+    return found
+
+
+# ---------------------------------------------------------------------------
+# lessons
+
+_LESSON = re.compile(r"^### (L-([a-z]+)-(\d+)) · (\S+) · stage (\d+) · from (.+)$")
+LESSON_FIELDS = ("When", "Do", "Why", "Evidence", "Verified", "Scope", "Status", "Applied")
+IN_EFFECT = ("provisional", "active")
+
+
+def lessons(text):
+    """The entries of a lessons file, each with its fields and the lines it was written in."""
+    found = []
+    current = None
+    in_fence = False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            in_fence = not in_fence
+        match = None if in_fence else _LESSON.match(line)
+        if match:
+            current = {"id": match.group(1), "role": match.group(2), "date": match.group(4),
+                       "stage": int(match.group(5)), "from": match.group(6), "lines": [line]}
+            found.append(current)
+        elif line.startswith("#") and not in_fence:
+            current = None
+        elif current is not None:
+            current["lines"].append(line.rstrip())
+    for entry in found:
+        while entry["lines"] and not entry["lines"][-1].strip():
+            entry["lines"].pop()
+        entry["fields"] = labelled("\n".join(entry["lines"][1:]))
+        entry["status"] = entry["fields"].get("Status", "").split()[0] if entry["fields"].get("Status") else ""
+    return found
+
+
+def lessons_in_effect(root, pmap, role):
+    """The text a role reads: its lessons in effect and those for every role, from the default branch.
+
+    Empty when learning is off, and when there is none.
+    """
+    if not pmap.learning or role not in ROLES:
+        return ""
+    ref = pmap.default_ref()
+    blocks = []
+    for name in (role + ".md", "all.md"):
+        text = show(root, ref, pmap.path("lessons") + "/" + name)
+        if text is None:
+            continue
+        for entry in lessons(text):
+            if entry["status"] in IN_EFFECT:
+                blocks.append("\n".join(entry["lines"]))
+    if not blocks:
+        return ""
+    head = ("Lessons in effect for the role " + role + ". A lesson only adds to the rules. If one seems to "
+            "conflict with a rule, a brief or another lesson, follow the rule and tell the Coordinator.")
+    return head + "\n\n" + "\n\n".join(blocks) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# role markers: a session's role is kept under the session's id
+
+
+def marker_dir(folder):
+    return common_dir(folder) / MARKER_FOLDER
+
+
+def _marker_path(folder, session_id):
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", session_id)
+    return marker_dir(folder) / (safe + ".json")
+
+
+def write_marker(folder, session_id, role, task):
+    path = _marker_path(folder, session_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {"session": session_id, "role": role, "task": task, "folder": str(folder), "set": int(time.time())}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    (path.parent / "last.json").write_text(json.dumps(data), encoding="utf-8")
+    return data
+
+
+def read_marker(folder, session_id):
+    if not session_id:
+        return None
+    try:
+        return json.loads(_marker_path(folder, session_id).read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def last_marker(folder):
+    try:
+        return json.loads((marker_dir(folder) / "last.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def role_of(folder, hook_input):
+    """The role and the task of whoever a hook was called for.
+
+    A subagent whose type is a role has that role. Anything else has the role its
+    session set, kept under the session's id; the task always comes from there.
+    """
+    marker = read_marker(folder, hook_input.get("session_id", ""))
+    agent_type = hook_input.get("agent_type")
+    if agent_type in ROLES:
+        task = marker["task"] if marker and marker.get("role") == agent_type else None
+        return agent_type, task
+    if marker:
+        return marker.get("role"), marker.get("task")
+    return None, None
+
+
+# ---------------------------------------------------------------------------
+# hooks: input, refusal, and what a guard does when it cannot decide
+
+
+def read_hook_input():
+    text = sys.stdin.read()
+    data = json.loads(text) if text.strip() else {}
+    if not isinstance(data, dict):
+        raise TeamError("the hook input is not a JSON object")
+    return data
+
+
+class Refusal(Exception):
+    """Raised by a guard to refuse a tool call; its text is shown to Claude."""
+
+
+def run_guard(decide, name):
+    """Run a guard. It allows by returning, and refuses by raising Refusal.
+
+    Claude Code blocks a tool call only on exit code 2, and lets it through on every
+    other failure of a hook. So a guard that cannot decide refuses and says why
+    (docs/implementation-plan.md, I5).
+    """
+    try:
+        decide(read_hook_input())
+    except Refusal as refusal:
+        sys.stderr.write("[team " + name + "] " + str(refusal) + "\n")
+        return 2
+    except Exception as error:  # noqa: BLE001 - a guard that fails must not let the call through
+        sys.stderr.write("[team " + name + "] the guard could not decide, so it refuses: "
+                         + type(error).__name__ + ": " + str(error) + "\n")
+        return 2
+    return 0
