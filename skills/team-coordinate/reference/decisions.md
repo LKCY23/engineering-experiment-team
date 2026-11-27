@@ -1,0 +1,44 @@
+# Log entries, delegations and questions to the author
+
+## 1. An entry sent by a role
+
+A role that takes a class 2 choice sends you the text of an entry and waits. You write it at the end of the decision log, at the moment of the choice and before anything is done about it, and answer with its number.
+
+```
+### D-312 · 2026-12-08 · the tolerance of the alignment · class 2 · decided
+Trigger:    what raised the choice
+Decision:   what was chosen, and by whom
+Not taken:  each other option, with one line on why
+Evidence:   a file, a test or a run that a reader can open
+```
+
+| Rule | Detail |
+|---|---|
+| Every entry names its class | 1, 2 or 3. A class 1 choice needs no entry |
+| A class 3 entry cites its authority | The field `Author`, with the author's words, or the field `Delegation`, with the number of a delegation in force |
+| Nothing is rewritten | A correction is a new entry that names the old one |
+| The author's marks | At the close of a stage the author marks each class 2 entry and each delegated choice as confirmed or overridden. Record the marks in a new entry with the field `Marks`, and open a task for each override |
+
+## 2. A class 3 choice, or a hard limit
+
+| # | Step |
+|---|---|
+| 1 | The task that met it stops. Other tasks go on |
+| 2 | Look in the delegations file. If a delegation in force covers the choice and its bounds hold, take the choice, log it with the delegation's number, and tell the author when the entry says. A hard limit is never covered |
+| 3 | Otherwise write a decision request, in the form of `reference/plan-change.md` of the skill `team-protocol`, and bring it to the author as a choice between options |
+| 4 | Log the answer in the author's own words |
+| 5 | If the plan must change, write the change request. The plan changes first, with a new version; briefs written against the old version are checked and reissued |
+
+## 3. Delegations
+
+A delegation hands one kind of class 3 choice to you, or to a named role, inside stated bounds.
+
+| Rule | Detail |
+|---|---|
+| Only the author gives one | Write the entry in the words agreed, with the status `proposed`, and show it. It is in force once the author has approved it; the records pull request that carries it is reserved |
+| Once approved, only its status changes | A withdrawn delegation stays in the file |
+| Using one is logged like a class 2 choice | The entry cites the delegation's number, and the work goes on |
+| Outside the bounds | The choice is the author's again. A delegation is never stretched to a neighbouring case |
+| "Told" is not "asked" | You send the author a short notice when the entry says: at once, or at the close of the stage. No answer is needed |
+
+The fields of an entry: its number `G-<number>`, never reused; the kind of decision; who decides; the bounds; when the author is told; the date and the author's words; its status.

@@ -184,3 +184,20 @@ def test_the_request_and_the_lesson_have_the_forms_of_their_designs():
 def test_a_role_starts_every_task_by_setting_its_role():
     first = spec.table(spec.section(SKILL, "1. Before anything else"), "Step")[0]
     assert "role.py set <role> <task id>" in first[1]
+
+
+def test_the_decision_request_and_the_change_request_have_the_forms_of_their_designs():
+    plan_change = _skills.text("team-protocol", "reference/plan-change.md")
+    design = spec.fences(spec.section(spec.document("decision-rights.md"), "5. Bringing a decision to the author"))[0]
+    assert design in spec.fences(plan_change)
+    header, body = example("change")
+    row = next(row for row in spec.table(spec.section(DESIGN, "6.3 Publishing and changing"), "Step") if row[0] == "Change request")
+    for part, label in (("the problem", "Problem"), ("the evidence", "Evidence"), ("the cause", "Cause"),
+                        ("the options", "Options"), ("a recommendation", "Recommendation"), ("what is not affected", "Not affected")):
+        assert part in row[1] and label in _skills.labels(body), label
+
+
+def test_the_causes_of_a_block_are_those_of_the_design():
+    design = spec.table(spec.section(DESIGN, "5.5 When work is blocked"), "Possible cause")
+    built = spec.table(_skills.text("team-protocol", "reference/plan-change.md"), "Possible cause")
+    assert built == design

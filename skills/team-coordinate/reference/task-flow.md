@@ -1,0 +1,72 @@
+# The life of a task, from your side
+
+## 1. The steps
+
+| # | Who | Does | State afterwards |
+|---|---|---|---|
+| 1 | You | Add the task to the board | proposed |
+| 2 | Author | Approves the stage's task list | approved |
+| 3 | You, Reviewer | You draft the brief; the Reviewer adds the checks it will run | approved |
+| 4 | You | Send the brief and the branch name to the owner's session | in progress |
+| 5 | Owner | Opens the branch, the task folder and a draft pull request; does the work; runs the inner check; writes the report; hands over | handed over |
+| 6 | You | Send the review request to the Reviewer's session: the task id, the branch and the kind of work | in review |
+| 7 | Reviewer | Does the outer check, commits the review, and tells you the verdict | changes requested, or passed |
+| 8 | You, on "changes requested" | Pass the verdict to the owner. The round number rises. There are at most three rounds | in progress |
+| 9 | You, on "pass" | Merging, as in Section 2 | passed |
+| 10 | GitHub, or the author | Merges | merged |
+| 11 | You | Confirm the merge. Start the closing of the task's worktrees. Complete the board and the logs | closed |
+
+## 2. Merging
+
+| # | Who | Does |
+|---|---|---|
+| 1 | Reviewer | Commits the review with the verdict "pass", and pushes it |
+| 2 | GitHub | Runs CI on that commit. If the pull request touches a reserved path, CI gives it the label `needs-author` and names the paths and their classes |
+| 3 | You | Not reserved: run `gh pr merge <number> --auto --squash`. Reserved: put the pull request on the author's list, with its classes and the log entries it rests on, and tell the author. This is gate 2 |
+| 4 | GitHub, or the author | Not reserved: GitHub merges when the checks pass. If a check fails, nothing is merged, and you send the task back to its owner. Reserved: the author merges |
+| 5 | You | Confirm the merge, and start the closing of `reference/closing-worktrees.md` of the skill `team-protocol` |
+
+You never merge a reserved pull request, never remove the label `needs-author`, and never change a setting of the repository.
+
+## 3. Other paths
+
+| Case | What you do |
+|---|---|
+| An earlier hand-over point | The same branch and pull request, which stays a draft. The round number goes on |
+| The brief must change | Send the change as `brief-2.md`, which names what it replaces |
+| A dispute the Reviewer does not withdraw | Both positions are on file. You decide; a dispute about what the contract means goes to whoever wrote that part |
+| The list "not checked" of a review is not empty | Accept it in writing, with a log entry, or send the task back |
+| Blocked after three rounds | The pull request stays an open draft. Diagnose the cause as in Section 4, then send a changed brief or drop the task |
+| Dropped | Close the pull request without a merge. Copy the task folder to the branch `records` with a note, `dropped.md`, and log why |
+| A defect found after a pass | Log it. Open a new task that names the old one; the old folder is not edited. The Reviewer's outer check for that kind of work is raised by one step for the rest of the stage. Ask the roles concerned for a lesson |
+
+## 4. When work is blocked
+
+The cause is recorded before anything is repaired.
+
+| # | Step |
+|---|---|
+| 1 | The owner reports the problem and stops that task. Set the board to `blocked` |
+| 2 | Record it in the experiment log, and name the possible causes |
+| 3 | Ask the role that can tell the causes apart for evidence. Your diagnosis is raised by one step of effort |
+| 4 | Write the options, each with its effect on the claims, the experiments and the schedule |
+| 5 | The decision is taken by its class: yours to log, or the author's to take |
+
+| Possible cause | Evidence from |
+|---|---|
+| A defect in the implementation | Reviewer: reproduce it, and narrow it down |
+| An error in the model or the derivation | Mathematician: the exact answer on a small case |
+| A method that differs from its source | Librarian: what the source defines |
+| A setting, a seed or a resource | Experimenter: one controlled repeat |
+| The data | Developer: the loader against the raw file |
+| The question itself | You: a change request to the author |
+
+## 5. Runs
+
+| Point | Rule |
+|---|---|
+| Before launch | The Experimenter freezes the configuration and makes a pilot run; the Reviewer checks both. That task merges like any other |
+| The launch | You tell the Experimenter to launch, and name the task. `python3 .claude/team/check.py --launch <task id>` finds the merge commit of that task and confirms that its code and configurations are the ones the Reviewer passed. If another merge changed them in between, nothing is launched: send the task back for a new pilot |
+| Where | Only from a launch worktree at that commit. Never from the main folder, and never from a task's branch |
+| Afterwards | The run data is pulled, and the task "Runs, afterwards" carries what git tracks. The Analyst writes the note, the Reviewer audits it, and you propose what follows |
+| Gate 4 | Before any run that costs money or cannot be repeated, and before held-out data are read, the author is asked |

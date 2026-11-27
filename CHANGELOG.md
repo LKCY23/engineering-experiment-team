@@ -11,3 +11,4 @@ Every change to the team's files has an entry here, newest first. A release turn
 - P1-1: the repository's own checks, as tests under `tests/repo/`, and its CI workflow.
 - P1-2: the ten templates, each compared by a test with the example in its design.
 - P1-3: the skill `team-protocol`, with six reference files; its forms are compared by tests with the designs.
+- P1-4: the skill `team-coordinate`, with four reference files.

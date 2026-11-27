@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since draft 0.10: accepted as it stood. No decision is open. Draft 0.10 had decided W12: a run executes exactly the commit the Reviewer passed, from a launch worktree that nobody edits.
+> **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.0: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -46,7 +46,7 @@ Each session says who it is with one command when it takes up a task: `python3 .
 
 | Point | Rule |
 |---|---|
-| Who records it | The command guard. Every hook is told the id of the session that calls it, so when the guard allows `role.py set`, it first checks that the role is one of the seven and that the task's folder exists, then records the role and the task under that session's id |
+| Who records it | The command guard. Every hook is told the id of the session that calls it, so when the guard allows `role.py set`, it first checks that the role is one of the seven and that the task is on the board, then records the role and the task under that session's id. The Coordinator has no task, and sets `records` in a task's place |
 | Where | One small file per session in the repository's shared git folder, never committed |
 | Who reads it | Every hook, by the id of the session that calls it: the write guard, the command guard and the lessons hook |
 | A session that set no role | Has none, wherever it works. It is the author's own session, or a session outside the team |

@@ -9,8 +9,7 @@ One request for each decision, put as a choice between options and never as an o
 ```
 Question:   one sentence, ending in a question mark
 Why now:    what is blocked, and what goes on meanwhile
-Options:    two to four. For each: what it changes in the claims, the experiments,
-            the numbers and the schedule
+Options:    two to four. For each: what it changes in the claims, the experiments, the numbers and the schedule
 Recommend:  one option, and the reason
 Evidence:   the files, runs or findings the options rest on
 ```

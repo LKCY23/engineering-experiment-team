@@ -74,3 +74,13 @@ Not taken:  changing the status in the old entry's first line: the check "lines 
             would then have to allow edits inside the log
 Evidence:   templates/decision-log.md; docs/decision-rights.md, Sections 7 and 8; docs/DESIGN.md, Section 7.3
 ```
+
+```
+D-6 · 2026-11-28 · what role.py set checks about the task · class 1 · decided by the maintainer
+Trigger:    the task workflow had the command guard confirm that the task's folder exists, but an
+            owner sets its role before it has cut the branch and saved the brief (P1-4, P2-2)
+Decision:   the guard confirms that the task is on the board, read from the default branch or from
+            the branch `records`. The Coordinator, which has no task, sets `records` in its place
+Not taken:  keeping the folder check: every owner's first command of a task would be refused
+Evidence:   docs/task-workflow.md, Section 3 and Section 5, step 5, version 1.1
+```

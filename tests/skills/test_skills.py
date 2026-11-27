@@ -31,12 +31,24 @@ def test_skill_md_is_short(skill):
     assert len(_skills.text(skill).splitlines()) < 500
 
 
+POINTER = re.compile(r"`(reference/[A-Za-z0-9_.-]+)`(?: of the skill `([a-z-]+)`)?")
+
+
 @pytest.mark.parametrize("skill", BUILT)
-def test_every_reference_file_is_pointed_to_and_every_pointer_leads_to_a_file(skill):
+def test_every_reference_file_is_pointed_to_by_skill_md(skill):
     folder = _skills.SKILLS / skill
     present = {str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file()} - {"SKILL.md"}
-    pointed = set(re.findall(r"`(reference/[A-Za-z0-9_.-]+)`", _skills.text(skill)))
+    pointed = {file for file, other in POINTER.findall(_skills.text(skill)) if not other}
     assert pointed == present
+
+
+@pytest.mark.parametrize("skill", BUILT)
+def test_every_pointer_leads_to_a_file(skill):
+    folder = _skills.SKILLS / skill
+    for path in folder.rglob("*.md"):
+        for file, other in POINTER.findall(path.read_text(encoding="utf-8")):
+            target = _skills.SKILLS / (other or skill) / file
+            assert target.exists(), f"{path.name} points to {file} of {other or skill}"
 
 
 @pytest.mark.parametrize("skill", BUILT)
