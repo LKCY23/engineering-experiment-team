@@ -1,0 +1,508 @@
+"""The command guard: every refusal and every exception (implementation plan, P2-5).
+
+The table of the task workflow, Section 13.4, lists what is refused in both identity
+modes. Each row has its trial cases here, and so have the launch rule of Section 10,
+the baton of Section 4 and the team repository of the maintenance design, Section 3.5.
+"""
+import json
+import sys
+
+import pytest
+
+import spec
+
+sys.path.insert(0, str(spec.ROOT / "tools"))
+import teamlib  # noqa: E402
+
+WORKFLOW = spec.document("task-workflow.md")
+
+
+def bash(project, command, session="session-1", cwd=None, **fields):
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "session_id": session}
+    payload.update(fields)
+    return project.hook("command_guard.py", payload, cwd=cwd)
+
+
+def as_role(project, role, task, session="session-1"):
+    teamlib.write_marker(project.root, session, role, task)
+
+
+def allowed(done):
+    assert done.returncode == 0, done.stderr
+    return True
+
+
+def refused(done, *said):
+    assert done.returncode == 2, "allowed, but must be refused"
+    for words in said:
+        assert words in done.stderr, done.stderr
+    return True
+
+
+def test_the_table_of_the_task_workflow_has_the_seven_rows_these_tests_cover():
+    rows = spec.table(spec.section(WORKFLOW, "13.4 Two identity modes"), "Refused")
+    assert [row[0] for row in rows] == [
+        "`gh pr merge`",
+        "Removing the label `needs-author`",
+        "`gh api` calls and `gh repo edit` that change settings, protection, rulesets or collaborators",
+        "`gh auth` commands",
+        "Setting any of Claude Code's model or effort environment variables in a command",
+        "Any `gh` command on the team repository",
+        "Pushes to the default branch, and force pushes",
+    ]
+
+
+# --- model and effort variables ---
+
+@pytest.mark.parametrize("command", [
+    "CLAUDE_CODE_EFFORT_LEVEL=max claude -p 'do it'",
+    "export ANTHROPIC_MODEL=fable",
+    "CLAUDE_CODE_SUBAGENT_MODEL=opus python run.py",
+    "CLAUDE_CODE_SUBAGENT_EFFORT=low make",
+    "env ANTHROPIC_DEFAULT_OPUS_MODEL=x claude",
+    "git status && CLAUDE_CODE_EFFORT_LEVEL=low git log",
+    "bash -c 'export CLAUDE_CODE_EFFORT_LEVEL=max; claude'",
+])
+def test_no_command_sets_a_model_or_effort_variable(project, command):
+    assert refused(bash(project, command), "Model and effort are set through the team's model policy")
+
+
+@pytest.mark.parametrize("command", ["SEED=1 python run.py", "echo CLAUDE_CODE_EFFORT_LEVEL", "export PYTHONPATH=src",
+                                     "grep -r ANTHROPIC_MODEL docs"])
+def test_other_variables_are_none_of_the_guards_business(project, command):
+    assert allowed(bash(project, command))
+
+
+# --- the role markers, and the project's own list ---
+
+@pytest.mark.parametrize("command", ["cat .git/team-roles/session-1.json", "rm -rf .git/team-roles",
+                                     "echo '{}' > .git/team-roles/x.json"])
+def test_no_command_names_the_folder_of_the_role_markers(project, command):
+    assert refused(bash(project, command), "role markers")
+
+
+def test_a_command_on_the_projects_never_list_is_refused_for_everyone(project):
+    project.set_map(commands={"launch": [], "never": ["tools/remote.sh stop", "rm -rf data"]})
+    assert refused(bash(project, "tools/remote.sh stop r-0001"), "never run")
+    assert refused(bash(project, "cd . && bash ./tools/remote.sh stop r-0001"), "never run")
+    assert refused(bash(project, "rm -rf data"))
+    assert allowed(bash(project, "tools/remote.sh status"))
+    assert allowed(bash(project, "rm -rf .scratch"))
+
+
+# --- gh auth, and the repository's settings ---
+
+@pytest.mark.parametrize("command", ["gh auth login", "gh auth status", "gh auth token", "gh auth switch -u other",
+                                     "git fetch && gh auth refresh"])
+def test_gh_auth_is_refused(project, command):
+    assert refused(bash(project, command), "gh auth")
+
+
+@pytest.mark.parametrize("command", [
+    "gh repo edit --enable-auto-merge=false",
+    "gh repo edit owner/project --delete-branch-on-merge",
+    "gh repo delete owner/project --yes",
+    "gh api -X PUT repos/owner/project/branches/main/protection --input protection.json",
+    "gh api --method DELETE repos/owner/project/branches/main/protection",
+    "gh api repos/owner/project/collaborators/someone -X PUT",
+    "gh api repos/owner/project/rulesets -f name=x",
+    "gh api --method=PATCH repos/owner/project -F allow_merge_commit=true",
+    "gh api repos/owner/project/issues/12/labels/needs-author -X DELETE",
+    "gh ruleset delete 3",
+    "gh secret set TOKEN",
+])
+def test_a_command_that_changes_the_repositorys_settings_is_refused(project, command):
+    assert refused(bash(project, command), "author")
+
+
+@pytest.mark.parametrize("command", [
+    "gh api repos/owner/project", "gh api repos/owner/project/pulls/12/files --jq '.[].filename'",
+    "gh api --method GET search/issues -f q=x", "gh repo view --json visibility", "gh ruleset list",
+    "gh pr view 12 --json files", "gh pr checks 12", "gh pr create --draft --title 'S1-T3: x' --body-file -",
+    "gh pr ready", "gh pr edit --body-file -", "gh pr edit 12 --add-label stage-1", "gh run view 99 --log",
+])
+def test_reading_github_and_the_pull_request_commands_of_the_workflow_are_allowed(project, command):
+    assert allowed(bash(project, command))
+
+
+# --- the label needs-author ---
+
+@pytest.mark.parametrize("command", [
+    "gh pr edit 12 --remove-label needs-author",
+    "gh pr edit 12 --remove-label stage-1,needs-author",
+    "gh pr edit --remove-label=needs-author",
+    "gh issue edit 12 --remove-label needs-author",
+    "gh label delete needs-author --yes",
+])
+def test_nobody_removes_the_label_of_a_reserved_pull_request(project, command):
+    as_role(project, "coordinator", "records")
+    assert refused(bash(project, command), "needs-author")
+
+
+# --- gh pr merge ---
+
+def merge_setup(project, files):
+    project.fake_gh({"pr view": "\n".join(files) + "\n"})
+    as_role(project, "coordinator", "records", session="session-C")
+
+
+def test_the_coordinator_switches_on_auto_merge_for_a_pull_request_that_touches_no_reserved_path(project):
+    merge_setup(project, ["src/model.py", "tests/test_model.py", "team/tasks/S1-T3/review-1.md"])
+    assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C"))
+    assert project.gh_calls() == ["pr view 12 --json files --jq .files[].path"]
+
+
+@pytest.mark.parametrize("files, classes", [
+    ([".claude/agents/developer.md"], "R1"), (["src/model.py", "team/delegations.md"], "R1"),
+    (["plan/research-plan.md"], "R2"), (["data/train/day1.csv"], "R5"), (["CLAUDE.md"], "R1"),
+    ([".github/workflows/ci.yml"], "R1"), (["team/models.json"], "R1"),
+])
+def test_a_reserved_pull_request_is_never_merged_by_a_role(project, files, classes):
+    merge_setup(project, files)
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
+                   "reserved", classes, "The author merges it")
+
+
+def test_the_reserved_paths_are_read_from_the_default_branch_not_from_the_pull_request(project):
+    merge_setup(project, ["plan/research-plan.md"])
+    project.set_map(reserved={"R1": [], "R2": [], "R3": [], "R4": [], "R5": [], "R6": []})
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "R2")
+
+
+@pytest.mark.parametrize("command", ["gh pr merge 12", "gh pr merge 12 --squash", "gh pr merge 12 --auto",
+                                     "gh pr merge 12 --auto --squash --admin", "gh pr merge 12 --auto --merge --squash",
+                                     "gh pr merge 12 --auto --rebase"])
+def test_the_coordinator_merges_in_no_other_way(project, command):
+    merge_setup(project, ["src/model.py"])
+    assert refused(bash(project, command, session="session-C"), "No role merges a pull request")
+
+
+@pytest.mark.parametrize("role", [None, "developer", "reviewer", "experimenter"])
+def test_nobody_but_the_coordinator_touches_a_merge(project, role):
+    project.fake_gh({"pr view": "src/model.py\n"})
+    if role:
+        as_role(project, role, "S1-T3")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash"), "No role merges a pull request")
+    assert project.gh_calls() == []
+
+
+def test_when_github_cannot_be_asked_the_merge_is_refused(project):
+    project.fake_gh({"pr view": [1, ""]})
+    as_role(project, "coordinator", "records")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash"), "could not ask GitHub")
+
+
+# --- the team repository ---
+
+REQUEST = """---
+type: request
+id: TR-3
+kind: lesson
+status: {status}
+source: L-reviewer-3
+team_version: 0.1.0
+issue:{issue}
+---
+
+## Issue
+
+Title:     Code review: compare one day built by hand
+Concerns:  skills/team-review-code
+What:      A check that every test had missed.
+Change:    Add it to the standing list.
+Evidence:  project p1, team/requests/TR-3.md, commit 4f2c9e1
+
+## Evidence
+
+The review and the finding.
+"""
+
+FILE = ('python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --repo owner/team '
+        '--title "Code review: compare one day built by hand" --label lesson --body-file -')
+
+
+def request(project, status="approved", issue=""):
+    project.write("team/requests/TR-3.md", REQUEST.format(status=status, issue=" " + issue if issue else ""))
+    as_role(project, "coordinator", "records")
+
+
+def test_the_coordinator_files_one_issue_for_one_approved_request_once(project):
+    request(project)
+    assert allowed(bash(project, FILE))
+    assert refused(bash(project, FILE), "already been filed", "filed once")
+
+
+@pytest.mark.parametrize("status", ["drafted", "withheld", "filed", "released", "declined"])
+def test_only_an_approved_request_is_filed(project, status):
+    request(project, status=status)
+    assert refused(bash(project, FILE), "Only a request the author has approved is filed")
+
+
+def test_a_request_whose_issue_exists_is_not_filed_again(project):
+    request(project, issue="14")
+    assert refused(bash(project, FILE), "already been filed")
+
+
+def test_only_the_coordinator_files_and_only_through_the_tool(project):
+    request(project)
+    as_role(project, "reviewer", "S1-T3", session="session-R")
+    assert refused(bash(project, FILE, session="session-R"), "only the Coordinator files a request")
+    assert refused(bash(project, FILE, session="the-authors-session"), "only the Coordinator")
+    assert refused(bash(project, 'gh issue create --repo owner/team --title x --body "free text"'),
+                   "exactly one request")
+    assert refused(bash(project, FILE.replace("TR-3", "TR-9")), "no request TR-9")
+
+
+@pytest.mark.parametrize("command", [
+    "gh issue list --repo owner/team", "gh issue comment 3 --repo owner/team --body more",
+    "gh issue close 3 -R owner/team", "gh issue edit 3 --repo=owner/team --title x",
+    "gh pr create --repo owner/team --title x --body y", "gh repo clone owner/team",
+    "git push https://github.com/owner/team.git s1/t3-work", "git clone git@github.com:owner/team.git",
+    "git remote add team https://github.com/owner/team",
+])
+def test_every_other_command_on_the_team_repository_is_refused(project, command):
+    request(project)
+    assert refused(bash(project, command), "team repository")
+
+
+def test_without_a_team_repository_in_the_map_the_rule_is_silent(project):
+    project.set_map(team_repository="TODO")
+    assert allowed(bash(project, "gh issue list --repo owner/team"))
+
+
+# --- pushes: the default branch, force, and the baton ---
+
+@pytest.mark.parametrize("command", [
+    "git push origin main", "git push origin HEAD:main", "git push origin HEAD:refs/heads/main",
+    "git push", "git push origin", "git push -u origin main", "git push origin s1/t3-work main",
+])
+def test_nothing_is_pushed_to_the_default_branch(project, command):
+    assert refused(bash(project, command), "default branch")
+
+
+@pytest.mark.parametrize("command", [
+    "git push -f origin s1/t3-work", "git push --force origin s1/t3-work", "git push --force-with-lease origin s1/t3-work",
+    "git push --force-with-lease=s1/t3-work origin s1/t3-work", "git push origin +s1/t3-work", "git push -uf origin s1/t3-work",
+    "git push --all origin", "git push --mirror",
+])
+def test_nothing_is_force_pushed(project, command):
+    assert refused(bash(project, command))
+
+
+@pytest.fixture
+def task(project):
+    """A code task whose owner has pushed its brief."""
+    project.add_task("S1-T3")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    project.tree = project.start_task("S1-T3")
+    as_role(project, "developer", "S1-T3", session="session-D")
+    as_role(project, "reviewer", "S1-T3", session="session-R")
+    as_role(project, "analyst", "S1-T9", session="session-A")
+    as_role(project, "coordinator", "records", session="session-C")
+    return project
+
+
+def push(project, session, command="git push"):
+    return bash(project, command, session=session, cwd=project.tree)
+
+
+def test_the_owner_makes_the_first_push_of_its_task(project):
+    project.add_task("S1-T3")
+    tree = project.worktree("dev", "s1/t3-work")
+    project.write("team/tasks/S1-T3/brief.md", project.brief("S1-T3"), tree)
+    project.commit("S1-T3: brief", tree)
+    as_role(project, "developer", "S1-T3", session="session-D")
+    as_role(project, "reviewer", "S1-T3", session="session-R")
+    assert refused(bash(project, "git push -u origin s1/t3-work", session="session-R", cwd=tree), "only the holder pushes")
+    assert allowed(bash(project, "git push -u origin s1/t3-work", session="session-D", cwd=tree))
+
+
+def test_the_baton_passes_from_the_owner_to_the_reviewer_and_back(task):
+    tree = task.tree
+    assert allowed(push(task, "session-D")), "the brief is the newest record: the owner holds"
+    assert refused(push(task, "session-R", "git push origin HEAD:s1/t3-work"), "holder of S1-T3 is the developer")
+
+    task.inner("S1-T3", 1, tree)
+    task.report("S1-T3", 1, tree)
+    task.git("push", "-q", cwd=tree)
+    assert refused(push(task, "session-D"), "holder of S1-T3 is the reviewer"), "a report without a review"
+    assert allowed(push(task, "session-R", "git push origin HEAD:s1/t3-work"))
+
+    task.review("S1-T3", 1, tree, verdict="changes requested")
+    task.git("push", "-q", cwd=tree)
+    assert allowed(push(task, "session-D")), "a review that asks for changes: the owner holds again"
+    assert refused(push(task, "session-R", "git push origin HEAD:s1/t3-work"))
+
+    task.inner("S1-T3", 2, tree)
+    task.report("S1-T3", 2, tree)
+    task.review("S1-T3", 2, tree)
+    task.git("push", "-q", cwd=tree)
+    assert refused(push(task, "session-D"), "After a pass nobody pushes")
+    assert refused(push(task, "session-R", "git push origin HEAD:s1/t3-work"), "After a pass nobody pushes")
+
+
+def test_a_role_that_is_neither_owner_nor_reviewer_never_pushes_to_a_tasks_branch(task):
+    assert refused(push(task, "session-A"), "only the holder pushes")
+    assert refused(push(task, "session-C", "git push origin s1/t3-work"), "only the holder pushes")
+
+
+def test_a_session_outside_the_team_is_not_held_by_the_baton(task):
+    assert allowed(push(task, "the-authors-session"))
+
+
+def test_the_coordinator_pushes_its_records(task):
+    records = task.worktree("coordinator", "records")
+    assert allowed(bash(task, "git push -u origin records", session="session-C", cwd=records))
+
+
+def test_a_role_pushes_only_to_the_projects_own_remote(task):
+    assert refused(push(task, "session-D", "git push upstream s1/t3-work"), "machine's boundary")
+    assert refused(push(task, "session-D", "git push https://example.com/x.git s1/t3-work"), "machine's boundary")
+    assert allowed(push(task, "the-authors-session", "git push upstream s1/t3-work"))
+
+
+def test_a_push_from_a_detached_checkout_names_its_branch(task):
+    review = task.worktree("rev", detach=True, start="origin/s1/t3-work")
+    assert refused(bash(task, "git push", session="session-R", cwd=review), "must name its branch")
+
+
+def test_git_minus_c_is_followed_to_the_folder_it_names(task):
+    command = "git -C %s push" % task.tree
+    assert refused(bash(task, command, session="session-A"), "only the holder pushes")
+    assert allowed(bash(task, command, session="session-D"))
+
+
+def test_a_workers_branch_is_its_roles_own(task):
+    worker = task.worktree("worker", "s1/t3-work-w1", start="origin/s1/t3-work")
+    assert allowed(bash(task, "git push -u origin s1/t3-work-w1", session="session-D", cwd=worker))
+
+
+# --- launching runs ---
+
+@pytest.fixture
+def run(project):
+    """A runs task of the Experimenter that has passed and is merged; the project lists its launch commands."""
+    project.set_map(commands={"launch": ["tools/remote.sh push", "python -m runner"], "never": []})
+    project.add_task("S1-T5", kind="runs", owner="experimenter")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T5", kind="runs", owner="experimenter", may_write=("configs/**",))
+    project.work("S1-T5", tree, path="configs/e1.toml", text="seed = 7\n")
+    project.inner("S1-T5", 1, tree, owner="experimenter")
+    project.report("S1-T5", 1, tree, owner="experimenter")
+    project.review("S1-T5", 1, tree)
+    project.git("push", "-q", cwd=tree)
+    project.tree = tree
+    project.merged = project.merge("S1-T5", tree)
+    as_role(project, "experimenter", "S1-T5", session="session-E")
+    return project
+
+
+def launch_tree(project, at=None):
+    return project.worktree("launch", detach=True, start=at or project.merged)
+
+
+def test_a_run_is_launched_from_a_launch_worktree_at_the_pinned_commit(run):
+    tree = launch_tree(run)
+    assert allowed(bash(run, "tools/remote.sh push", session="session-E", cwd=tree))
+    assert allowed(bash(run, "uv run python -m runner --config configs/e1.toml", session="session-E", cwd=tree))
+
+
+def test_a_run_is_never_launched_from_the_main_folder_or_from_a_tasks_branch(run):
+    assert refused(bash(run, "tools/remote.sh push", session="session-E"), "on a branch", "detached")
+    assert refused(bash(run, "tools/remote.sh push", session="session-E", cwd=run.tree), "on a branch")
+
+
+def test_a_run_is_launched_only_by_the_experimenter(run):
+    tree = launch_tree(run)
+    as_role(run, "developer", "S1-T5", session="session-D")
+    assert refused(bash(run, "tools/remote.sh push", session="session-D", cwd=tree), "only by the Experimenter")
+    assert refused(bash(run, "tools/remote.sh push", session="the-authors-session", cwd=tree), "outside the team")
+
+
+def test_a_launch_worktree_at_another_commit_is_refused(run):
+    tree = launch_tree(run, at=run.merged + "~1")
+    assert refused(bash(run, "tools/remote.sh push", session="session-E", cwd=tree), "the pinned commit of S1-T5 is")
+
+
+def test_a_launch_worktree_with_changed_code_is_refused_and_pulled_results_do_not_count(run):
+    tree = launch_tree(run)
+    run.write("results/stage-1/raw/r-0001.json", "{}\n", tree)
+    run.write("runs/r-0001.json", "{}\n", tree)
+    assert allowed(bash(run, "tools/remote.sh push", session="session-E", cwd=tree)), "run data is not code"
+    run.write("src/model.py", "VALUE = 99\n", tree)
+    assert refused(bash(run, "tools/remote.sh push", session="session-E", cwd=tree), "src/model.py")
+
+
+def test_nothing_is_launched_before_the_task_is_merged(project):
+    project.set_map(commands={"launch": ["tools/remote.sh push"], "never": []})
+    project.add_task("S1-T5", kind="runs", owner="experimenter")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    as_role(project, "experimenter", "S1-T5", session="session-E")
+    tree = project.worktree("launch", detach=True, start="origin/main")
+    assert refused(bash(project, "tools/remote.sh push", session="session-E", cwd=tree), "is not merged")
+
+
+def test_a_merge_that_changed_code_after_the_pass_stops_the_launch(project):
+    project.set_map(commands={"launch": ["tools/remote.sh push"], "never": []})
+    project.add_task("S1-T5", kind="runs", owner="experimenter")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T5", kind="runs", owner="experimenter", may_write=("configs/**",))
+    project.work("S1-T5", tree, path="configs/e1.toml", text="seed = 7\n")
+    project.inner("S1-T5", 1, tree, owner="experimenter")
+    project.report("S1-T5", 1, tree, owner="experimenter")
+    project.review("S1-T5", 1, tree)
+    project.git("push", "-q", cwd=tree)
+    project.write("src/model.py", "VALUE = 5\n")          # another task's code reaches the default branch
+    project.commit("S1-T4: other code (#6)")
+    project.git("push", "-q", "origin", "main")
+    merged = project.merge("S1-T5", tree)
+    as_role(project, "experimenter", "S1-T5", session="session-E")
+    launch = project.worktree("launch", detach=True, start=merged)
+    assert refused(bash(project, "tools/remote.sh push", session="session-E", cwd=launch),
+                   "changed between the commit the Reviewer passed", "src/model.py", "new pilot")
+
+
+def test_a_merge_that_changed_only_records_after_the_pass_does_not(project):
+    project.set_map(commands={"launch": ["tools/remote.sh push"], "never": []})
+    project.add_task("S1-T5", kind="runs", owner="experimenter")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    tree = project.passed_task("S1-T5", kind="runs", owner="experimenter", may_write=("configs/**",))
+    project.set_state("S1-T5", "passed")                   # the Coordinator's records reach the default branch
+    project.write("plan/decision-log.md", project.read("plan/decision-log.md") + "\nmore\n")
+    project.commit("Records: stage 1 (#8)")
+    project.git("push", "-q", "origin", "main")
+    merged = project.merge("S1-T5", tree)
+    as_role(project, "experimenter", "S1-T5", session="session-E")
+    launch = project.worktree("launch", detach=True, start=merged)
+    assert allowed(bash(project, "tools/remote.sh push", session="session-E", cwd=launch))
+
+
+def test_a_command_that_is_not_a_launch_command_is_not_held_by_the_launch_rule(run):
+    assert allowed(bash(run, "tools/remote.sh status", session="session-E"))
+    assert allowed(bash(run, "python -m pytest tests", session="session-E"))
+
+
+# --- the guard itself ---
+
+def test_ordinary_work_is_allowed(project):
+    as_role(project, "developer", "S1-T3")
+    for command in ("git status", "git add -A && git commit -m 'S1-T3: the work'", "python -m pytest tests -q",
+                    "git fetch origin", "git merge origin/main", "git switch -c s1/t3-loaders origin/main",
+                    "python3 .claude/team/check.py --task S1-T3", "ls -la", "git worktree list"):
+        assert allowed(bash(project, command)), command
+
+
+def test_a_broken_project_map_refuses_and_says_why(project):
+    project.write("team/project.json", "{ not json")
+    assert refused(bash(project, "git status"), "could not decide", "not valid JSON")
+
+
+def test_the_deployed_copy_works_from_where_deployment_puts_it(project):
+    payload = {"tool_name": "Bash", "tool_input": {"command": "gh auth login"}}
+    assert refused(project.hook("command_guard.py", payload, deployed=True), "gh auth")
+    assert json.loads("{}") == {}

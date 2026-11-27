@@ -471,6 +471,71 @@ class Task:
 
 
 # ---------------------------------------------------------------------------
+# runs: the commit that is pinned for a launch (docs/task-workflow.md, Section 10)
+
+
+def merge_commit(root, pmap, task_id):
+    """The commit with which a task was merged into the default branch, or None.
+
+    A task is merged by squash, in one commit whose title begins with the task id.
+    """
+    log = git(root, "log", pmap.default_ref(), "--format=%H%x09%s", check=False)
+    for line in log.split("\n"):
+        commit, _, title = line.partition("\t")
+        if title.startswith(task_id + ":") or title.startswith(task_id + " "):
+            return commit
+    return None
+
+
+def passed_commit(root, pmap, task_id, ref):
+    """The commit that the task's passing review names, read at a commit or branch. None without a pass."""
+    task = Task.at(root, pmap, task_id, ref)
+    for round_number in reversed(task.rounds("review")):
+        header, _ = task.record("review-" + str(round_number) + ".md")
+        if header.get("verdict") == "pass":
+            return str(header.get("commit") or "") or None
+    return None
+
+
+def beside_the_run(pmap):
+    """The paths that are records and rules, not code or configuration: a change there does not change a run."""
+    keys = ("plan", "decision_log", "experiment_log", "board", "tasks", "changes", "delegations", "math",
+            "references", "runs", "results", "lessons", "requests", "archive")
+    paths = [pmap.data["paths"][key].rstrip("/") for key in keys if key in pmap.data.get("paths", {})]
+    return paths + [".claude", ".github", "team", "CLAUDE.md", ".scratch"]
+
+
+def changes_a_run(path, pmap):
+    """Whether a changed file is code or configuration, so that a run would differ."""
+    return not any(path == beside or path.startswith(beside + "/") for beside in beside_the_run(pmap))
+
+
+def pin(root, pmap, task_id):
+    """The commit a run of this task is launched at, after it is confirmed against the Reviewer's pass.
+
+    Raises TeamError with the reason when nothing may be launched.
+    """
+    merged = merge_commit(root, pmap, task_id)
+    if merged is None:
+        raise TeamError("the task %s is not merged into %s: nothing is launched before the pre-launch task is merged"
+                        % (task_id, pmap.default_ref()))
+    passed = passed_commit(root, pmap, task_id, merged)
+    if passed is None:
+        raise TeamError("the task %s has no review with the verdict \"pass\" at its merge commit" % task_id)
+    if not git_ok(root, "cat-file", "-e", passed + "^{commit}"):
+        raise TeamError("the commit %s that the Reviewer passed is not in this repository: fetch the task's "
+                        "pull request, then run this again" % passed)
+    changed = [name for name in git(root, "diff", "--name-only", passed, merged).split("\n")
+               if name and changes_a_run(name, pmap)]
+    if changed:
+        raise TeamError(
+            "the code or the configurations changed between the commit the Reviewer passed (%s) and the merge "
+            "commit (%s): %s. Nothing is launched: the Coordinator sends the task back for a new pilot"
+            % (passed[:12], merged[:12], ", ".join(changed[:8])))
+    return merged
+
+
+# ---------------------------------------------------------------------------
 # the board, the logs, the delegations
 
 

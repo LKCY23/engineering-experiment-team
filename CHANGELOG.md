@@ -19,3 +19,4 @@ Every change to the team's files has an entry here, newest first. A release turn
 - P2-2: `tools/role.py`, and the part of the command guard that records a session's role under its session id.
 - P2-3: the write guard, which is also the managed-file guard.
 - P2-4: the sealed guard.
+- P2-5: the command guard, complete: `gh`, pushes and the baton, launches at the pinned commit, the team repository.
