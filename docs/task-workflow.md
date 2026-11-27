@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Draft 0.8, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.7: a session's role is now kept under the session's id, not in its folder, so that the Experimenter and the author can share the main folder (Section 3). Draft 0.7 had added Section 13.
+> **Draft 0.9, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.8: brought into step with the accepted learning and maintenance designs. The Coordinator's records include the lessons and the requests to the team; an owner's and the Reviewer's first step is setting the role, which also gives them their lessons; after a pass nobody holds the branch. W12 is new: a run is launched only from a clean main folder. Draft 0.8 had kept a session's role under its session id.
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the points to confirm.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -62,7 +62,7 @@ One party holds a task's branch at a time, and only the holder pushes to it. The
 |---|---|
 | `brief.md`, or a review that asks for changes | The owner |
 | A report with no review of the same round | The Reviewer |
-| A review with the verdict "pass" | The author. No role pushes any more |
+| A review with the verdict "pass" | Nobody. GitHub merges, or the author for a reserved pull request. No role pushes any more |
 
 The board repeats the holder for the reader. The folder is what counts.
 
@@ -74,12 +74,12 @@ The board repeats the holder for the reader. The folder is what counts.
 | 2 | Author | Approves the stage's task list | approved |
 | 3 | Coordinator, Reviewer | The Coordinator drafts the brief, and the Reviewer adds the checks it will run | approved |
 | 4 | Coordinator | Sends the brief and the branch name to the owner's session | in progress |
-| 5 | Owner | Fetches. Cuts the branch from the tip of the default branch. Saves the brief as `brief.md` and commits it alone. Pushes, and opens the pull request as a draft | in progress |
+| 5 | Owner | Sets its role with `role.py set`, which also gives it its lessons. Fetches. Cuts the branch from the tip of the default branch. Saves the brief as `brief.md` and commits it alone. Pushes, and opens the pull request as a draft | in progress |
 | 6 | Owner | Does the work, in commits that begin with the task id | in progress |
 | 7 | Owner | Merges the default branch in, if it has moved. Runs the inner check and commits `inner-<n>.md`. Fixes what it found | in progress |
 | 8 | Owner | Writes `report-<n>.md`. Runs `team check`. Pushes. Marks the pull request ready if it is still a draft. Tells the Coordinator | handed over |
 | 9 | Coordinator | Sends the review request to the Reviewer's session: the task id, the branch and the kind of work | in review |
-| 10 | Reviewer | Fetches, and checks out the tip, detached. Loads the configuration for the kind of work. Does the outer check. Commits `review-<n>.md`, pushes it to the task's branch, and tells the Coordinator the verdict | changes requested, or passed |
+| 10 | Reviewer | Sets its role with `role.py set`. Fetches, and checks out the tip, detached. Loads the configuration for the kind of work. Does the outer check. Commits `review-<n>.md`, pushes it to the task's branch, and tells the Coordinator the verdict | changes requested, or passed |
 | 11 | Owner, on "changes requested" | Pulls. Answers every finding. The next round starts at step 6. There are at most three rounds | in progress |
 | 12 | Coordinator, on "pass" | As in Section 13.5: not reserved, switches on auto-merge; reserved, puts the pull request on the author's list, with the log entries it rests on | passed |
 | 13 | GitHub, or the author | Merges: GitHub for a pull request that is not reserved, the author for one that is (Section 13.4) | merged |
@@ -144,6 +144,8 @@ Log entries:     D-301 to D-309
 Board:           tasks added S1-T1 to S1-T6
 Change requests: none
 Delegations:     G-1, new, for your approval
+Lessons:         L-reviewer-3, new, provisional
+Requests:        TR-3, drafted, for your approval
 Asked of you:    approve the task list of stage 1
 ```
 
@@ -171,19 +173,20 @@ status:          no difference
 | Owner | The role |
 | Branch, Pull request | The names |
 | State | One of the states of Section 5, or blocked, or dropped |
-| Holder | Owner, Reviewer or author |
+| Holder | Owner or Reviewer; nobody after a pass |
 | Round | 1, 2 or 3 |
 | Log entries | The numbers that belong to the task |
 
 ## 8. The Coordinator's records
 
-The board, the two logs, the change requests and the drafts of delegations are not part of any task. The Coordinator commits them on the `records` branch.
+The board, the two logs, the change requests, the drafts of delegations, the lessons and the requests to the team are not part of any task. The Coordinator commits them on the `records` branch.
 
 | Point | Rule |
 |---|---|
 | How they reach the default branch | By a records pull request. It merges automatically, unless it changes the delegations file, which makes it reserved (Section 13.2) |
 | When one is opened | Whenever there are new records, and at least at each gate: when a stage's task list is ready for approval, when the plan changes, and at the close of a stage |
 | Conflicts with task pull requests | None. They touch different files |
+| When a lesson takes effect | When the records pull request that carries it merges (learning design, L1) |
 | How other roles learn of a log entry | The Coordinator's message carries the entry's number and text. No role needs to read the live log |
 
 This section follows decision 8 of the design, one writer for both logs, decided on 28 Nov 2026.
@@ -211,7 +214,7 @@ Every kind uses the same unit. What differs is what the branch carries besides t
 | Mathematics | Mathematician | The item under `math/` |
 | Method card | Librarian | The card under `references/` |
 
-The runs themselves are launched from the default branch, in the main folder, and never from a task's branch.
+The runs themselves are launched from the default branch, in the main folder, and never from a task's branch. The author may work in the main folder too, so before it allows a command that only the main folder may run, the command guard confirms that the folder is at the tip of the default branch, as the remote has it, and holds no uncommitted change to a tracked file (W12). Otherwise a run could use code that is not merged, and its run record would name a commit that is not the code that ran.
 
 ## 11. Other paths
 
@@ -271,7 +274,7 @@ Four groups, each with one place.
 | Group | What belongs to it | Kept where | When |
 |---|---|---|---|
 | 1. The work and its task records | Code, tests, configurations, mathematics items, method cards, stage notes, tables and figures with their scripts. The brief, the inner checks, the reports and the reviews. Evidence, which is written inside the report | The default branch, through the task's pull request | At the merge |
-| 2. The team's own records | The board, the two logs, change requests, delegations. Each role's lessons. The records of a dropped task | The default branch, through the Coordinator's records pull request | At each gate |
+| 2. The team's own records | The board, the two logs, change requests, delegations. Each role's lessons, and the requests to the team. The records of a dropped task | The default branch, through the Coordinator's records pull request | At each gate |
 | 3. Run data | Run records and raw outputs | The project's `runs` and `results` paths, in the main folder. Tracked, or listed with checksums where the project keeps them outside git | After the runs are pulled |
 | 4. Dropped and replaced work | The code of a dropped task. Files that were replaced | Dropped code: its closed pull request, which keeps its commits after the branch is deleted. Replaced files: `archive/` | When a task is dropped; at the replacement |
 
@@ -297,7 +300,7 @@ Four groups, each with one place.
 | 4 | No local branch whose work is neither merged nor pushed |
 | 5 | No worker worktree or worker branch left over |
 | 6 | No open task of which this role is the holder |
-| 7 | The role's lessons have been sent to the Coordinator |
+| 7 | The role's proposals for lessons have been sent to the Coordinator |
 
 ### 12.7 When the procedure runs
 
@@ -418,6 +421,7 @@ The author changes these on GitHub; no agent may.
 |---|---|
 | A role writes only its own folders, the task's `may_write`, and the task folder | The write guard, from the role of the calling session and the brief's header; then check 2 below |
 | A session's role is the one it set | The command guard records it (Section 3). The managed-file guard refuses edits to the markers, and the command guard refuses commands that name their folder |
+| A run uses only merged code | The command guard: a command that only the main folder may run is allowed only at the tip of the default branch, with no uncommitted change to a tracked file (Section 10) |
 | In a task folder, only the Reviewer writes `review-*.md`, and only the owner writes `brief.md`, `report-*.md` and `inner-*.md` | The write guard |
 | Only the holder pushes | The command guard refuses a push to a task's branch from a role that is not the holder |
 | Nothing reaches the default branch except by a pull request that passed the required checks | The protection of the default branch (Section 13.6) |
@@ -482,3 +486,4 @@ Points to confirm:
 | W9 | The code of a dropped task | **Dropped, 28 Nov 2026:** no tag. The code stays in the task's closed pull request, which keeps its commits after the branch is deleted | — |
 | W10 | CI and automatic merge | **Decided, 28 Nov 2026:** as in Section 13. GitHub merges a pull request that is not reserved once its checks pass; the author merges a reserved one | — |
 | W11 | How the agents sign in to GitHub | **Decided, 28 Nov 2026:** both modes are supported, single account and machine account. The project starts with the single account | — |
+| W12 | The main folder when a run is launched | Proposed: as in Section 10. A command that only the main folder may run is allowed only at the tip of the default branch, with no uncommitted change to a tracked file | Only uncommitted changes to code, configurations and data block it, so that the author's other notes do not |
