@@ -1,9 +1,9 @@
 # Engineering Experiment Team: design
 
-> **Version 0.14, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.13: decision 15 is decided, the fixture experiment of Section 11.5. Every decision of Section 12 is decided. Version 0.13 had made Section 11 a complete build plan.
+> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since version 0.14: accepted as it stood. No decision is open. Version 0.14 had decided decision 15, the fixture experiment.
 > Nothing described here is built: the repository holds the design files and a README.
-> Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
+> Section 12 lists the decisions, all taken on 28 Nov 2026.
 > Section 13 lists what rests on documentation and has not been tried.
 > The Chinese version is `docs/DESIGN_ZH.md`, section for section and table for table.
 
@@ -614,7 +614,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 
 A small, real experiment with a known answer, in a repository of its own, so that a wrong result is visible.
 
-| Point | Proposal |
+| Point | Decision |
 |---|---|
 | Question | Does simulated annealing find the optimum of small QUBO instances more often than a greedy baseline, under the same budget of evaluations? |
 | Known answer | No instance has more than 20 variables, so each optimum is found exactly by enumeration |
@@ -635,9 +635,9 @@ Each item is confirmed, or corrected in `docs/decision-log.md`. A correction tha
 
 ---
 
-## 12. Decisions that are yours
+## 12. Decisions
 
-| # | Decision | Proposed | Other options |
+| # | Decision | Taken | Other options |
 |---|---|---|---|
 | 1 | A seventh role, the Experimenter | **Decided, 28 Nov 2026:** added; its value is judged in real use | — |
 | 2 | Who certifies the Analyst's results | **Decided, 28 Nov 2026:** the Reviewer, in its results configuration. The Coordinator decides what the numbers mean for the plan | — |
