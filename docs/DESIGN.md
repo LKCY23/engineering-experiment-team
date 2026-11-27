@@ -592,7 +592,7 @@ The fixture project is a small, real experiment with a known answer, so that a w
 | 9 | The mathematics plugin `math-proof` | **Decided, 28 Nov 2026:** part of the Reviewer's mathematics configuration. The hand-over carries the command line, and the Reviewer runs it as a separate process | — |
 | 10 | A Chinese version of this design | **Decided, 28 Nov 2026:** `docs/DESIGN_ZH.md`, kept in step with this file | — |
 | 11 | Role memory | On, holding ways of working only | Off, so that every instance starts fully cold |
-| 12 | Model and effort per role | **Direction decided, 28 Nov 2026:** every role starts at the session's model and effort, and the defaults are tuned from evidence. The full design is `docs/models.md`, for review | — |
+| 12 | Model and effort per role | **Direction decided, 28 Nov 2026:** every role starts at the account's default model at the effort `high`, nothing ever runs below its default, and defaults are only raised from evidence. The full design is `docs/models.md`, for review | — |
 | 13 | Changes in this repository | **Direction decided, 28 Nov 2026:** `main` protected from the start of building, every change by a pull request that the author merges, and CI for the team's own tests. The full design is `docs/maintenance.md`, for review | — |
 | 14 | When a role must use a fresh worker for a check | **Decided, 28 Nov 2026:** before every hand-over, as the inner check of the checking protocol | — |
 

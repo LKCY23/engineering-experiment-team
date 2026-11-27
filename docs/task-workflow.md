@@ -316,7 +316,7 @@ A pull request is reserved when merging it would put into the default branch a c
 
 | Class | The pull request changes... | From the decision rights |
 |---|---|---|
-| R1. The team's rules and guards | Role files, skills, hooks and settings; the CI workflows; the project map; the delegations file; `CLAUDE.md`; any other guard the project names. Every deployment | Hard limit 4 |
+| R1. The team's rules and guards | Role files, skills, hooks and settings; the CI workflows; the project map; the delegations file; the model policy; `CLAUDE.md`; any other guard the project names. Every deployment | Hard limit 4 |
 | R2. The plan and the claims | The research plan, and the documents that state the claims | Class 3 |
 | R3. Frozen items | Frozen configurations and seeds. While the plan's frozen period lasts, also all code and configurations | Class 3 |
 | R4. Held-out data | The sealed data, the code that guards it, and results computed on it | Hard limit 1 |
@@ -361,6 +361,7 @@ In both modes the command guard refuses the following:
 | Removing the label `needs-author` | None |
 | `gh api` calls and `gh repo edit` that change settings, protection, rulesets or collaborators | None |
 | `gh auth` commands | None |
+| Setting any of Claude Code's model or effort environment variables in a command | None |
 | Pushes to the default branch, and force pushes | None |
 
 Switching from single to machine: an R1 pull request that changes `github_identity`, then `update`, which installs the CODEOWNERS block. The author adds the machine account as a collaborator and changes the protection (Section 13.6).

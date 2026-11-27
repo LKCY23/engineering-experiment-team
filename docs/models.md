@@ -1,14 +1,14 @@
 # Models and effort
 
-> **Draft 0.2, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.1: aligned to Claude Code's own settings. The team has no tiers of its own any more. Every choice is one of Claude Code's model aliases and one of its effort levels, set through Claude Code's own mechanisms, in their documented order.
+> **Draft 0.3, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.2: nothing ever runs below its default, and the default effort is `high`. A raise of work that a session does itself is carried by a subagent. The command guard refuses commands that set Claude Code's model or effort variables. Draft 0.2 had aligned the design to Claude Code's own settings.
 > The complete design for decision 12 of `docs/DESIGN.md`: which model and effort each piece of work runs at, and how that changes as evidence comes in. Nothing here is built yet.
 > Section 9 lists the points to confirm.
 > The Chinese version is `docs/models_ZH.md`, section for section and table for table.
 
 ## 1. The idea
 
-Claude Code has two settings for how a piece of work runs: the model and the effort level. The team uses exactly these two, with Claude Code's own names and values, and sets them only through Claude Code's own mechanisms. A policy file says which model and effort each role and each kind of work uses. Fixed rules raise the effort, and if needed the model, of a single piece of work when the evidence shows that its default is not enough. At the close of each stage the defaults are adjusted from what was recorded. Nothing is lowered automatically.
+Claude Code has two settings for how a piece of work runs: the model and the effort level. The team uses exactly these two, with Claude Code's own names and values, and sets them only through Claude Code's own mechanisms. A policy file says which model and effort each role and each kind of work uses. Fixed rules raise the effort, and if needed the model, of a single piece of work when the evidence shows that its default is not enough. At the close of each stage the defaults can be raised from what was recorded. Nothing ever runs below its default.
 
 ## 2. Claude Code's two settings
 
@@ -47,7 +47,7 @@ What follows for the team:
 
 | Consequence | Detail |
 |---|---|
-| `CLAUDE_CODE_EFFORT_LEVEL` is never set | It would override every effort the team chooses. Deployment never sets it, and setting it in the project's settings is a reserved change |
+| `CLAUDE_CODE_EFFORT_LEVEL` is never set | It would override every effort the team chooses. Deployment never sets it, setting it in the project's settings is a reserved change, and the command guard refuses any command that sets it or any other of Claude Code's model and effort environment variables |
 | A role's default lives in its role file | `model` and `effort` in the role file apply to every subagent of that role |
 | Raising the model of one piece of work is a documented step | The role passes the alias when it starts that subagent |
 | Raising the effort of one piece of work needs a carrier | The documented order has no effort passed at the start. The team uses the effort setting of the tool that starts subagents where it has one, and otherwise a second role file of the same role with the higher effort (Section 8) |
@@ -60,22 +60,22 @@ What follows for the team:
 ```json
 {
   "defaults": {
-    "*": {}
+    "*": {"effort": "high"}
   },
   "ceiling": {"model": "opus", "effort": "xhigh"},
   "escalation": "on"
 }
 ```
 
-The starting policy, as decided: nothing is set. A session runs at the account's default model and at that model's default effort; on a Pro, Max, Team or Enterprise account that is Opus 5.5 at `medium`. Every subagent inherits its session's model and effort.
+The starting policy: every role and every kind of work runs at the account's default model and at the effort `high`. On a Pro, Max, Team or Enterprise account that is Opus 5.5 at `high`. The model's own default effort, `medium`, is not used, because the author rarely works below `high`. The default is a floor: no piece of work ever runs below it.
 
-Later entries use Claude Code's values directly, for example `"reviewer.math": {"model": "opus", "effort": "high"}` or `"librarian.search": {"model": "haiku", "effort": "low"}`. The most specific entry wins.
+Later entries use Claude Code's values directly, for example `"reviewer.math": {"model": "opus", "effort": "xhigh"}`. The most specific entry wins.
 
 The ceiling is the highest model and effort that a rule may reach. `max` and `fable` stay above it, for the author alone to choose.
 
 ## 5. Escalation rules
 
-Each rule raises one piece of work by one step: first the effort, through `medium`, `high` and `xhigh`; once the effort is at the ceiling, the model, through `haiku`, `sonnet` and `opus`. Nothing is raised above the ceiling, and every raise is recorded. Both ladders follow Claude Code's own descriptions of the models and the levels in Section 2.
+Each rule raises one piece of work by one step: first the effort, from `high` to `xhigh`; once the effort is at the ceiling, the model, through `sonnet` and `opus`, where the author has set a default below `opus`. Nothing is raised above the ceiling, and every raise is recorded. Both ladders follow Claude Code's own descriptions of the models and the levels in Section 2. With the starting policy a rule therefore has one step to give: from `high` to `xhigh`.
 
 | # | When | What is raised | For how long | Recorded in |
 |---|---|---|---|---|
@@ -85,7 +85,9 @@ Each rule raises one piece of work by one step: first the effort, through `mediu
 | E4 | A pull request is reserved under R4 or R6: results on held-out data, or the paper | The inner and the outer check, up to the ceiling | That pull request | The review |
 | E5 | A worker stops at its turn limit, or its output is cut off, for the second time | That piece, split into smaller pieces or raised by one step | That piece | The report |
 
-The rules only raise. A setting is lowered only at a stage review (Section 7).
+The rules only raise, and nothing ever runs below its default.
+
+A raise applies to a subagent. Work that a session does itself is raised by moving that piece into a subagent of the same role at the raised setting, or by the author's `/effort`.
 
 ## 6. Who decides
 
@@ -106,15 +108,14 @@ Models:   build opus/medium · inner check opus/medium
           round 3: build opus/high, raised by E1
 ```
 
-At the close of each stage the Coordinator tabulates, per role and kind of work: the tasks, the rounds per task, the defects found after a pass, the blocked tasks and the escalations. From that table it proposes changes to the defaults, as a change to the policy file:
+At the close of each stage the Coordinator tabulates, per role and kind of work: the tasks, the rounds per task, the defects found after a pass, the blocked tasks and the escalations. From that table it proposes raises of the defaults, as a change to the policy file:
 
 | Evidence in the stage | Proposal |
 |---|---|
 | The same rule raised the same kind of work more than once | Raise its default by one step |
-| A kind of work never needed a second round, had no defect found after a pass and no escalation | Lower it by one step, following Claude Code's guidance: a lower effort for simpler tasks, and `haiku` for simple subagent tasks such as searching |
 | Anything else | No change |
 
-The author decides, and the policy file changes by a reserved pull request. The first such review is at the end of the trial.
+The stage review never proposes a lower default. The author decides, and the policy file changes by a reserved pull request; the author may also change any default at any time. The first such review is at the end of the trial.
 
 ## 8. Not verified
 
@@ -128,7 +129,8 @@ The author decides, and the policy file changes by a reserved pull request. The 
 
 | # | Point | Design | Alternative |
 |---|---|---|---|
-| M1 | Rules only raise; a setting is lowered only at a stage review | As in Sections 5 and 7 | Automatic lowering after a quiet stage |
+| M1 | Settings never go below the default | **Decided, 28 Nov 2026:** rules only raise, the stage review proposes only raises, and only the author changes a default | — |
 | M2 | The policy file, and the model and effort keys of the project's settings, are reserved, class R1 | As in Section 6 | Not reserved; the Coordinator may change defaults inside a delegation |
 | M3 | The five rules, each raising by one step, effort before model | As in Section 5 | Add or remove rules; raise the model first |
 | M4 | The ceiling that rules may reach | `opus` and `xhigh`. `max` and `fable` only by the author | A higher or a lower ceiling |
+| M5 | The default effort | `high` for every role and kind of work, as the floor | The model's own default, `medium` |
