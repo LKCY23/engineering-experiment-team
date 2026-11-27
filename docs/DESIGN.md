@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.7, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.6: decision 11 is decided, with the learning design, `docs/learning.md`, accepted. Version 0.6 had said in Section 7.5 how the lessons reach each role, and added the lessons hook to Section 4.3.
+> **Version 0.8, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.7: a session's role is kept under the session's id, not in its folder (Section 4.3; task workflow, Section 3), and Section 13 gains assumption 13. Version 0.7 had recorded decision 11.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -145,11 +145,11 @@ The hooks, each a short script:
 
 | Hook | Refuses | How it knows the role |
 |---|---|---|
-| Write guard | An edit outside the folders the project map gives the role, or outside the `may_write` list of the brief | The subagent's type; for a session, a role marker the session sets in its worktree when it starts |
+| Write guard | An edit outside the folders the project map gives the role, or outside the `may_write` list of the brief | The subagent's type; for a session, the role it set with `role.py set`, kept under its session id |
 | Sealed guard | Reading or naming a path the project map lists as sealed | Applies to everyone |
 | Managed-file guard | An edit to a deployed file, the project map or the lock | Applies to everyone |
 | Command guard | Commands the project map lists, for example the sync script outside the main folder, or a push to the default branch | Role and folder |
-| Lessons hook | Nothing. It puts the role's lessons into the context after compaction or resume, and into each worker at its start (`docs/learning.md`, Section 9) | The role marker; the worker's type |
+| Lessons hook | Nothing. It puts the role's lessons into the context after compaction or resume, and into each worker at its start (`docs/learning.md`, Section 9) | The session's role; the worker's type |
 
 A hook is a seat belt against drift. It does not stop a determined shell command. The control that holds is the check of changed files at review (Section 8), followed by the required checks of CI and, for a reserved pull request, the author's merge.
 
@@ -623,7 +623,7 @@ Each item rests on documentation or on reasoning. Phase 4 tries each one.
 
 | # | Assumption | If it fails |
 |---|---|---|
-| 1 | A hook that runs inside a subagent is told the subagent's type | The write guard falls back to the role marker for subagents too |
+| 1 | A hook that runs inside a subagent is told the subagent's type, as the hooks documentation now states | The write guard falls back to the role of the session |
 | 2 | Hooks of the project's settings run inside subagents and in worktree sessions | The check at review becomes the only enforcement there |
 | 3 | A role file can preload a skill that is installed at user level | The role file tells the role to load the skill itself |
 | 4 | Claude Code's role memory works for a role's session | Not relied on: the team keeps its lessons in files of its own (Section 7.5) |
@@ -635,3 +635,4 @@ Each item rests on documentation or on reasoning. Phase 4 tries each one.
 | 10 | Sessions can be started as the design needs: role sessions by the Coordinator once the author has approved a stage's task list, and sub-sessions by a role's session | Read in the desktop app's own rules, not tried: a session starts only on the author's word or click, and a session woken by another session may only show a card. If that holds, the author clicks once per session |
 | 11 | The block in the project's `CLAUDE.md`, which says a role may start workers of its own kind, counts as the author asking for them | A session treats subagents as not asked for and works alone; parallel pieces then need the author's word in that session |
 | 12 | The long form of `math-proof` runs unattended as a separate process, as its short form did when it was tried | Only the short form is used |
+| 13 | A session keeps its id after compaction and resume, and the hooks inside a subagent are told the id of the session that started it. The hooks documentation says neither | A session whose id changed sets its role again: the SessionStart hook tells it so when it finds no role. A subagent's write outside the role's folders is still caught by the check of changed files at review |

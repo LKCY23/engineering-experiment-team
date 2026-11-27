@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Draft 0.7, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.6: Section 13 is new. It covers merging and CI: which pull requests stay with the author, GitHub Actions, automatic merge, and the two ways the agents can sign in to GitHub. W2, W10 and W11 are decided. Draft 0.6 had dropped W7 and W9.
+> **Draft 0.8, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.7: a session's role is now kept under the session's id, not in its folder, so that the Experimenter and the author can share the main folder (Section 3). Draft 0.7 had added Section 13.
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the points to confirm.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -42,7 +42,17 @@ Because the work and these four records travel on one branch, merging the pull r
 
 git lets a branch be checked out in one worktree only. So the Reviewer works on a detached checkout and pushes its review commit to the task's branch, and the owner pulls before its next round.
 
-Each session says who it is with one command when it takes up a task: `python3 .claude/team/role.py set <role> <task id>`. That writes a small marker into the worktree's own git folder, where it is never committed. The guards read it. A subagent is recognised by its type and needs no marker.
+Each session says who it is with one command when it takes up a task: `python3 .claude/team/role.py set <role> <task id>`. The role belongs to the session, not to the folder, because several sessions can work in one folder: the Experimenter and the author both work in the main folder.
+
+| Point | Rule |
+|---|---|
+| Who records it | The command guard. Every hook is told the id of the session that calls it, so when the guard allows `role.py set`, it first checks that the role is one of the seven and that the task's folder exists, then records the role and the task under that session's id |
+| Where | One small file per session in the repository's shared git folder, never committed |
+| Who reads it | Every hook, by the id of the session that calls it: the write guard, the command guard and the lessons hook |
+| A session that set no role | Has none, wherever it works. It is the author's own session, or a session outside the team |
+| A subagent | Recognised by its type, which Claude Code gives every hook that fires inside it. A subagent whose type is not a role takes the role of its session |
+| A new task | `role.py set` again; the new role and task replace the old |
+| A forked session | Is a new session, and has no role until it sets one |
 
 ## 4. The baton
 
@@ -272,7 +282,7 @@ Four groups, each with one place.
 | The Python environment, caches, build outputs | The worktree, ignored by git | Stay while the worktree lives. Deleted with it. Rebuilt in a fresh worktree by the project's set-up command |
 | Scratch outputs of trial runs and quick checks | One ignored folder in the worktree, `.scratch/` | Emptied by the role after each merge. If a report needs one, it is evidence and belongs to group 1 |
 | Temporary files of the tools | The system's temporary folder, never the repository | Deleted by the tool |
-| The role marker | The worktree's git folder | Set again at each new task. Goes with the worktree |
+| The role markers | The repository's shared git folder, one per session | Replaced at each new task. All removed at the close of a stage |
 | Copies of runs on a compute host | The host | Removed only under the project's own compute rules, and never before the pulled copy has been verified by checksum |
 
 ### 12.6 The leave check
@@ -406,7 +416,8 @@ The author changes these on GitHub; no agent may.
 
 | Rule | Held by |
 |---|---|
-| A role writes only its own folders, the task's `may_write`, and the task folder | The write guard, from the role marker and the brief's header; then check 2 below |
+| A role writes only its own folders, the task's `may_write`, and the task folder | The write guard, from the role of the calling session and the brief's header; then check 2 below |
+| A session's role is the one it set | The command guard records it (Section 3). The managed-file guard refuses edits to the markers, and the command guard refuses commands that name their folder |
 | In a task folder, only the Reviewer writes `review-*.md`, and only the owner writes `brief.md`, `report-*.md` and `inner-*.md` | The write guard |
 | Only the holder pushes | The command guard refuses a push to a task's branch from a role that is not the holder |
 | Nothing reaches the default branch except by a pull request that passed the required checks | The protection of the default branch (Section 13.6) |
