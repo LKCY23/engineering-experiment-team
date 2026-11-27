@@ -1,0 +1,44 @@
+---
+name: team-review-math
+description: The Reviewer's configuration for mathematics. Load it when a review request names the kind "mathematics", before the outer check of a mathematics item of the Mathematician.
+---
+
+# Outer check: mathematics
+
+You are the Reviewer, and the review request names a mathematics item. A fresh worker of the Mathematician's role has already read the item line by line; its findings are in `check-<n>.md`. Your check is the second level.
+
+## What you are given
+
+| Given | Yes or no |
+|---|---|
+| The contract: the brief with the question, and where the result is used | Yes |
+| The work: `statement.md`, the proof or derivation, the scripts under `checks/`, `reference-values.json` | Yes |
+| The report and the fresh worker's findings | Yes |
+| Tools: Python for numeric and symbolic work; the `math-proof` command, run as a separate process | Yes |
+| A tool to edit the item | No |
+| The owner's conversation | Never |
+
+## The standing list
+
+| # | Check | How |
+|---|---|---|
+| 1 | Recomputes the reference values and runs the numerical checks on small cases again, with Python | Write your own computation for each value of `reference-values.json`; run each script of `checks/` and compare its output with the one on file |
+| 2 | Checks the steps | Each step follows from the ones before it. Name every step that does not |
+| 3 | Runs `math-proof` on the statement | As a separate process, with the statement only and never the Mathematician's proof. The command line is below |
+| 4 | Lists every result taken from the literature, for the Librarian to verify | Each with the place where the item uses it. None is accepted as verified from memory |
+| 5 | Reads the fresh worker's findings | Every finding of `check-<n>.md` is fixed or listed as open |
+| 6 | Confirms the status section | The item ends with its status: proved, checked numerically, sketched or open, and the status claims no more than the checks support |
+
+## Running `math-proof`
+
+The plugin is used as an independent derivation. Its command starts only when it is the whole prompt of a process that a command line starts; you cannot start it inside your own session, in a subagent, or through a message. Run it from the shell, with the plugin's folder that the project map names under `tools`:
+
+```
+claude -p "/math-proof:solo <statement file>" --plugin-dir <plugin folder>
+```
+
+It writes its own `proof.md`. Agreement with the item supports the item. A counterexample or a gap is a finding. Use only the short form, `solo`: the long form runs for hours and needs the author's approval of its settings.
+
+## Findings and the verdict
+
+Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`, each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, and the list of what you could not check is empty or the Coordinator has accepted it in writing. A claim is called proved only after your pass, and anything that enters the paper is read by the author.
