@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.5, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.4: Section 7.5 now summarises the learning design, `docs/learning.md`, which holds the template, the fields and the checks of the lessons (decision 11). Version 0.4 had added Section 7.5.
+> **Version 0.6, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.5: in Section 7.5, a lesson takes effect when the records pull request merges and reaches each role through `role.py set` and two hooks; Section 4.3 lists the lessons hook. Version 0.5 had made Section 7.5 a summary of the learning design, `docs/learning.md`.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -149,6 +149,7 @@ The hooks, each a short script:
 | Sealed guard | Reading or naming a path the project map lists as sealed | Applies to everyone |
 | Managed-file guard | An edit to a deployed file, the project map or the lock | Applies to everyone |
 | Command guard | Commands the project map lists, for example the sync script outside the main folder, or a push to the default branch | Role and folder |
+| Lessons hook | Nothing. It puts the role's lessons into the context after compaction or resume, and into each worker at its start (`docs/learning.md`, Section 9) | The role marker; the worker's type |
 
 A hook is a seat belt against drift. It does not stop a determined shell command. The control that holds is the check of changed files at review (Section 8), followed by the required checks of CI and, for a reserved pull request, the author's merge.
 
@@ -427,7 +428,7 @@ What a role learns about how to work is kept in a lessons file, so that its next
 | Where it comes from | Only from events that a check other than the owner judged: a finding the Reviewer confirmed, a round sent back and the round that later passed, a defect found after a pass, a blocked task, a repeated escalation |
 | Who writes | The role proposes an entry, and the Coordinator verifies its evidence and writes it, as the one writer of the records. The Reviewer verifies the Coordinator's own |
 | When it is in effect | As `provisional`, as soon as the Coordinator's records pull request merges. The author approves or rejects it at the stage review |
-| Who reads them | Each role's session at its start, through `check.py --lessons`, unless the project map turns learning off |
+| Who reads them | Each role when it sets its role for a task and again after compaction, and each of its workers at its start, through `role.py set` and two hooks. Nothing reaches them when the project map turns learning off |
 | Claude Code's memory | Not used. Role memory is not relied on (Section 13, assumption 4), and auto memory is turned off in a deployed project |
 | Who sees changes | The author, at each stage review. The files are not reserved: they reach the default branch with the Coordinator's records pull request |
 

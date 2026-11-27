@@ -1,7 +1,7 @@
 # Deployment
 
-> **Draft 0.7, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.6: from the learning design, the project map gains the switch `learning`, the Coordinator writes the lessons and the requests, the settings fragment turns auto memory off, and the block in `CLAUDE.md` has each role read its lessons through `check.py --lessons`. Draft 0.6 had created the lessons files from a template.
+> **Draft 0.8, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.7: from L2 of the learning design, a hook, `lessons.py`, delivers the lessons, and the settings fragment registers it for SessionStart and SubagentStart; the first deployment moves the project's auto-memory notes into `CLAUDE.md`. Draft 0.7 had added the switch `learning` and turned auto memory off.
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the points to confirm.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -20,7 +20,7 @@ agents/        coordinator.md  developer.md  experimenter.md  reviewer.md
 skills/        team-protocol/  team-coordinate/
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
-hooks/         write_guard.py  sealed_guard.py  command_guard.py
+hooks/         write_guard.py  sealed_guard.py  command_guard.py  lessons.py
                settings-fragment.json
 ci/            team-ci.yml
 tools/         deploy.py  check.py  role.py
@@ -181,6 +181,12 @@ The fragment, in outline:
       {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/write_guard.py"}]},
       {"matcher": "Read|Grep|Glob|Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/sealed_guard.py"}]},
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py"}]}
+    ],
+    "SessionStart": [
+      {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
+    ],
+    "SubagentStart": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
     ]
   }
 }
@@ -196,7 +202,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 - Your role is the one that your brief or the author names. Its rules are in `.claude/agents/<role>.md`; read that file before you start. Without a role you are not part of the team: change nothing under `team/` and none of the deployed files.
 - Where things live in this project, and who may write where: `team/project.json`.
-- At the start of a session, run `python3 .claude/team/check.py --lessons <role>` and read the lessons it prints. A lesson only adds to the rules.
+- `role.py set` and the team's hooks give you your role's lessons. Follow them: a lesson only adds to the rules. If one seems to conflict with a rule, follow the rule and tell the Coordinator.
 - How work is handed over, checked and recorded: the skill `team-protocol`.
 - A role may start workers of its own kind, as subagents or sub-sessions, for parallel pieces of its work and for the inner check before a hand-over. This is the author's standing instruction.
 - The files under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/` come from the team repository. Never edit them here.
@@ -262,10 +268,11 @@ What it never does:
 | 3 | That session | Runs `plan` and shows the list |
 | 4 | That session | Runs `install` |
 | 5 | That session, with the author | Completes `team/project.json`: points `plan`, `decision_log` and `experiment_log` at the project's existing files, and fills `writes`, `sealed`, `guarded` and `commands` from the project's rules |
-| 6 | That session | Runs `status` until it reports no difference and no `TODO` |
-| 7 | That session | Commits, and opens a pull request |
-| 8 | Author | Reads the project map and the settings entries, merges, and sets the repository settings of Section 13.6 of the task workflow |
-| 9 | Author | Starts the Coordinator's session |
+| 6 | That session, with the author | Lists the notes in the project's auto-memory folder. The author moves those that still hold into `CLAUDE.md`, or into the author's own user-level instructions, before the merge turns auto memory off |
+| 7 | That session | Runs `status` until it reports no difference and no `TODO` |
+| 8 | That session | Commits, and opens a pull request |
+| 9 | Author | Reads the project map and the settings entries, merges, and sets the repository settings of Section 13.6 of the task workflow |
+| 10 | Author | Starts the Coordinator's session |
 
 A project that already has a plan and logs keeps them. The script creates a template only where the project map's path does not exist yet.
 

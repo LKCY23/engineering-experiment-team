@@ -1,7 +1,7 @@
 # 部署
 
-> **草稿 0.7，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
-> 相对 0.6 的变化：根据学习设计，项目映射增加了开关 `learning`，协调者撰写经验和请求，设置片段关闭自动记忆，`CLAUDE.md` 中的文本块要求每个角色通过 `check.py --lessons` 阅读它的经验。草稿 0.6 曾由模板创建经验文件。
+> **草稿 0.8，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
+> 相对 0.7 的变化：根据学习设计的 L2，由钩子 `lessons.py` 送达经验，设置片段为 SessionStart 和 SubagentStart 注册它；首次部署时，把项目自动记忆中的笔记移入 `CLAUDE.md`。草稿 0.7 曾增加开关 `learning` 并关闭自动记忆。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出需要确认的事项。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -20,7 +20,7 @@ agents/        coordinator.md  developer.md  experimenter.md  reviewer.md
 skills/        team-protocol/  team-coordinate/
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
-hooks/         write_guard.py  sealed_guard.py  command_guard.py
+hooks/         write_guard.py  sealed_guard.py  command_guard.py  lessons.py
                settings-fragment.json
 ci/            team-ci.yml
 tools/         deploy.py  check.py  role.py
@@ -181,6 +181,12 @@ VERSION        CHANGELOG.md
       {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/write_guard.py"}]},
       {"matcher": "Read|Grep|Glob|Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/sealed_guard.py"}]},
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py"}]}
+    ],
+    "SessionStart": [
+      {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
+    ],
+    "SubagentStart": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
     ]
   }
 }
@@ -196,7 +202,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 - Your role is the one that your brief or the author names. Its rules are in `.claude/agents/<role>.md`; read that file before you start. Without a role you are not part of the team: change nothing under `team/` and none of the deployed files.
 - Where things live in this project, and who may write where: `team/project.json`.
-- At the start of a session, run `python3 .claude/team/check.py --lessons <role>` and read the lessons it prints. A lesson only adds to the rules.
+- `role.py set` and the team's hooks give you your role's lessons. Follow them: a lesson only adds to the rules. If one seems to conflict with a rule, follow the rule and tell the Coordinator.
 - How work is handed over, checked and recorded: the skill `team-protocol`.
 - A role may start workers of its own kind, as subagents or sub-sessions, for parallel pieces of its work and for the inner check before a hand-over. This is the author's standing instruction.
 - The files under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/` come from the team repository. Never edit them here.
@@ -262,10 +268,11 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | 3 | 该会话 | 运行 `plan` 并展示清单 |
 | 4 | 该会话 | 运行 `install` |
 | 5 | 该会话，与作者一起 | 补全 `team/project.json`：把 `plan`、`decision_log` 和 `experiment_log` 指向项目已有的文件，并根据项目的规则填写 `writes`、`sealed`、`guarded` 和 `commands` |
-| 6 | 该会话 | 运行 `status`，直到它报告没有差异、也没有 `TODO` |
-| 7 | 该会话 | 提交，并打开拉取请求 |
-| 8 | 作者 | 阅读项目映射和设置条目，合并，并完成任务流程第 13.6 节的仓库设置 |
-| 9 | 作者 | 启动协调者的会话 |
+| 6 | 该会话，与作者一起 | 列出项目自动记忆文件夹中的笔记。作者把仍然有效的笔记移入 `CLAUDE.md`，或移入作者自己的用户级指令，然后合并才关闭自动记忆 |
+| 7 | 该会话 | 运行 `status`，直到它报告没有差异、也没有 `TODO` |
+| 8 | 该会话 | 提交，并打开拉取请求 |
+| 9 | 作者 | 阅读项目映射和设置条目，合并，并完成任务流程第 13.6 节的仓库设置 |
+| 10 | 作者 | 启动协调者的会话 |
 
 已有计划和日志的项目保留它们。脚本只在项目映射所写路径尚不存在的地方创建模板。
 

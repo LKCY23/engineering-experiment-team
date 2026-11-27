@@ -1,7 +1,7 @@
 # The learning loop
 
-> **Draft 0.2, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.1: L1, L3 and L4 are decided. A lesson takes effect when the Coordinator's records pull request merges, and is read from the default branch; an unused lesson is flagged for the author instead of being retired; the switch stops only the reading. L2 is open.
+> **Draft 0.3, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.2: L2 is decided: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks (Section 9). Every point is now decided. Draft 0.2 had decided L1, L3 and L4.
 > The complete design for decision 11 of `docs/DESIGN.md`: how the team learns from its own work, within a project and across projects, and what keeps that learning from going wrong. It replaces the details of Section 7.5 of the design. Nothing here is built yet.
 > Section 11 lists the points to confirm.
 > The Chinese version is `docs/learning_ZH.md`, section for section and table for table.
@@ -174,7 +174,15 @@ Status:    retired 2026-12-15, superseded by L-reviewer-3
 | Status | A status of Section 6, with its date: for `promoted`, the team version; for `retired` and `rejected`, the reason. A corrected lesson is a new entry, and the old one is retired as superseded by it |
 | Applied | How often the role applied it, and how many defects of its kind were found despite it (Section 6, step 5) |
 
-At its start each role's session runs `python3 .claude/team/check.py --lessons <role>`, which prints the lessons in effect from its own file and from `all.md`, or nothing when `learning` is `off`. It reads them from the default branch, not from the session's worktree, so a session started from an older branch still gets the current lessons. The block in `CLAUDE.md` and the role file tell it to.
+The lessons reach a role through Claude Code itself, not through an instruction that the role must remember to follow (L2):
+
+| When | What puts the lessons into context |
+|---|---|
+| A session takes up a task | `role.py set <role> <task id>` prints the lessons in effect for the role, from its own file and from `all.md`. Setting the marker is the first step of every task (task workflow, Section 3), so the lessons arrive before any work on it |
+| After compaction, and when a session resumes | The SessionStart hook reads the role marker and prints the same lessons again |
+| A role starts a worker | The SubagentStart hook adds the lessons of the worker's role to the worker's context |
+
+All three use `check.py --lessons <role>`, which reads the lessons from the default branch, not from the session's worktree, so a session started from an older branch still gets the current lessons. It prints nothing when `learning` is `off`.
 
 | Held by | Rule |
 |---|---|
@@ -188,8 +196,8 @@ Claude Code's own memory mechanisms are not used for learning:
 
 | Mechanism | Treatment |
 |---|---|
-| The `memory` field of role files | Not used. It applies only to subagents, and only while auto memory is on |
-| Auto memory | Turned off in a deployed project, with `autoMemoryEnabled: false` in the project's settings (point L2). Standing instructions from the author belong in `CLAUDE.md`, which the author writes |
+| The `memory` field of role files | Not used, and without effect: it applies only to subagents, and only while auto memory is on |
+| Auto memory | Turned off in a deployed project, with `autoMemoryEnabled: false` in the project's settings (L2). The first deployment moves the project's existing notes into `CLAUDE.md` (deployment design, Section 9). Standing instructions from the author belong in `CLAUDE.md`, which the author writes |
 
 ## 10. Not verified
 
@@ -198,12 +206,13 @@ Claude Code's own memory mechanisms are not used for learning:
 | 1 | Roles reliably name the lessons they applied in their reports | The counts are unreliable, and retiring rests on the stage review alone |
 | 2 | The screen in `team check` catches most lessons about checking | The Coordinator's verification and the author's approval remain the defence |
 | 3 | With auto memory off, no role's session reads or writes Claude Code's memory files | The author removes the memory folder of the project, and the trial checks again |
+| 4 | In sessions of the desktop app, Claude Code adds what the SessionStart and SubagentStart hooks print to the context, and runs SessionStart after compaction | The trial checks it. If it fails, the block in `CLAUDE.md` tells each role to run `check.py --lessons` again after compaction |
 
 ## 11. Points to confirm
 
 | # | Point | Design | Alternative |
 |---|---|---|---|
 | L1 | When a lesson takes effect | **Decided, 28 Nov 2026:** as `provisional`, as soon as the Coordinator's records pull request merges; read from the default branch | — |
-| L2 | How the lessons relate to Claude Code's own memory | Open. Proposed: auto memory off in deployed projects, the author's project rules in `CLAUDE.md`, and the lessons put into each session and each worker by the SessionStart and SubagentStart hooks | Lessons read by a command that the role is told to run; or per-role subagent memory, which needs auto memory on |
+| L2 | How the lessons relate to Claude Code's own memory | **Decided, 28 Nov 2026:** auto memory off in deployed projects; the author's project rules in `CLAUDE.md`; the lessons delivered by `role.py set` and by the SessionStart and SubagentStart hooks | — |
 | L3 | A lesson that has not been applied in two stages | **Decided, 28 Nov 2026:** flagged at the stage review; the author keeps or retires it | — |
 | L4 | The switch `learning: on \| off` | **Decided, 28 Nov 2026:** kept, for stopping the loop; off stops only the reading | — |
