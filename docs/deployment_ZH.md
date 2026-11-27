@@ -279,4 +279,4 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 |---|---|---|---|
 | P1 | 脚本可以在哪个分支上写入 | **已决定（2026 年 11 月 28 日）：** 任何分支，包括默认分支 | — |
 | P2 | 项目何时更换版本 | **已决定（2026 年 11 月 28 日）：** 只在作者明确指示时。没有任何东西会自行更新 | — |
-| P3 | 拉取请求模板 | 不在 `.github/` 下安装任何东西。正文取自技能 `team-protocol` 内的模板，任务的正文由检查工具生成。设计见 `docs/task-workflow_ZH.md` 第 6 节 | 在 `.github/` 下放一个默认模板 |
+| P3 | 拉取请求模板 | **已决定（2026 年 11 月 28 日）：** 不在 `.github/` 下安装拉取请求模板。正文取自技能 `team-protocol` 内的模板，任务的正文由检查工具生成（`docs/task-workflow_ZH.md` 的 W6） | — |

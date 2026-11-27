@@ -279,4 +279,4 @@ The tests run on a small fixture project, built fresh for each case.
 |---|---|---|---|
 | P1 | Which branch the script may write on | **Decided, 28 Nov 2026:** any branch, the default branch included | — |
 | P2 | When a project changes version | **Decided, 28 Nov 2026:** only on the author's explicit instruction. Nothing updates by itself | — |
-| P3 | Pull-request templates | Nothing is installed under `.github/`. The bodies come from templates inside the skill `team-protocol`, and a task's body is produced by the check tool. The design is Section 6 of `docs/task-workflow.md` | One default template under `.github/` |
+| P3 | Pull-request templates | **Decided, 28 Nov 2026:** no pull-request template is installed under `.github/`. The bodies come from templates inside the skill `team-protocol`, and a task's body is produced by the check tool (W6 of `docs/task-workflow.md`) | — |

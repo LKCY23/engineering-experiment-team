@@ -87,7 +87,7 @@ There are three kinds. Each has its own title and its own body.
 | Records | The Coordinator | `Records: stage 1, task list for approval` | Filled from a template |
 | Deployment | The session that ran the script | `Team: update 0.1.0 to 0.2.0` | Filled from a template, with the script's own output |
 
-The three templates are files of the skill `team-protocol`. Nothing is installed under `.github/`, so a pull request that the author opens by hand is not pre-filled.
+The three templates are files of the skill `team-protocol`. No pull-request template is installed under `.github/`, so a pull request that the author opens by hand is not pre-filled.
 
 Rules for a task's pull request:
 
@@ -458,11 +458,11 @@ Points to confirm:
 
 | # | Point | Design | Alternative |
 |---|---|---|---|
-| W1 | Where the review lives | A file on the task's branch, committed by the Reviewer | A comment on the pull request, outside the repository |
+| W1 | Where the review lives | **Decided, 28 Nov 2026:** a file on the task's branch, committed by the Reviewer. The team-check job of Section 13 reads it | — |
 | W2 | How a task is merged | **Decided, 28 Nov 2026:** squash only, enforced by the repository setting that allows no other merge method | — |
-| W3 | When the pull request is opened | As a draft, at the first push | Only at the hand-over |
+| W3 | When the pull request is opened | **Decided, 28 Nov 2026:** as a draft at the first push; switched to ready the first time the owner says the whole task is done (Section 6) | — |
 | W4 | The Coordinator's records | A `records` branch, merged by a records pull request at the times of Section 8 | Depends on decision 8 |
-| W6 | The bodies of pull requests | Three kinds, as in Section 6. A task's body is produced by the check tool. Nothing is installed under `.github/` | One default template under `.github/`, which pre-fills every pull request |
+| W6 | The bodies of pull requests | **Decided, 28 Nov 2026:** three kinds, as in Section 6. A task's body is produced by the check tool. No pull-request template is installed under `.github/` | — |
 | W5 | Pushing to the project's own remote | **Decided, 28 Nov 2026:** pushing a task's branch there and opening its pull request are part of the workflow, not a crossing of the machine's boundary. Any other remote is | — |
 | W7 | The transcripts of sessions | **Dropped, 28 Nov 2026:** not archived. The records hold everything that matters, and the app keeps its own history for 30 days by default | — |
 | W8 | The remote branch of a merged task | **Decided, 28 Nov 2026:** deleted by the hosting service at the merge, a repository setting that the author turns on | — |
