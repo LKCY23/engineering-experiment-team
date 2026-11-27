@@ -1,9 +1,9 @@
 # The learning loop
 
-> **Draft 0.3, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.2: L2 is decided: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks (Section 9). Every point is now decided. Draft 0.2 had decided L1, L3 and L4.
+> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since draft 0.3: accepted as it stood. No decision is open. Draft 0.3 had decided L2: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks.
 > The complete design for decision 11 of `docs/DESIGN.md`: how the team learns from its own work, within a project and across projects, and what keeps that learning from going wrong. It replaces the details of Section 7.5 of the design. Nothing here is built yet.
-> Section 11 lists the points to confirm.
+> Section 11 lists the decisions.
 > The Chinese version is `docs/learning_ZH.md`, section for section and table for table.
 
 ## 1. What this is
@@ -208,7 +208,7 @@ Claude Code's own memory mechanisms are not used for learning:
 | 3 | With auto memory off, no role's session reads or writes Claude Code's memory files | The author removes the memory folder of the project, and the trial checks again |
 | 4 | In sessions of the desktop app, Claude Code adds what the SessionStart and SubagentStart hooks print to the context, and runs SessionStart after compaction | The trial checks it. If it fails, the block in `CLAUDE.md` tells each role to run `check.py --lessons` again after compaction |
 
-## 11. Points to confirm
+## 11. Decisions
 
 | # | Point | Design | Alternative |
 |---|---|---|---|

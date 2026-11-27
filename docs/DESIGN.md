@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.6, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.5: in Section 7.5, a lesson takes effect when the records pull request merges and reaches each role through `role.py set` and two hooks; Section 4.3 lists the lessons hook. Version 0.5 had made Section 7.5 a summary of the learning design, `docs/learning.md`.
+> **Version 0.7, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.6: decision 11 is decided, with the learning design, `docs/learning.md`, accepted. Version 0.6 had said in Section 7.5 how the lessons reach each role, and added the lessons hook to Section 4.3.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -610,7 +610,7 @@ The fixture project is a small, real experiment with a known answer, so that a w
 | 8 | One writer for both logs | **Decided, 28 Nov 2026:** the Coordinator. A role sends the entry text and waits for its number before it acts | — |
 | 9 | The mathematics plugin `math-proof` | **Decided, 28 Nov 2026:** part of the Reviewer's mathematics configuration. The hand-over carries the command line, and the Reviewer runs it as a separate process | — |
 | 10 | A Chinese version of this design | **Decided, 28 Nov 2026:** `docs/DESIGN_ZH.md`, kept in step with this file | — |
-| 11 | Role memory and lessons | **Proposed:** lessons files in a bounded learning loop, in place of Claude Code's memory. The full design is `docs/learning.md`, for review | No lessons at all, so that every session starts only from its role file and the records |
+| 11 | Role memory and lessons | **Decided, 28 Nov 2026:** lessons files in a bounded learning loop; Claude Code's memory is not used. The full design is `docs/learning.md`, accepted | — |
 | 12 | Model and effort per role | **Decided, 28 Nov 2026:** every role starts at the account's default model at the effort `high`, nothing ever runs below its default, defaults are only raised, and only the author changes them. The full design is `docs/models.md`, accepted | — |
 | 13 | Changes in this repository | **Decided, 28 Nov 2026:** `main` protected from the start of building, every change by a pull request that the author merges, CI for the team's own tests, and requests from projects filed as issues after the author's approval. The full design is `docs/maintenance.md`, accepted | — |
 | 14 | When a role must use a fresh worker for a check | **Decided, 28 Nov 2026:** before every hand-over, as the inner check of the checking protocol | — |

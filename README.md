@@ -12,6 +12,6 @@ A team of Claude Code agents for planning, building, running and checking engine
 | [Maintenance](docs/maintenance.md) | Accepted |
 | [Deployment](docs/deployment.md) | Draft |
 | [Task workflow](docs/task-workflow.md) | Draft |
-| [Learning loop](docs/learning.md) | Draft |
+| [Learning loop](docs/learning.md) | Accepted |
 
 Each has a Chinese version beside it, with `_ZH` in its name. No agent is defined here yet.
