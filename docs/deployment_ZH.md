@@ -1,7 +1,7 @@
 # 部署
 
-> **草稿 0.8，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
-> 相对 0.7 的变化：根据学习设计的 L2，由钩子 `lessons.py` 送达经验，设置片段为 SessionStart 和 SubagentStart 注册它；首次部署时，把项目自动记忆中的笔记移入 `CLAUDE.md`。草稿 0.7 曾增加开关 `learning` 并关闭自动记忆。
+> **草稿 0.9，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
+> 相对 0.8 的变化：项目映射的 `commands` 字段以 `launch` 列出只允许在启动工作树中运行的命令，取代 `main_folder_only`（任务流程第 10 节）。草稿 0.8 曾加入经验钩子。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出需要确认的事项。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -71,7 +71,7 @@ VERSION        CHANGELOG.md
 | `github_identity` | 各代理如何登录 GitHub：`single` 为作者自己的账号，`machine` 为机器账号（任务流程第 13.4 节） |
 | `author_account`、`machine_account` | GitHub 登录名。机器账号只在 `machine` 模式下使用 |
 | `ci_tests` | 供 CI 使用的命令，运行那些既不需要许可证、也不需要 git 之外数据的测试 |
-| `commands` | `main_folder_only`：只允许在主文件夹、默认分支上运行的命令，例如向计算主机同步。`never`：始终被拒绝的命令 |
+| `commands` | `launch`：启动运行或向计算主机发送代码的命令，只允许在检出干净、且正是固定提交的启动工作树中运行（任务流程第 10 节）。`never`：始终被拒绝的命令 |
 | `default_branch` | 拉取请求合并进去的分支 |
 | `remote` | 项目自己的远端，任务分支推送到这里。其他任何远端都在本机边界之外 |
 | `team_repository` | GitHub 上的团队仓库，写作 `owner/name`。协调者唯一可以在其中做事的其他仓库：打开一项已批准请求的议题 |
@@ -125,7 +125,7 @@ VERSION        CHANGELOG.md
   "author_account": "",
   "machine_account": "",
   "ci_tests": "",
-  "commands": {"main_folder_only": [], "never": []},
+  "commands": {"launch": [], "never": []},
   "default_branch": "main",
   "remote": "origin",
   "team_repository": "",

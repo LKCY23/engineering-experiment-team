@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.8, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.7: a session's role is kept under the session's id, not in its folder (Section 4.3; task workflow, Section 3), and Section 13 gains assumption 13. Version 0.7 had recorded decision 11.
+> **Version 0.9, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.8: the Experimenter launches each run from a launch worktree at the commit the Reviewer passed, no longer from the main folder (Sections 4.2, 4.3 and 5; task workflow, Section 10). Version 0.8 had kept a session's role under its session id.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -123,7 +123,7 @@ Every role has one session, and there are no parallel copies of a role. The sess
 |---|---|---|
 | Coordinator | The session the author talks to. Started with the skill `/team-coordinate`, or with `claude --agent coordinator` | By the author |
 | Developer | Its own worktree, on the branch of the task in hand | By the Coordinator, when a stage has code tasks |
-| Experimenter | The project's main folder, on merged code | By the Coordinator, when a stage has runs |
+| Experimenter | Its own worktree for configurations; for each launch, a launch worktree at the pinned commit (task workflow, Section 10) | By the Coordinator, when a stage has runs |
 | Reviewer | Its own worktree, on a clean checkout of the branch under review | By the Coordinator, with the first review request |
 | Mathematician, Librarian, Analyst | Each in its own worktree, writing only its own folders | By the Coordinator, when first needed |
 
@@ -148,7 +148,7 @@ The hooks, each a short script:
 | Write guard | An edit outside the folders the project map gives the role, or outside the `may_write` list of the brief | The subagent's type; for a session, the role it set with `role.py set`, kept under its session id |
 | Sealed guard | Reading or naming a path the project map lists as sealed | Applies to everyone |
 | Managed-file guard | An edit to a deployed file, the project map or the lock | Applies to everyone |
-| Command guard | Commands the project map lists, for example the sync script outside the main folder, or a push to the default branch | Role and folder |
+| Command guard | Commands the project map lists, for example a launch command outside a launch worktree at the pinned commit, or a push to the default branch | Role and folder |
 | Lessons hook | Nothing. It puts the role's lessons into the context after compaction or resume, and into each worker at its start (`docs/learning.md`, Section 9) | The session's role; the worker's type |
 
 A hook is a seat belt against drift. It does not stop a determined shell command. The control that holds is the check of changed files at review (Section 8), followed by the required checks of CI and, for a reserved pull request, the author's merge.
@@ -232,7 +232,7 @@ A fourth file, `inner-<n>.md`, holds the findings of the owner's fresh worker (S
 | Chain | Steps, in order |
 |---|---|
 | Code | The Coordinator writes the brief, and the Reviewer adds its checks. The Mathematician or the Librarian supplies a specification or a card if the task needs one. The Developer builds, has a fresh worker of its role check the work, and hands over. The Reviewer reviews. GitHub merges, or the author when the pull request is reserved. The Coordinator closes |
-| Run | The Coordinator opens the experiment-log section. The Experimenter freezes the configuration and makes a pilot run, and the Reviewer checks both before launch. The Experimenter then launches from merged code, watches and pulls. The Analyst writes the note. The Reviewer checks the numbers. The Coordinator proposes what follows. The author accepts |
+| Run | The Coordinator opens the experiment-log section. The Experimenter freezes the configuration and makes a pilot run, and the Reviewer checks both before launch. The Experimenter then launches from a launch worktree at the commit the Reviewer passed, watches and pulls. The Analyst writes the note. The Reviewer checks the numbers. The Coordinator proposes what follows. The author accepts |
 | Mathematics | The Coordinator states the question. The Mathematician writes the item, and a fresh worker of its role checks it line by line. The Reviewer checks it in its mathematics configuration. Reference values become tests. Anything that enters the paper goes to the author |
 | Literature | A role asks through the Coordinator. The Librarian answers with a source for each statement, or says that it could not be found |
 
@@ -528,7 +528,7 @@ The script makes no commit, pushes nothing, reads no data and uses no network. T
   },
   "sealed": [],
   "guarded": ["team/project.json", "team/deploy-lock.json"],
-  "commands": {"main_folder_only": [], "never": []},
+  "commands": {"launch": [], "never": []},
   "code_skill": "research-engineering-code"
 }
 ```

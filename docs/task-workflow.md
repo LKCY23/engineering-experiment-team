@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Draft 0.9, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.8: brought into step with the accepted learning and maintenance designs. The Coordinator's records include the lessons and the requests to the team; an owner's and the Reviewer's first step is setting the role, which also gives them their lessons; after a pass nobody holds the branch. W12 is new: a run is launched only from a clean main folder. Draft 0.8 had kept a session's role under its session id.
+> **Draft 0.10, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.9: W12 is decided. A run executes exactly the commit the Reviewer passed, is launched from a launch worktree that nobody edits, and its record proves it (Section 10). The Experimenter no longer works in the main folder. Draft 0.9 had brought the workflow into step with the learning and maintenance designs.
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the points to confirm.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -36,13 +36,13 @@ Because the work and these four records travel on one branch, merging the pull r
 |---|---|---|
 | Coordinator | Its own worktree | `records`, a long-lived branch for the board and the logs |
 | Developer, Mathematician, Librarian, Analyst | Each its own worktree | The branch of the task in hand |
-| Experimenter | Its own worktree for configuration tasks. The main folder, on the default branch, to launch runs | The task's branch; the default branch |
+| Experimenter | Its own worktree for configuration tasks. For each launch, a launch worktree, detached at the pinned commit (Section 10) | The task's branch; none in a launch worktree |
 | Reviewer | Its own worktree | None of its own. A detached checkout of the tip of the branch under review |
 | A worker that writes | Its own worktree | Section 9 |
 
 git lets a branch be checked out in one worktree only. So the Reviewer works on a detached checkout and pushes its review commit to the task's branch, and the owner pulls before its next round.
 
-Each session says who it is with one command when it takes up a task: `python3 .claude/team/role.py set <role> <task id>`. The role belongs to the session, not to the folder, because several sessions can work in one folder: the Experimenter and the author both work in the main folder.
+Each session says who it is with one command when it takes up a task: `python3 .claude/team/role.py set <role> <task id>`. The role belongs to the session, not to the folder, because more than one session can work in one folder: a sub-session can be started in its role's folder, and the author can open a session in any folder.
 
 | Point | Rule |
 |---|---|
@@ -214,7 +214,16 @@ Every kind uses the same unit. What differs is what the branch carries besides t
 | Mathematics | Mathematician | The item under `math/` |
 | Method card | Librarian | The card under `references/` |
 
-The runs themselves are launched from the default branch, in the main folder, and never from a task's branch. The author may work in the main folder too, so before it allows a command that only the main folder may run, the command guard confirms that the folder is at the tip of the default branch, as the remote has it, and holds no uncommitted change to a tracked file (W12). Otherwise a run could use code that is not merged, and its run record would name a commit that is not the code that ran.
+A run must execute exactly the code and configurations that the Reviewer passed, nothing may change them while the run is active, and the run's record must prove both (W12):
+
+| Part | Rule |
+|---|---|
+| Pin | The commit that runs is the merge commit of the pre-launch task. `check.py --launch <task id>` finds it and confirms that its code and configurations are identical to those of the commit that the pre-launch review passed. If another merge changed them in between, nothing is launched, and the Coordinator sends the task back for a new pilot |
+| Snapshot | Runs are launched only from a launch worktree: checked out at the pinned commit, detached, prepared by the project's set-up command, which also links the data, and edited by nobody. Never from the main folder, and never from a task's branch |
+| Prove | The run record names the commit and the code hash. In the review after the runs, the Reviewer computes the hash again from the commit's files and compares |
+| The compute host | Its code does not change while a run from it is active: the project's sync tool refuses to send code meanwhile |
+| Seat belt | The command guard allows the commands that the project map lists under `launch` only in a launch worktree whose checkout is clean and is the pinned commit |
+| Afterwards | The run data is pulled into the launch worktree. What git tracks reaches the default branch through the task "Runs, afterwards"; what git ignores is copied, with checksums, to the project's run paths in the main folder. Then the launch worktree is closed (Section 12) |
 
 ## 11. Other paths
 
@@ -239,6 +248,7 @@ The runs themselves are launched from the default branch, in the main folder, an
 | A worker that is a subagent | Claude Code | Its piece is merged into the task's branch, or its attempt is given up. If it changed nothing, Claude Code has already removed it |
 | A worker that is a sub-session | The app | The same |
 | A role's session | The app | The role holds no open task and the coming work does not need it |
+| A launch | The Experimenter | Its runs have ended, their data is kept as in Section 12.4, and the task "Runs, afterwards" is merged |
 | Nobody: a leftover | Either | As soon as it is found. Examples: a worktree the app kept after archiving because it held uncommitted changes; one left by a subagent that stopped halfway |
 
 Two tests decide "ready":
@@ -275,7 +285,7 @@ Four groups, each with one place.
 |---|---|---|---|
 | 1. The work and its task records | Code, tests, configurations, mathematics items, method cards, stage notes, tables and figures with their scripts. The brief, the inner checks, the reports and the reviews. Evidence, which is written inside the report | The default branch, through the task's pull request | At the merge |
 | 2. The team's own records | The board, the two logs, change requests, delegations. Each role's lessons, and the requests to the team. The records of a dropped task | The default branch, through the Coordinator's records pull request | At each gate |
-| 3. Run data | Run records and raw outputs | The project's `runs` and `results` paths, in the main folder. Tracked, or listed with checksums where the project keeps them outside git | After the runs are pulled |
+| 3. Run data | Run records and raw outputs | What git tracks: the default branch, through the task "Runs, afterwards". What git ignores: the project's run paths in the main folder, with checksums | After the runs are pulled |
 | 4. Dropped and replaced work | The code of a dropped task. Files that were replaced | Dropped code: its closed pull request, which keeps its commits after the branch is deleted. Replaced files: `archive/` | When a task is dropped; at the replacement |
 
 ### 12.5 Runtime files
@@ -309,6 +319,7 @@ Four groups, each with one place.
 | A worker's piece is merged into the task's branch, or given up | That worker's | The role's session |
 | A task's pull request is merged | The task's workers'. The role's own worktree stays: it deletes the task's local branch, empties `.scratch/`, and moves to its next task | The Coordinator tells the owner |
 | A task is dropped | The same, after its pull request is closed | The Coordinator |
+| A launch's runs have ended and the task "Runs, afterwards" is merged | The launch worktree | The Experimenter |
 | The close of a stage | Every worktree. Sessions that the next stage does not need are archived by the author | The Coordinator |
 | The app reports a kept or idle worktree | That one | The Coordinator |
 
@@ -421,7 +432,7 @@ The author changes these on GitHub; no agent may.
 |---|---|
 | A role writes only its own folders, the task's `may_write`, and the task folder | The write guard, from the role of the calling session and the brief's header; then check 2 below |
 | A session's role is the one it set | The command guard records it (Section 3). The managed-file guard refuses edits to the markers, and the command guard refuses commands that name their folder |
-| A run uses only merged code | The command guard: a command that only the main folder may run is allowed only at the tip of the default branch, with no uncommitted change to a tracked file (Section 10) |
+| A run executes exactly the code the Reviewer passed | `check.py --launch` before the launch; the run record, which the Reviewer checks against the commit; the command guard as a seat belt (Section 10) |
 | In a task folder, only the Reviewer writes `review-*.md`, and only the owner writes `brief.md`, `report-*.md` and `inner-*.md` | The write guard |
 | Only the holder pushes | The command guard refuses a push to a task's branch from a role that is not the holder |
 | Nothing reaches the default branch except by a pull request that passed the required checks | The protection of the default branch (Section 13.6) |
@@ -486,4 +497,4 @@ Points to confirm:
 | W9 | The code of a dropped task | **Dropped, 28 Nov 2026:** no tag. The code stays in the task's closed pull request, which keeps its commits after the branch is deleted | — |
 | W10 | CI and automatic merge | **Decided, 28 Nov 2026:** as in Section 13. GitHub merges a pull request that is not reserved once its checks pass; the author merges a reserved one | — |
 | W11 | How the agents sign in to GitHub | **Decided, 28 Nov 2026:** both modes are supported, single account and machine account. The project starts with the single account | — |
-| W12 | The main folder when a run is launched | Proposed: as in Section 10. A command that only the main folder may run is allowed only at the tip of the default branch, with no uncommitted change to a tracked file | Only uncommitted changes to code, configurations and data block it, so that the author's other notes do not |
+| W12 | What a run is launched from | **Decided, 28 Nov 2026:** pin, snapshot, prove, as in Section 10. The merge commit of the pre-launch task runs, from a launch worktree that nobody edits, and the Reviewer checks the code hash against it. The main folder is not used for runs | — |

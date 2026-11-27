@@ -1,7 +1,7 @@
 # Deployment
 
-> **Draft 0.8, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.7: from L2 of the learning design, a hook, `lessons.py`, delivers the lessons, and the settings fragment registers it for SessionStart and SubagentStart; the first deployment moves the project's auto-memory notes into `CLAUDE.md`. Draft 0.7 had added the switch `learning` and turned auto memory off.
+> **Draft 0.9, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.8: the project map's `commands` field lists `launch`, the commands allowed only in a launch worktree, in place of `main_folder_only` (task workflow, Section 10). Draft 0.8 had added the lessons hook.
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the points to confirm.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -71,7 +71,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `github_identity` | How the agents sign in to GitHub: `single`, the author's own account, or `machine`, a machine account (task workflow, Section 13.4) |
 | `author_account`, `machine_account` | The GitHub login names. The machine account is used only in `machine` mode |
 | `ci_tests` | The command that runs, for CI, the tests that need no licence and no data outside git |
-| `commands` | `main_folder_only`: commands allowed only in the main folder on the default branch, such as a sync to a compute host. `never`: commands that are always refused |
+| `commands` | `launch`: the commands that launch runs or send code to a compute host, allowed only in a launch worktree whose checkout is clean and is the pinned commit (task workflow, Section 10). `never`: commands that are always refused |
 | `default_branch` | The branch that pull requests go into |
 | `remote` | The project's own remote, to which task branches are pushed. Any other remote is outside the machine's boundary |
 | `team_repository` | The team repository on GitHub, as `owner/name`. The only other repository in which the Coordinator may do anything: open the issue of an approved request |
@@ -125,7 +125,7 @@ At installation the script drafts this file. It looks for files the project alre
   "author_account": "",
   "machine_account": "",
   "ci_tests": "",
-  "commands": {"main_folder_only": [], "never": []},
+  "commands": {"launch": [], "never": []},
   "default_branch": "main",
   "remote": "origin",
   "team_repository": "",
