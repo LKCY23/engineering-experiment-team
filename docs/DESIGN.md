@@ -365,7 +365,7 @@ Every file a role writes begins with:
 
 ```
 ---
-type: brief | inner | report | review | audit | note | math | card | answer | change
+type: brief | inner | report | review | audit | note | math | card | answer | change | request
 id: S1-T3
 role: developer
 date: 2026-11-27
@@ -392,6 +392,7 @@ Paths are defaults. The project map can point any of them at a file the project 
 | Board | `team/board.md` | Coordinator only | Work item | At every change of a task's state | The check tool, against the task folders |
 | Task folder | `team/tasks/<id>/` | Brief: Coordinator. Inner check: the owner's fresh worker. Report: owner. Review: Reviewer | Work item | Section 5 | The check tool: complete before "passed" |
 | Change request | `team/changes/C-<n>.md` | Coordinator | Work item | Section 6.3 | Author |
+| Request to the team | `team/requests/TR-<n>.md` | Coordinator | Work item | When a role proposes a change to the team (maintenance design, Section 3) | Author, at the stage review |
 | Mathematics item | `math/M-<n>-<name>/` | Mathematician | Knowledge | On a question from the Coordinator | A fresh worker of the Mathematician's role, then the Reviewer; the author for what enters the paper |
 | Reference index and cards | `references/index.md`, `references/cards/<key>.md` | Librarian | Knowledge | Before a method from the literature is built | Reviewer, when the method is reviewed |
 | Literature answers | `references/answers/Q-<n>.md` | Librarian | Knowledge | On a question | The asking role |

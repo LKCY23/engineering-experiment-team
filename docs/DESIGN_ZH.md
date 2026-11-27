@@ -365,7 +365,7 @@ Not checked: 本次审查没有覆盖的内容
 
 ```
 ---
-type: brief | inner | report | review | audit | note | math | card | answer | change
+type: brief | inner | report | review | audit | note | math | card | answer | change | request
 id: S1-T3
 role: developer
 date: 2026-11-27
@@ -392,6 +392,7 @@ ai-drafted: true
 | 看板 | `team/board.md` | 仅协调者 | 工作项 | 任务状态每次变化时 | 检查工具，对照任务文件夹 |
 | 任务文件夹 | `team/tasks/<id>/` | 任务书：协调者。内部检查：负责人的全新工作单元。报告：负责人。审查意见：审查者 | 工作项 | 第 5 节 | 检查工具：在"通过"之前必须完整 |
 | 变更请求 | `team/changes/C-<n>.md` | 协调者 | 工作项 | 第 6.3 节 | 作者 |
+| 给团队的请求 | `team/requests/TR-<n>.md` | 协调者 | 工作项 | 角色提议改动团队时（维护设计第 3 节） | 作者，在阶段复核时 |
 | 数学条目 | `math/M-<n>-<name>/` | 数学家 | 知识 | 应协调者提出的问题 | 与数学家同一角色的全新工作单元，然后是审查者；进入论文的内容由作者检查 |
 | 参考文献索引与卡片 | `references/index.md`、`references/cards/<key>.md` | 文献管理员 | 知识 | 在构建取自文献的方法之前 | 审查者，在审查该方法时 |
 | 文献回答 | `references/answers/Q-<n>.md` | 文献管理员 | 知识 | 应问题而写 | 提问的角色 |

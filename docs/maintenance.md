@@ -1,6 +1,7 @@
 # Maintaining the team repository
 
-> **Draft 0.1, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> **Draft 0.2, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.1: Section 3 now designs requests from projects in full. They are written in the project, approved by the author at the stage review, and only then filed as issues, with generic content only. Projects update only to tagged releases, read from git (T2).
 > The complete design for decision 13 of `docs/DESIGN.md`: how the team repository itself is changed, tested, versioned and kept current. Nothing here is built yet.
 > Section 11 lists the points to confirm.
 > The Chinese version is `docs/maintenance_ZH.md`, section for section and table for table.
@@ -19,23 +20,115 @@ Every change to the team repository changes the team's rules for every project t
 
 ## 3. Where changes come from
 
-| Source | Example |
+### 3.1 Sources
+
+| Source | Example | How it reaches the team repository |
+|---|---|---|
+| The author | A new rule, a new role, a changed procedure | The author asks the maintainer, who opens the issue |
+| A change in Claude Code | A renamed field of the role files, a new hook event, a changed limit | The maintainer opens the issue (Section 8) |
+| A project | A lesson with the scope `team`; a fault in a team file; a role's proposal for a better procedure | A request, as in Sections 3.2 to 3.8 |
+
+Every change starts as one issue in the team repository, labelled by its kind: `author`, `claude-code`, `lesson`, `fault` or `improvement`.
+
+### 3.2 A request from a project, in short
+
+A request is written in the project, approved by the author, and only then filed as an issue in the team repository. The issue holds only the generic part; the evidence stays in the project.
+
+| # | Step | Who | When |
+|---|---|---|---|
+| 1 | Propose | A role, to the Coordinator | When it finds a fault in a team file, or when it proposes a lesson with the scope `team` |
+| 2 | Draft | Coordinator | Writes the request file in the project (Section 3.3) |
+| 3 | Approve | Author | At the stage review. A fault that blocks work is brought to the author at once, as a decision request |
+| 4 | File | Coordinator | Opens the issue from the approved request, and records its number |
+| 5 | Settle | Maintainer and author | Take it up as a change, or close it with a reason (Section 3.6) |
+| 6 | Close in the project | Coordinator | At the next update of the team, from the release notes |
+
+### 3.3 The request file
+
+In the project, `team/requests/TR-<number>.md`, written only by the Coordinator, as one of its records. It has two parts: the issue, exactly as it will be filed, and the evidence, which stays in the project.
+
+```
+---
+type: request
+id: TR-3
+kind: lesson
+status: drafted
+source: L-reviewer-3
+team_version: 0.2.0
+issue:
+---
+
+## Issue
+
+Title:     Code review: compare one day built by hand with the loader's output
+Concerns:  agents/reviewer.md; skills/team-review-code
+What:      In a code review of a data loader, a day built by hand from the raw
+           file showed a defect that every test had missed.
+Change:    Add this comparison to the standing list of the code configuration.
+Evidence:  project p1, team/requests/TR-3.md, commit 4f2c9e1
+
+## Evidence
+
+The review, the finding and the commits in this project that show it.
+```
+
+| Status | Meaning | Set by |
+|---|---|---|
+| `drafted` | Written, waiting for the stage review | Coordinator |
+| `approved` | The author approved filing it. The log entry quotes the author's words | Coordinator, after the review |
+| `withheld` | The author decided not to file it | Coordinator, after the review |
+| `filed` | The issue exists; its number is in the header | Coordinator |
+| `released` | A release of the team contains the change; the version is noted | Coordinator, at the update |
+| `declined` | The team repository closed the issue without a change; the reason is noted | Coordinator, at the update |
+
+Request ids are never reused. Only `status` and `issue` in the header change; once a request is approved, its two parts are not rewritten.
+
+### 3.4 What an issue may contain
+
+The issue goes to a different repository, which holds no research. Its text describes the problem only in terms of the team's own parts.
+
+| May contain | Must not contain |
 |---|---|
-| The author | A new rule, a new role, a changed procedure |
-| A promoted lesson | A lesson with the scope `team`, from a project |
-| A fault | A hook that blocks legitimate work, a check that misses a broken case, a deployment that fails |
-| A change in Claude Code | A renamed field of the role files, a new hook event, a changed limit |
+| The team's files, sections, roles, protocol steps, hooks and checks | Data, results, numbers from runs |
+| The team version | The research question, the methods under study, or any text of the plan or the paper |
+| A generic description of what happened and what should change | Copies of project files, logs or outputs |
+| A reference to the evidence: the project's label, the request file and a commit | The project's repository name. The project map gives a short label instead |
 
-Each request is one issue in the team repository on GitHub, with one label for its source: `author`, `lesson`, `fault` or `claude-code`. The issue says:
+At the stage review the author reads the issue part against this table before approving it; the list shows the issue part in full.
+
+### 3.5 Filing
+
+The Coordinator files exactly the issue part of an approved request:
 
 ```
-Source:    the project, the team version, and the task, lesson or finding it comes from
-What:      what happened, or what is wanted
-Evidence:  the files, reviews or runs that show it
-Proposed:  the change, and the files it touches
+python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file -
 ```
 
-A project's Coordinator opens such an issue at the close of a stage, for each promoted lesson and each fault. The project map names the team repository, and the command guard allows `gh issue create` there and nothing else.
+It then writes the issue's number into the request file, sets its status to `filed`, and logs it.
+
+| Held by | Rule |
+|---|---|
+| The command guard | Allows `gh issue create` on the team repository only for the Coordinator, only with `--request` naming a request whose status is `approved`, and only once per request. Refuses every other command on the team repository: comments, edits, closing, pushes and pull requests |
+| `check.py --issue-body` | Prints only the issue part. As a simple screen, it refuses an issue part that names a path outside the team's files, or holds anything that looks like data: tables of numbers, run ids, file contents |
+| `team check` | Every request is in a valid status; every `filed` request has an issue number and an approval in the log; no two requests share an issue |
+
+### 3.6 Settling an issue in the team repository
+
+| Outcome | Who | How |
+|---|---|---|
+| Taken up | Maintainer, with the author | A branch and a pull request as in Section 4. The pull request closes the issue when the author merges it |
+| Declined | Author | The maintainer closes the issue with the reason |
+| Duplicate | Maintainer | Closed, with a link to the issue it repeats |
+
+At each release the maintainer reviews every open issue: taken up, kept, or closed with a reason (Section 9).
+
+### 3.7 How the project learns the outcome
+
+The project never reads the team repository. The outcome arrives with the next update of the team: the release notes list the issues that each release closed, with their outcome. At that update the Coordinator sets the status of each request to `released` or `declined`. A request that is still `filed` after an update is still open in the team repository.
+
+### 3.8 Machine-account mode
+
+In `machine` mode the machine account needs access to the team repository to open issues, so the author adds it there as a collaborator too. Its write access there is then held back by the command guard alone.
 
 ## 4. Branches and pull requests
 
@@ -72,8 +165,8 @@ Migration:  the note, for a major change
 | Point | Rule |
 |---|---|
 | The number | Three parts, as in Section 8 of the deployment design: a change of wording; a new ability that leaves the records unchanged; a change of a record format or a rule |
-| A release | After the merge the maintainer tags the merge commit `v<version>`, and turns the `CHANGELOG.md` entry into the release notes |
-| What a project may update to | Tagged releases only. The lock names the tag and its commit |
+| A release | After the merge the maintainer tags the merge commit `v<version>`, and turns the `CHANGELOG.md` entry into the release notes. The notes list every issue closed since the last release, with its outcome: released or declined |
+| What a project may update to | Tagged releases only. `deploy.py` reads the files of the tag from git, never from the working folder, and the lock names the tag and its commit |
 | A major release | Carries a migration note, `migrations/<from>-to-<to>.md`, with the steps for a project. `deploy.py update` refuses to cross a major version without `--migrate`, and shows the note |
 
 ## 7. Documents and decisions
@@ -115,5 +208,5 @@ From step 3 on, every change follows this document.
 
 | # | Point | Design | Alternative |
 |---|---|---|---|
-| T1 | Requests are issues in the team repository, which a project's Coordinator may also open | As in Section 3. It widens the exception in the decision rights, which so far covers only the project's own remote, to opening issues in the team repository | Only the author opens issues; a project's Coordinator lists its requests in the stage report |
-| T2 | Projects update only to tagged releases | As in Section 6 | Any commit of `main` |
+| T1 | How requests from a project reach the team repository | Section 3: written in the project, approved by the author at the stage review, filed as an issue with generic content only | Only the author opens issues |
+| T2 | What a project may update to | **Decided, 28 Nov 2026:** tagged releases only, read from git | — |

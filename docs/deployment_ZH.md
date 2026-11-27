@@ -1,7 +1,7 @@
 # 部署
 
-> **草稿 0.4，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
-> 相对 0.3 的变化：部署 CI 工作流，在机器账号模式下还部署一个 CODEOWNERS 文本块。项目映射增加了保留路径、GitHub 身份和 CI 测试的字段。草稿 0.3 曾让脚本可以在任何分支上工作。
+> **草稿 0.5，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
+> 相对 0.4 的变化：脚本从 git 中读取某个发布标签的文件，绝不从工作文件夹读取，项目只更新到打了标签的发布版本（维护设计的 T2）。项目映射增加了团队仓库和项目标签两个字段。草稿 0.4 曾加入 CI 工作流和 CODEOWNERS 文本块。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出需要确认的事项。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -73,6 +73,8 @@ VERSION        CHANGELOG.md
 | `commands` | `main_folder_only`：只允许在主文件夹、默认分支上运行的命令，例如向计算主机同步。`never`：始终被拒绝的命令 |
 | `default_branch` | 拉取请求合并进去的分支 |
 | `remote` | 项目自己的远端，任务分支推送到这里。其他任何远端都在本机边界之外 |
+| `team_repository` | GitHub 上的团队仓库，写作 `owner/name`。协调者唯一可以在其中做事的其他仓库：打开一项已批准请求的议题 |
+| `project_label` | 在团队仓库的议题中用来称呼本项目的简短标签，代替项目的仓库名 |
 | `setup` | 为一个新工作树做准备的命令：它的环境以及指向数据的链接。在创建工作树时运行 |
 | `code_skill` | 开发者在改动实验代码之前要加载的技能（如果项目有的话） |
 | `tools` | 外部工具的路径，例如 `math-proof` 插件所在的文件夹 |
@@ -122,6 +124,8 @@ VERSION        CHANGELOG.md
   "commands": {"main_folder_only": [], "never": []},
   "default_branch": "main",
   "remote": "origin",
+  "team_repository": "",
+  "project_label": "",
   "setup": "",
   "code_skill": "",
   "tools": {"math_proof": ""}
@@ -136,8 +140,8 @@ VERSION        CHANGELOG.md
 
 | 字段 | 内容 |
 |---|---|
-| `team_version` | 当时 `VERSION` 的内容 |
-| `source_commit` | 文件复制自本仓库的哪个提交 |
+| `team_version`、`source_tag` | 发布版本：其版本号，以及读取文件所用的标签 |
+| `source_commit` | 该标签所指向的提交 |
 | `deployed_on` | 日期 |
 | `files` | 团队的每个文件的路径和 SHA-256 校验和 |
 | `settings_entries` | 脚本添加到 `.claude/settings.json` 中的钩子条目和权限规则，逐字记录 |
@@ -146,6 +150,7 @@ VERSION        CHANGELOG.md
 ```json
 {
   "team_version": "0.1.0",
+  "source_tag": "v0.1.0",
   "source_commit": "4f2c9e1",
   "deployed_on": "2026-12-01",
   "files": {
@@ -202,7 +207,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | # | 条件 | 原因 |
 |---|---|---|
 | 1 | 项目是一个 git 仓库 | 副本必须被提交 |
-| 2 | 本仓库处于一个干净的提交上 | 这样锁文件才能写明文件来自哪个提交 |
+| 2 | 所指定的发布标签存在于本仓库中 | 文件从 git 中该标签读取，绝不从工作文件夹读取，因此文件夹处于什么状态都无关紧要 |
 | 3 | 项目中脚本将要写入的文件没有未提交的改动 | 这样就不会覆盖任何未保存的内容 |
 
 脚本不关心项目在哪个分支上，它也从不提交或推送。在默认分支受保护的项目里，会话在提交之前把这些未提交的文件转到一个新分支上，改动再通过拉取请求进入。
@@ -216,6 +221,8 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | `status` | 重新计算每个校验和并与锁文件比较。报告已部署版本与本仓库版本的对比、团队的文件中被手工改动或缺失的、共享文件中已经不在的团队条目，以及项目映射中的缺口 | 从不。发现差异时以代码 2 结束 |
 | `update` | 替换团队的文件中每一个校验和仍与锁文件一致的。删除新版本不再包含的那些。更换共享文件中团队的条目和文本块。重写锁文件 | 团队的某个文件被手工改动过。它列出这些文件，不作任何改动 |
 | `remove` | 删除团队的文件、共享文件中团队的条目和文本块，以及锁文件。保留项目的所有文件和每一份记录 | 团队的某个文件被手工改动过 |
+
+`install` 和 `update` 接受 `--to <tag>`，用以指定发布版本。没有它时，取最新的发布版本。没有发布标签的提交会被拒绝。
 
 它如何写入：它先算出所有动作。只要有一个被拒绝，就什么都不写。每个文件先写到临时文件名，然后再改名。
 
@@ -234,7 +241,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | 要点 | 规则 |
 |---|---|
 | 版本号 | 三段，写在 `VERSION` 中。第三段在措辞改动时递增。第二段在新增一项不影响记录的能力时递增。第一段在某种记录格式或某条规则改变时递增，此时 `CHANGELOG.md` 说明如何迁移 |
-| 一次部署写明什么 | 版本和提交，记在锁文件中 |
+| 一次部署写明什么 | 发布标签、其版本号及其提交，记在锁文件中 |
 | 项目何时更新 | 只在作者发话时。没有任何东西会自行更新：`update` 只在作者明确指示时运行。协调者可以在阶段关闭时指出已有更新的版本 |
 | 谁批准 | 作者。团队自己的规则属于决策权中的硬性界限，因此安装或更新只在作者发话时进行。在默认分支受保护的项目里，它通过由作者合并的拉取请求进入 |
 | 在项目中发现的改进 | 在本仓库中修改，获得一个版本号，再通过 `update` 回到项目。已部署的文件绝不就地编辑 |
@@ -269,9 +276,10 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | 6 | `update` 到一个去掉一个文件、新增一个文件的版本 | 被去掉的文件不见了，新文件存在，锁文件与之相符 |
 | 7 | `remove` | 团队的文件、条目和文本块一个都没有留下；项目的所有文件和每一份记录都未被触碰 |
 | 8 | 在原本就有设置的项目中先 `install` 再 `remove` | 设置文件与安装之前的状态相同 |
-| 9 | 在本仓库有未提交改动时，运行任何会写入的命令 | 被拒绝 |
+| 9 | `install` 或 `update` 指定了不存在的标签，或指定了没有发布标签的提交 | 被拒绝 |
 | 10 | 更新中途发生拒绝 | 没有任何文件被改动 |
 | 11 | 以 `github_identity` 为 `single` 运行 `install`，再改为 `machine` 并运行 `update` | CODEOWNERS 文本块在 `single` 模式下不存在，在 `machine` 模式下存在，并与 `reserved` 一致 |
+| 12 | 团队仓库的工作文件夹有未提交改动时运行 `update` | 部署的是该标签的文件，不受文件夹影响 |
 
 ## 11. 需要确认的事项
 

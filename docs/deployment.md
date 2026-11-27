@@ -1,7 +1,7 @@
 # Deployment
 
-> **Draft 0.4, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.3: the CI workflow is deployed, and in machine-account mode a CODEOWNERS block too. The project map gains the fields for the reserved paths, the GitHub identity and the CI tests. Draft 0.3 had let the script work on any branch.
+> **Draft 0.5, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.4: the script reads the files of a release tag from git, never from the working folder, and projects update only to tagged releases (T2 of the maintenance design). The project map gains the team repository and a project label. Draft 0.4 had added the CI workflow and the CODEOWNERS block.
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the points to confirm.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -73,6 +73,8 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `commands` | `main_folder_only`: commands allowed only in the main folder on the default branch, such as a sync to a compute host. `never`: commands that are always refused |
 | `default_branch` | The branch that pull requests go into |
 | `remote` | The project's own remote, to which task branches are pushed. Any other remote is outside the machine's boundary |
+| `team_repository` | The team repository on GitHub, as `owner/name`. The only other repository in which the Coordinator may do anything: open the issue of an approved request |
+| `project_label` | A short label that names this project in the team repository's issues, in place of its repository name |
 | `setup` | The command that prepares a fresh worktree: its environment and its links to data. Run when a worktree is created |
 | `code_skill` | The skill a Developer loads before it changes experiment code, if the project has one |
 | `tools` | Paths of outside tools, such as the folder of the `math-proof` plugin |
@@ -122,6 +124,8 @@ At installation the script drafts this file. It looks for files the project alre
   "commands": {"main_folder_only": [], "never": []},
   "default_branch": "main",
   "remote": "origin",
+  "team_repository": "",
+  "project_label": "",
   "setup": "",
   "code_skill": "",
   "tools": {"math_proof": ""}
@@ -136,8 +140,8 @@ Every role may also write the files of its own task folder; that rule is built i
 
 | Field | Content |
 |---|---|
-| `team_version` | The content of `VERSION` at the time |
-| `source_commit` | The commit of this repository the files were copied from |
+| `team_version`, `source_tag` | The release: its version, and the tag the files were read from |
+| `source_commit` | The commit that the tag points to |
 | `deployed_on` | The date |
 | `files` | For each of the team's files, its path and a SHA-256 checksum |
 | `settings_entries` | The hook entries and permission rules the script added to `.claude/settings.json`, word for word |
@@ -146,6 +150,7 @@ Every role may also write the files of its own task folder; that rule is built i
 ```json
 {
   "team_version": "0.1.0",
+  "source_tag": "v0.1.0",
   "source_commit": "4f2c9e1",
   "deployed_on": "2026-12-01",
   "files": {
@@ -202,7 +207,7 @@ Before any command that writes, the script checks three things, and refuses if o
 | # | Condition | Why |
 |---|---|---|
 | 1 | The project is a git repository | The copy must be committed |
-| 2 | This repository is at a clean commit | So that the lock can name the commit the files came from |
+| 2 | The named release tag exists in this repository | The files are read from that tag in git, never from the working folder, so the state of the folder does not matter |
 | 3 | The project has no uncommitted change in a file the script would write | So that nothing unsaved is overwritten |
 
 The script does not care which branch the project is on, and it never commits or pushes. Where the default branch is protected, the session moves the uncommitted files to a new branch before it commits, and the change arrives by a pull request.
@@ -216,6 +221,8 @@ The commands:
 | `status` | Recomputes every checksum and compares it with the lock. Reports the deployed version against this repository's version, any of the team's files that was edited by hand or is missing, any of the team's entries that is gone from a shared file, and gaps in the project map | Never. It ends with code 2 if it found a difference |
 | `update` | Replaces each of the team's files whose checksum still equals the lock. Deletes those that the new version no longer has. Swaps the team's entries and block in the shared files. Rewrites the lock | One of the team's files was edited by hand. It names the files and changes nothing |
 | `remove` | Deletes the team's files, the team's entries and block in the shared files, and the lock. Leaves all of the project's files and every record | One of the team's files was edited by hand |
+
+`install` and `update` take `--to <tag>`, naming the release. Without it they take the newest release. A commit that carries no release tag is refused.
 
 How it writes: it works out every action first. If any one is refused, nothing is written. Each file is written to a temporary name and then renamed.
 
@@ -234,7 +241,7 @@ What it never does:
 | Point | Rule |
 |---|---|
 | Version number | Three parts, in `VERSION`. The third part rises for wording. The second rises for a new ability that leaves the records as they are. The first rises when a record format or a rule changes, and `CHANGELOG.md` then says how to migrate |
-| What a deployment names | The version and the commit, in the lock |
+| What a deployment names | The release tag, its version and its commit, in the lock |
 | When a project updates | Only when the author says so. Nothing updates by itself: `update` is run on the author's explicit instruction. The Coordinator may point out, at the close of a stage, that a newer version exists |
 | Who approves | The author. The team's own rules are a hard limit of the decision rights, so an installation or an update happens only on the author's word. Where the default branch is protected, it arrives by a pull request that the author merges |
 | An improvement found in a project | It is made in this repository, gets a version, and returns to the project by `update`. A deployed file is never edited in place |
@@ -269,9 +276,10 @@ The tests run on a small fixture project, built fresh for each case.
 | 6 | `update` to a version that drops one file and adds another | The dropped file is gone, the new one is present, and the lock matches |
 | 7 | `remove` | None of the team's files, entries or blocks is left; all of the project's files and every record are untouched |
 | 8 | `install`, then `remove`, in a project that had settings before | The settings file equals its state before the installation |
-| 9 | Any writing command while this repository has uncommitted changes | Refused |
+| 9 | `install` or `update` naming a tag that does not exist, or a commit that carries no release tag | Refused |
 | 10 | A refusal in the middle of an update | No file was changed |
 | 11 | `install` with `github_identity` set to `single`, then a change to `machine` and `update` | The CODEOWNERS block is absent in `single` mode, present in `machine` mode, and matches `reserved` |
+| 12 | `update` while the team repository's working folder holds uncommitted changes | The files of the tag are deployed, unaffected by the folder |
 
 ## 11. Points to confirm
 

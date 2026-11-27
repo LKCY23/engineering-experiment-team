@@ -362,6 +362,7 @@ In both modes the command guard refuses the following:
 | `gh api` calls and `gh repo edit` that change settings, protection, rulesets or collaborators | None |
 | `gh auth` commands | None |
 | Setting any of Claude Code's model or effort environment variables in a command | None |
+| Any `gh` command on the team repository | The Coordinator's `gh issue create` for an approved request (maintenance design, Section 3.5) |
 | Pushes to the default branch, and force pushes | None |
 
 Switching from single to machine: an R1 pull request that changes `github_identity`, then `update`, which installs the CODEOWNERS block. The author adds the machine account as a collaborator and changes the protection (Section 13.6).
