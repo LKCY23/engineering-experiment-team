@@ -1,7 +1,7 @@
 # 部署
 
-> **草稿 0.5，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
-> 相对 0.4 的变化：脚本从 git 中读取某个发布标签的文件，绝不从工作文件夹读取，项目只更新到打了标签的发布版本（维护设计的 T2）。项目映射增加了团队仓库和项目标签两个字段。草稿 0.4 曾加入 CI 工作流和 CODEOWNERS 文本块。
+> **草稿 0.6，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
+> 相对 0.5 的变化：经验文件由模板创建，`CLAUDE.md` 中的文本块要求每个角色阅读它们。草稿 0.5 曾让脚本从 git 中读取发布标签。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出需要确认的事项。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -25,7 +25,7 @@ hooks/         write_guard.py  sealed_guard.py  command_guard.py
 ci/            team-ci.yml
 tools/         deploy.py  check.py  role.py
 templates/     project.json  board.md  delegations.md  research-plan.md
-               decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block
+               decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
 VERSION        CHANGELOG.md
 ```
 
@@ -43,6 +43,7 @@ VERSION        CHANGELOG.md
 | `templates/CODEOWNERS.block` | `.github/CODEOWNERS` 中一个带标记的文本块，只在机器账号模式下 | 共享 |
 | `templates/project.json` | `team/project.json` | 项目的 |
 | `templates/board.md`、`templates/delegations.md` | `team/board.md`、`team/delegations.md` | 项目的 |
+| `templates/lessons.md` | 每个角色的 `team/lessons/<role>.md`，以及 `team/lessons/all.md` | 项目的 |
 | `templates/research-plan.md`、`decision-log.md`、`experiment-log.md` | 项目映射所写明的路径 | 项目的 |
 | 由脚本写出 | `team/deploy-lock.json` | 锁文件 |
 
@@ -62,7 +63,7 @@ VERSION        CHANGELOG.md
 
 | 字段 | 含义 |
 |---|---|
-| `paths` | 每种记录存放在哪里：`plan`、`decision_log`、`experiment_log`、`board`、`tasks`、`changes`、`delegations`、`math`、`references`、`configs`、`runs`、`results`、`archive` |
+| `paths` | 每种记录存放在哪里：`plan`、`decision_log`、`experiment_log`、`board`、`tasks`、`changes`、`delegations`、`math`、`references`、`configs`、`runs`、`results`、`lessons`、`requests`、`archive` |
 | `writes` | 每个角色可以写入的路径模式。写入守卫和审查时的检查都读取它 |
 | `sealed` | 任何角色都不得读取的路径模式，例如留出数据 |
 | `guarded` | 除团队的文件之外，任何角色都不得编辑的路径模式 |
@@ -96,6 +97,8 @@ VERSION        CHANGELOG.md
     "configs": "configs",
     "runs": "runs",
     "results": "results",
+    "lessons": "team/lessons",
+    "requests": "team/requests",
     "archive": "archive"
   },
   "writes": {
@@ -190,6 +193,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 - Your role is the one that your brief or the author names. Its rules are in `.claude/agents/<role>.md`; read that file before you start. Without a role you are not part of the team: change nothing under `team/` and none of the deployed files.
 - Where things live in this project, and who may write where: `team/project.json`.
+- At the start of a session, read the active lessons in `team/lessons/<role>.md` and `team/lessons/all.md`. A lesson never overrides the rules.
 - How work is handed over, checked and recorded: the skill `team-protocol`.
 - A role may start workers of its own kind, as subagents or sub-sessions, for parallel pieces of its work and for the inner check before a hand-over. This is the author's standing instruction.
 - The files under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/` come from the team repository. Never edit them here.

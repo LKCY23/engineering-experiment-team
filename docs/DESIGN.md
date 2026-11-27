@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.3, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.2: the checking protocol is accepted. Section 5.8 summarises it, and its full text is `docs/checking-protocol.md`. It changes the Reviewer (Sections 3 and 4.3), the report and the review (5.3), the chains (5.4), and decisions 2, 9 and 14. The Analyst's position is settled (Section 3.2, decision 3). Decision rights are accepted (Section 3.3, decision 4). Pull requests that are not reserved are merged by GitHub once their checks pass (Section 1, gate 2).
+> **Version 0.4, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.3: Section 7.5 is new: what a role learns is kept in lessons files, in place of Claude Code's role memory (decision 11). Version 0.3 had folded in the accepted checking protocol, decision rights, models design and maintenance design.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -139,7 +139,7 @@ A role's session starts only when a stage needs it, and is kept for the follow-u
 | Early enforcement | Hooks that run before a tool call and can refuse it | `hooks/` | `.claude/hooks/team/`, and entries in `.claude/settings.json` |
 | The link from the project's standing rules to the team | A short marked block | `templates/CLAUDE.block.md` | Inside the project's `CLAUDE.md` |
 | Where things live in this project, and who may write where | The project map | `templates/project.json` | `team/project.json`, owned by the project |
-| What a role learned about how to work | Role memory | — | `.claude/agent-memory/<role>/` |
+| What a role learned about how to work | Lessons files (Section 7.5) | `templates/lessons.md` | `team/lessons/<role>.md` |
 
 The hooks, each a short script:
 
@@ -365,7 +365,7 @@ Every file a role writes begins with:
 
 ```
 ---
-type: brief | inner | report | review | audit | note | math | card | answer | change | request
+type: brief | inner | report | review | audit | note | math | card | answer | change | request | lessons
 id: S1-T3
 role: developer
 date: 2026-11-27
@@ -393,6 +393,7 @@ Paths are defaults. The project map can point any of them at a file the project 
 | Task folder | `team/tasks/<id>/` | Brief: Coordinator. Inner check: the owner's fresh worker. Report: owner. Review: Reviewer | Work item | Section 5 | The check tool: complete before "passed" |
 | Change request | `team/changes/C-<n>.md` | Coordinator | Work item | Section 6.3 | Author |
 | Request to the team | `team/requests/TR-<n>.md` | Coordinator | Work item | When a role proposes a change to the team (maintenance design, Section 3) | Author, at the stage review |
+| Lessons | `team/lessons/<role>.md` | Coordinator | Knowledge | At the close of a stage, and when a defect is found after a pass | Author, at the stage review |
 | Mathematics item | `math/M-<n>-<name>/` | Mathematician | Knowledge | On a question from the Coordinator | A fresh worker of the Mathematician's role, then the Reviewer; the author for what enters the paper |
 | Reference index and cards | `references/index.md`, `references/cards/<key>.md` | Librarian | Knowledge | Before a method from the literature is built | Reviewer, when the method is reviewed |
 | Literature answers | `references/answers/Q-<n>.md` | Librarian | Knowledge | On a question | The asking role |
@@ -415,6 +416,67 @@ Contents of the three knowledge records:
 
 Each folder has one writing role, and the project map states it. The same map feeds the write guard and the check at review, so the stated owner and the enforced owner cannot drift apart.
 
+### 7.5 Lessons
+
+What a role learns about how to work is kept in a lessons file, so that its next session starts with it. Claude Code's own role memory is not used, because the desktop app does not bind a role's session to its role file (Section 13, assumption 4).
+
+| Point | Rule |
+|---|---|
+| Files | One per role, `team/lessons/<role>.md`, and `team/lessons/all.md` for lessons that apply to every role |
+| Who reads them | Each role's session reads the active entries of its own file and of `all.md` at its start. The block in `CLAUDE.md` and the role file tell it to |
+| Precedence | A lesson never overrides the role file, the protocols, the decision rights or the plan. Where they disagree, they win, and the lesson is retired |
+| What qualifies | A way of working that would change what the role does next time, and that cost something to learn: a defect found late, a repeated mistake, a method that worked |
+| What does not | Facts about the research, which belong in the logs. Rules, which belong in the role file or the protocols. One-off accidents |
+| Who writes | The role proposes an entry, and the Coordinator writes it, as the one writer of the records. Proposals come with the leave check at the close of a stage, and at once when a defect is found after a pass |
+| Never rewritten | Only the status of an entry changes. A corrected lesson is a new entry that names the one it replaces |
+| Kept short | At most 20 active entries per file. At each close of a stage the Coordinator merges duplicates into a new entry and retires stale ones |
+| Promotion | A lesson with the scope `team` becomes a request to the team (maintenance design, Section 3). Once a team version that contains it is deployed, the entry is marked `promoted` and leaves the active list |
+| Who sees changes | The author, in the list of new, changed and retired lessons at each stage review. The files are not reserved: they reach the default branch with the Coordinator's records pull request |
+
+The fields of an entry:
+
+| Field | Content |
+|---|---|
+| Id | `L-<role>-<number>`, never reused |
+| Date, stage, source | Where the lesson came from: a task, a finding, a review |
+| When | The situation in which it applies, so that the role recalls it at the right moment |
+| Do | What to do, in one or two sentences |
+| Why | What went wrong or what worked, with a reference that can be opened |
+| Scope | `project`, if it holds only in this project; `team`, if every project would benefit |
+| Status | `active`; `promoted`, with the team version; or `retired`, with a date and a reason |
+
+The template, `templates/lessons.md`, filled in for one entry:
+
+```
+---
+type: lessons
+role: reviewer
+updated: 2026-12-15
+---
+
+# Lessons: Reviewer
+
+Read the active lessons before you start. A lesson never overrides the role file,
+the protocols, the decision rights or the plan; where they disagree, they win.
+
+## Active
+
+### L-reviewer-3 · 2026-12-15 · stage 1 · from S1-T4
+When:    reviewing a change to a data loader
+Do:      build one day by hand from the raw file and compare it with the loader's
+         output, before reading the code
+Why:     in S1-T4 a time-zone shift passed every test and was found only by the
+         hand-built day (review-2.md, F1)
+Scope:   team
+Status:  active
+
+## Promoted and retired
+
+### L-reviewer-1 · 2026-12-02 · stage 1 · from S1-T1
+...
+Status:  retired 2026-12-15, replaced by L-reviewer-3
+```
+
 ---
 
 ## 8. Maintenance
@@ -426,7 +488,7 @@ What keeps the records correct after the first week.
 | The check tool, `team check` | Listed below | By every role before a hand-over; by the Reviewer in every review; later on GitHub at every pull request |
 | Generated indexes | `team/INDEX.md`, `math/INDEX.md` and `references/INDEX.md` list what exists, with status. They are written by the tool, never by hand | With the check tool |
 | Hooks | Section 4.3 | Before each tool call |
-| The close of a stage | Every task is closed; both logs are complete; the entries marked for review are listed for the author; superseded files are in `archive/`; role memory is tidied | At gate 3, by the Coordinator, from a checklist in `team-protocol` |
+| The close of a stage | Every task is closed; both logs are complete; the entries marked for review are listed for the author; superseded files are in `archive/`; the lessons files are tidied | At gate 3, by the Coordinator, from a checklist in `team-protocol` |
 | Deployment status | The deployed files equal the lock; the team's version is known | At the start of a stage; in every review that touches `.claude/` |
 
 What `team check` verifies:
@@ -443,13 +505,14 @@ What `team check` verifies:
 | 8 | The deployed files equal the lock |
 | 9 | The six checks of the checking protocol, listed in its Section 8 |
 | 10 | The four checks of the decision-rights document, listed in its Section 8 |
+| 11 | Every lessons file has at most 20 active entries, each with all its fields and a unique id |
 
 Rules of upkeep:
 
 | Rule | Detail |
 |---|---|
 | Supersede, never overwrite | A replaced file is copied to `archive/` with the date in its name; the new file's header names it |
-| Role memory holds ways of working, not facts | A fact belongs in a record. Memory holds habits such as "the test suite needs the licence file first" |
+| Lessons hold ways of working, not facts | A fact belongs in a record. A lesson holds a habit such as "the test suite needs the licence file first" (Section 7.5) |
 | A managed file is changed in the team repository | A project never edits a deployed file. An improvement found in a project becomes a change here and reaches the project by an update |
 | Ids are never reused | A dropped task keeps its id and its folder |
 
@@ -592,7 +655,7 @@ The fixture project is a small, real experiment with a known answer, so that a w
 | 8 | One writer for both logs | **Decided, 28 Nov 2026:** the Coordinator. A role sends the entry text and waits for its number before it acts | — |
 | 9 | The mathematics plugin `math-proof` | **Decided, 28 Nov 2026:** part of the Reviewer's mathematics configuration. The hand-over carries the command line, and the Reviewer runs it as a separate process | — |
 | 10 | A Chinese version of this design | **Decided, 28 Nov 2026:** `docs/DESIGN_ZH.md`, kept in step with this file | — |
-| 11 | Role memory | On, holding ways of working only | Off, so that every instance starts fully cold |
+| 11 | Role memory and lessons | **Proposed:** lessons files, as in Section 7.5, in place of Claude Code's role memory | No lessons at all, so that every session starts only from its role file and the records |
 | 12 | Model and effort per role | **Decided, 28 Nov 2026:** every role starts at the account's default model at the effort `high`, nothing ever runs below its default, defaults are only raised, and only the author changes them. The full design is `docs/models.md`, accepted | — |
 | 13 | Changes in this repository | **Decided, 28 Nov 2026:** `main` protected from the start of building, every change by a pull request that the author merges, CI for the team's own tests, and requests from projects filed as issues after the author's approval. The full design is `docs/maintenance.md`, accepted | — |
 | 14 | When a role must use a fresh worker for a check | **Decided, 28 Nov 2026:** before every hand-over, as the inner check of the checking protocol | — |
@@ -608,7 +671,7 @@ Each item rests on documentation or on reasoning. Phase 4 tries each one.
 | 1 | A hook that runs inside a subagent is told the subagent's type | The write guard falls back to the role marker for subagents too |
 | 2 | Hooks of the project's settings run inside subagents and in worktree sessions | The check at review becomes the only enforcement there |
 | 3 | A role file can preload a skill that is installed at user level | The role file tells the role to load the skill itself |
-| 4 | Role memory works for a role's session, which the desktop app does not bind to its role file | Each role keeps its lessons in a file of its own under `team/` |
+| 4 | Claude Code's role memory works for a role's session | Not relied on: the team keeps its lessons in files of its own (Section 7.5) |
 | 5 | A hook can refuse a subagent of another role's kind, and a subagent started by a subagent | The rules "of the role's own kind" and "one level deep" of Section 5.7 rest on the prompt alone |
 | 6 | A subagent in its own worktree can check out a task branch, although the worktree starts from the default branch | The role's session does those pieces itself, one after another |
 | 7 | A session started from the desktop app cannot be bound to a role file | Confirmed for the tool this design was written with; if a later version allows it, sessions gain enforced tool limits |

@@ -1,7 +1,7 @@
 # Deployment
 
-> **Draft 0.5, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.4: the script reads the files of a release tag from git, never from the working folder, and projects update only to tagged releases (T2 of the maintenance design). The project map gains the team repository and a project label. Draft 0.4 had added the CI workflow and the CODEOWNERS block.
+> **Draft 0.6, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.5: lessons files are created from a template, and the block in `CLAUDE.md` tells each role to read them. Draft 0.5 had made the script read release tags from git.
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the points to confirm.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -25,7 +25,7 @@ hooks/         write_guard.py  sealed_guard.py  command_guard.py
 ci/            team-ci.yml
 tools/         deploy.py  check.py  role.py
 templates/     project.json  board.md  delegations.md  research-plan.md
-               decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block
+               decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
 VERSION        CHANGELOG.md
 ```
 
@@ -43,6 +43,7 @@ VERSION        CHANGELOG.md
 | `templates/CODEOWNERS.block` | One marked block inside `.github/CODEOWNERS`, in machine-account mode only | Shared |
 | `templates/project.json` | `team/project.json` | The project's |
 | `templates/board.md`, `templates/delegations.md` | `team/board.md`, `team/delegations.md` | The project's |
+| `templates/lessons.md` | `team/lessons/<role>.md` for each role, and `team/lessons/all.md` | The project's |
 | `templates/research-plan.md`, `decision-log.md`, `experiment-log.md` | The paths the project map names | The project's |
 | Written by the script | `team/deploy-lock.json` | Lock |
 
@@ -62,7 +63,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 
 | Field | Meaning |
 |---|---|
-| `paths` | Where each record lives: `plan`, `decision_log`, `experiment_log`, `board`, `tasks`, `changes`, `delegations`, `math`, `references`, `configs`, `runs`, `results`, `archive` |
+| `paths` | Where each record lives: `plan`, `decision_log`, `experiment_log`, `board`, `tasks`, `changes`, `delegations`, `math`, `references`, `configs`, `runs`, `results`, `lessons`, `requests`, `archive` |
 | `writes` | For each role, the path patterns it may write. The write guard and the review check both read this |
 | `sealed` | Path patterns that no role may read, such as held-out data |
 | `guarded` | Path patterns that no role may edit, beyond the team's files |
@@ -96,6 +97,8 @@ At installation the script drafts this file. It looks for files the project alre
     "configs": "configs",
     "runs": "runs",
     "results": "results",
+    "lessons": "team/lessons",
+    "requests": "team/requests",
     "archive": "archive"
   },
   "writes": {
@@ -190,6 +193,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 - Your role is the one that your brief or the author names. Its rules are in `.claude/agents/<role>.md`; read that file before you start. Without a role you are not part of the team: change nothing under `team/` and none of the deployed files.
 - Where things live in this project, and who may write where: `team/project.json`.
+- At the start of a session, read the active lessons in `team/lessons/<role>.md` and `team/lessons/all.md`. A lesson never overrides the rules.
 - How work is handed over, checked and recorded: the skill `team-protocol`.
 - A role may start workers of its own kind, as subagents or sub-sessions, for parallel pieces of its work and for the inner check before a hand-over. This is the author's standing instruction.
 - The files under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/` come from the team repository. Never edit them here.
