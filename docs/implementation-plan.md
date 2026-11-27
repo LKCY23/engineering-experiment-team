@@ -13,7 +13,7 @@
 | Design | Accepted: `docs/DESIGN.md` and the seven part designs, each at version 1.0 |
 | Built | Nothing. No role file, skill, hook, tool, template or test exists |
 | Structure | Initialised together with this plan (Section 2) |
-| On GitHub | Only the first commit on `main`. The design branch and this plan are local |
+| On GitHub | The design branch, with this plan, is pushed, and its pull request is open, number 1. `main` holds only the first commit until the author merges it |
 
 ## 2. The structure, as initialised
 
