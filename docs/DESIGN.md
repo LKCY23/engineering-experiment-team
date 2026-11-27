@@ -588,7 +588,7 @@ The fixture project is a small, real experiment with a known answer, so that a w
 | 5 | How the roles run | **Decided, 28 Nov 2026:** every role has one session, which works itself. Parallelism is inside the role, through subagents or sub-sessions that the session starts, never through parallel copies of the role | — |
 | 6 | How the team reaches a project | A copy with a lock | A link; a plugin |
 | 7 | One task, one branch, one pull request, one folder, with the baton rule | As in Section 5.1 | Verdicts as comments on the pull request, outside the repository |
-| 8 | One writer for both logs | The Coordinator | Each role writes its own entries in reserved number blocks |
+| 8 | One writer for both logs | **Decided, 28 Nov 2026:** the Coordinator. A role sends the entry text and waits for its number before it acts | — |
 | 9 | The mathematics plugin `math-proof` | **Decided, 28 Nov 2026:** part of the Reviewer's mathematics configuration. The hand-over carries the command line, and the Reviewer runs it as a separate process | — |
 | 10 | A Chinese version of this design | **Decided, 28 Nov 2026:** `docs/DESIGN_ZH.md`, kept in step with this file | — |
 | 11 | Role memory | On, holding ways of working only | Off, so that every instance starts fully cold |

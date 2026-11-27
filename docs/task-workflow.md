@@ -172,11 +172,11 @@ The board, the two logs, the change requests and the drafts of delegations are n
 | Point | Rule |
 |---|---|
 | How they reach the default branch | By a records pull request. It merges automatically, unless it changes the delegations file, which makes it reserved (Section 13.2) |
-| When one is opened | When a stage's task list is ready for approval; when the plan changes; at the close of a stage |
+| When one is opened | Whenever there are new records, and at least at each gate: when a stage's task list is ready for approval, when the plan changes, and at the close of a stage |
 | Conflicts with task pull requests | None. They touch different files |
 | How other roles learn of a log entry | The Coordinator's message carries the entry's number and text. No role needs to read the live log |
 
-This section follows decision 8 of the design, one writer for both logs, which is still open.
+This section follows decision 8 of the design, one writer for both logs, decided on 28 Nov 2026.
 
 ## 9. Parallel work
 
@@ -461,7 +461,7 @@ Points to confirm:
 | W1 | Where the review lives | **Decided, 28 Nov 2026:** a file on the task's branch, committed by the Reviewer. The team-check job of Section 13 reads it | — |
 | W2 | How a task is merged | **Decided, 28 Nov 2026:** squash only, enforced by the repository setting that allows no other merge method | — |
 | W3 | When the pull request is opened | **Decided, 28 Nov 2026:** as a draft at the first push; switched to ready the first time the owner says the whole task is done (Section 6) | — |
-| W4 | The Coordinator's records | A `records` branch, merged by a records pull request at the times of Section 8 | Depends on decision 8 |
+| W4 | The Coordinator's records | **Decided, 28 Nov 2026:** a `records` branch, merged by a records pull request whenever there are new records and at least at each gate. It merges automatically, unless it changes the delegations file | — |
 | W6 | The bodies of pull requests | **Decided, 28 Nov 2026:** three kinds, as in Section 6. A task's body is produced by the check tool. No pull-request template is installed under `.github/` | — |
 | W5 | Pushing to the project's own remote | **Decided, 28 Nov 2026:** pushing a task's branch there and opening its pull request are part of the workflow, not a crossing of the machine's boundary. Any other remote is | — |
 | W7 | The transcripts of sessions | **Dropped, 28 Nov 2026:** not archived. The records hold everything that matters, and the app keeps its own history for 30 days by default | — |
