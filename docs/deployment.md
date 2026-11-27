@@ -1,7 +1,7 @@
 # Deployment
 
-> **Draft 0.6, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.5: lessons files are created from a template, and the block in `CLAUDE.md` tells each role to read them. Draft 0.5 had made the script read release tags from git.
+> **Draft 0.7, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.6: from the learning design, the project map gains the switch `learning`, the Coordinator writes the lessons and the requests, the settings fragment turns auto memory off, and the block in `CLAUDE.md` has each role read its lessons through `check.py --lessons`. Draft 0.6 had created the lessons files from a template.
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the points to confirm.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -79,6 +79,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `setup` | The command that prepares a fresh worktree: its environment and its links to data. Run when a worktree is created |
 | `code_skill` | The skill a Developer loads before it changes experiment code, if the project has one |
 | `tools` | Paths of outside tools, such as the folder of the `math-proof` plugin |
+| `learning` | `on` or `off`: whether the roles read their lessons (learning design, Section 8) |
 
 At installation the script drafts this file. It looks for files the project already has, fills in what it finds, and writes `TODO` where it cannot tell. The author completes and approves it. `status` reports every `TODO` and every path that does not exist.
 
@@ -102,7 +103,7 @@ At installation the script drafts this file. It looks for files the project alre
     "archive": "archive"
   },
   "writes": {
-    "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**", "team/delegations.md"],
+    "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**", "team/delegations.md", "team/lessons/**", "team/requests/**"],
     "developer": ["src/**", "tests/**"],
     "experimenter": ["configs/**"],
     "reviewer": ["tests/checks/**"],
@@ -131,7 +132,8 @@ At installation the script drafts this file. It looks for files the project alre
   "project_label": "",
   "setup": "",
   "code_skill": "",
-  "tools": {"math_proof": ""}
+  "tools": {"math_proof": ""},
+  "learning": "on"
 }
 ```
 
@@ -147,7 +149,7 @@ Every role may also write the files of its own task folder; that rule is built i
 | `source_commit` | The commit that the tag points to |
 | `deployed_on` | The date |
 | `files` | For each of the team's files, its path and a SHA-256 checksum |
-| `settings_entries` | The hook entries and permission rules the script added to `.claude/settings.json`, word for word |
+| `settings_entries` | The hook entries, permission rules and settings the script added to `.claude/settings.json`, word for word |
 | `claude_md_block` | A checksum of the marked block |
 
 ```json
@@ -167,12 +169,13 @@ Every role may also write the files of its own task folder; that rule is built i
 
 ## 6. The shared files
 
-**`.claude/settings.json`.** The fragment holds hook entries and permission rules. The script adds each one that is not already there, and lists what it added in the lock. At an update or a removal it takes out exactly the entries in the lock and nothing else. It never reorders the file. If the file is not valid JSON, the script stops and changes nothing.
+**`.claude/settings.json`.** The fragment holds hook entries, permission rules and one setting, `autoMemoryEnabled: false` (learning design, Section 9). The script adds each one that is not already there, and lists what it added in the lock. At an update or a removal it takes out exactly the entries in the lock and nothing else. It never reorders the file. If the file is not valid JSON, the script stops and changes nothing.
 
 The fragment, in outline:
 
 ```json
 {
+  "autoMemoryEnabled": false,
   "hooks": {
     "PreToolUse": [
       {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/write_guard.py"}]},
@@ -193,7 +196,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 - Your role is the one that your brief or the author names. Its rules are in `.claude/agents/<role>.md`; read that file before you start. Without a role you are not part of the team: change nothing under `team/` and none of the deployed files.
 - Where things live in this project, and who may write where: `team/project.json`.
-- At the start of a session, read the active lessons in `team/lessons/<role>.md` and `team/lessons/all.md`. A lesson never overrides the rules.
+- At the start of a session, run `python3 .claude/team/check.py --lessons <role>` and read the lessons it prints. A lesson only adds to the rules.
 - How work is handed over, checked and recorded: the skill `team-protocol`.
 - A role may start workers of its own kind, as subagents or sub-sessions, for parallel pieces of its work and for the inner check before a hand-over. This is the author's standing instruction.
 - The files under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/` come from the team repository. Never edit them here.

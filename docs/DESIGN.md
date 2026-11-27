@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.4, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.3: Section 7.5 is new: what a role learns is kept in lessons files, in place of Claude Code's role memory (decision 11). Version 0.3 had folded in the accepted checking protocol, decision rights, models design and maintenance design.
+> **Version 0.5, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.4: Section 7.5 now summarises the learning design, `docs/learning.md`, which holds the template, the fields and the checks of the lessons (decision 11). Version 0.4 had added Section 7.5.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -418,64 +418,18 @@ Each folder has one writing role, and the project map states it. The same map fe
 
 ### 7.5 Lessons
 
-What a role learns about how to work is kept in a lessons file, so that its next session starts with it. Claude Code's own role memory is not used, because the desktop app does not bind a role's session to its role file (Section 13, assumption 4).
+What a role learns about how to work is kept in a lessons file, so that its next session starts with it. The full design is `docs/learning.md`: what a lesson may hold, where it may come from, how it is verified and approved, how its effect is measured, and what the loop can never change.
 
 | Point | Rule |
 |---|---|
 | Files | One per role, `team/lessons/<role>.md`, and `team/lessons/all.md` for lessons that apply to every role |
-| Who reads them | Each role's session reads the active entries of its own file and of `all.md` at its start. The block in `CLAUDE.md` and the role file tell it to |
-| Precedence | A lesson never overrides the role file, the protocols, the decision rights or the plan. Where they disagree, they win, and the lesson is retired |
-| What qualifies | A way of working that would change what the role does next time, and that cost something to learn: a defect found late, a repeated mistake, a method that worked |
-| What does not | Facts about the research, which belong in the logs. Rules, which belong in the role file or the protocols. One-off accidents |
-| Who writes | The role proposes an entry, and the Coordinator writes it, as the one writer of the records. Proposals come with the leave check at the close of a stage, and at once when a defect is found after a pass |
-| Never rewritten | Only the status of an entry changes. A corrected lesson is a new entry that names the one it replaces |
-| Kept short | At most 20 active entries per file. At each close of a stage the Coordinator merges duplicates into a new entry and retires stale ones |
-| Promotion | A lesson with the scope `team` becomes a request to the team (maintenance design, Section 3). Once a team version that contains it is deployed, the entry is marked `promoted` and leaves the active list |
-| Who sees changes | The author, in the list of new, changed and retired lessons at each stage review. The files are not reserved: they reach the default branch with the Coordinator's records pull request |
-
-The fields of an entry:
-
-| Field | Content |
-|---|---|
-| Id | `L-<role>-<number>`, never reused |
-| Date, stage, source | Where the lesson came from: a task, a finding, a review |
-| When | The situation in which it applies, so that the role recalls it at the right moment |
-| Do | What to do, in one or two sentences |
-| Why | What went wrong or what worked, with a reference that can be opened |
-| Scope | `project`, if it holds only in this project; `team`, if every project would benefit |
-| Status | `active`; `promoted`, with the team version; or `retired`, with a date and a reason |
-
-The template, `templates/lessons.md`, filled in for one entry:
-
-```
----
-type: lessons
-role: reviewer
-updated: 2026-12-15
----
-
-# Lessons: Reviewer
-
-Read the active lessons before you start. A lesson never overrides the role file,
-the protocols, the decision rights or the plan; where they disagree, they win.
-
-## Active
-
-### L-reviewer-3 · 2026-12-15 · stage 1 · from S1-T4
-When:    reviewing a change to a data loader
-Do:      build one day by hand from the raw file and compare it with the loader's
-         output, before reading the code
-Why:     in S1-T4 a time-zone shift passed every test and was found only by the
-         hand-built day (review-2.md, F1)
-Scope:   team
-Status:  active
-
-## Promoted and retired
-
-### L-reviewer-1 · 2026-12-02 · stage 1 · from S1-T1
-...
-Status:  retired 2026-12-15, replaced by L-reviewer-3
-```
+| What a lesson does | It only adds a step, a check or a caution. It is never about how work is judged or about the loop and its guards, and never a fact about the research |
+| Where it comes from | Only from events that a check other than the owner judged: a finding the Reviewer confirmed, a round sent back and the round that later passed, a defect found after a pass, a blocked task, a repeated escalation |
+| Who writes | The role proposes an entry, and the Coordinator verifies its evidence and writes it, as the one writer of the records. The Reviewer verifies the Coordinator's own |
+| When it is in effect | At once, as `provisional`. The author approves or rejects it at the stage review |
+| Who reads them | Each role's session at its start, through `check.py --lessons`, unless the project map turns learning off |
+| Claude Code's memory | Not used. Role memory is not relied on (Section 13, assumption 4), and auto memory is turned off in a deployed project |
+| Who sees changes | The author, at each stage review. The files are not reserved: they reach the default branch with the Coordinator's records pull request |
 
 ---
 
@@ -488,7 +442,7 @@ What keeps the records correct after the first week.
 | The check tool, `team check` | Listed below | By every role before a hand-over; by the Reviewer in every review; later on GitHub at every pull request |
 | Generated indexes | `team/INDEX.md`, `math/INDEX.md` and `references/INDEX.md` list what exists, with status. They are written by the tool, never by hand | With the check tool |
 | Hooks | Section 4.3 | Before each tool call |
-| The close of a stage | Every task is closed; both logs are complete; the entries marked for review are listed for the author; superseded files are in `archive/`; the lessons files are tidied | At gate 3, by the Coordinator, from a checklist in `team-protocol` |
+| The close of a stage | Every task is closed; both logs are complete; the entries marked for review are listed for the author; superseded files are in `archive/`; the lessons are reviewed and the learning report is made (`docs/learning.md`, Sections 6 and 8) | At gate 3, by the Coordinator, from a checklist in `team-protocol` |
 | Deployment status | The deployed files equal the lock; the team's version is known | At the start of a stage; in every review that touches `.claude/` |
 
 What `team check` verifies:
@@ -505,7 +459,7 @@ What `team check` verifies:
 | 8 | The deployed files equal the lock |
 | 9 | The six checks of the checking protocol, listed in its Section 8 |
 | 10 | The four checks of the decision-rights document, listed in its Section 8 |
-| 11 | Every lessons file has at most 20 active entries, each with all its fields and a unique id |
+| 11 | Every lessons file holds at most 20 entries in effect, each with all its fields, a unique id and cited events that exist (`docs/learning.md`, Section 9) |
 
 Rules of upkeep:
 
@@ -655,7 +609,7 @@ The fixture project is a small, real experiment with a known answer, so that a w
 | 8 | One writer for both logs | **Decided, 28 Nov 2026:** the Coordinator. A role sends the entry text and waits for its number before it acts | — |
 | 9 | The mathematics plugin `math-proof` | **Decided, 28 Nov 2026:** part of the Reviewer's mathematics configuration. The hand-over carries the command line, and the Reviewer runs it as a separate process | — |
 | 10 | A Chinese version of this design | **Decided, 28 Nov 2026:** `docs/DESIGN_ZH.md`, kept in step with this file | — |
-| 11 | Role memory and lessons | **Proposed:** lessons files, as in Section 7.5, in place of Claude Code's role memory | No lessons at all, so that every session starts only from its role file and the records |
+| 11 | Role memory and lessons | **Proposed:** lessons files in a bounded learning loop, in place of Claude Code's memory. The full design is `docs/learning.md`, for review | No lessons at all, so that every session starts only from its role file and the records |
 | 12 | Model and effort per role | **Decided, 28 Nov 2026:** every role starts at the account's default model at the effort `high`, nothing ever runs below its default, defaults are only raised, and only the author changes them. The full design is `docs/models.md`, accepted | — |
 | 13 | Changes in this repository | **Decided, 28 Nov 2026:** `main` protected from the start of building, every change by a pull request that the author merges, CI for the team's own tests, and requests from projects filed as issues after the author's approval. The full design is `docs/maintenance.md`, accepted | — |
 | 14 | When a role must use a fresh worker for a check | **Decided, 28 Nov 2026:** before every hand-over, as the inner check of the checking protocol | — |

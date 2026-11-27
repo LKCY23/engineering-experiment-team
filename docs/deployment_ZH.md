@@ -1,7 +1,7 @@
 # 部署
 
-> **草稿 0.6，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
-> 相对 0.5 的变化：经验文件由模板创建，`CLAUDE.md` 中的文本块要求每个角色阅读它们。草稿 0.5 曾让脚本从 git 中读取发布标签。
+> **草稿 0.7，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
+> 相对 0.6 的变化：根据学习设计，项目映射增加了开关 `learning`，协调者撰写经验和请求，设置片段关闭自动记忆，`CLAUDE.md` 中的文本块要求每个角色通过 `check.py --lessons` 阅读它的经验。草稿 0.6 曾由模板创建经验文件。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出需要确认的事项。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -79,6 +79,7 @@ VERSION        CHANGELOG.md
 | `setup` | 为一个新工作树做准备的命令：它的环境以及指向数据的链接。在创建工作树时运行 |
 | `code_skill` | 开发者在改动实验代码之前要加载的技能（如果项目有的话） |
 | `tools` | 外部工具的路径，例如 `math-proof` 插件所在的文件夹 |
+| `learning` | `on` 或 `off`：各角色是否阅读它们的经验（学习设计，第 8 节） |
 
 安装时由脚本起草这个文件。它查找项目已有的文件，填入找到的内容，无法判断的地方写上 `TODO`。由作者补全并批准。`status` 会报告每一个 `TODO` 以及每一个不存在的路径。
 
@@ -102,7 +103,7 @@ VERSION        CHANGELOG.md
     "archive": "archive"
   },
   "writes": {
-    "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**", "team/delegations.md"],
+    "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**", "team/delegations.md", "team/lessons/**", "team/requests/**"],
     "developer": ["src/**", "tests/**"],
     "experimenter": ["configs/**"],
     "reviewer": ["tests/checks/**"],
@@ -131,7 +132,8 @@ VERSION        CHANGELOG.md
   "project_label": "",
   "setup": "",
   "code_skill": "",
-  "tools": {"math_proof": ""}
+  "tools": {"math_proof": ""},
+  "learning": "on"
 }
 ```
 
@@ -147,7 +149,7 @@ VERSION        CHANGELOG.md
 | `source_commit` | 该标签所指向的提交 |
 | `deployed_on` | 日期 |
 | `files` | 团队的每个文件的路径和 SHA-256 校验和 |
-| `settings_entries` | 脚本添加到 `.claude/settings.json` 中的钩子条目和权限规则，逐字记录 |
+| `settings_entries` | 脚本添加到 `.claude/settings.json` 中的钩子条目、权限规则和设置，逐字记录 |
 | `claude_md_block` | 带标记文本块的校验和 |
 
 ```json
@@ -167,12 +169,13 @@ VERSION        CHANGELOG.md
 
 ## 6. 共享文件
 
-**`.claude/settings.json`。** 片段中有钩子条目和权限规则。脚本添加其中尚不存在的每一条，并在锁文件中列出它添加了什么。更新或移除时，它只取出锁文件中列出的那些条目，别的一概不动。它绝不调整文件的顺序。如果该文件不是合法的 JSON，脚本就停下，不作任何改动。
+**`.claude/settings.json`。** 片段中有钩子条目、权限规则和一项设置 `autoMemoryEnabled: false`（学习设计，第 9 节）。脚本添加其中尚不存在的每一条，并在锁文件中列出它添加了什么。更新或移除时，它只取出锁文件中列出的那些条目，别的一概不动。它绝不调整文件的顺序。如果该文件不是合法的 JSON，脚本就停下，不作任何改动。
 
 片段的概要：
 
 ```json
 {
+  "autoMemoryEnabled": false,
   "hooks": {
     "PreToolUse": [
       {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/write_guard.py"}]},
@@ -193,7 +196,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 - Your role is the one that your brief or the author names. Its rules are in `.claude/agents/<role>.md`; read that file before you start. Without a role you are not part of the team: change nothing under `team/` and none of the deployed files.
 - Where things live in this project, and who may write where: `team/project.json`.
-- At the start of a session, read the active lessons in `team/lessons/<role>.md` and `team/lessons/all.md`. A lesson never overrides the rules.
+- At the start of a session, run `python3 .claude/team/check.py --lessons <role>` and read the lessons it prints. A lesson only adds to the rules.
 - How work is handed over, checked and recorded: the skill `team-protocol`.
 - A role may start workers of its own kind, as subagents or sub-sessions, for parallel pieces of its work and for the inner check before a hand-over. This is the author's standing instruction.
 - The files under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/` come from the team repository. Never edit them here.
