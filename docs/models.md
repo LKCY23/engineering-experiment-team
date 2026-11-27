@@ -1,9 +1,9 @@
 # Models and effort
 
-> **Draft 0.3, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.2: nothing ever runs below its default, and the default effort is `high`. A raise of work that a session does itself is carried by a subagent. The command guard refuses commands that set Claude Code's model or effort variables. Draft 0.2 had aligned the design to Claude Code's own settings.
+> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since draft 0.3: M2 to M5 are decided as designed, and the policy stays reserved for the author. No decision is open. Draft 0.3 had made the default a floor, at the effort `high`.
 > The complete design for decision 12 of `docs/DESIGN.md`: which model and effort each piece of work runs at, and how that changes as evidence comes in. Nothing here is built yet.
-> Section 9 lists the points to confirm.
+> Section 9 lists the decisions.
 > The Chinese version is `docs/models_ZH.md`, section for section and table for table.
 
 ## 1. The idea
@@ -125,12 +125,12 @@ The stage review never proposes a lower default. The author decides, and the pol
 | 2 | A session that the Coordinator proposes in the desktop app can be given a model and an effort at its start | The author sets them with `/model` and `/effort` after the start |
 | 3 | The usage of each session can be read for the stage review | The review uses rounds, defects and escalations only |
 
-## 9. Points to confirm
+## 9. Decisions
 
-| # | Point | Design | Alternative |
+| # | Point | Decision | Alternative |
 |---|---|---|---|
 | M1 | Settings never go below the default | **Decided, 28 Nov 2026:** rules only raise, the stage review proposes only raises, and only the author changes a default | — |
-| M2 | The policy file, and the model and effort keys of the project's settings, are reserved, class R1 | As in Section 6 | Not reserved; the Coordinator may change defaults inside a delegation |
-| M3 | The five rules, each raising by one step, effort before model | As in Section 5 | Add or remove rules; raise the model first |
-| M4 | The ceiling that rules may reach | `opus` and `xhigh`. `max` and `fable` only by the author | A higher or a lower ceiling |
-| M5 | The default effort | `high` for every role and kind of work, as the floor | The model's own default, `medium` |
+| M2 | Who changes the policy | **Decided, 28 Nov 2026:** only the author. The policy file and the model and effort keys of the project's settings are reserved, class R1; the Coordinator proposes raises at the stage review | — |
+| M3 | How rules raise | **Decided, 28 Nov 2026:** the five rules, each by one step, effort before model | — |
+| M4 | The ceiling that rules may reach | **Decided, 28 Nov 2026:** `opus` and `xhigh`. `max` and `fable` only by the author | — |
+| M5 | The default effort | **Decided, 28 Nov 2026:** `high` for every role and kind of work, as the floor | — |
