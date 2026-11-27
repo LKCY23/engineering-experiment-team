@@ -10,7 +10,7 @@ A team of Claude Code agents for planning, building, running and checking engine
 | [Decision rights](docs/decision-rights.md) | Accepted |
 | [Models and effort](docs/models.md) | Accepted |
 | [Maintenance](docs/maintenance.md) | Accepted |
-| [Deployment](docs/deployment.md) | Draft |
+| [Deployment](docs/deployment.md) | Accepted |
 | [Task workflow](docs/task-workflow.md) | Accepted |
 | [Learning loop](docs/learning.md) | Accepted |
 

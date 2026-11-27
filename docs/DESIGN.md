@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.11, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.10: Section 9 brought into step with the deployment design: release tags, the CI workflow, the CODEOWNERS block, the model policy and the lessons. Section 9.3 points to the project map in `docs/deployment.md` instead of repeating it. Version 0.10 had recorded decision 7.
+> **Version 0.12, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.11: decision 6 is decided, with the deployment design, `docs/deployment.md`, accepted. Every decision of Section 12 is now decided. Version 0.11 had brought Section 9 into step with the deployment design.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -507,7 +507,7 @@ The script makes no commit, pushes nothing, reads no data and uses no network. T
 
 A role file never names a path. It says "the decision log", and the role looks the path up here.
 
-### 9.4 Why a copy, and not a link or a plugin *(proposed, decision 6)*
+### 9.4 Why a copy, and not a link or a plugin *(decided, decision 6)*
 
 | Way | For | Against |
 |---|---|---|
@@ -577,7 +577,7 @@ The fixture project is a small, real experiment with a known answer, so that a w
 | 3 | The Analyst's position | **Decided, 28 Nov 2026:** it analyses the results, with data analysis and statistical analysis, to explain, summarise, conclude and compare with the hypotheses. The comparison is a conclusion, not a target | — |
 | 4 | Decision classes | **Decided, 28 Nov 2026:** three classes sorted by what a choice changes, four hard limits, and delegations in `team/delegations.md`. The full text is `docs/decision-rights.md` | — |
 | 5 | How the roles run | **Decided, 28 Nov 2026:** every role has one session, which works itself. Parallelism is inside the role, through subagents or sub-sessions that the session starts, never through parallel copies of the role | — |
-| 6 | How the team reaches a project | A copy with a lock | A link; a plugin |
+| 6 | How the team reaches a project | **Decided, 28 Nov 2026:** a copy with a lock, read from a release tag, installed and updated only on the author's word. The full design is `docs/deployment.md`, accepted | — |
 | 7 | How one task is kept together, merged and closed | **Decided, 28 Nov 2026:** one task, one branch, one pull request, one folder, with the baton rule; merged through CI, automatically unless reserved; runs pinned to the commit the Reviewer passed. The full design is `docs/task-workflow.md`, accepted | — |
 | 8 | One writer for both logs | **Decided, 28 Nov 2026:** the Coordinator. A role sends the entry text and waits for its number before it acts | — |
 | 9 | The mathematics plugin `math-proof` | **Decided, 28 Nov 2026:** part of the Reviewer's mathematics configuration. The hand-over carries the command line, and the Reviewer runs it as a separate process | — |

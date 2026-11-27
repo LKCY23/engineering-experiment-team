@@ -1,9 +1,9 @@
 # Deployment
 
-> **Draft 0.10, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.9: brought into step with the accepted designs. The policy file `team/models.json` is created from a template; a major update needs `--migrate` and a migration note; the example map gives the Reviewer and the Analyst their own files under `results/`; a conflicting `autoMemoryEnabled` stops the script; two tests are added. Draft 0.9 had replaced `main_folder_only` with `launch`.
+> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since draft 0.10: accepted as it stood. No decision is open. Draft 0.10 had brought the design into step with the accepted designs: the model policy from a template, major updates with `--migrate`, and the writers under `results/`.
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
-> Section 11 lists the points to confirm.
+> Section 11 lists the decisions.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
 
 ## 1. What deployment does
@@ -301,7 +301,7 @@ The tests run on a small fixture project, built fresh for each case.
 | 13 | `update` to a release that crosses a major version, first without and then with `--migrate` | First refused, with the migration note shown; then done, and the lock matches |
 | 14 | `install` where the project's settings already set `autoMemoryEnabled` to `true` | Refused; the setting is named, and nothing changes |
 
-## 11. Points to confirm
+## 11. Decisions
 
 | # | Point | Design | Alternative |
 |---|---|---|---|
