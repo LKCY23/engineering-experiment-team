@@ -52,3 +52,25 @@ Not taken:  nineteen pull requests, each waiting for the author's merge before t
 Evidence:   docs/implementation-plan.md, Section 3; the commits of the branches build/phase-1,
             build/phase-2 and build/phase-3, one for each package
 ```
+
+```
+D-4 · 2026-11-28 · the form of a project's decision log · class 1 · decided by the maintainer
+Trigger:    the decision rights let a project keep the form of a log it already has, but team check
+            must know whether it can read the entries (P1-2, P2-7)
+Decision:   the project map gains the field decision_log_form: `default` or `own`. With `own`, the
+            checks of the entries are not run, and team check says so in its output
+Not taken:  guessing the form from the file: a guess that fails would either report false faults
+            or skip the checks without saying so
+Evidence:   docs/deployment.md, Section 4, version 1.1; templates/project.json
+```
+
+```
+D-5 · 2026-11-28 · how the author's marks enter an append-only log · class 1 · decided by the maintainer
+Trigger:    the decision rights have the author mark each class 2 entry at the close of a stage,
+            and the design forbids rewriting a log entry (P1-2)
+Decision:   the marks are recorded in a new entry with the field `Marks`, which names each entry
+            and its mark. The first line of an entry keeps the status it was written with
+Not taken:  changing the status in the old entry's first line: the check "lines are only added"
+            would then have to allow edits inside the log
+Evidence:   templates/decision-log.md; docs/decision-rights.md, Sections 7 and 8; docs/DESIGN.md, Section 7.3
+```

@@ -1,0 +1,52 @@
+{
+  "paths": {
+    "plan": "plan/research-plan.md",
+    "decision_log": "plan/decision-log.md",
+    "experiment_log": "plan/experiment-log.md",
+    "board": "team/board.md",
+    "tasks": "team/tasks",
+    "changes": "team/changes",
+    "delegations": "team/delegations.md",
+    "math": "math",
+    "references": "references",
+    "configs": "configs",
+    "runs": "runs",
+    "results": "results",
+    "lessons": "team/lessons",
+    "requests": "team/requests",
+    "archive": "archive"
+  },
+  "writes": {
+    "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**", "team/delegations.md", "team/lessons/**", "team/requests/**"],
+    "developer": ["src/**", "tests/**"],
+    "experimenter": ["configs/**"],
+    "reviewer": ["tests/checks/**", "results/*/AUDIT.md"],
+    "mathematician": ["math/**"],
+    "librarian": ["references/**"],
+    "analyst": ["results/*/NOTE.md", "results/*/analysis/**", "results/*/tables/**", "results/*/figures/**"]
+  },
+  "sealed": [],
+  "guarded": ["team/project.json", "team/deploy-lock.json"],
+  "reserved": {
+    "R1": [".claude/**", ".github/**", "CLAUDE.md", "team/project.json", "team/delegations.md", "team/models.json"],
+    "R2": ["plan/research-plan.md"],
+    "R3": [],
+    "R4": [],
+    "R5": ["data/**"],
+    "R6": []
+  },
+  "github_identity": "single",
+  "author_account": "TODO",
+  "machine_account": "",
+  "ci_tests": "TODO",
+  "commands": {"launch": [], "never": []},
+  "default_branch": "main",
+  "remote": "origin",
+  "team_repository": "TODO",
+  "project_label": "TODO",
+  "setup": "",
+  "code_skill": "",
+  "tools": {"math_proof": ""},
+  "learning": "on",
+  "decision_log_form": "default"
+}

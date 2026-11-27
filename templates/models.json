@@ -1,0 +1,7 @@
+{
+  "defaults": {
+    "*": {"effort": "high"}
+  },
+  "ceiling": {"model": "opus", "effort": "xhigh"},
+  "escalation": "on"
+}

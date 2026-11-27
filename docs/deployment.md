@@ -1,7 +1,7 @@
 # Deployment
 
 > **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: `tools/teamlib.py`, the code that the hooks and the tools share, is deployed beside `check.py`, and everything that is deployed needs Python 3.12 or later (`docs/decision-log.md`, D-1 and D-2).
+> Changes since 1.0: `tools/teamlib.py`, the code that the hooks and the tools share, is deployed beside `check.py`; everything that is deployed needs Python 3.12 or later; and the project map gains the field `decision_log_form` (`docs/decision-log.md`, D-1, D-2 and D-4).
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -84,6 +84,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `code_skill` | The skill a Developer loads before it changes experiment code, if the project has one |
 | `tools` | Paths of outside tools, such as the folder of the `math-proof` plugin |
 | `learning` | `on` or `off`: whether the roles read their lessons (learning design, Section 8) |
+| `decision_log_form` | `default`: the decision log has the team's own form, and `team check` checks its entries. `own`: the project keeps the form it already has; those checks are not run, and `team check` says so (decision rights, Section 8) |
 
 At installation the script drafts this file. It looks for files the project already has, fills in what it finds, and writes `TODO` where it cannot tell. The author completes and approves it. `status` reports every `TODO` and every path that does not exist.
 
@@ -137,7 +138,8 @@ At installation the script drafts this file. It looks for files the project alre
   "setup": "",
   "code_skill": "",
   "tools": {"math_proof": ""},
-  "learning": "on"
+  "learning": "on",
+  "decision_log_form": "default"
 }
 ```
 

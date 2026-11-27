@@ -1,7 +1,7 @@
 # 部署
 
 > **版本 1.1，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.0 的变化：钩子和工具共用的代码 `tools/teamlib.py` 与 `check.py` 一起部署，所有被部署的东西都需要 Python 3.12 或更高版本（`docs/decision-log.md`，D-1 和 D-2）。
+> 相对 1.0 的变化：钩子和工具共用的代码 `tools/teamlib.py` 与 `check.py` 一起部署；所有被部署的东西都需要 Python 3.12 或更高版本；项目映射增加了字段 `decision_log_form`（`docs/decision-log.md`，D-1、D-2 和 D-4）。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出各项决定。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -84,6 +84,7 @@ VERSION        CHANGELOG.md
 | `code_skill` | 开发者在改动实验代码之前要加载的技能（如果项目有的话） |
 | `tools` | 外部工具的路径，例如 `math-proof` 插件所在的文件夹 |
 | `learning` | `on` 或 `off`：各角色是否阅读它们的经验（学习设计，第 8 节） |
+| `decision_log_form` | `default`：决策日志采用团队自己的形式，`team check` 检查其中的条目。`own`：项目保留它已有的形式；这些检查不运行，`team check` 会说明这一点（决策权第 8 节） |
 
 安装时由脚本起草这个文件。它查找项目已有的文件，填入找到的内容，无法判断的地方写上 `TODO`。由作者补全并批准。`status` 会报告每一个 `TODO` 以及每一个不存在的路径。
 
@@ -137,7 +138,8 @@ VERSION        CHANGELOG.md
   "setup": "",
   "code_skill": "",
   "tools": {"math_proof": ""},
-  "learning": "on"
+  "learning": "on",
+  "decision_log_form": "default"
 }
 ```
 
