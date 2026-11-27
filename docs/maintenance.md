@@ -1,9 +1,9 @@
 # Maintaining the team repository
 
-> **Draft 0.2, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.1: Section 3 now designs requests from projects in full. They are written in the project, approved by the author at the stage review, and only then filed as issues, with generic content only. Projects update only to tagged releases, read from git (T2).
+> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since draft 0.2: T1 is decided as designed in Section 3, and T2 as recorded. No decision is open. Draft 0.2 had designed requests from projects in full.
 > The complete design for decision 13 of `docs/DESIGN.md`: how the team repository itself is changed, tested, versioned and kept current. Nothing here is built yet.
-> Section 11 lists the points to confirm.
+> Section 11 lists the decisions.
 > The Chinese version is `docs/maintenance_ZH.md`, section for section and table for table.
 
 ## 1. The rule
@@ -204,9 +204,9 @@ Migration:  the note, for a major change
 
 From step 3 on, every change follows this document.
 
-## 11. Points to confirm
+## 11. Decisions
 
-| # | Point | Design | Alternative |
+| # | Point | Decision | Alternative |
 |---|---|---|---|
-| T1 | How requests from a project reach the team repository | Section 3: written in the project, approved by the author at the stage review, filed as an issue with generic content only | Only the author opens issues |
+| T1 | How requests from a project reach the team repository | **Decided, 28 Nov 2026:** as in Section 3: written in the project, approved by the author at the stage review, filed as an issue with generic content only | — |
 | T2 | What a project may update to | **Decided, 28 Nov 2026:** tagged releases only, read from git | — |
