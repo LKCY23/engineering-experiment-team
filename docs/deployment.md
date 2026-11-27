@@ -1,7 +1,7 @@
 # Deployment
 
-> **Draft 0.9, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.8: the project map's `commands` field lists `launch`, the commands allowed only in a launch worktree, in place of `main_folder_only` (task workflow, Section 10). Draft 0.8 had added the lessons hook.
+> **Draft 0.10, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.9: brought into step with the accepted designs. The policy file `team/models.json` is created from a template; a major update needs `--migrate` and a migration note; the example map gives the Reviewer and the Analyst their own files under `results/`; a conflicting `autoMemoryEnabled` stops the script; two tests are added. Draft 0.9 had replaced `main_folder_only` with `launch`.
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the points to confirm.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -26,8 +26,11 @@ ci/            team-ci.yml
 tools/         deploy.py  check.py  role.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
+               models.json
 VERSION        CHANGELOG.md
 ```
+
+`write_guard.py` also holds the managed-file guard of the design (Section 4.3 of `docs/DESIGN.md`): both judge edits.
 
 ## 3. Where each part lands
 
@@ -44,6 +47,7 @@ VERSION        CHANGELOG.md
 | `templates/project.json` | `team/project.json` | The project's |
 | `templates/board.md`, `templates/delegations.md` | `team/board.md`, `team/delegations.md` | The project's |
 | `templates/lessons.md` | `team/lessons/<role>.md` for each role, and `team/lessons/all.md` | The project's |
+| `templates/models.json` | `team/models.json`, the model policy (`docs/models.md`, Section 4) | The project's |
 | `templates/research-plan.md`, `decision-log.md`, `experiment-log.md` | The paths the project map names | The project's |
 | Written by the script | `team/deploy-lock.json` | Lock |
 
@@ -106,10 +110,10 @@ At installation the script drafts this file. It looks for files the project alre
     "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**", "team/delegations.md", "team/lessons/**", "team/requests/**"],
     "developer": ["src/**", "tests/**"],
     "experimenter": ["configs/**"],
-    "reviewer": ["tests/checks/**"],
+    "reviewer": ["tests/checks/**", "results/*/AUDIT.md"],
     "mathematician": ["math/**"],
     "librarian": ["references/**"],
-    "analyst": ["results/**"]
+    "analyst": ["results/*/NOTE.md", "results/*/analysis/**", "results/*/tables/**", "results/*/figures/**"]
   },
   "sealed": [],
   "guarded": ["team/project.json", "team/deploy-lock.json"],
@@ -162,14 +166,14 @@ Every role may also write the files of its own task folder; that rule is built i
     ".claude/agents/developer.md": "sha256:9b1d...",
     ".claude/hooks/team/write_guard.py": "sha256:53aa..."
   },
-  "settings_entries": {"hooks": ["..."], "deny": ["..."]},
+  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}},
   "claude_md_block": "sha256:c07e..."
 }
 ```
 
 ## 6. The shared files
 
-**`.claude/settings.json`.** The fragment holds hook entries, permission rules and one setting, `autoMemoryEnabled: false` (learning design, Section 9). The script adds each one that is not already there, and lists what it added in the lock. At an update or a removal it takes out exactly the entries in the lock and nothing else. It never reorders the file. If the file is not valid JSON, the script stops and changes nothing.
+**`.claude/settings.json`.** The fragment holds hook entries, permission rules and one setting, `autoMemoryEnabled: false` (learning design, Section 9). The script adds each one that is not already there, and lists what it added in the lock. At an update or a removal it takes out exactly the entries in the lock and nothing else. It never reorders the file. If the file is not valid JSON, the script stops and changes nothing. If the project's settings already give `autoMemoryEnabled` another value, the script stops as well and names the setting, for the author to decide.
 
 The fragment, in outline:
 
@@ -232,7 +236,7 @@ The commands:
 | `plan` | Lists every path it would touch, with the action: create, replace, merge, keep or skip. Writes nothing | Never |
 | `install` | Copies the team's files. Merges the settings fragment. Inserts the block. Creates those of the project's files that are missing, and drafts the project map. Writes the lock | A lock already exists |
 | `status` | Recomputes every checksum and compares it with the lock. Reports the deployed version against this repository's version, any of the team's files that was edited by hand or is missing, any of the team's entries that is gone from a shared file, and gaps in the project map | Never. It ends with code 2 if it found a difference |
-| `update` | Replaces each of the team's files whose checksum still equals the lock. Deletes those that the new version no longer has. Swaps the team's entries and block in the shared files. Rewrites the lock | One of the team's files was edited by hand. It names the files and changes nothing |
+| `update` | Replaces each of the team's files whose checksum still equals the lock. Deletes those that the new version no longer has. Swaps the team's entries and block in the shared files. Rewrites the lock | One of the team's files was edited by hand. It names the files and changes nothing. Or the release crosses a major version and `--migrate` is not given: it then shows the migration note |
 | `remove` | Deletes the team's files, the team's entries and block in the shared files, and the lock. Leaves all of the project's files and every record | One of the team's files was edited by hand |
 
 `install` and `update` take `--to <tag>`, naming the release. Without it they take the newest release. A commit that carries no release tag is refused.
@@ -253,7 +257,7 @@ What it never does:
 
 | Point | Rule |
 |---|---|
-| Version number | Three parts, in `VERSION`. The third part rises for wording. The second rises for a new ability that leaves the records as they are. The first rises when a record format or a rule changes, and `CHANGELOG.md` then says how to migrate |
+| Version number | Three parts, in `VERSION`. The third part rises for wording. The second rises for a new ability that leaves the records as they are. The first rises when a record format or a rule changes; such a release carries a migration note, `migrations/<from>-to-<to>.md` (maintenance design, Section 6) |
 | What a deployment names | The release tag, its version and its commit, in the lock |
 | When a project updates | Only when the author says so. Nothing updates by itself: `update` is run on the author's explicit instruction. The Coordinator may point out, at the close of a stage, that a newer version exists |
 | Who approves | The author. The team's own rules are a hard limit of the decision rights, so an installation or an update happens only on the author's word. Where the default branch is protected, it arrives by a pull request that the author merges |
@@ -294,6 +298,8 @@ The tests run on a small fixture project, built fresh for each case.
 | 10 | A refusal in the middle of an update | No file was changed |
 | 11 | `install` with `github_identity` set to `single`, then a change to `machine` and `update` | The CODEOWNERS block is absent in `single` mode, present in `machine` mode, and matches `reserved` |
 | 12 | `update` while the team repository's working folder holds uncommitted changes | The files of the tag are deployed, unaffected by the folder |
+| 13 | `update` to a release that crosses a major version, first without and then with `--migrate` | First refused, with the migration note shown; then done, and the lock matches |
+| 14 | `install` where the project's settings already set `autoMemoryEnabled` to `true` | Refused; the setting is named, and nothing changes |
 
 ## 11. Points to confirm
 

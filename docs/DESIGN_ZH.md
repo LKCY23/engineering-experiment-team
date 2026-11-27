@@ -1,7 +1,7 @@
 # 工程实验团队（Engineering Experiment Team）：设计
 
-> **版本 0.10，2026 年 11 月 28 日。供作者审阅的草稿。由 Claude 起草（AI-drafted）。**
-> 相对 0.9 的变化：决定 7 已决定，任务流程 `docs/task-workflow_ZH.md` 已被接受。版本 0.9 曾把运行的启动移到启动工作树中。
+> **版本 0.11，2026 年 11 月 28 日。供作者审阅的草稿。由 Claude 起草（AI-drafted）。**
+> 相对 0.10 的变化：第 9 节与部署设计保持一致：发布标签、CI 工作流、CODEOWNERS 文本块、模型策略和经验。第 9.3 节改为指向 `docs/deployment_ZH.md` 中的项目映射，不再重复。版本 0.10 曾记录决定 7。
 > 本文描述的内容尚未构建：仓库中只有设计文件和一份 README。
 > 凡标注"建议"的选择都只是推荐。第 12 节列出需要你决定的事项。
 > 第 13 节列出仅依据文档、尚未实际验证的内容。
@@ -475,63 +475,35 @@ ai-drafted: true
 
 ## 9. 部署
 
-一个脚本 `tools/deploy.py` 把团队放进一个项目。它只使用 Python 标准库。
+一个脚本 `tools/deploy.py` 把团队放进一个项目。它只使用 Python 标准库。完整的设计见 `docs/deployment_ZH.md`。
 
 ### 9.1 命令
 
 | 命令 | 作用 |
 |---|---|
 | `deploy.py plan --project <path>` | 打印它将创建或更改的每个文件。不做任何改动 |
-| `deploy.py install --project <path>` | 首次部署 |
+| `deploy.py install --project <path> --to <tag>` | 首次部署，使用从 git 中读取的某个发布标签 |
 | `deploy.py status --project <path>` | 把已部署的文件与锁文件比较；报告版本以及任何被手工改动的文件 |
-| `deploy.py update --project <path>` | 用当前版本替换受管文件。拒绝替换被手工改动过的文件 |
+| `deploy.py update --project <path> --to <tag>` | 用该发布版本的文件替换团队的文件。拒绝替换被手工改动过的文件；没有 `--migrate` 时拒绝跨越主版本 |
 | `deploy.py remove --project <path>` | 删除受管文件及其添加的条目。保留所有记录 |
 
 ### 9.2 它管理什么，不碰什么
 
 | 项 | 处理方式 |
 |---|---|
-| `.claude/agents/<role>.md`、`.claude/skills/team-*/`、`.claude/hooks/team/` | 团队的：复制，更新时替换 |
-| `.claude/settings.json` | 共享：只会触碰脚本自己添加的钩子条目和权限规则；它们列在锁文件中 |
+| `.claude/agents/<role>.md`、`.claude/skills/team-*/`、`.claude/hooks/team/`、`.claude/team/`、`.github/workflows/team-ci.yml` | 团队的：复制，更新时替换 |
+| `.claude/settings.json` | 共享：只会触碰脚本自己添加的钩子条目、权限规则和设置 `autoMemoryEnabled`；它们列在锁文件中 |
 | `CLAUDE.md` | 共享：两行标记之间的一个文本块；标记之外的文字绝不触碰 |
-| `team/project.json`、`team/board.md`、`team/delegations.md`、计划和日志模板 | 项目的：仅在不存在时创建；绝不覆盖 |
-| `team/deploy-lock.json` | 由脚本写出：团队版本、来源提交、日期、团队的每个文件的校验和，以及共享文件中团队的条目 |
+| `.github/CODEOWNERS` | 共享，仅在机器账号模式下：一个带标记的文本块，根据保留路径生成 |
+| `team/project.json`、`team/board.md`、`team/delegations.md`、`team/models.json`、`team/lessons/`、计划和日志模板 | 项目的：仅在不存在时创建；绝不覆盖 |
+| `team/deploy-lock.json` | 由脚本写出：团队版本、发布标签及其提交、日期、团队的每个文件的校验和，以及共享文件中团队的条目 |
 | 项目中的其他一切 | 绝不读取，绝不写入 |
 
 脚本不做提交，不推送，不读取数据，不使用网络。运行它的会话把结果放到一个分支上，像其他任何改动一样通过拉取请求进入项目。
 
 ### 9.3 项目映射
 
-`team/project.json` 是通用团队与具体项目相接的唯一位置。脚本通过查找项目已有的文件来起草它；由作者批准。
-
-```json
-{
-  "paths": {
-    "plan": "plan/research-plan.md",
-    "decision_log": "plan/decision-log.md",
-    "experiment_log": "plan/experiment-log.md",
-    "tasks": "team/tasks",
-    "math": "math",
-    "references": "references",
-    "configs": "configs",
-    "runs": "runs",
-    "results": "results"
-  },
-  "writes": {
-    "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**"],
-    "developer": ["src/**", "tests/**"],
-    "experimenter": ["configs/**"],
-    "reviewer": ["tests/checks/**", "team/tasks/*/review-*.md", "results/*/AUDIT.md"],
-    "mathematician": ["math/**"],
-    "librarian": ["references/**"],
-    "analyst": ["results/*/NOTE.md", "results/*/analysis/**"]
-  },
-  "sealed": [],
-  "guarded": ["team/project.json", "team/deploy-lock.json"],
-  "commands": {"launch": [], "never": []},
-  "code_skill": "research-engineering-code"
-}
-```
+`team/project.json` 是通用团队与具体项目相接的唯一位置。脚本通过查找项目已有的文件来起草它；由作者批准。它的各个字段和一个例子见 `docs/deployment_ZH.md` 第 4 节。
 
 角色文件从不写具体路径。它说的是"决策日志"，角色在这里查到对应的路径。
 

@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.10, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.9: decision 7 is decided, with the task workflow, `docs/task-workflow.md`, accepted. Version 0.9 had moved the launch of runs into launch worktrees.
+> **Version 0.11, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.10: Section 9 brought into step with the deployment design: release tags, the CI workflow, the CODEOWNERS block, the model policy and the lessons. Section 9.3 points to the project map in `docs/deployment.md` instead of repeating it. Version 0.10 had recorded decision 7.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -475,63 +475,35 @@ Rules of upkeep:
 
 ## 9. Deployment
 
-One script, `tools/deploy.py`, puts the team into one project. It uses only Python's standard library.
+One script, `tools/deploy.py`, puts the team into one project. It uses only Python's standard library. The full design is `docs/deployment.md`.
 
 ### 9.1 Commands
 
 | Command | Does |
 |---|---|
 | `deploy.py plan --project <path>` | Prints every file it would create or change. Changes nothing |
-| `deploy.py install --project <path>` | First deployment |
+| `deploy.py install --project <path> --to <tag>` | First deployment, from a release tag read from git |
 | `deploy.py status --project <path>` | Compares the deployed files with the lock; reports the version and any file changed by hand |
-| `deploy.py update --project <path>` | Replaces managed files with the current version. Refuses a file that was changed by hand |
+| `deploy.py update --project <path> --to <tag>` | Replaces the team's files with those of the release. Refuses a file that was changed by hand, and a major version without `--migrate` |
 | `deploy.py remove --project <path>` | Removes the managed files and the entries it added. Leaves every record |
 
 ### 9.2 What it manages, and what it leaves alone
 
 | Item | Treatment |
 |---|---|
-| `.claude/agents/<role>.md`, `.claude/skills/team-*/`, `.claude/hooks/team/` | The team's: copied, and replaced at an update |
-| `.claude/settings.json` | Shared: only the hook entries and permission rules the script added are ever touched; they are listed in the lock |
+| `.claude/agents/<role>.md`, `.claude/skills/team-*/`, `.claude/hooks/team/`, `.claude/team/`, `.github/workflows/team-ci.yml` | The team's: copied, and replaced at an update |
+| `.claude/settings.json` | Shared: only the hook entries, permission rules and the setting `autoMemoryEnabled` that the script added are ever touched; they are listed in the lock |
 | `CLAUDE.md` | Shared: one block between two marker lines; text outside it is never touched |
-| `team/project.json`, `team/board.md`, `team/delegations.md`, the plan and log templates | The project's: created only if missing; never overwritten |
-| `team/deploy-lock.json` | Written by the script: the team's version, the commit it came from, the date, a checksum of each of the team's files, and the team's entries in the shared files |
+| `.github/CODEOWNERS` | Shared, in machine-account mode only: one marked block, generated from the reserved paths |
+| `team/project.json`, `team/board.md`, `team/delegations.md`, `team/models.json`, `team/lessons/`, the plan and log templates | The project's: created only if missing; never overwritten |
+| `team/deploy-lock.json` | Written by the script: the team's version, the release tag and its commit, the date, a checksum of each of the team's files, and the team's entries in the shared files |
 | Everything else in the project | Never read and never written |
 
 The script makes no commit, pushes nothing, reads no data and uses no network. The session that runs it puts the result on a branch, and it reaches the project by a pull request like any other change.
 
 ### 9.3 The project map
 
-`team/project.json` is the one place where the generic team meets the specific project. The script drafts it by looking for files the project already has; the author approves it.
-
-```json
-{
-  "paths": {
-    "plan": "plan/research-plan.md",
-    "decision_log": "plan/decision-log.md",
-    "experiment_log": "plan/experiment-log.md",
-    "tasks": "team/tasks",
-    "math": "math",
-    "references": "references",
-    "configs": "configs",
-    "runs": "runs",
-    "results": "results"
-  },
-  "writes": {
-    "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**"],
-    "developer": ["src/**", "tests/**"],
-    "experimenter": ["configs/**"],
-    "reviewer": ["tests/checks/**", "team/tasks/*/review-*.md", "results/*/AUDIT.md"],
-    "mathematician": ["math/**"],
-    "librarian": ["references/**"],
-    "analyst": ["results/*/NOTE.md", "results/*/analysis/**"]
-  },
-  "sealed": [],
-  "guarded": ["team/project.json", "team/deploy-lock.json"],
-  "commands": {"launch": [], "never": []},
-  "code_skill": "research-engineering-code"
-}
-```
+`team/project.json` is the one place where the generic team meets the specific project. The script drafts it by looking for files the project already has; the author approves it. Its fields, and an example, are in Section 4 of `docs/deployment.md`.
 
 A role file never names a path. It says "the decision log", and the role looks the path up here.
 

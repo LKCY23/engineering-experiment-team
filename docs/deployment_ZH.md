@@ -1,7 +1,7 @@
 # 部署
 
-> **草稿 0.9，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
-> 相对 0.8 的变化：项目映射的 `commands` 字段以 `launch` 列出只允许在启动工作树中运行的命令，取代 `main_folder_only`（任务流程第 10 节）。草稿 0.8 曾加入经验钩子。
+> **草稿 0.10，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
+> 相对 0.9 的变化：与已接受的各项设计保持一致。策略文件 `team/models.json` 由模板创建；跨主版本的更新需要 `--migrate` 和一份迁移说明；示例映射让审查者和分析师在 `results/` 下各有自己的文件；与之冲突的 `autoMemoryEnabled` 会让脚本停下；新增两项测试。草稿 0.9 曾以 `launch` 取代 `main_folder_only`。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出需要确认的事项。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -26,8 +26,11 @@ ci/            team-ci.yml
 tools/         deploy.py  check.py  role.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
+               models.json
 VERSION        CHANGELOG.md
 ```
+
+`write_guard.py` 同时承担设计中的受管文件守卫（`docs/DESIGN_ZH.md` 第 4.3 节）：两者判断的都是编辑。
 
 ## 3. 每个部分放到哪里
 
@@ -44,6 +47,7 @@ VERSION        CHANGELOG.md
 | `templates/project.json` | `team/project.json` | 项目的 |
 | `templates/board.md`、`templates/delegations.md` | `team/board.md`、`team/delegations.md` | 项目的 |
 | `templates/lessons.md` | 每个角色的 `team/lessons/<role>.md`，以及 `team/lessons/all.md` | 项目的 |
+| `templates/models.json` | `team/models.json`，即模型策略（`docs/models_ZH.md` 第 4 节） | 项目的 |
 | `templates/research-plan.md`、`decision-log.md`、`experiment-log.md` | 项目映射所写明的路径 | 项目的 |
 | 由脚本写出 | `team/deploy-lock.json` | 锁文件 |
 
@@ -106,10 +110,10 @@ VERSION        CHANGELOG.md
     "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**", "team/delegations.md", "team/lessons/**", "team/requests/**"],
     "developer": ["src/**", "tests/**"],
     "experimenter": ["configs/**"],
-    "reviewer": ["tests/checks/**"],
+    "reviewer": ["tests/checks/**", "results/*/AUDIT.md"],
     "mathematician": ["math/**"],
     "librarian": ["references/**"],
-    "analyst": ["results/**"]
+    "analyst": ["results/*/NOTE.md", "results/*/analysis/**", "results/*/tables/**", "results/*/figures/**"]
   },
   "sealed": [],
   "guarded": ["team/project.json", "team/deploy-lock.json"],
@@ -162,14 +166,14 @@ VERSION        CHANGELOG.md
     ".claude/agents/developer.md": "sha256:9b1d...",
     ".claude/hooks/team/write_guard.py": "sha256:53aa..."
   },
-  "settings_entries": {"hooks": ["..."], "deny": ["..."]},
+  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}},
   "claude_md_block": "sha256:c07e..."
 }
 ```
 
 ## 6. 共享文件
 
-**`.claude/settings.json`。** 片段中有钩子条目、权限规则和一项设置 `autoMemoryEnabled: false`（学习设计，第 9 节）。脚本添加其中尚不存在的每一条，并在锁文件中列出它添加了什么。更新或移除时，它只取出锁文件中列出的那些条目，别的一概不动。它绝不调整文件的顺序。如果该文件不是合法的 JSON，脚本就停下，不作任何改动。
+**`.claude/settings.json`。** 片段中有钩子条目、权限规则和一项设置 `autoMemoryEnabled: false`（学习设计，第 9 节）。脚本添加其中尚不存在的每一条，并在锁文件中列出它添加了什么。更新或移除时，它只取出锁文件中列出的那些条目，别的一概不动。它绝不调整文件的顺序。如果该文件不是合法的 JSON，脚本就停下，不作任何改动。如果项目设置中已经给 `autoMemoryEnabled` 设了另一个值，脚本同样停下，并指出这项设置，由作者决定。
 
 片段的概要：
 
@@ -232,7 +236,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | `plan` | 列出它将触及的每个路径及其动作：创建、替换、合并、保留或跳过。不写入任何内容 | 从不 |
 | `install` | 复制团队的文件。合并设置片段。插入文本块。创建项目的文件中缺少的那些，并起草项目映射。写出锁文件 | 锁文件已经存在 |
 | `status` | 重新计算每个校验和并与锁文件比较。报告已部署版本与本仓库版本的对比、团队的文件中被手工改动或缺失的、共享文件中已经不在的团队条目，以及项目映射中的缺口 | 从不。发现差异时以代码 2 结束 |
-| `update` | 替换团队的文件中每一个校验和仍与锁文件一致的。删除新版本不再包含的那些。更换共享文件中团队的条目和文本块。重写锁文件 | 团队的某个文件被手工改动过。它列出这些文件，不作任何改动 |
+| `update` | 替换团队的文件中每一个校验和仍与锁文件一致的。删除新版本不再包含的那些。更换共享文件中团队的条目和文本块。重写锁文件 | 团队的某个文件被手工改动过。它列出这些文件，不作任何改动。或者该发布版本跨越了主版本而没有给出 `--migrate`：此时它显示迁移说明 |
 | `remove` | 删除团队的文件、共享文件中团队的条目和文本块，以及锁文件。保留项目的所有文件和每一份记录 | 团队的某个文件被手工改动过 |
 
 `install` 和 `update` 接受 `--to <tag>`，用以指定发布版本。没有它时，取最新的发布版本。没有发布标签的提交会被拒绝。
@@ -253,7 +257,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 | 要点 | 规则 |
 |---|---|
-| 版本号 | 三段，写在 `VERSION` 中。第三段在措辞改动时递增。第二段在新增一项不影响记录的能力时递增。第一段在某种记录格式或某条规则改变时递增，此时 `CHANGELOG.md` 说明如何迁移 |
+| 版本号 | 三段，写在 `VERSION` 中。第三段在措辞改动时递增。第二段在新增一项不影响记录的能力时递增。第一段在某种记录格式或某条规则改变时递增；这样的发布版本附带一份迁移说明 `migrations/<from>-to-<to>.md`（维护设计第 6 节） |
 | 一次部署写明什么 | 发布标签、其版本号及其提交，记在锁文件中 |
 | 项目何时更新 | 只在作者发话时。没有任何东西会自行更新：`update` 只在作者明确指示时运行。协调者可以在阶段关闭时指出已有更新的版本 |
 | 谁批准 | 作者。团队自己的规则属于决策权中的硬性界限，因此安装或更新只在作者发话时进行。在默认分支受保护的项目里，它通过由作者合并的拉取请求进入 |
@@ -294,6 +298,8 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | 10 | 更新中途发生拒绝 | 没有任何文件被改动 |
 | 11 | 以 `github_identity` 为 `single` 运行 `install`，再改为 `machine` 并运行 `update` | CODEOWNERS 文本块在 `single` 模式下不存在，在 `machine` 模式下存在，并与 `reserved` 一致 |
 | 12 | 团队仓库的工作文件夹有未提交改动时运行 `update` | 部署的是该标签的文件，不受文件夹影响 |
+| 13 | `update` 到一个跨越主版本的发布版本，先不带、再带 `--migrate` | 先被拒绝，并显示迁移说明；然后完成，锁文件与之相符 |
+| 14 | 项目设置中已把 `autoMemoryEnabled` 设为 `true` 时运行 `install` | 被拒绝；指出这项设置，不作任何改动 |
 
 ## 11. 需要确认的事项
 
