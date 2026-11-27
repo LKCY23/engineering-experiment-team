@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Claude Code: local, per-machine files
+.claude/settings.local.json
+.claude/agent-memory-local/
+.claude/worktrees/
+
+# Credentials
+.env
+*.env
