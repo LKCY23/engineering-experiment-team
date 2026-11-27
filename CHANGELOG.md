@@ -17,3 +17,4 @@ Every change to the team's files has an entry here, newest first. A release turn
 - P1-7: the settings fragment: four hook entries and the setting that turns auto memory off.
 - P2-1: `tools/teamlib.py`, the code the hooks and tools share, and the fixture that builds a test project.
 - P2-2: `tools/role.py`, and the part of the command guard that records a session's role under its session id.
+- P2-3: the write guard, which is also the managed-file guard.
