@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.13, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.12: Section 11 is now a complete build plan: the phases, what Phase 1 writes, the tools and the hooks in one list, the fixture experiment, and what the trial must confirm. Section 10 shows the repository as the accepted designs lay it out. Decision 15, the fixture experiment, is new. Version 0.12 had recorded decision 6.
+> **Version 0.14, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.13: decision 15 is decided, the fixture experiment of Section 11.5. Every decision of Section 12 is decided. Version 0.13 had made Section 11 a complete build plan.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -610,7 +610,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `command_guard.py` | PreToolUse, `Bash` | Records a session's role at `role.py set`. Launch commands only in a launch worktree at the pinned commit. Pushes only by the holder, never to the default branch, never forced. The refusals of Section 13.4 of the task workflow. On the team repository, only the issue of an approved request. The project's `never` list | Task workflow, Sections 3, 10 and 13.4; maintenance design, Section 3.5 |
 | `lessons.py` | SessionStart (`resume`, `compact`); SubagentStart | Puts the role's lessons into the context | Learning design, Section 9 |
 
-### 11.5 The fixture experiment *(proposed, decision 15)*
+### 11.5 The fixture experiment *(decided, decision 15)*
 
 A small, real experiment with a known answer, in a repository of its own, so that a wrong result is visible.
 
@@ -653,7 +653,7 @@ Each item is confirmed, or corrected in `docs/decision-log.md`. A correction tha
 | 12 | Model and effort per role | **Decided, 28 Nov 2026:** every role starts at the account's default model at the effort `high`, nothing ever runs below its default, defaults are only raised, and only the author changes them. The full design is `docs/models.md`, accepted | — |
 | 13 | Changes in this repository | **Decided, 28 Nov 2026:** `main` protected from the start of building, every change by a pull request that the author merges, CI for the team's own tests, and requests from projects filed as issues after the author's approval. The full design is `docs/maintenance.md`, accepted | — |
 | 14 | When a role must use a fresh worker for a check | **Decided, 28 Nov 2026:** before every hand-over, as the inner check of the checking protocol | — |
-| 15 | The fixture experiment of the trial | **Proposed:** as in Section 11.5 | Another small experiment with a known answer, chosen by the author |
+| 15 | The fixture experiment of the trial | **Decided, 28 Nov 2026:** small QUBO instances with at most 20 variables, simulated annealing against a greedy baseline under the same budget, the optimum known by enumeration; in a repository of its own, on the author's computer (Section 11.5) | — |
 
 ---
 
