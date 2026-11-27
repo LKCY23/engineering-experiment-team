@@ -13,3 +13,4 @@ Every change to the team's files has an entry here, newest first. A release turn
 - P1-3: the skill `team-protocol`, with six reference files; its forms are compared by tests with the designs.
 - P1-4: the skill `team-coordinate`, with four reference files.
 - P1-5: the Reviewer's five configurations, each with the standing list of the checking protocol.
+- P1-6: the seven role files, each tested against its row in the design.
