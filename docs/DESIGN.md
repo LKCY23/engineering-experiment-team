@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.12, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.11: decision 6 is decided, with the deployment design, `docs/deployment.md`, accepted. Every decision of Section 12 is now decided. Version 0.11 had brought Section 9 into step with the deployment design.
+> **Version 0.13, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.12: Section 11 is now a complete build plan: the phases, what Phase 1 writes, the tools and the hooks in one list, the fixture experiment, and what the trial must confirm. Section 10 shows the repository as the accepted designs lay it out. Decision 15, the fixture experiment, is new. Version 0.12 had recorded decision 6.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -536,18 +536,22 @@ The author's experiment repository already has a plan, a decision log and an exp
 agents/            coordinator.md  developer.md  experimenter.md  reviewer.md
                    mathematician.md  librarian.md  analyst.md
 skills/
-  team-protocol/   SKILL.md, and reference files: handover, records, stage-close, plan-change
+  team-protocol/   SKILL.md, and reference files: handover, records, pull-request bodies,
+                   stage-close, plan-change, closing worktrees
   team-coordinate/ SKILL.md
   team-review-*/   SKILL.md each, for code, runs, results, math and card
-hooks/             write_guard.py  sealed_guard.py  managed_guard.py  command_guard.py
+hooks/             write_guard.py  sealed_guard.py  command_guard.py  lessons.py
                    settings-fragment.json
+ci/                team-ci.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
-                   decision-log.md  experiment-log.md  CLAUDE.block.md  pull-request.md
-tools/             deploy.py  team_check.py
-tests/             tests of the hooks, the check tool and the deployment; a small fixture project
-docs/              DESIGN.md (this file)  DESIGN_ZH.md (Chinese version)
-                   checking-protocol.md  checking-protocol_ZH.md
-                   decision-rights.md  decision-rights_ZH.md
+                   decision-log.md  experiment-log.md  lessons.md  models.json
+                   CLAUDE.block.md  CODEOWNERS.block
+tools/             deploy.py  check.py  role.py
+tests/             tests of the hooks, the tools and the deployment, with their fixtures
+migrations/        one note for each major release
+docs/              DESIGN.md and the seven part designs, each with its _ZH version
+                   decision-log.md  dependencies.md
+.github/workflows/ the repository's own CI
 VERSION  CHANGELOG.md  README.md
 ```
 
@@ -555,16 +559,79 @@ VERSION  CHANGELOG.md  README.md
 
 ## 11. Build order and trial
 
+Every part is built as a change under the maintenance design: one issue, one branch, one pull request that the author merges.
+
+### 11.1 The phases
+
 | Phase | Builds | Done when |
 |---|---|---|
-| 0 | This design | The author has taken the decisions of Section 12 |
-| 1 | Role files, the two skills, the templates | Each role file loads; a brief, a report and a verdict can be written from the templates |
-| 2 | Hooks and the check tool, with tests | Every hook refuses its trial case; every check of Section 8 fails on a fixture built to break it |
-| 3 | The deployment script, with tests | On the fixture project: `install`, `status`, `update` and `remove` each leave the expected files, and a second `install` changes nothing |
-| 4 | Trial on the fixture project | One code chain and one run chain are carried through by the roles. Every item of Section 13 is confirmed or corrected |
-| 5 | First deployment | By a pull request into the experiment repository, after its plan names the step |
+| 0 | This design, accepted. The branch `design/team-design` merged, and `main` protected with the settings of Section 4 of the maintenance design | The author has merged the design and protected `main` (maintenance design, Section 10) |
+| 1 | The repository's scaffolding and the team's text: role files, skills, templates, the settings fragment (Section 11.2) | The repository's CI passes its documents, links, role-files and version checks. Each role file loads in Claude Code. A brief, a report, a review and each kind of pull-request body can be written from the templates |
+| 2 | The tools and the hooks, with their tests, and the project's CI workflow (Sections 11.3 and 11.4) | Every hook refuses each of its trial cases and allows each of its allowed ones. Every check fails on a test fixture built to break it. The tests job of the repository's CI is required |
+| 3 | The deployment script, with the tests of Section 10 of the deployment design | Cases 1 to 14 pass in CI. The first release is tagged, `v0.1.0` |
+| 4 | Trial on the fixture experiment (Section 11.5), deployed from `v0.1.0` | The roles carry the chains of Section 11.5 through to their merges. Every untested item of Section 11.6 is confirmed, or corrected in `docs/decision-log.md` and a new release |
+| 5 | First deployment into the experiment repository | Its own plan names the step. The steps of Section 9 of the deployment design are done, and the author has merged the pull request |
 
-The fixture project is a small, real experiment with a known answer, so that a wrong result is visible.
+Test fixtures and the fixture experiment are different things. The tests of Phases 2 and 3 build small synthetic projects, fresh for each case. The fixture experiment of Phase 4 is a real, small experiment, worked by the roles.
+
+### 11.2 What Phase 1 writes
+
+| Part | Files | Specified in |
+|---|---|---|
+| Scaffolding | `VERSION` at 0.1.0, `CHANGELOG.md`, `docs/decision-log.md`, `docs/dependencies.md`, and the repository's CI workflow | Maintenance design, Sections 5 to 7 |
+| Role files | Seven, under `agents/`: name, description, tools, `effort: high`, and the role's rules | Sections 3 and 4.1; models design, Section 4 |
+| Skills | `team-protocol` and `team-coordinate`; the five Reviewer configurations, `team-review-code`, `team-review-runs`, `team-review-results`, `team-review-math` and `team-review-card` | Section 5; checking protocol, Section 5 |
+| Templates | `project.json`, `board.md`, `delegations.md`, `research-plan.md`, `decision-log.md`, `experiment-log.md`, `lessons.md`, `models.json`, `CLAUDE.block.md`, `CODEOWNERS.block` | Sections 6 and 7; deployment design, Sections 4 and 6; learning design, Section 9 |
+| Settings fragment | `hooks/settings-fragment.json` | Deployment design, Section 6 |
+
+### 11.3 The tools, in one list
+
+| Tool and command | Does | Specified in |
+|---|---|---|
+| `check.py` | The checks of `team check` | Section 8 |
+| `check.py --task <id>` | The eight checks of a task | Task workflow, Section 14 |
+| `check.py --task <id> --pr-body` | Writes the body of the task's pull request | Task workflow, Section 6 |
+| `check.py --ci` | The team-check job of CI | Task workflow, Section 13.3 |
+| `check.py --leave` | The leave check before a worktree is closed | Task workflow, Section 12.6 |
+| `check.py --launch <task id>` | Finds the pinned commit, and confirms that it matches the pre-launch review | Task workflow, Section 10 |
+| `check.py --reserved-merges <stage>` | Lists the stage's merges that touched a reserved path | Task workflow, Section 13.5 |
+| `check.py --lessons <role>` | Prints the lessons in effect, read from the default branch | Learning design, Section 9 |
+| `check.py --learning-report` | The measures of learning at the close of a stage; also the table of Section 7 of the models design | Learning design, Section 8 |
+| `check.py --request <id> --issue-body` | Prints the issue part of an approved request | Maintenance design, Section 3.5 |
+| `role.py set <role> <task id>` | Sets the session's role, through the command guard, and prints its lessons | Task workflow, Section 3 |
+| `deploy.py plan`, `install`, `status`, `update`, `remove` | The deployment commands, with `--project`, `--to <tag>` and `--migrate` | Deployment design, Section 7 |
+
+### 11.4 The hooks, in one list
+
+| Hook | Event | Holds | Specified in |
+|---|---|---|---|
+| `write_guard.py` | PreToolUse, `Edit\|Write` | A role writes only its folders, the brief's `may_write` and its task folder; each file of a task folder only by its writer; lessons and requests only by the Coordinator. As the managed-file guard: no edit to a deployed file, the project map, the lock or the role markers | Section 4.3; task workflow, Section 14; learning design, Section 9 |
+| `sealed_guard.py` | PreToolUse, `Read\|Grep\|Glob\|Bash` | No role reads or names a sealed path | Section 4.3 |
+| `command_guard.py` | PreToolUse, `Bash` | Records a session's role at `role.py set`. Launch commands only in a launch worktree at the pinned commit. Pushes only by the holder, never to the default branch, never forced. The refusals of Section 13.4 of the task workflow. On the team repository, only the issue of an approved request. The project's `never` list | Task workflow, Sections 3, 10 and 13.4; maintenance design, Section 3.5 |
+| `lessons.py` | SessionStart (`resume`, `compact`); SubagentStart | Puts the role's lessons into the context | Learning design, Section 9 |
+
+### 11.5 The fixture experiment *(proposed, decision 15)*
+
+A small, real experiment with a known answer, in a repository of its own, so that a wrong result is visible.
+
+| Point | Proposal |
+|---|---|
+| Question | Does simulated annealing find the optimum of small QUBO instances more often than a greedy baseline, under the same budget of evaluations? |
+| Known answer | No instance has more than 20 variables, so each optimum is found exactly by enumeration |
+| Why this one | It is close in kind to the experiment repository: a quadratic binary problem and a heuristic solver. It uses none of that repository's code, data or licences, and no quantum hardware |
+| Chains it carries | A code chain: the two solvers and the enumerator. A run chain: configuration, pilot, pre-launch review, launch worktree, runs, and the task "Runs, afterwards". A results chain: tables, stage note, audit. A mathematics item: the size of the search space and the success rate of random search. A method card: the paper that defines the annealing schedule. One lesson and one request, each through its whole cycle |
+| Where it runs | On the author's computer, so that no compute host is needed |
+
+### 11.6 What the trial must confirm
+
+| List | Items |
+|---|---|
+| This design, Section 13 | 13 |
+| Task workflow, Section 13.7 | 4 |
+| Models design, Section 8 | 3 |
+| Learning design, Section 10 | 4 |
+
+Each item is confirmed, or corrected in `docs/decision-log.md`. A correction that changes one of the team's files is a change of its own, with its issue and its release.
 
 ---
 
@@ -586,6 +653,7 @@ The fixture project is a small, real experiment with a known answer, so that a w
 | 12 | Model and effort per role | **Decided, 28 Nov 2026:** every role starts at the account's default model at the effort `high`, nothing ever runs below its default, defaults are only raised, and only the author changes them. The full design is `docs/models.md`, accepted | — |
 | 13 | Changes in this repository | **Decided, 28 Nov 2026:** `main` protected from the start of building, every change by a pull request that the author merges, CI for the team's own tests, and requests from projects filed as issues after the author's approval. The full design is `docs/maintenance.md`, accepted | — |
 | 14 | When a role must use a fresh worker for a check | **Decided, 28 Nov 2026:** before every hand-over, as the inner check of the checking protocol | — |
+| 15 | The fixture experiment of the trial | **Proposed:** as in Section 11.5 | Another small experiment with a known answer, chosen by the author |
 
 ---
 

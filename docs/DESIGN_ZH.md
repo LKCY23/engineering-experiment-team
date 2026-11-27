@@ -1,7 +1,7 @@
 # 工程实验团队（Engineering Experiment Team）：设计
 
-> **版本 0.12，2026 年 11 月 28 日。供作者审阅的草稿。由 Claude 起草（AI-drafted）。**
-> 相对 0.11 的变化：决定 6 已决定，部署设计 `docs/deployment_ZH.md` 已被接受。第 12 节的各项决定现已全部决定。版本 0.11 曾使第 9 节与部署设计保持一致。
+> **版本 0.13，2026 年 11 月 28 日。供作者审阅的草稿。由 Claude 起草（AI-drafted）。**
+> 相对 0.12 的变化：第 11 节现在是一份完整的构建计划：各个阶段、第 1 阶段写什么、工具和钩子一览、样例实验，以及试运行必须确认什么。第 10 节按已接受的各项设计给出本仓库的布局。新增决定 15：样例实验。版本 0.12 曾记录决定 6。
 > 本文描述的内容尚未构建：仓库中只有设计文件和一份 README。
 > 凡标注"建议"的选择都只是推荐。第 12 节列出需要你决定的事项。
 > 第 13 节列出仅依据文档、尚未实际验证的内容。
@@ -536,18 +536,22 @@ ai-drafted: true
 agents/            coordinator.md  developer.md  experimenter.md  reviewer.md
                    mathematician.md  librarian.md  analyst.md
 skills/
-  team-protocol/   SKILL.md，以及参考文件：handover、records、stage-close、plan-change
+  team-protocol/   SKILL.md，以及参考文件：handover、records、拉取请求正文、
+                   stage-close、plan-change、关闭工作树
   team-coordinate/ SKILL.md
   team-review-*/   各有 SKILL.md，分别用于 code、runs、results、math 和 card
-hooks/             write_guard.py  sealed_guard.py  managed_guard.py  command_guard.py
+hooks/             write_guard.py  sealed_guard.py  command_guard.py  lessons.py
                    settings-fragment.json
+ci/                team-ci.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
-                   decision-log.md  experiment-log.md  CLAUDE.block.md  pull-request.md
-tools/             deploy.py  team_check.py
-tests/             钩子、检查工具和部署的测试；一个小型样例项目
-docs/              DESIGN.md（英文版）  DESIGN_ZH.md（本文件）
-                   checking-protocol.md  checking-protocol_ZH.md
-                   decision-rights.md  decision-rights_ZH.md
+                   decision-log.md  experiment-log.md  lessons.md  models.json
+                   CLAUDE.block.md  CODEOWNERS.block
+tools/             deploy.py  check.py  role.py
+tests/             钩子、工具和部署的测试，以及它们的测试样例
+migrations/        每个主版本发布一份说明
+docs/              DESIGN.md 和七份分项设计，各附其 _ZH 版本
+                   decision-log.md  dependencies.md
+.github/workflows/ 本仓库自己的 CI
 VERSION  CHANGELOG.md  README.md
 ```
 
@@ -555,16 +559,79 @@ VERSION  CHANGELOG.md  README.md
 
 ## 11. 构建顺序与试运行
 
+每一部分都按维护设计作为一处改动来构建：一个议题、一个分支、一个由作者合并的拉取请求。
+
+### 11.1 各个阶段
+
 | 阶段 | 构建内容 | 完成条件 |
 |---|---|---|
-| 0 | 本设计 | 作者已就第 12 节的事项做出决定 |
-| 1 | 角色文件、两个技能、模板 | 每个角色文件都能加载；能按模板写出一份任务书、一份报告和一份审查结论 |
-| 2 | 钩子和检查工具，附测试 | 每个钩子都拒绝了它的试验用例；第 8 节的每项检查都在专门构造的出错样例上报错 |
-| 3 | 部署脚本，附测试 | 在样例项目上：`install`、`status`、`update` 和 `remove` 各自留下预期的文件，第二次 `install` 不产生任何改动 |
-| 4 | 在样例项目上试运行 | 由各角色走完一条代码链条和一条运行链条。第 13 节的每一项都得到确认或更正 |
-| 5 | 首次部署 | 在实验仓库的计划写明这一步之后，通过拉取请求进入该仓库 |
+| 0 | 本设计，已被接受。分支 `design/team-design` 已合并，`main` 已按维护设计第 4 节的设置受到保护 | 作者已合并本设计并保护了 `main`（维护设计第 10 节） |
+| 1 | 本仓库的基础文件和团队的文字：角色文件、技能、模板、设置片段（第 11.2 节） | 本仓库的 CI 通过其文档、链接、角色文件和版本检查。每个角色文件都能在 Claude Code 中加载。能按模板写出一份任务书、一份报告、一份审查意见和每一种拉取请求正文 |
+| 2 | 工具和钩子，附测试，以及项目的 CI 工作流（第 11.3 和 11.4 节） | 每个钩子都拒绝它的每一个试验用例，并放行每一个允许的用例。每项检查都在专门构造的出错测试样例上报错。本仓库 CI 的 tests 作业成为必需 |
+| 3 | 部署脚本，附部署设计第 10 节的测试 | 用例 1 至 14 在 CI 中通过。打上第一个发布标签 `v0.1.0` |
+| 4 | 在样例实验上试运行（第 11.5 节），从 `v0.1.0` 部署 | 各角色把第 11.5 节的各条链条一直走到合并。第 11.6 节的每一个未验证事项都得到确认，或在 `docs/decision-log.md` 和一个新的发布版本中得到更正 |
+| 5 | 首次部署到实验仓库 | 它自己的计划写明这一步。部署设计第 9 节的步骤都已完成，作者已合并该拉取请求 |
 
-样例项目是一个小而真实、答案已知的实验，这样错误的结果一眼就能看出来。
+测试样例和样例实验是两回事。第 2 和第 3 阶段的测试为每个用例重新构造小型的合成项目。第 4 阶段的样例实验是一个小而真实的实验，由各角色来做。
+
+### 11.2 第 1 阶段写什么
+
+| 部分 | 文件 | 规定于 |
+|---|---|---|
+| 基础文件 | `VERSION`（0.1.0）、`CHANGELOG.md`、`docs/decision-log.md`、`docs/dependencies.md`，以及本仓库的 CI 工作流 | 维护设计第 5 至 7 节 |
+| 角色文件 | 七个，在 `agents/` 下：名称、描述、工具、`effort: high`，以及该角色的规则 | 第 3 和 4.1 节；模型设计第 4 节 |
+| 技能 | `team-protocol` 和 `team-coordinate`；审查者的五种配置：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math` 和 `team-review-card` | 第 5 节；检查协议第 5 节 |
+| 模板 | `project.json`、`board.md`、`delegations.md`、`research-plan.md`、`decision-log.md`、`experiment-log.md`、`lessons.md`、`models.json`、`CLAUDE.block.md`、`CODEOWNERS.block` | 第 6 和 7 节；部署设计第 4 和 6 节；学习设计第 9 节 |
+| 设置片段 | `hooks/settings-fragment.json` | 部署设计第 6 节 |
+
+### 11.3 工具一览
+
+| 工具与命令 | 作用 | 规定于 |
+|---|---|---|
+| `check.py` | `team check` 的各项检查 | 第 8 节 |
+| `check.py --task <id>` | 一项任务的八项检查 | 任务流程第 14 节 |
+| `check.py --task <id> --pr-body` | 写出该任务拉取请求的正文 | 任务流程第 6 节 |
+| `check.py --ci` | CI 的 team-check 作业 | 任务流程第 13.3 节 |
+| `check.py --leave` | 关闭工作树之前的离场检查 | 任务流程第 12.6 节 |
+| `check.py --launch <task id>` | 找到固定的提交，并确认它与启动前审查相符 | 任务流程第 10 节 |
+| `check.py --reserved-merges <stage>` | 列出本阶段触及保留路径的合并 | 任务流程第 13.5 节 |
+| `check.py --lessons <role>` | 输出生效的经验，从默认分支读取 | 学习设计第 9 节 |
+| `check.py --learning-report` | 阶段关闭时的学习度量；也给出模型设计第 7 节的那张表 | 学习设计第 8 节 |
+| `check.py --request <id> --issue-body` | 输出一项已批准请求的议题部分 | 维护设计第 3.5 节 |
+| `role.py set <role> <task id>` | 通过命令守卫设定会话的角色，并输出它的经验 | 任务流程第 3 节 |
+| `deploy.py plan`、`install`、`status`、`update`、`remove` | 部署命令，带 `--project`、`--to <tag>` 和 `--migrate` | 部署设计第 7 节 |
+
+### 11.4 钩子一览
+
+| 钩子 | 事件 | 落实什么 | 规定于 |
+|---|---|---|---|
+| `write_guard.py` | PreToolUse，`Edit\|Write` | 角色只写自己的文件夹、任务书的 `may_write` 和它的任务文件夹；任务文件夹中的每个文件只由其撰写者写；经验和请求只由协调者写。作为受管文件守卫：不得编辑已部署文件、项目映射、锁文件或角色标记 | 第 4.3 节；任务流程第 14 节；学习设计第 9 节 |
+| `sealed_guard.py` | PreToolUse，`Read\|Grep\|Glob\|Bash` | 任何角色都不读取、也不提及封存的路径 | 第 4.3 节 |
+| `command_guard.py` | PreToolUse，`Bash` | 在 `role.py set` 时记录会话的角色。启动命令只在位于固定提交上的启动工作树中运行。只有持有者推送，绝不推送到默认分支，绝不强制推送。任务流程第 13.4 节的各项拒绝。在团队仓库上只允许一项已批准请求的议题。项目的 `never` 清单 | 任务流程第 3、10 和 13.4 节；维护设计第 3.5 节 |
+| `lessons.py` | SessionStart（`resume`、`compact`）；SubagentStart | 把角色的经验放进上下文 | 学习设计第 9 节 |
+
+### 11.5 样例实验（建议，决定 15）
+
+一个小而真实、答案已知的实验，放在它自己的仓库中，这样错误的结果一眼就能看出来。
+
+| 要点 | 建议 |
+|---|---|
+| 问题 | 在相同的评估次数预算下，模拟退火是否比贪心基线更常找到小规模 QUBO 实例的最优解？ |
+| 已知答案 | 每个实例最多 20 个变量，因此每个最优解都可以通过穷举精确求得 |
+| 为什么选它 | 它在类型上接近实验仓库：一个二次二元问题和一个启发式求解器。它不使用那个仓库的任何代码、数据或许可证，也不使用量子硬件 |
+| 它走的链条 | 一条代码链条：两个求解器和穷举程序。一条运行链条：配置、试跑、启动前审查、启动工作树、运行，以及"运行，结束之后"这项任务。一条结果链条：表格、阶段说明、审计。一个数学项：搜索空间的大小和随机搜索的成功率。一张方法卡片：定义所用退火方案的那篇论文。一条经验和一项请求，各自走完整个周期 |
+| 在哪里运行 | 在作者的电脑上，因此不需要计算主机 |
+
+### 11.6 试运行必须确认什么
+
+| 清单 | 事项数 |
+|---|---|
+| 本设计第 13 节 | 13 |
+| 任务流程第 13.7 节 | 4 |
+| 模型设计第 8 节 | 3 |
+| 学习设计第 10 节 | 4 |
+
+每一项都要得到确认，或在 `docs/decision-log.md` 中得到更正。改动团队某个文件的更正本身就是一处改动，有它自己的议题和发布版本。
 
 ---
 
@@ -586,6 +653,7 @@ VERSION  CHANGELOG.md  README.md
 | 12 | 各角色的模型与推理强度 | **已决定（2026 年 11 月 28 日）：** 每个角色起初以账号的默认模型和推理强度 `high` 运行，任何工作都不会低于其默认值，默认值只会提高，且只有作者能改动。完整设计见 `docs/models_ZH.md`，已接受 | — |
 | 13 | 本仓库中的改动 | **已决定（2026 年 11 月 28 日）：** 从开始构建起保护 `main`，每一处改动都通过由作者合并的拉取请求进行，用 CI 运行团队自己的测试，来自项目的请求经作者批准后作为议题提交。完整设计见 `docs/maintenance_ZH.md`，已接受 | — |
 | 14 | 角色何时必须用全新的工作单元做检查 | **已决定（2026 年 11 月 28 日）：** 每次交接之前，作为检查协议的内部检查 | — |
+| 15 | 试运行所用的样例实验 | **建议：** 如第 11.5 节 | 作者选定的另一个小型、答案已知的实验 |
 
 ---
 
