@@ -14,10 +14,10 @@ Claude Code has two settings for how a piece of work runs: the model and the eff
 
 | Setting | Values | What they mean, from Claude Code's documentation |
 |---|---|---|
-| Model | The aliases `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan` and `default`, and `sonnet[1m]` and `opus[1m]` for a one-million-token context; a full model id; for a subagent also `inherit` | `haiku` for simple tasks; `sonnet` for daily coding; `opus` for complex reasoning; `fable` for the hardest and longest-running tasks; `best` is the same as `opus`; `opusplan` uses `opus` in plan mode and `sonnet` to carry the plan out; `default` is the account's own default; `inherit` takes the model of whatever started the subagent |
+| Model | The aliases `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan` and `default`; a full model id; for a subagent also `inherit` | `haiku` for simple tasks; `sonnet` for daily coding; `opus` for complex reasoning; `fable` for the hardest and longest-running tasks; `best` is the same as `opus`; `opusplan` uses `opus` in plan mode and `sonnet` to carry the plan out; `default` is the account's own default; `inherit` takes the model of whatever started the subagent |
 | Effort | `low`, `medium`, `high`, `xhigh`, `max` | How much the model reasons at each step. `medium` is the default on the current models; `high` suits work where verification matters; `xhigh` reasons deeper at a higher cost; `max` is for hard problems and "is prone to overthinking". A level that a model lacks falls back to the highest level it has below it |
 
-What an alias resolves to depends on the provider. On the Anthropic API, `opus`, `sonnet` and `haiku` are Opus 5.5, Sonnet 5.5 and Haiku 5.5, and `default` is Opus 5.5 on Pro, Max, Team and Enterprise accounts.
+What an alias resolves to depends on the provider. On the Anthropic API, `opus`, `sonnet` and `haiku` are Opus 5.5, Sonnet 5.5 and Haiku 5.5, and `default` is Opus 5.5 on Pro, Max, Team and Enterprise accounts. Claude Code also accepts `sonnet[1m]` and `opus[1m]`, which ask for a one-million-token context. They change nothing on the Anthropic API, because Sonnet 5.5 and Opus 5.5 already have that context, and the team does not use them.
 
 Fast mode is a separate switch: the same model, faster, at a higher price per token. The team never turns it on; it stays the author's choice for a session.
 

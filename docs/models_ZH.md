@@ -14,10 +14,10 @@ Claude Code 用两项设置决定一份工作如何运行：模型和推理强�
 
 | 设置 | 取值 | 含义，取自 Claude Code 的文档 |
 |---|---|---|
-| 模型 | 别名 `haiku`、`sonnet`、`opus`、`fable`、`best`、`opusplan` 和 `default`，以及用于一百万词元上下文的 `sonnet[1m]` 和 `opus[1m]`；完整的模型编号；对子代理还有 `inherit` | `haiku` 用于简单任务；`sonnet` 用于日常编码；`opus` 用于复杂推理；`fable` 用于最难、运行时间最长的任务；`best` 与 `opus` 相同；`opusplan` 在计划模式下使用 `opus`，执行计划时使用 `sonnet`；`default` 是账号自身的默认值；`inherit` 沿用启动该子代理者的模型 |
+| 模型 | 别名 `haiku`、`sonnet`、`opus`、`fable`、`best`、`opusplan` 和 `default`；完整的模型编号；对子代理还有 `inherit` | `haiku` 用于简单任务；`sonnet` 用于日常编码；`opus` 用于复杂推理；`fable` 用于最难、运行时间最长的任务；`best` 与 `opus` 相同；`opusplan` 在计划模式下使用 `opus`，执行计划时使用 `sonnet`；`default` 是账号自身的默认值；`inherit` 沿用启动该子代理者的模型 |
 | 推理强度 | `low`、`medium`、`high`、`xhigh`、`max` | 模型在每一步中推理多少。`medium` 是当前各模型的默认值；`high` 适合验证很重要的工作；`xhigh` 推理更深，代价更高；`max` 用于难题，并且"容易想得过多"。模型没有的级别，会退回到它所具有的、低于该级别的最高级别 |
 
-别名解析成什么取决于服务提供方。在 Anthropic API 上，`opus`、`sonnet` 和 `haiku` 分别是 Opus 5.5、Sonnet 5.5 和 Haiku 5.5；在 Pro、Max、Team 和 Enterprise 账号上，`default` 是 Opus 5.5。
+别名解析成什么取决于服务提供方。在 Anthropic API 上，`opus`、`sonnet` 和 `haiku` 分别是 Opus 5.5、Sonnet 5.5 和 Haiku 5.5；在 Pro、Max、Team 和 Enterprise 账号上，`default` 是 Opus 5.5。Claude Code 还接受 `sonnet[1m]` 和 `opus[1m]`，它们要求一百万词元的上下文。在 Anthropic API 上它们不起任何作用，因为 Sonnet 5.5 和 Opus 5.5 本来就有这样的上下文，团队也不使用它们。
 
 快速模式是另一个独立的开关：同一个模型，更快，但每个词元的价格更高。团队从不开启它；它始终由作者为某个会话自行选择。
 
