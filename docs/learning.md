@@ -1,6 +1,7 @@
 # The learning loop
 
-> **Draft 0.1, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> **Draft 0.2, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.1: L1, L3 and L4 are decided. A lesson takes effect when the Coordinator's records pull request merges, and is read from the default branch; an unused lesson is flagged for the author instead of being retired; the switch stops only the reading. L2 is open.
 > The complete design for decision 11 of `docs/DESIGN.md`: how the team learns from its own work, within a project and across projects, and what keeps that learning from going wrong. It replaces the details of Section 7.5 of the design. Nothing here is built yet.
 > Section 11 lists the points to confirm.
 > The Chinese version is `docs/learning_ZH.md`, section for section and table for table.
@@ -80,12 +81,12 @@ Never from:
 |---|---|---|---|
 | 1 | Propose | A role, to the Coordinator | At the leave check at the close of a stage, or at once after a defect found after a pass. The proposal gives When, Do, Why and the events of Section 5 it rests on |
 | 2 | Verify | The Coordinator; for the Coordinator's own lessons, the Reviewer | Opens every cited event and confirms that it exists and says what the proposal claims. Confirms the rules of Sections 4 and 5. Compares the proposal with the role file, the protocols and the active lessons for conflicts |
-| 3 | Enter as provisional | The Coordinator | Writes the entry with the status `provisional`. It is in effect at once, because it can only add care (point L1) |
+| 3 | Enter as provisional | The Coordinator | Writes the entry with the status `provisional`. It is in effect as soon as the Coordinator's records pull request merges, because it can only add care (L1) |
 | 4 | Approve | The author, at the stage review | Sees each provisional lesson with its evidence. Approves it, which makes it `active`, or rejects it, which makes it `rejected` |
 | 5 | Track | The role, and the Reviewer | Whenever the situation of a lesson occurs, the role's report names the lessons it applied. If a defect of the kind the lesson addresses is still found, the review names the lesson |
-| 6 | Retire or promote | The Coordinator, at the stage review | Retires a lesson that is stale, contradicted, superseded or in conflict. Proposes a lesson with the scope `team` as a request to the team (`docs/maintenance.md`, Section 3) |
+| 6 | Retire or promote | The Coordinator, at the stage review | Retires a lesson that is contradicted, superseded or in conflict, and one that the author retires as unused. Proposes a lesson with the scope `team` as a request to the team (`docs/maintenance.md`, Section 3) |
 
-A lesson is stale when its situation has not occurred in two stages (point L3). Retiring a lesson needs no approval, since it returns the role to its rules; the author sees every retirement at the stage review.
+A lesson that has not been applied in two stages is flagged at the stage review, and the author keeps or retires it (L3). The Coordinator retires a lesson that is contradicted, superseded or in conflict without asking, since that returns the role to its rules; the author sees every retirement at the stage review. When a file reaches 20 lessons in effect, the Coordinator proposes which to retire.
 
 The statuses:
 
@@ -117,11 +118,11 @@ At every close of a stage, `check.py --learning-report` computes from the record
 | Defects after a pass | Their number in the stage, per kind of work |
 | Blocked tasks | Their number in the stage |
 | Escalations | Their number, per rule |
-| Lessons | Added, approved, rejected, retired and promoted in the stage; for each active lesson, how often it was applied, and any defect found despite it |
+| Lessons | Added, approved, rejected, retired and promoted in the stage; for each active lesson, how often it was applied, and any defect found despite it; the lessons not applied in two stages |
 
 The author sees the report beside the previous stages' at each stage review. Stages differ in difficulty, so a trend is a signal and not proof.
 
-The project map has a switch, `learning: on | off`. With it off, `check.py --lessons` prints nothing (Section 9), so no session reads the lessons. It lets the author run a stage without them, to compare, or stop the loop at once if something goes wrong.
+The project map has a switch, `learning: on | off`. With it off, `check.py --lessons` prints nothing (Section 9), so no session reads the lessons. Lessons are still proposed, verified and recorded, so turning it back on restores them. It is for stopping the loop at once if something goes wrong. Running a stage without lessons to compare is possible, but weak evidence, since stages differ.
 
 ## 9. Records and enforcement
 
@@ -173,7 +174,7 @@ Status:    retired 2026-12-15, superseded by L-reviewer-3
 | Status | A status of Section 6, with its date: for `promoted`, the team version; for `retired` and `rejected`, the reason. A corrected lesson is a new entry, and the old one is retired as superseded by it |
 | Applied | How often the role applied it, and how many defects of its kind were found despite it (Section 6, step 5) |
 
-At its start each role's session runs `python3 .claude/team/check.py --lessons <role>`, which prints the lessons in effect from its own file and from `all.md`, or nothing when `learning` is `off`. The block in `CLAUDE.md` and the role file tell it to.
+At its start each role's session runs `python3 .claude/team/check.py --lessons <role>`, which prints the lessons in effect from its own file and from `all.md`, or nothing when `learning` is `off`. It reads them from the default branch, not from the session's worktree, so a session started from an older branch still gets the current lessons. The block in `CLAUDE.md` and the role file tell it to.
 
 | Held by | Rule |
 |---|---|
@@ -202,7 +203,7 @@ Claude Code's own memory mechanisms are not used for learning:
 
 | # | Point | Design | Alternative |
 |---|---|---|---|
-| L1 | A provisional lesson is in effect at once, since it can only add care | As in Section 6 | Nothing is in effect before the author approves it |
-| L2 | Claude Code's auto memory is turned off in deployed projects, and the author's standing instructions move to `CLAUDE.md` | As in Section 9 | Auto memory stays on, as an ungated channel shared by all roles |
-| L3 | A lesson is stale when its situation has not occurred in two stages | As in Section 6 | Another number of stages |
-| L4 | The switch `learning: on \| off` in the project map | As in Section 8 | No switch |
+| L1 | When a lesson takes effect | **Decided, 28 Nov 2026:** as `provisional`, as soon as the Coordinator's records pull request merges; read from the default branch | — |
+| L2 | How the lessons relate to Claude Code's own memory | Open. Proposed: auto memory off in deployed projects, the author's project rules in `CLAUDE.md`, and the lessons put into each session and each worker by the SessionStart and SubagentStart hooks | Lessons read by a command that the role is told to run; or per-role subagent memory, which needs auto memory on |
+| L3 | A lesson that has not been applied in two stages | **Decided, 28 Nov 2026:** flagged at the stage review; the author keeps or retires it | — |
+| L4 | The switch `learning: on \| off` | **Decided, 28 Nov 2026:** kept, for stopping the loop; off stops only the reading | — |

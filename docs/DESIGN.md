@@ -426,7 +426,7 @@ What a role learns about how to work is kept in a lessons file, so that its next
 | What a lesson does | It only adds a step, a check or a caution. It is never about how work is judged or about the loop and its guards, and never a fact about the research |
 | Where it comes from | Only from events that a check other than the owner judged: a finding the Reviewer confirmed, a round sent back and the round that later passed, a defect found after a pass, a blocked task, a repeated escalation |
 | Who writes | The role proposes an entry, and the Coordinator verifies its evidence and writes it, as the one writer of the records. The Reviewer verifies the Coordinator's own |
-| When it is in effect | At once, as `provisional`. The author approves or rejects it at the stage review |
+| When it is in effect | As `provisional`, as soon as the Coordinator's records pull request merges. The author approves or rejects it at the stage review |
 | Who reads them | Each role's session at its start, through `check.py --lessons`, unless the project map turns learning off |
 | Claude Code's memory | Not used. Role memory is not relied on (Section 13, assumption 4), and auto memory is turned off in a deployed project |
 | Who sees changes | The author, at each stage review. The files are not reserved: they reach the default branch with the Coordinator's records pull request |
