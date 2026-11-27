@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 0.9, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
-> Changes since 0.8: the Experimenter launches each run from a launch worktree at the commit the Reviewer passed, no longer from the main folder (Sections 4.2, 4.3 and 5; task workflow, Section 10). Version 0.8 had kept a session's role under its session id.
+> **Version 0.10, 28 Nov 2026. Draft for the author's review. AI-drafted by Claude.**
+> Changes since 0.9: decision 7 is decided, with the task workflow, `docs/task-workflow.md`, accepted. Version 0.9 had moved the launch of runs into launch worktrees.
 > Nothing described here is built: the repository holds the design files and a README.
 > Every choice marked *proposed* is a recommendation. Section 12 lists the decisions that are yours.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -606,7 +606,7 @@ The fixture project is a small, real experiment with a known answer, so that a w
 | 4 | Decision classes | **Decided, 28 Nov 2026:** three classes sorted by what a choice changes, four hard limits, and delegations in `team/delegations.md`. The full text is `docs/decision-rights.md` | — |
 | 5 | How the roles run | **Decided, 28 Nov 2026:** every role has one session, which works itself. Parallelism is inside the role, through subagents or sub-sessions that the session starts, never through parallel copies of the role | — |
 | 6 | How the team reaches a project | A copy with a lock | A link; a plugin |
-| 7 | One task, one branch, one pull request, one folder, with the baton rule | As in Section 5.1 | Verdicts as comments on the pull request, outside the repository |
+| 7 | How one task is kept together, merged and closed | **Decided, 28 Nov 2026:** one task, one branch, one pull request, one folder, with the baton rule; merged through CI, automatically unless reserved; runs pinned to the commit the Reviewer passed. The full design is `docs/task-workflow.md`, accepted | — |
 | 8 | One writer for both logs | **Decided, 28 Nov 2026:** the Coordinator. A role sends the entry text and waits for its number before it acts | — |
 | 9 | The mathematics plugin `math-proof` | **Decided, 28 Nov 2026:** part of the Reviewer's mathematics configuration. The hand-over carries the command line, and the Reviewer runs it as a separate process | — |
 | 10 | A Chinese version of this design | **Decided, 28 Nov 2026:** `docs/DESIGN_ZH.md`, kept in step with this file | — |

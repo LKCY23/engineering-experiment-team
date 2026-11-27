@@ -1,9 +1,9 @@
 # Task workflow
 
-> **Draft 0.10, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.9: W12 is decided. A run executes exactly the commit the Reviewer passed, is launched from a launch worktree that nobody edits, and its record proves it (Section 10). The Experimenter no longer works in the main folder. Draft 0.9 had brought the workflow into step with the learning and maintenance designs.
+> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since draft 0.10: accepted as it stood. No decision is open. Draft 0.10 had decided W12: a run executes exactly the commit the Reviewer passed, from a launch worktree that nobody edits.
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
-> Section 15 lists the points to confirm.
+> Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
 
 ## 1. What this covers
@@ -452,7 +452,7 @@ What `team check` verifies for a task:
 | 7 | Every record has a complete header |
 | 8 | The pull request's body equals what the tool produces |
 
-## 15. One example, and points to confirm
+## 15. One example, and the decisions
 
 The owner, at the start and at the hand-over:
 
@@ -482,7 +482,7 @@ git push origin HEAD:s1/t3-loaders
 
 The owner, at the start of round 2: `git pull --ff-only`.
 
-Points to confirm:
+Decisions:
 
 | # | Point | Design | Alternative |
 |---|---|---|---|
