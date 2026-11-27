@@ -1,74 +1,91 @@
 # Models and effort
 
-> **Draft 0.1, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> **Draft 0.2, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.1: aligned to Claude Code's own settings. The team has no tiers of its own any more. Every choice is one of Claude Code's model aliases and one of its effort levels, set through Claude Code's own mechanisms, in their documented order.
 > The complete design for decision 12 of `docs/DESIGN.md`: which model and effort each piece of work runs at, and how that changes as evidence comes in. Nothing here is built yet.
 > Section 9 lists the points to confirm.
 > The Chinese version is `docs/models_ZH.md`, section for section and table for table.
 
 ## 1. The idea
 
-Every piece of work runs at a tier, and a tier is a model together with an effort level. Each role and each kind of work has a default tier. Fixed rules raise the tier of a single piece of work when the evidence shows that its default is not enough. At the close of each stage the defaults are adjusted from what was recorded. Nothing is lowered automatically.
+Claude Code has two settings for how a piece of work runs: the model and the effort level. The team uses exactly these two, with Claude Code's own names and values, and sets them only through Claude Code's own mechanisms. A policy file says which model and effort each role and each kind of work uses. Fixed rules raise the effort, and if needed the model, of a single piece of work when the evidence shows that its default is not enough. At the close of each stage the defaults are adjusted from what was recorded. Nothing is lowered automatically.
 
-## 2. What Claude Code allows
+## 2. Claude Code's two settings
 
-| Unit of work | How its model and effort are set | Can they change while it runs? |
+| Setting | Values | What they mean, from Claude Code's documentation |
 |---|---|---|
-| A role's session | When the session is started. A session started by another session gets at most the model and the effort of the session that started it | The author can change them in the app at any time |
-| A sub-session | The same | The same |
-| A subagent | At each start: the role passes a model and an effort. Without them, the role file's `model` and `effort` apply, and without those, the session's | No. Each start is a new choice |
+| Model | The aliases `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan` and `default`, and `sonnet[1m]` and `opus[1m]` for a one-million-token context; a full model id; for a subagent also `inherit` | `haiku` for simple tasks; `sonnet` for daily coding; `opus` for complex reasoning; `fable` for the hardest and longest-running tasks; `best` is the same as `opus`; `opusplan` uses `opus` in plan mode and `sonnet` to carry the plan out; `default` is the account's own default; `inherit` takes the model of whatever started the subagent |
+| Effort | `low`, `medium`, `high`, `xhigh`, `max` | How much the model reasons at each step. `medium` is the default on the current models; `high` suits work where verification matters; `xhigh` reasons deeper at a higher cost; `max` is for hard problems and "is prone to overthinking". A level that a model lacks falls back to the highest level it has below it |
 
-Three consequences for the design:
+What an alias resolves to depends on the provider. On the Anthropic API, `opus`, `sonnet` and `haiku` are Opus 5.5, Sonnet 5.5 and Haiku 5.5, and `default` is Opus 5.5 on Pro, Max, Team and Enterprise accounts.
+
+Fast mode is a separate switch: the same model, faster, at a higher price per token. The team never turns it on; it stays the author's choice for a session.
+
+## 3. Where each setting comes from
+
+For a session, in Claude Code's order; the first source that sets a value wins:
+
+| # | Model | Effort |
+|---|---|---|
+| 1 | `/model` during the session | The environment variable `CLAUDE_CODE_EFFORT_LEVEL` |
+| 2 | `--model` at the start | A level picked during the session, with `/effort` or in the `/model` picker |
+| 3 | The environment variable `ANTHROPIC_MODEL` | `--effort` at the start |
+| 4 | `model` in a settings file | `effortLevel` in a settings file, or the level saved for that model |
+| 5 | `ANTHROPIC_DEFAULT_MODEL`, and then the account's default | The model's default level |
+
+For a subagent, in the same way:
+
+| # | Model | Effort |
+|---|---|---|
+| 1 | The `model` passed when the subagent is started; an alias only | `CLAUDE_CODE_EFFORT_LEVEL` |
+| 2 | `model` in its role file, `inherit` included | `effort` in its role file |
+| 3 | The environment variable `CLAUDE_CODE_SUBAGENT_MODEL` | The effort of the subagent or the skill that started it |
+| 4 | The model of the session or the subagent that started it | The environment variable `CLAUDE_CODE_SUBAGENT_EFFORT` |
+| 5 | — | The session's level, if the subagent runs on the session's model |
+
+What follows for the team:
 
 | Consequence | Detail |
 |---|---|
-| The Coordinator's session sets a ceiling | The sessions it proposes cannot exceed it. The author therefore runs the Coordinator at the highest tier that any role may need, or starts such a session personally |
-| A choice per piece of work is easiest with subagents | A worker or an inner check can run at any tier up to its session's, chosen when it starts |
-| The policy must be written as an instruction | Claude Code lets a session set a subagent's effort only when the user or a skill asks for it. The policy is therefore stated in the skill `team-protocol` and in the policy file |
+| `CLAUDE_CODE_EFFORT_LEVEL` is never set | It would override every effort the team chooses. Deployment never sets it, and setting it in the project's settings is a reserved change |
+| A role's default lives in its role file | `model` and `effort` in the role file apply to every subagent of that role |
+| Raising the model of one piece of work is a documented step | The role passes the alias when it starts that subagent |
+| Raising the effort of one piece of work needs a carrier | The documented order has no effort passed at the start. The team uses the effort setting of the tool that starts subagents where it has one, and otherwise a second role file of the same role with the higher effort (Section 8) |
+| A role's session takes its model and effort at its start | From the card that proposes it, or from `--model` and `--effort` in a terminal. In the desktop app a session started by another session gets at most the model and effort of the one that started it, so the Coordinator's session sets a ceiling |
 
-The environment variable `CLAUDE_CODE_EFFORT_LEVEL` overrides any effort in a role file. Deployment never sets it.
+## 4. The policy file
 
-## 3. Tiers
-
-| Tier | Meant for |
-|---|---|
-| `deep` | The hardest reasoning: proofs, the diagnosis of a blocked task, checks where an error is costly |
-| `standard` | Ordinary building, checking and analysis |
-| `light` | Reading, searching, collecting, watching runs |
-
-The policy file, `team/models.json`, names the model and the effort of each tier. A model is named by its alias (`fable`, `opus`, `sonnet`, `haiku`), by its full id, or as `inherit`, which takes the session's. The effort levels are `low`, `medium`, `high`, `xhigh` and `max`, or `inherit`; which levels exist depends on the model. A new model therefore means one change in one file.
-
-## 4. Defaults
-
-The starting policy, as decided: every role and every kind of work runs at `standard`, and `standard` is the model and the effort of the session. `deep` is the same model at a higher effort. `light` is defined, but no default uses it until a stage review assigns work to it.
+`team/models.json` names, for each role and kind of work, a model and an effort, in Claude Code's own values. A value that is missing means that the team sets nothing, and Claude Code's own order applies.
 
 ```json
 {
-  "tiers": {
-    "deep":     {"model": "inherit", "effort": "high"},
-    "standard": {"model": "inherit", "effort": "inherit"},
-    "light":    {"model": "haiku",   "effort": "low"}
+  "defaults": {
+    "*": {}
   },
-  "defaults": {"*": "standard"},
-  "ceiling": "deep",
+  "ceiling": {"model": "opus", "effort": "xhigh"},
   "escalation": "on"
 }
 ```
 
-`defaults` maps a role, or a role and a kind of work, to a tier, for example `"reviewer.math": "deep"` or `"librarian": "light"`. The most specific entry wins.
+The starting policy, as decided: nothing is set. A session runs at the account's default model and at that model's default effort; on a Pro, Max, Team or Enterprise account that is Opus 5.5 at `medium`. Every subagent inherits its session's model and effort.
+
+Later entries use Claude Code's values directly, for example `"reviewer.math": {"model": "opus", "effort": "high"}` or `"librarian.search": {"model": "haiku", "effort": "low"}`. The most specific entry wins.
+
+The ceiling is the highest model and effort that a rule may reach. `max` and `fable` stay above it, for the author alone to choose.
 
 ## 5. Escalation rules
 
-Each rule raises one piece of work to `deep`, never above the ceiling, and the raise is recorded.
+Each rule raises one piece of work by one step: first the effort, through `medium`, `high` and `xhigh`; once the effort is at the ceiling, the model, through `haiku`, `sonnet` and `opus`. Nothing is raised above the ceiling, and every raise is recorded. Both ladders follow Claude Code's own descriptions of the models and the levels in Section 2.
 
 | # | When | What is raised | For how long | Recorded in |
 |---|---|---|---|---|
-| E1 | A task gets "changes requested" for the second time | The owner's build and inner check | The rest of that task | The next report |
-| E2 | A defect is found after a pass | The Reviewer's outer check for that kind of work | The rest of the stage | A log entry |
-| E3 | A task is blocked | The Coordinator's diagnosis | That diagnosis | The log entry of the block |
-| E4 | A pull request is reserved under R4 or R6: results on held-out data, or the paper | The inner and the outer check | That pull request | The review |
-| E5 | A worker stops at its turn limit, or its output is cut off, for the second time | That piece, run again or split into smaller pieces | That piece | The report |
+| E1 | A task gets "changes requested" for the second time | The owner's build and inner check, by one step | The rest of that task | The next report |
+| E2 | A defect is found after a pass | The Reviewer's outer check for that kind of work, by one step | The rest of the stage | A log entry |
+| E3 | A task is blocked | The Coordinator's diagnosis, by one step | That diagnosis | The log entry of the block |
+| E4 | A pull request is reserved under R4 or R6: results on held-out data, or the paper | The inner and the outer check, up to the ceiling | That pull request | The review |
+| E5 | A worker stops at its turn limit, or its output is cut off, for the second time | That piece, split into smaller pieces or raised by one step | That piece | The report |
 
-The rules only raise. A tier is lowered only at a stage review (Section 7).
+The rules only raise. A setting is lowered only at a stage review (Section 7).
 
 ## 6. Who decides
 
@@ -76,24 +93,25 @@ The rules only raise. A tier is lowered only at a stage review (Section 7).
 |---|---|---|
 | Applying the defaults and the rules of Section 5 | The role itself | As named in Section 5 |
 | Raising a piece of work above its default for another reason | The role, up to the ceiling | A log entry, like a class 2 choice |
-| Changing the policy file: tiers, defaults, ceiling or rules | The author | The file is reserved, class R1 |
-| Changing the model or effort of a running role session | The author | — |
+| Changing the policy file: defaults, ceiling or rules | The author | The file is reserved, class R1 |
+| Setting `model` or `effortLevel` in the project's settings, or any of Claude Code's model and effort environment variables | The author | Reserved, class R1 |
+| Changing the model or effort of a running role session, or turning on fast mode | The author | — |
 
 ## 7. Records and the stage review
 
-Every report and every review names the tier, the model and the effort of each piece of work, and the rule that raised it, if any:
+Every report and every review names the model and the effort of each piece of work, in Claude Code's values, and the rule that raised it, if any:
 
 ```
-Models:   build standard (opus, medium) · inner check standard (opus, medium)
-          round 3: build deep (opus, high), raised by E1
+Models:   build opus/medium · inner check opus/medium
+          round 3: build opus/high, raised by E1
 ```
 
 At the close of each stage the Coordinator tabulates, per role and kind of work: the tasks, the rounds per task, the defects found after a pass, the blocked tasks and the escalations. From that table it proposes changes to the defaults, as a change to the policy file:
 
 | Evidence in the stage | Proposal |
 |---|---|
-| The same rule raised the same kind of work more than once | Raise its default |
-| A kind of work never needed a second round, had no defect found after a pass and no escalation, and runs above `light` | It may be lowered by one tier |
+| The same rule raised the same kind of work more than once | Raise its default by one step |
+| A kind of work never needed a second round, had no defect found after a pass and no escalation | Lower it by one step, following Claude Code's guidance: a lower effort for simpler tasks, and `haiku` for simple subagent tasks such as searching |
 | Anything else | No change |
 
 The author decides, and the policy file changes by a reserved pull request. The first such review is at the end of the trial.
@@ -102,15 +120,15 @@ The author decides, and the policy file changes by a reserved pull request. The 
 
 | # | Assumption | If it fails |
 |---|---|---|
-| 1 | A session that the Coordinator proposes can be given a model and an effort at its start | The author sets them in the app after the start |
-| 2 | When the author changes the model or the effort of a running session, the change holds for the rest of that session | The session is restarted at the new tier |
-| 3 | A role passes the effort of the policy to a subagent when the skill instructs it to | The role files carry a fixed `effort` per role, and the choice per piece of work is lost |
-| 4 | The usage of each session can be read for the stage review | The review uses rounds, defects and escalations only |
+| 1 | The tool that starts a subagent accepts an effort, as the tool of the session that wrote this design does, although the documentation's order lists no such step | Each role gets a second role file with a higher effort, for example `reviewer-high` with `effort: high`, and a raise starts that file. It is the same role |
+| 2 | A session that the Coordinator proposes in the desktop app can be given a model and an effort at its start | The author sets them with `/model` and `/effort` after the start |
+| 3 | The usage of each session can be read for the stage review | The review uses rounds, defects and escalations only |
 
 ## 9. Points to confirm
 
 | # | Point | Design | Alternative |
 |---|---|---|---|
-| M1 | Rules only raise; a tier is lowered only at a stage review | As in Sections 5 and 7 | Automatic lowering after a quiet stage |
-| M2 | The policy file is reserved, class R1 | As in Section 6 | Not reserved; the Coordinator may change defaults inside a delegation |
-| M3 | The five escalation rules | As in Section 5 | Add or remove rules |
+| M1 | Rules only raise; a setting is lowered only at a stage review | As in Sections 5 and 7 | Automatic lowering after a quiet stage |
+| M2 | The policy file, and the model and effort keys of the project's settings, are reserved, class R1 | As in Section 6 | Not reserved; the Coordinator may change defaults inside a delegation |
+| M3 | The five rules, each raising by one step, effort before model | As in Section 5 | Add or remove rules; raise the model first |
+| M4 | The ceiling that rules may reach | `opus` and `xhigh`. `max` and `fable` only by the author | A higher or a lower ceiling |
