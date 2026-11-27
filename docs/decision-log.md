@@ -84,3 +84,15 @@ Decision:   the guard confirms that the task is on the board, read from the defa
 Not taken:  keeping the folder check: every owner's first command of a task would be refused
 Evidence:   docs/task-workflow.md, Section 3 and Section 5, step 5, version 1.1
 ```
+
+```
+D-7 · 2026-11-28 · what the settings fragment holds · class 1 · decided by the maintainer
+Trigger:    Claude Code changes files with three tools, Edit, Write and NotebookEdit, and the
+            fragment of the deployment design matched only the first two (P1-7)
+Decision:   the write guard is registered for all three. The fragment of version 0.1.0 holds the
+            hook entries and the setting autoMemoryEnabled, and no permission rule: the form of
+            a path rule is not yet confirmed in the documentation, and a wrong rule is ignored
+            without a word. deploy.py still merges and removes permission rules, for a later version
+Not taken:  leaving notebooks unguarded; adding permission rules whose form is unconfirmed
+Evidence:   docs/deployment.md, Section 6; hooks/settings-fragment.json; docs/dependencies.md, entry 26
+```

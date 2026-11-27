@@ -14,3 +14,4 @@ Every change to the team's files has an entry here, newest first. A release turn
 - P1-4: the skill `team-coordinate`, with four reference files.
 - P1-5: the Reviewer's five configurations, each with the standing list of the checking protocol.
 - P1-6: the seven role files, each tested against its row in the design.
+- P1-7: the settings fragment: four hook entries and the setting that turns auto memory off.
