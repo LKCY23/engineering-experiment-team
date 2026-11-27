@@ -1,0 +1,19 @@
+# The development environment of this repository. Nothing here is deployed:
+# the hooks and tools that a project receives use only Python's standard library.
+#   uv sync          build .venv from uv.lock
+#   uv run pytest    run the tests
+[project]
+name = "engineering-experiment-team"
+version = "0.1.0"  # equals the file VERSION; a test of tests/repo/ compares them (P1-1)
+description = "A team of Claude Code agents for planning, building, running and checking engineering experiments"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

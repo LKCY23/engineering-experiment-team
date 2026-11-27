@@ -1,7 +1,7 @@
 # 部署
 
-> **版本 1.0，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对草稿 0.10 的变化：按原样接受。已无待定事项。草稿 0.10 曾使本设计与已接受的各项设计保持一致：模型策略由模板创建，跨主版本的更新需要 `--migrate`，以及 `results/` 下的撰写者。
+> **版本 1.1，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.0 的变化：钩子和工具共用的代码 `tools/teamlib.py` 与 `check.py` 一起部署，所有被部署的东西都需要 Python 3.12 或更高版本（`docs/decision-log.md`，D-1 和 D-2）。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出各项决定。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -23,14 +23,14 @@ skills/        team-protocol/  team-coordinate/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  lessons.py
                settings-fragment.json
 ci/            team-ci.yml
-tools/         deploy.py  check.py  role.py
+tools/         deploy.py  check.py  role.py  teamlib.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
                models.json
 VERSION        CHANGELOG.md
 ```
 
-`write_guard.py` 同时承担设计中的受管文件守卫（`docs/DESIGN_ZH.md` 第 4.3 节）：两者判断的都是编辑。
+`write_guard.py` 同时承担设计中的受管文件守卫（`docs/DESIGN_ZH.md` 第 4.3 节）：两者判断的都是编辑。`teamlib.py` 存放钩子和工具共用的代码：项目映射、角色标记、路径模式和记录文件头。所有被部署的东西都运行于 Python 3.12 或更高版本，只使用标准库。
 
 ## 3. 每个部分放到哪里
 
@@ -40,7 +40,7 @@ VERSION        CHANGELOG.md
 | `skills/team-*/` | `.claude/skills/team-*/` | 团队的 |
 | `hooks/*.py` | `.claude/hooks/team/*.py` | 团队的 |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | 团队的 |
-| `tools/check.py`、`tools/role.py`、`VERSION` | `.claude/team/` | 团队的 |
+| `tools/check.py`、`tools/role.py`、`tools/teamlib.py`、`VERSION` | `.claude/team/` | 团队的 |
 | `hooks/settings-fragment.json` | `.claude/settings.json` 中的若干条目 | 共享 |
 | `templates/CLAUDE.block.md` | `CLAUDE.md` 中一个带标记的文本块 | 共享 |
 | `templates/CODEOWNERS.block` | `.github/CODEOWNERS` 中一个带标记的文本块，只在机器账号模式下 | 共享 |
@@ -217,7 +217,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 ## 7. 脚本
 
-它只使用 Python 标准库。每条命令都带 `--project <path>`。
+它只使用 Python 标准库，运行于 Python 3.12 或更高版本。每条命令都带 `--project <path>`。
 
 在任何会写入的命令之前，脚本检查三件事，有一件不满足就拒绝执行：
 

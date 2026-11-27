@@ -30,3 +30,14 @@ Each has a Chinese version beside it, with `_ZH` in its name. No agent is define
 | `tests/` | The tests of all of the above | Empty |
 | `migrations/` | One note for each major release | Empty |
 | `docs/` | The design, the implementation plan, the decision log, and the list of what the team relies on | Written |
+
+## Development
+
+The development environment is built by [uv](https://docs.astral.sh/uv/), on Python 3.12:
+
+```
+uv sync          # build .venv from uv.lock
+uv run pytest    # run the tests
+```
+
+Nothing in this environment is deployed. The hooks and tools that a project receives use only Python's standard library.

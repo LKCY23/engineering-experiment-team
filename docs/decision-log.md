@@ -20,4 +20,23 @@ Evidence:   a file, a test or a run that a reader can open
 
 ## Entries
 
-No entry yet.
+```
+D-1 · 2026-11-28 · shared code for the hooks and the tools · class 1 · decided by the author
+Trigger:    the three guards, the lessons hook, check.py and role.py need the same code for the
+            project map, the role markers and path patterns (implementation plan, I1)
+Decision:   one module, tools/teamlib.py, deployed to .claude/team/ beside check.py. By the author
+Not taken:  each script with its own copy: the write guard and the check at review could then
+            disagree about what a role may write
+Evidence:   docs/deployment.md, Sections 2 and 3, version 1.1; docs/implementation-plan.md, Section 9
+```
+
+```
+D-2 · 2026-11-28 · the Python that the team's files need · class 1 · decided by the author
+Trigger:    the hooks and tools run in the project with the python3 that a session finds
+            (implementation plan, I4)
+Decision:   Python 3.12 or later for everything that is deployed; development in a virtual
+            environment built by uv from pyproject.toml and uv.lock. By the author
+Not taken:  3.9, the version that macOS ships, as the lowest version: it was the proposal,
+            and would have kept the system's Python usable as a fallback
+Evidence:   docs/deployment.md, Sections 2 and 7, version 1.1; pyproject.toml; .python-version
+```

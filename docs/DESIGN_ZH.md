@@ -1,7 +1,7 @@
 # 工程实验团队（Engineering Experiment Team）：设计
 
-> **版本 1.0，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对版本 0.14 的变化：按原样接受。已无待定事项。版本 0.14 曾决定决定 15，即样例实验。
+> **版本 1.1，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.0 的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
 > 本文描述的内容尚未构建：仓库中只有设计文件和一份 README。
 > 第 12 节列出各项决定，均于 2026 年 11 月 28 日做出。
 > 第 13 节列出仅依据文档、尚未实际验证的内容。
@@ -546,7 +546,7 @@ ci/                team-ci.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block
-tools/             deploy.py  check.py  role.py
+tools/             deploy.py  check.py  role.py  teamlib.py
 tests/             钩子、工具和部署的测试，以及它们的测试样例
 migrations/        每个主版本发布一份说明
 docs/              DESIGN.md 和七份分项设计，各附其 _ZH 版本

@@ -53,3 +53,9 @@ The status of an entry is one of three:
 |---|---|---|---|---|
 | 23 | On a private repository of a personal account: draft pull requests, auto-merge, required checks, and review by code owners | Task workflow, Section 13 | GitHub documentation | For the trial (task workflow, Section 13.7) |
 | 24 | `gh pr create --draft`, `gh pr merge --auto --squash`, `gh pr ready` and `gh issue create --body-file -` | Task workflow; maintenance design | GitHub CLI manual | To confirm, before P2-5 |
+
+## 5. Python
+
+| # | What the team relies on | Used by | Source | Status |
+|---|---|---|---|---|
+| 25 | The `python3` that a session finds, in the desktop app too, is 3.12 or later | Every hook and tool | — | For the trial (implementation plan, Section 8) |

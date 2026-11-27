@@ -1,7 +1,7 @@
 # Deployment
 
-> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since draft 0.10: accepted as it stood. No decision is open. Draft 0.10 had brought the design into step with the accepted designs: the model policy from a template, major updates with `--migrate`, and the writers under `results/`.
+> **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.0: `tools/teamlib.py`, the code that the hooks and the tools share, is deployed beside `check.py`, and everything that is deployed needs Python 3.12 or later (`docs/decision-log.md`, D-1 and D-2).
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -23,14 +23,14 @@ skills/        team-protocol/  team-coordinate/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  lessons.py
                settings-fragment.json
 ci/            team-ci.yml
-tools/         deploy.py  check.py  role.py
+tools/         deploy.py  check.py  role.py  teamlib.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
                models.json
 VERSION        CHANGELOG.md
 ```
 
-`write_guard.py` also holds the managed-file guard of the design (Section 4.3 of `docs/DESIGN.md`): both judge edits.
+`write_guard.py` also holds the managed-file guard of the design (Section 4.3 of `docs/DESIGN.md`): both judge edits. `teamlib.py` holds the code that the hooks and the tools share: the project map, the role markers, path patterns and record headers. Everything that is deployed runs on Python 3.12 or later, with the standard library only.
 
 ## 3. Where each part lands
 
@@ -40,7 +40,7 @@ VERSION        CHANGELOG.md
 | `skills/team-*/` | `.claude/skills/team-*/` | The team's |
 | `hooks/*.py` | `.claude/hooks/team/*.py` | The team's |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | The team's |
-| `tools/check.py`, `tools/role.py`, `VERSION` | `.claude/team/` | The team's |
+| `tools/check.py`, `tools/role.py`, `tools/teamlib.py`, `VERSION` | `.claude/team/` | The team's |
 | `hooks/settings-fragment.json` | Entries inside `.claude/settings.json` | Shared |
 | `templates/CLAUDE.block.md` | One marked block inside `CLAUDE.md` | Shared |
 | `templates/CODEOWNERS.block` | One marked block inside `.github/CODEOWNERS`, in machine-account mode only | Shared |
@@ -217,7 +217,7 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 ## 7. The script
 
-It uses only Python's standard library. Every command takes `--project <path>`.
+It uses only Python's standard library, on Python 3.12 or later. Every command takes `--project <path>`.
 
 Before any command that writes, the script checks three things, and refuses if one fails:
 

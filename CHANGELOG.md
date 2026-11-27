@@ -7,3 +7,4 @@ Every change to the team's files has an entry here, newest first. A release turn
 - The design, version 1.0, and the seven part designs, each with its Chinese version.
 - The implementation plan, draft 0.1.
 - The initial structure of the repository. No part of the team is built yet.
+- The development environment: Python 3.12 and pytest, built by uv.

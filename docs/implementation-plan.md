@@ -1,6 +1,7 @@
 # Implementation plan
 
-> **Draft 0.1, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> **Draft 0.2, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.1: I1 to I4 are decided: a shared module, Phase 0 first, `pytest`, and Python 3.12 with a development environment built by `uv`. I5 is new and open: what a guard does when it cannot decide.
 > How the accepted design is built: the work packages, their order, their tests, and the state of the repository today. It turns Section 11 of `docs/DESIGN.md` into work that can be done and checked piece by piece. It changes nothing in the design.
 > Section 9 lists the points to confirm.
 > The Chinese version is `docs/implementation-plan_ZH.md`, section for section and table for table.
@@ -28,6 +29,8 @@ tools/                      empty    P2-1, P2-2, P2-7, P2-8, P3-1, P3-2
 tests/                      empty    from P1-1 on
 migrations/                 empty    at the first major release
 .github/workflows/          empty    P1-1
+pyproject.toml  uv.lock     the development environment: Python 3.12 and pytest, built by uv
+.python-version             3.12
 VERSION                     0.1.0
 CHANGELOG.md                the entry for 0.1.0, not yet released
 docs/decision-log.md        the form of an entry; no entry yet
@@ -44,8 +47,9 @@ An empty folder holds one file, `.gitkeep`, so that git keeps the folder. No fil
 | Nothing is a placeholder | A file is added when it does its job and its test passes. There is no empty role file and no stub script |
 | The design is the specification | A package builds what its documents say. Where a document is unclear or wrong, the package stops and the point goes to the author. The answer is recorded in `docs/decision-log.md`, and the document is corrected in the same pull request, in both languages |
 | Facts about Claude Code are recorded | Every field, hook event and behaviour that a package relies on is entered in `docs/dependencies.md`, with its page and the date it was confirmed. What the documentation does not settle is marked for the trial |
-| What is deployed has no dependencies | `check.py`, `role.py`, `deploy.py` and the hooks use only Python's standard library |
-| Tests | Every hook and every check is tested on small git repositories that the tests build fresh, in a temporary folder. GitHub is never called from a test: where a command needs `gh`, the test puts a script in its place that answers from a file |
+| What is deployed has no dependencies | `check.py`, `role.py`, `deploy.py`, `teamlib.py` and the hooks use only Python's standard library, on Python 3.12 or later. Each script checks the version first, and says so plainly if the Python it was started with is older |
+| Tests | Written with `pytest`. Every hook and every check is tested on small git repositories that the tests build fresh, in a temporary folder. GitHub is never called from a test: where a command needs `gh`, the test puts a script in its place that answers from a file |
+| The development environment | A virtual environment that `uv` builds from `pyproject.toml` and `uv.lock`, on Python 3.12. `uv sync` builds it, and `uv run pytest` runs the tests. Nothing in it is deployed |
 | The version | `VERSION` stays at 0.1.0 until the first release. The version check of the repository's CI applies from the tag `v0.1.0` on |
 
 ## 4. The work packages
@@ -176,12 +180,14 @@ The way a guard refuses, and the fields of the role files and the skills, are co
 | A feature of GitHub is missing on the author's plan | Listed in Section 13.7 of the task workflow, and confirmed at P4-2 |
 | The hooks slow every tool call | Each hook is one short script. Phase 2 measures the time of one call |
 | A defect in a guard blocks the author's own sessions | A session without a role is held only by the rules that apply to everyone. Trial cases cover a session with no role |
+| A session starts the hooks with a Python older than 3.12 | Each deployed script checks the version first and names the Python it found. The trial confirms which `python3` a session of the desktop app finds |
 
 ## 9. Points to confirm
 
 | # | Point | Proposed | Alternative |
 |---|---|---|---|
-| I1 | Shared code for the hooks and the tools | One module, `tools/teamlib.py`, deployed beside `check.py`. This adds one file to Sections 2 and 3 of the deployment design | Every script stands alone and repeats the small pieces it needs |
-| I2 | Building before `main` is protected | Building starts now, on local branches on top of the design branch. Nothing is pushed until the author says so; the packages built by then are opened as pull requests in order | Phase 0 is finished first, and every package is a pull request from the start |
-| I3 | The test framework | `pytest`, which only this repository needs | Python's own `unittest`, with no dependency at all |
-| I4 | The lowest Python version for what is deployed | 3.9 | 3.10 or later |
+| I1 | Shared code for the hooks and the tools | **Decided, 28 Nov 2026:** one module, `tools/teamlib.py`, deployed beside `check.py` (decision log, D-1) | — |
+| I2 | Building before `main` is protected | **Decided, 28 Nov 2026:** Phase 0 first. The design branch is pushed with this plan, and every package is a pull request from the start | — |
+| I3 | The test framework | **Decided, 28 Nov 2026:** `pytest` | — |
+| I4 | The Python version | **Decided, 28 Nov 2026:** 3.12 or later for what is deployed, and development in a virtual environment built by `uv` (decision log, D-2) | — |
+| I5 | What a guard does when it cannot decide: an error inside it, or a Python that is too old. To be decided before P2-2 | Proposed: it refuses the call and says why, so that a broken guard is noticed at once | It lets the call through, so that a broken guard never blocks work; the check at review is then the only control until it is repaired |

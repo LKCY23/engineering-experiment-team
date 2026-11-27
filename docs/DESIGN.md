@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since version 0.14: accepted as it stood. No decision is open. Version 0.14 had decided decision 15, the fixture experiment.
+> **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.0: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
 > Nothing described here is built: the repository holds the design files and a README.
 > Section 12 lists the decisions, all taken on 28 Nov 2026.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -546,7 +546,7 @@ ci/                team-ci.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block
-tools/             deploy.py  check.py  role.py
+tools/             deploy.py  check.py  role.py  teamlib.py
 tests/             tests of the hooks, the tools and the deployment, with their fixtures
 migrations/        one note for each major release
 docs/              DESIGN.md and the seven part designs, each with its _ZH version
