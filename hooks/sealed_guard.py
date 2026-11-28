@@ -9,9 +9,11 @@ The rule holds for everyone, with or without a role.
 It reads Claude Code's hook input on standard input. To refuse, it writes the
 reason to standard error and exits with code 2; to allow, it exits with 0.
 
-It is a seat belt, not a wall: a shell command can reach a sealed file without
-naming it. What holds is that held-out data stays out of the checkout until the
-author opens it.
+It is a seat belt, not a wall. A path is judged under the name that was written and
+under the name of the file a symbolic link leads to, and a shell command by the
+paths it names in plain words. A command can still reach a sealed file without
+naming it: through a variable, a script, or a path it puts together. What holds is
+that held-out data stays out of the checkout until the author opens it.
 """
 from __future__ import annotations
 
@@ -30,6 +32,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         break
 
 import re  # noqa: E402
+import shlex  # noqa: E402
 
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
@@ -68,25 +71,24 @@ def check_read(tool_input, folder):
     if not path:
         return
     target = absolute(path, folder)
-    root = teamlib.project_root(target)
-    if root is None:
-        return
-    sealed = teamlib.ProjectMap.load(root).sealed
-    relative = teamlib.relative(target, root)
-    if sealed and is_sealed(relative, sealed):
-        raise Refusal("%s may not be read. %s" % (relative, WHY))
+    # Under the name that was written, and under the name of the file a symbolic link leads to.
+    for root, relative in teamlib.places(target):
+        sealed = teamlib.ProjectMap.load(root).sealed
+        if sealed and is_sealed(relative, sealed):
+            raise Refusal("%s may not be read. %s" % (relative, WHY))
 
 
 def check_search(tool_name, tool_input, folder):
     """Grep reads the files under its path; Glob lists their names."""
     target = absolute(tool_input.get("path") or ".", folder)
-    root = teamlib.project_root(target)
-    if root is None:
-        return
+    for root, relative in teamlib.places(target):
+        search_in(tool_name, tool_input, root, relative)
+
+
+def search_in(tool_name, tool_input, root, relative):
     sealed = teamlib.ProjectMap.load(root).sealed
     if not sealed:
         return
-    relative = teamlib.relative(target, root) or ""
     if relative in (".", ""):
         relative = ""
     if is_sealed(relative, sealed):
@@ -110,10 +112,49 @@ def check_search(tool_name, tool_input, folder):
                ", ".join(open_folders[:12]) or "none here", WHY))
 
 
+def named_paths(command, folder):
+    """The words of a command that name a file or folder that exists, as the shell would find it from the folder.
+
+    For a word with a wildcard, the folder before the wildcard counts. A word that names nothing is left out:
+    this is not a parser of the shell, only a look at the paths a command names in plain words.
+    """
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = command.split()
+    # A command may change folder before it names a path: `cd data && cat shortcut/day1.csv`.
+    folders = [folder]
+    for word, following in zip(words, words[1:]):
+        if word in ("cd", "pushd") and not following.startswith("-"):
+            folders.append(absolute(following.rstrip(";&|"), folders[-1]))
+    found = []
+    for word in words:
+        for part in re.split(r"[=<>|;&(){}]+", word):
+            wildcard = re.search(r"[*?\[]", part)
+            if wildcard:
+                part = os.path.dirname(part[:wildcard.start()])
+            if not part or part.startswith("-"):
+                continue
+            for start in folders:
+                path = absolute(part, start)
+                if os.path.lexists(path) and path not in found:
+                    found.append(path)
+    return found
+
+
 def check_command(command, folder):
-    root = teamlib.project_root(folder)
-    if root is None:
-        return
+    for root, inside in teamlib.places(folder):
+        command_in(command, root, "" if inside == "." else inside)
+    # A path the command names may lead to a sealed one without naming it: through a symbolic link.
+    for path in named_paths(command, folder):
+        for root, name in teamlib.places(path):
+            sealed = teamlib.ProjectMap.load(root).sealed
+            if sealed and is_sealed(name, sealed):
+                raise Refusal("the command names %s, which is or leads to %s. %s"
+                              % (os.path.relpath(path, folder), name, WHY))
+
+
+def command_in(command, root, inside):
     sealed = teamlib.ProjectMap.load(root).sealed
     for pattern in sealed:
         start = teamlib.literal_prefix(pattern)
@@ -123,7 +164,6 @@ def check_command(command, folder):
         if re.search(r"(?<![A-Za-z0-9_.-])" + re.escape(start) + r"(?![A-Za-z0-9_.-])", command):
             raise Refusal("the command names %s. %s" % (start, WHY))
         name = os.path.basename(start)
-        inside = teamlib.relative(folder, root) or ""
         parent = os.path.dirname(start)
         if parent and (inside == parent or inside.startswith(parent + "/")) and \
                 re.search(r"(?<![A-Za-z0-9_./-])(\./)?" + re.escape(name) + r"(?![A-Za-z0-9_.-])", command):

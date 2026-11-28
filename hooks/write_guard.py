@@ -98,16 +98,14 @@ def for_a_role(path, role, task_id, root, pmap):
 
 def decide(hook_input):
     target = target_of(hook_input)
-    root = teamlib.project_root(target)
-    if root is None:
-        return  # not inside a project of the team
-    path = teamlib.relative(target, root)
-    pmap = teamlib.ProjectMap.load(root)
-    for_everyone(path, pmap)
-    role, task_id = teamlib.role_of(root, hook_input)
-    if role is None:
-        return  # a session outside the team is held only by the rules for everyone
-    for_a_role(path, role, task_id, root, pmap)
+    # A path that runs through a symbolic link is judged under the name that was written and
+    # under the name of the file it leads to. Outside every project of the team there is nothing to judge.
+    for root, path in teamlib.places(target):
+        pmap = teamlib.ProjectMap.load(root)
+        for_everyone(path, pmap)
+        role, task_id = teamlib.role_of(root, hook_input)
+        if role is not None:  # a session outside the team is held only by the rules for everyone
+            for_a_role(path, role, task_id, root, pmap)
 
 
 if __name__ == "__main__":

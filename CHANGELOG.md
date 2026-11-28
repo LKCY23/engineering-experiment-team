@@ -26,3 +26,5 @@ Every change to the team's files has an entry here, newest first. A release turn
 - P2-9: `ci/team-ci.yml`, the CI workflow of a project: the jobs `tests`, `team-check` and `reserved-gate` (D-10).
 - P3-1: `tools/deploy.py`: `plan`, `install` and `status` (D-11).
 - P3-2: `tools/deploy.py`: `update` and `remove`.
+- Fix: the write guard and the sealed guard judge a path that runs through a symbolic link under both of its names (D-12).
+- Fix: the sealed guard also judges the paths that a shell command names, so that a link to sealed data is refused there too (D-13).
