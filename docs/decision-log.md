@@ -211,3 +211,19 @@ Not taken:  judging only the file the path leads to: a worktree whose data folde
             seals would not count. Judging only the name as written: the fault itself
 Evidence:   tests/hooks/test_symlinks.py, 17 tests, of which 16 fail on the code as it was
 ```
+
+```
+D-13 · 2026-11-28 · what the sealed guard reads in a shell command · class 1 · decided by the maintainer, for the author's review
+Trigger:    after D-12 a `Read` of a link to sealed data was refused, and `cat` of the same link in a
+            shell command was not: the guard looked only for the sealed path's own name in the
+            command's text
+Decision:   the guard also takes the words of a command that name a file or folder that exists, as
+            the shell would find it, the folder of a `cd` inside the command included, and judges
+            each one by its places, as D-12 does for a tool call. For a word with a wildcard, the
+            folder before the wildcard counts. A word that names nothing is left alone
+Not taken:  reading the command as the shell does, with variables, substitutions and scripts: the
+            guard stays a seat belt, as the design says. A command can still reach a sealed file
+            without naming it; what holds is that held-out data stays out of the checkout until
+            the author opens it
+Evidence:   tests/hooks/test_symlinks.py, the tests of a shell command that names a link
+```

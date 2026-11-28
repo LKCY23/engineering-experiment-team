@@ -180,3 +180,59 @@ def test_a_command_run_from_a_linked_folder_is_judged_like_any_other(linked):
     assert refused(done, "the command names data/test")
     done = linked.hook("sealed_guard.py", {"tool_name": "Bash", "tool_input": {"command": "ls src"}}, cwd=linked.link)
     assert allowed(done)
+
+
+# --- a shell command that names a link ---
+
+
+def shell(project, command, cwd=None):
+    return project.hook("sealed_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}}, cwd=cwd)
+
+
+@pytest.fixture
+def shortcut(linked):
+    os.symlink(linked.root / "data/test", linked.root / "data/shortcut")
+    os.symlink(linked.root / "data/test/day1.csv", linked.root / "notes.csv")
+    return linked
+
+
+@pytest.mark.parametrize("command", [
+    "cat data/shortcut/day1.csv",
+    "ls data/shortcut",
+    "head -n 5 notes.csv",
+    "python analyse.py --input=data/shortcut/day1.csv",
+    "wc -l < notes.csv",
+    "cat 'data/shortcut/day1.csv' | sort",
+    "cp data/shortcut/*.csv /tmp/",
+    "cd data && cat shortcut/day1.csv",
+])
+def test_a_command_that_names_a_link_to_sealed_data_is_refused(shortcut, command):
+    done = shell(shortcut, command)
+    assert refused(done, "which is or leads to data/test", "sealed by the project map")
+
+
+def test_a_command_run_from_inside_a_folder_names_the_link_as_the_shell_would_find_it(shortcut):
+    assert refused(shell(shortcut, "cat shortcut/day1.csv", cwd=shortcut.root / "data"), "leads to data/test/day1.csv")
+
+
+@pytest.mark.parametrize("command", [
+    "cat data/train/day1.csv",
+    "ls data",
+    "python -m pytest tests",
+    "grep -rn shortcut src",
+    "echo 'the shortcut is gone' > README.md",
+    "git status --short",
+    "cat data/missing/day1.csv",
+])
+def test_a_command_that_names_no_sealed_path_is_allowed_as_before(shortcut, command):
+    assert allowed(shell(shortcut, command))
+
+
+def test_a_link_to_open_data_is_no_reason_to_refuse(linked):
+    os.symlink(linked.root / "data/train", linked.root / "data/latest")
+    assert allowed(shell(linked, "cat data/latest/day1.csv"))
+
+
+def test_a_command_with_quotes_that_do_not_close_is_still_read(shortcut):
+    assert refused(shell(shortcut, "cat data/shortcut/day1.csv 'unclosed"), "leads to data/test")
+
