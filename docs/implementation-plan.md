@@ -1,7 +1,7 @@
 # Implementation plan
 
-> **Draft 0.3, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.2: on the author's word, the packages of Phases 1 to 3 are built one after another without waiting for a merge, and reach `main` as one pull request for each phase (decision log, D-3). I5 is built as proposed, for the author to confirm.
+> **Draft 0.4, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.3: Sections 1 and 2 give the state after the packages of Phases 1 to 3 were built. The points that the packages raised and the maintainer settled are in the decision log, D-5 to D-11, for the author's review; I5 is still to confirm.
 > How the accepted design is built: the work packages, their order, their tests, and the state of the repository today. It turns Section 11 of `docs/DESIGN.md` into work that can be done and checked piece by piece. It changes nothing in the design.
 > Section 9 lists the points to confirm.
 > The Chinese version is `docs/implementation-plan_ZH.md`, section for section and table for table.
@@ -10,30 +10,29 @@
 
 | Item | State on 28 Nov 2026 |
 |---|---|
-| Design | Accepted: `docs/DESIGN.md` and the seven part designs, each at version 1.0 |
-| Built | Nothing. No role file, skill, hook, tool, template or test exists |
-| Structure | Initialised together with this plan (Section 2) |
-| On GitHub | The design branch, with this plan, is pushed, and its pull request is open, number 1. `main` holds only the first commit until the author merges it |
+| Design | Accepted: `docs/DESIGN.md` and the seven part designs, each at version 1.0 or 1.1 |
+| Built | Phases 1 to 3, except the first release (P3-3), which waits for the merge into `main`: the ten templates, the seven skills, the seven role files, the settings fragment, the three guards and the lessons hook, `teamlib.py`, `role.py`, `check.py`, the CI workflow of a project, and `deploy.py`. Every package has its tests, and `uv run pytest` runs them all |
+| Not built | Phase 4, the trial on the fixture experiment, and Phase 5, the deployment into the first project. Both need the author (Sections 4.5 and 4.6) |
+| Not yet shown | What only the trial can show: every entry of `docs/dependencies.md` marked "For the trial". Among them: that the hooks run inside subagents and in worktrees, that a session keeps its id, and that the CI workflow of a project runs on GitHub as it runs in the tests |
+| On GitHub | One pull request for the design and one for each phase, stacked, each with the one before it as its base. `main` holds only the first commit until the author merges them, in their order |
 
 ## 2. The structure, as initialised
 
 ```
-agents/                     empty    filled by P1-6
-skills/team-protocol/       empty    P1-3
-skills/team-coordinate/     empty    P1-4
-skills/team-review-code/    empty    P1-5, with -runs, -results, -math and -card
-hooks/                      empty    P1-7, P2-2 to P2-6
-ci/                         empty    P2-9
-templates/                  empty    P1-2
-tools/                      empty    P2-1, P2-2, P2-7, P2-8, P3-1, P3-2
-tests/                      empty    from P1-1 on
-migrations/                 empty    at the first major release
-.github/workflows/          empty    P1-1
+agents/                     the seven role files                                  P1-6
+skills/                     team-protocol, team-coordinate, five review skills    P1-3 to P1-5
+hooks/                      three guards, the lessons hook, the settings fragment P1-7, P2-2 to P2-6
+ci/                         team-ci.yml, the CI workflow of a project             P2-9
+templates/                  the ten templates                                     P1-2
+tools/                      teamlib.py, role.py, check.py, deploy.py              P2-1, P2-2, P2-7, P2-8, P3-1, P3-2
+tests/                      one folder for each of these, and the fixtures        from P1-1 on
+migrations/                 empty                                                 at the first major release
+.github/workflows/          ci.yml, the checks of this repository                 P1-1
 pyproject.toml  uv.lock     the development environment: Python 3.12 and pytest, built by uv
 .python-version             3.12
 VERSION                     0.1.0
-CHANGELOG.md                the entry for 0.1.0, not yet released
-docs/decision-log.md        the form of an entry; no entry yet
+CHANGELOG.md                one line for each package under 0.1.0, not yet released
+docs/decision-log.md        D-1 to D-11
 docs/dependencies.md        what the team relies on in Claude Code and GitHub, and what is confirmed
 ```
 

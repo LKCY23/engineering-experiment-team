@@ -1,7 +1,7 @@
 # 实施计划
 
-> **草稿 0.3，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
-> 相对 0.2 的变化：按作者的话，第 1 至 3 阶段的工作包一个接一个地构建，中间不等待合并，并以每个阶段一个拉取请求的方式进入 `main`（决策日志 D-3）。I5 按建议构建，留待作者确认。
+> **草案 0.4，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
+> 自 0.3 以来的变更：第 1 节和第 2 节给出第 1 至第 3 阶段各工作包构建完成之后的状态。各工作包提出、由维护者定下的要点记在决策日志 D-5 至 D-11 中，供作者审阅；I5 仍待确认。
 > 已接受的设计如何构建：各个工作包、它们的顺序、它们的测试，以及仓库今天的状态。它把 `docs/DESIGN.md` 第 11 节变成可以一块一块去做、一块一块去检查的工作。它不改动设计中的任何内容。
 > 第 9 节列出需要确认的事项。
 > 英文版为 `docs/implementation-plan.md`，两者逐节、逐表对应。
@@ -10,30 +10,29 @@
 
 | 项 | 2026 年 11 月 28 日的状态 |
 |---|---|
-| 设计 | 已接受：`docs/DESIGN.md` 和七份分项设计，均为版本 1.0 |
-| 已构建 | 没有。不存在任何角色文件、技能、钩子、工具、模板或测试 |
-| 结构 | 随本计划一起初始化（第 2 节） |
-| 在 GitHub 上 | 设计分支连同本计划已推送，它的拉取请求已打开，编号 1。在作者合并之前，`main` 上只有第一个提交 |
+| 设计 | 已接受：`docs/DESIGN.md` 和七份分项设计，各为版本 1.0 或 1.1 |
+| 已构建 | 第 1 至第 3 阶段，除首次发布（P3-3）之外，后者要等合并进 `main`：十个模板、七个技能、七个角色文件、设置片段、三个守卫和经验钩子、`teamlib.py`、`role.py`、`check.py`、项目的 CI 工作流，以及 `deploy.py`。每个工作包都有测试，`uv run pytest` 运行全部测试 |
+| 未构建 | 第 4 阶段，即在夹具实验上的试运行，以及第 5 阶段，即部署到第一个项目。两者都需要作者（第 4.5 节和第 4.6 节） |
+| 尚未验证 | 只有试运行才能验证的内容：`docs/dependencies.md` 中每一条标为“For the trial”的条目。其中包括：钩子在子代理内和工作树中运行，会话保持自己的 id，以及项目的 CI 工作流在 GitHub 上的运行与在测试中的运行一致 |
+| 在 GitHub 上 | 设计一个拉取请求，每个阶段一个拉取请求，逐个叠放，每一个以前一个为基础。在作者按顺序合并它们之前，`main` 上只有第一个提交 |
 
 ## 2. 已初始化的结构
 
 ```
-agents/                     空      由 P1-6 填入
-skills/team-protocol/       空      P1-3
-skills/team-coordinate/     空      P1-4
-skills/team-review-code/    空      P1-5，另有 -runs、-results、-math 和 -card
-hooks/                      空      P1-7、P2-2 至 P2-6
-ci/                         空      P2-9
-templates/                  空      P1-2
-tools/                      空      P2-1、P2-2、P2-7、P2-8、P3-1、P3-2
-tests/                      空      从 P1-1 起
-migrations/                 空      第一次主版本发布时
-.github/workflows/          空      P1-1
+agents/                     七个角色文件                                          P1-6
+skills/                     team-protocol、team-coordinate、五个审查技能          P1-3 至 P1-5
+hooks/                      三个守卫、经验钩子、设置片段                          P1-7、P2-2 至 P2-6
+ci/                         team-ci.yml，项目的 CI 工作流                         P2-9
+templates/                  十个模板                                              P1-2
+tools/                      teamlib.py、role.py、check.py、deploy.py              P2-1、P2-2、P2-7、P2-8、P3-1、P3-2
+tests/                      以上每一项各一个文件夹，以及夹具                      从 P1-1 起
+migrations/                 空                                                    第一次主版本发布时
+.github/workflows/          ci.yml，本仓库的检查                                  P1-1
 pyproject.toml  uv.lock     开发环境：Python 3.12 和 pytest，由 uv 构建
 .python-version             3.12
 VERSION                     0.1.0
-CHANGELOG.md                0.1.0 的条目，尚未发布
-docs/decision-log.md        条目的形式；尚无条目
+CHANGELOG.md                0.1.0 之下每个工作包一行，尚未发布
+docs/decision-log.md        D-1 至 D-11
 docs/dependencies.md        团队在 Claude Code 和 GitHub 上依赖什么，以及哪些已确认
 ```
 
