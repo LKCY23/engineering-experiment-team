@@ -135,16 +135,19 @@ class Project:
         self.remote = self.base / "remote.git"
         self.root = self.base / "main"
         self.bin = self.base / "bin"
+        self._repositories()
+        self._write_project_files(fields)
+        self.copy_deployed_files()
+        self.commit("start")
+        self.git("push", "-q", "-u", "origin", "main")
+
+    def _repositories(self):
         run(["git", "init", "-q", "--bare", "-b", "main", self.remote], self.base)
         run(["git", "init", "-q", "-b", "main", self.root], self.base)
         for key, value in (("user.email", "team@example.invalid"), ("user.name", "Team Test"),
                            ("commit.gpgsign", "false")):
             self.git("config", key, value)
         self.git("remote", "add", "origin", self.remote)
-        self._write_project_files(fields)
-        self.copy_deployed_files()
-        self.commit("start")
-        self.git("push", "-q", "-u", "origin", "main")
 
     # --- building blocks ---
 
@@ -211,7 +214,10 @@ class Project:
             self.write(".claude/hooks/team/" + path.name, path.read_text(encoding="utf-8"), cwd)
         for path in sorted((ROOT / "agents").glob("*.md")):
             self.write(".claude/agents/" + path.name, path.read_text(encoding="utf-8"), cwd)
-        self.write(".claude/skills/team-protocol/SKILL.md", "---\nname: team-protocol\n---\n", cwd)
+        for path in sorted((ROOT / "skills").rglob("*")):
+            if path.is_file() and path.name != ".gitkeep" and "__pycache__" not in path.parts:
+                self.write(".claude/skills/" + path.relative_to(ROOT / "skills").as_posix(),
+                           path.read_text(encoding="utf-8"), cwd)
         if (ROOT / "ci" / "team-ci.yml").exists():
             self.write(".github/workflows/team-ci.yml", (ROOT / "ci" / "team-ci.yml").read_text(encoding="utf-8"), cwd)
         self.write_lock(cwd)

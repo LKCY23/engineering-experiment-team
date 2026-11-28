@@ -18,6 +18,10 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
+# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
+# `teamlib.py`, an untracked file inside the team's own folder.
+sys.dont_write_bytecode = True
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import time  # noqa: E402
