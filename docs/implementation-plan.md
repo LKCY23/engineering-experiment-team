@@ -14,7 +14,7 @@
 | Built | Phases 1 to 3, except the first release (P3-3), which waits for the merge into `main`: the ten templates, the seven skills, the seven role files, the settings fragment, the three guards and the lessons hook, `teamlib.py`, `role.py`, `check.py`, the CI workflow of a project, and `deploy.py`. Every package has its tests, and `uv run pytest` runs them all |
 | Not built | Phase 4, the trial on the fixture experiment, except its first package: the fixture experiment's repository exists on the author's computer, and the author approved its research plan, version 1.0, on 28 Nov 2026 (P4-1). The deployment into it (P4-2) waits for the first release. Phase 5, the deployment into the first project. Both need the author (Sections 4.5 and 4.6) |
 | Not yet shown | What only the trial can show: every entry of `docs/dependencies.md` marked "For the trial". Among them: that the hooks run inside subagents and in worktrees, that a session keeps its id, and that the CI workflow of a project runs on GitHub as it runs in the tests |
-| On GitHub | One pull request for the design and one for each phase, stacked, each with the one before it as its base. `main` holds only the first commit until the author merges them, in their order |
+| On GitHub | Pull requests 1 to 4, one for the design and one for each phase, were merged on 28 Nov 2026, each into the branch it was stacked on. By them only the design reached `main`; the three phases reached the branch `build/phase-1`. One further pull request carries that branch, Phases 1 to 3 as merged, into `main` |
 
 ## 2. The structure, as initialised
 
