@@ -1,0 +1,42 @@
+# Decision log of the team repository
+
+Decisions taken after the design was accepted on 28 Nov 2026 are recorded here (`docs/maintenance.md`, Section 7). The decisions of the design itself are in Section 12 of `docs/DESIGN.md`.
+
+| Rule | Detail |
+|---|---|
+| Append only | An entry is never rewritten. A correction is a new entry that names the one it corrects |
+| Who writes | The maintainer, in the pull request that carries the change |
+| What is recorded | Every choice that changes a document of the design, and every answer of the author to a point that a work package raised |
+
+The form of an entry, from Section 8 of `docs/decision-rights.md`:
+
+```
+D-<number> · date · what it concerns · class 1, 2 or 3 · status
+Trigger:    what raised the choice
+Decision:   what was chosen, and by whom
+Not taken:  each other option, with one line on why
+Evidence:   a file, a test or a run that a reader can open
+```
+
+## Entries
+
+```
+D-1 · 2026-11-28 · shared code for the hooks and the tools · class 1 · decided by the author
+Trigger:    the three guards, the lessons hook, check.py and role.py need the same code for the
+            project map, the role markers and path patterns (implementation plan, I1)
+Decision:   one module, tools/teamlib.py, deployed to .claude/team/ beside check.py. By the author
+Not taken:  each script with its own copy: the write guard and the check at review could then
+            disagree about what a role may write
+Evidence:   docs/deployment.md, Sections 2 and 3, version 1.1; docs/implementation-plan.md, Section 9
+```
+
+```
+D-2 · 2026-11-28 · the Python that the team's files need · class 1 · decided by the author
+Trigger:    the hooks and tools run in the project with the python3 that a session finds
+            (implementation plan, I4)
+Decision:   Python 3.12 or later for everything that is deployed; development in a virtual
+            environment built by uv from pyproject.toml and uv.lock. By the author
+Not taken:  3.9, the version that macOS ships, as the lowest version: it was the proposal,
+            and would have kept the system's Python usable as a fallback
+Evidence:   docs/deployment.md, Sections 2 and 7, version 1.1; pyproject.toml; .python-version
+```

@@ -1,0 +1,310 @@
+# Deployment
+
+> **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.0: `tools/teamlib.py`, the code that the hooks and the tools share, is deployed beside `check.py`, and everything that is deployed needs Python 3.12 or later (`docs/decision-log.md`, D-1 and D-2).
+> The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
+> Section 11 lists the decisions.
+> The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
+
+## 1. What deployment does
+
+The team is defined in this repository. A project uses it through a copy: one script, `tools/deploy.py`, copies the team's files into the project, records exactly what it copied, and can later check, update or remove that copy. The copy is committed to the project, so the project's history shows which version of the team produced each result.
+
+## 2. What is deployed
+
+The source, in this repository:
+
+```
+agents/        coordinator.md  developer.md  experimenter.md  reviewer.md
+               mathematician.md  librarian.md  analyst.md
+skills/        team-protocol/  team-coordinate/
+               team-review-code/  team-review-runs/  team-review-results/
+               team-review-math/  team-review-card/
+hooks/         write_guard.py  sealed_guard.py  command_guard.py  lessons.py
+               settings-fragment.json
+ci/            team-ci.yml
+tools/         deploy.py  check.py  role.py  teamlib.py
+templates/     project.json  board.md  delegations.md  research-plan.md
+               decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
+               models.json
+VERSION        CHANGELOG.md
+```
+
+`write_guard.py` also holds the managed-file guard of the design (Section 4.3 of `docs/DESIGN.md`): both judge edits. `teamlib.py` holds the code that the hooks and the tools share: the project map, the role markers, path patterns and record headers. Everything that is deployed runs on Python 3.12 or later, with the standard library only.
+
+## 3. Where each part lands
+
+| Source | Target in the project | Kind |
+|---|---|---|
+| `agents/<role>.md` | `.claude/agents/<role>.md` | The team's |
+| `skills/team-*/` | `.claude/skills/team-*/` | The team's |
+| `hooks/*.py` | `.claude/hooks/team/*.py` | The team's |
+| `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | The team's |
+| `tools/check.py`, `tools/role.py`, `tools/teamlib.py`, `VERSION` | `.claude/team/` | The team's |
+| `hooks/settings-fragment.json` | Entries inside `.claude/settings.json` | Shared |
+| `templates/CLAUDE.block.md` | One marked block inside `CLAUDE.md` | Shared |
+| `templates/CODEOWNERS.block` | One marked block inside `.github/CODEOWNERS`, in machine-account mode only | Shared |
+| `templates/project.json` | `team/project.json` | The project's |
+| `templates/board.md`, `templates/delegations.md` | `team/board.md`, `team/delegations.md` | The project's |
+| `templates/lessons.md` | `team/lessons/<role>.md` for each role, and `team/lessons/all.md` | The project's |
+| `templates/models.json` | `team/models.json`, the model policy (`docs/models.md`, Section 4) | The project's |
+| `templates/research-plan.md`, `decision-log.md`, `experiment-log.md` | The paths the project map names | The project's |
+| Written by the script | `team/deploy-lock.json` | Lock |
+
+A file's kind says whose content it is, the team's or the project's. That decides what the script may do to it later:
+
+| Kind | Rule |
+|---|---|
+| The team's | The content is entirely the team's, and the project holds a copy. The script owns the whole file, nobody edits it in the project, and an update replaces it |
+| Shared | The file is the project's, with a small part that is the team's. The script owns only its own entries or its marked block, and never touches the rest |
+| The project's | The content is entirely the project's. The script creates the file once, only if it does not exist, and never changes or removes it afterwards |
+
+`deploy.py` itself is not copied. It is run from this repository.
+
+## 4. The project map
+
+`team/project.json` is the one place where the generic team meets the specific project. Roles and hooks read it; no role file names a path.
+
+| Field | Meaning |
+|---|---|
+| `paths` | Where each record lives: `plan`, `decision_log`, `experiment_log`, `board`, `tasks`, `changes`, `delegations`, `math`, `references`, `configs`, `runs`, `results`, `lessons`, `requests`, `archive` |
+| `writes` | For each role, the path patterns it may write. The write guard and the review check both read this |
+| `sealed` | Path patterns that no role may read, such as held-out data |
+| `guarded` | Path patterns that no role may edit, beyond the team's files |
+| `reserved` | Path patterns, by class R1 to R6, whose changes only the author may merge (task workflow, Section 13.2). Roles may still edit them in a task |
+| `github_identity` | How the agents sign in to GitHub: `single`, the author's own account, or `machine`, a machine account (task workflow, Section 13.4) |
+| `author_account`, `machine_account` | The GitHub login names. The machine account is used only in `machine` mode |
+| `ci_tests` | The command that runs, for CI, the tests that need no licence and no data outside git |
+| `commands` | `launch`: the commands that launch runs or send code to a compute host, allowed only in a launch worktree whose checkout is clean and is the pinned commit (task workflow, Section 10). `never`: commands that are always refused |
+| `default_branch` | The branch that pull requests go into |
+| `remote` | The project's own remote, to which task branches are pushed. Any other remote is outside the machine's boundary |
+| `team_repository` | The team repository on GitHub, as `owner/name`. The only other repository in which the Coordinator may do anything: open the issue of an approved request |
+| `project_label` | A short label that names this project in the team repository's issues, in place of its repository name |
+| `setup` | The command that prepares a fresh worktree: its environment and its links to data. Run when a worktree is created |
+| `code_skill` | The skill a Developer loads before it changes experiment code, if the project has one |
+| `tools` | Paths of outside tools, such as the folder of the `math-proof` plugin |
+| `learning` | `on` or `off`: whether the roles read their lessons (learning design, Section 8) |
+
+At installation the script drafts this file. It looks for files the project already has, fills in what it finds, and writes `TODO` where it cannot tell. The author completes and approves it. `status` reports every `TODO` and every path that does not exist.
+
+```json
+{
+  "paths": {
+    "plan": "plan/research-plan.md",
+    "decision_log": "plan/decision-log.md",
+    "experiment_log": "plan/experiment-log.md",
+    "board": "team/board.md",
+    "tasks": "team/tasks",
+    "changes": "team/changes",
+    "delegations": "team/delegations.md",
+    "math": "math",
+    "references": "references",
+    "configs": "configs",
+    "runs": "runs",
+    "results": "results",
+    "lessons": "team/lessons",
+    "requests": "team/requests",
+    "archive": "archive"
+  },
+  "writes": {
+    "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**", "team/delegations.md", "team/lessons/**", "team/requests/**"],
+    "developer": ["src/**", "tests/**"],
+    "experimenter": ["configs/**"],
+    "reviewer": ["tests/checks/**", "results/*/AUDIT.md"],
+    "mathematician": ["math/**"],
+    "librarian": ["references/**"],
+    "analyst": ["results/*/NOTE.md", "results/*/analysis/**", "results/*/tables/**", "results/*/figures/**"]
+  },
+  "sealed": [],
+  "guarded": ["team/project.json", "team/deploy-lock.json"],
+  "reserved": {
+    "R1": [".claude/**", ".github/**", "CLAUDE.md", "team/project.json", "team/delegations.md", "team/models.json"],
+    "R2": ["plan/research-plan.md"],
+    "R3": [],
+    "R4": [],
+    "R5": ["data/**"],
+    "R6": []
+  },
+  "github_identity": "single",
+  "author_account": "",
+  "machine_account": "",
+  "ci_tests": "",
+  "commands": {"launch": [], "never": []},
+  "default_branch": "main",
+  "remote": "origin",
+  "team_repository": "",
+  "project_label": "",
+  "setup": "",
+  "code_skill": "",
+  "tools": {"math_proof": ""},
+  "learning": "on"
+}
+```
+
+Every role may also write the files of its own task folder; that rule is built into the guard and needs no entry here.
+
+## 5. The lock file
+
+`team/deploy-lock.json` records one deployment. The script writes it, and `status`, `update` and `remove` work from it.
+
+| Field | Content |
+|---|---|
+| `team_version`, `source_tag` | The release: its version, and the tag the files were read from |
+| `source_commit` | The commit that the tag points to |
+| `deployed_on` | The date |
+| `files` | For each of the team's files, its path and a SHA-256 checksum |
+| `settings_entries` | The hook entries, permission rules and settings the script added to `.claude/settings.json`, word for word |
+| `claude_md_block` | A checksum of the marked block |
+
+```json
+{
+  "team_version": "0.1.0",
+  "source_tag": "v0.1.0",
+  "source_commit": "4f2c9e1",
+  "deployed_on": "2026-12-01",
+  "files": {
+    ".claude/agents/developer.md": "sha256:9b1d...",
+    ".claude/hooks/team/write_guard.py": "sha256:53aa..."
+  },
+  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}},
+  "claude_md_block": "sha256:c07e..."
+}
+```
+
+## 6. The shared files
+
+**`.claude/settings.json`.** The fragment holds hook entries, permission rules and one setting, `autoMemoryEnabled: false` (learning design, Section 9). The script adds each one that is not already there, and lists what it added in the lock. At an update or a removal it takes out exactly the entries in the lock and nothing else. It never reorders the file. If the file is not valid JSON, the script stops and changes nothing. If the project's settings already give `autoMemoryEnabled` another value, the script stops as well and names the setting, for the author to decide.
+
+The fragment, in outline:
+
+```json
+{
+  "autoMemoryEnabled": false,
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/write_guard.py"}]},
+      {"matcher": "Read|Grep|Glob|Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/sealed_guard.py"}]},
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py"}]}
+    ],
+    "SessionStart": [
+      {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
+    ],
+    "SubagentStart": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
+    ]
+  }
+}
+```
+
+**`CLAUDE.md`.** The script inserts one block between two marker lines, at the end of the file, and creates the file if there is none. At an update it replaces the text between the markers. Text outside them is never touched.
+
+```
+<!-- engineering-experiment-team: begin (the team's block; do not edit between these lines) -->
+## Engineering Experiment Team
+
+This project is worked by the Engineering Experiment Team. Its version is in `team/deploy-lock.json`.
+
+- Your role is the one that your brief or the author names. Its rules are in `.claude/agents/<role>.md`; read that file before you start. Without a role you are not part of the team: change nothing under `team/` and none of the deployed files.
+- Where things live in this project, and who may write where: `team/project.json`.
+- `role.py set` and the team's hooks give you your role's lessons. Follow them: a lesson only adds to the rules. If one seems to conflict with a rule, follow the rule and tell the Coordinator.
+- How work is handed over, checked and recorded: the skill `team-protocol`.
+- A role may start workers of its own kind, as subagents or sub-sessions, for parallel pieces of its work and for the inner check before a hand-over. This is the author's standing instruction.
+- The files under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/` come from the team repository. Never edit them here.
+<!-- engineering-experiment-team: end -->
+```
+
+**`.github/CODEOWNERS`, in machine-account mode only.** The script writes one marked block that assigns every path of `reserved` to `author_account`, and creates the file if there is none. Text outside the block is never touched. `status` reports when the block no longer matches `reserved`, and `update` writes it again. In `single` mode the script writes no block, and removes one that is there.
+
+## 7. The script
+
+It uses only Python's standard library, on Python 3.12 or later. Every command takes `--project <path>`.
+
+Before any command that writes, the script checks three things, and refuses if one fails:
+
+| # | Condition | Why |
+|---|---|---|
+| 1 | The project is a git repository | The copy must be committed |
+| 2 | The named release tag exists in this repository | The files are read from that tag in git, never from the working folder, so the state of the folder does not matter |
+| 3 | The project has no uncommitted change in a file the script would write | So that nothing unsaved is overwritten |
+
+The script does not care which branch the project is on, and it never commits or pushes. Where the default branch is protected, the session moves the uncommitted files to a new branch before it commits, and the change arrives by a pull request.
+
+The commands:
+
+| Command | What it does | When it refuses |
+|---|---|---|
+| `plan` | Lists every path it would touch, with the action: create, replace, merge, keep or skip. Writes nothing | Never |
+| `install` | Copies the team's files. Merges the settings fragment. Inserts the block. Creates those of the project's files that are missing, and drafts the project map. Writes the lock | A lock already exists |
+| `status` | Recomputes every checksum and compares it with the lock. Reports the deployed version against this repository's version, any of the team's files that was edited by hand or is missing, any of the team's entries that is gone from a shared file, and gaps in the project map | Never. It ends with code 2 if it found a difference |
+| `update` | Replaces each of the team's files whose checksum still equals the lock. Deletes those that the new version no longer has. Swaps the team's entries and block in the shared files. Rewrites the lock | One of the team's files was edited by hand. It names the files and changes nothing. Or the release crosses a major version and `--migrate` is not given: it then shows the migration note |
+| `remove` | Deletes the team's files, the team's entries and block in the shared files, and the lock. Leaves all of the project's files and every record | One of the team's files was edited by hand |
+
+`install` and `update` take `--to <tag>`, naming the release. Without it they take the newest release. A commit that carries no release tag is refused.
+
+How it writes: it works out every action first. If any one is refused, nothing is written. Each file is written to a temporary name and then renamed.
+
+What it never does:
+
+| Never |
+|---|
+| Makes a commit, pushes, or opens a pull request |
+| Uses the network |
+| Reads a data folder, or any file outside the lists of Section 3 |
+| Changes one of the project's files after it has created it |
+| Fills a new field into an existing project map. It reports the field for the author to add |
+
+## 8. Versions and updates
+
+| Point | Rule |
+|---|---|
+| Version number | Three parts, in `VERSION`. The third part rises for wording. The second rises for a new ability that leaves the records as they are. The first rises when a record format or a rule changes; such a release carries a migration note, `migrations/<from>-to-<to>.md` (maintenance design, Section 6) |
+| What a deployment names | The release tag, its version and its commit, in the lock |
+| When a project updates | Only when the author says so. Nothing updates by itself: `update` is run on the author's explicit instruction. The Coordinator may point out, at the close of a stage, that a newer version exists |
+| Who approves | The author. The team's own rules are a hard limit of the decision rights, so an installation or an update happens only on the author's word. Where the default branch is protected, it arrives by a pull request that the author merges |
+| An improvement found in a project | It is made in this repository, gets a version, and returns to the project by `update`. A deployed file is never edited in place |
+
+## 9. The first deployment, step by step
+
+| Step | Who | What |
+|---|---|---|
+| 1 | Author | The project's own plan names the deployment as a step |
+| 2 | A session in the project | Creates a branch for the deployment, where the default branch is protected |
+| 3 | That session | Runs `plan` and shows the list |
+| 4 | That session | Runs `install` |
+| 5 | That session, with the author | Completes `team/project.json`: points `plan`, `decision_log` and `experiment_log` at the project's existing files, and fills `writes`, `sealed`, `guarded` and `commands` from the project's rules |
+| 6 | That session, with the author | Lists the notes in the project's auto-memory folder. The author moves those that still hold into `CLAUDE.md`, or into the author's own user-level instructions, before the merge turns auto memory off |
+| 7 | That session | Runs `status` until it reports no difference and no `TODO` |
+| 8 | That session | Commits, and opens a pull request |
+| 9 | Author | Reads the project map and the settings entries, merges, and sets the repository settings of Section 13.6 of the task workflow |
+| 10 | Author | Starts the Coordinator's session |
+
+A project that already has a plan and logs keeps them. The script creates a template only where the project map's path does not exist yet.
+
+## 10. How the script is tested
+
+The tests run on a small fixture project, built fresh for each case.
+
+| # | Case | Expected |
+|---|---|---|
+| 1 | `install` into an empty project | Every file of Section 3 is present, and `status` reports no difference |
+| 2 | `install` a second time | Refused; nothing changes |
+| 3 | `install` where `CLAUDE.md` and `.claude/settings.json` already hold other content | That content is unchanged, byte for byte, outside the block and the added entries |
+| 4 | One of the team's files is edited by hand, then `status` | The file is named, and the exit code is 2 |
+| 5 | The same, then `update` | Refused; nothing changes |
+| 6 | `update` to a version that drops one file and adds another | The dropped file is gone, the new one is present, and the lock matches |
+| 7 | `remove` | None of the team's files, entries or blocks is left; all of the project's files and every record are untouched |
+| 8 | `install`, then `remove`, in a project that had settings before | The settings file equals its state before the installation |
+| 9 | `install` or `update` naming a tag that does not exist, or a commit that carries no release tag | Refused |
+| 10 | A refusal in the middle of an update | No file was changed |
+| 11 | `install` with `github_identity` set to `single`, then a change to `machine` and `update` | The CODEOWNERS block is absent in `single` mode, present in `machine` mode, and matches `reserved` |
+| 12 | `update` while the team repository's working folder holds uncommitted changes | The files of the tag are deployed, unaffected by the folder |
+| 13 | `update` to a release that crosses a major version, first without and then with `--migrate` | First refused, with the migration note shown; then done, and the lock matches |
+| 14 | `install` where the project's settings already set `autoMemoryEnabled` to `true` | Refused; the setting is named, and nothing changes |
+
+## 11. Decisions
+
+| # | Point | Design | Alternative |
+|---|---|---|---|
+| P1 | Which branch the script may write on | **Decided, 28 Nov 2026:** any branch, the default branch included | — |
+| P2 | When a project changes version | **Decided, 28 Nov 2026:** only on the author's explicit instruction. Nothing updates by itself | — |
+| P3 | Pull-request templates | **Decided, 28 Nov 2026:** no pull-request template is installed under `.github/`. The bodies come from templates inside the skill `team-protocol`, and a task's body is produced by the check tool (W6 of `docs/task-workflow.md`) | — |

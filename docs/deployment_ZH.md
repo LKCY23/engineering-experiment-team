@@ -1,0 +1,310 @@
+# 部署
+
+> **版本 1.1，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.0 的变化：钩子和工具共用的代码 `tools/teamlib.py` 与 `check.py` 一起部署，所有被部署的东西都需要 Python 3.12 或更高版本（`docs/decision-log.md`，D-1 和 D-2）。
+> 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
+> 第 11 节列出各项决定。
+> 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
+
+## 1. 部署做什么
+
+团队定义在本仓库中。项目通过一份副本来使用它：一个脚本 `tools/deploy.py` 把团队的文件复制到项目里，准确记录复制了什么，之后还可以检查、更新或移除这份副本。副本会提交到项目中，因此项目的历史能显示每个结果出自团队的哪个版本。
+
+## 2. 部署哪些内容
+
+本仓库中的来源：
+
+```
+agents/        coordinator.md  developer.md  experimenter.md  reviewer.md
+               mathematician.md  librarian.md  analyst.md
+skills/        team-protocol/  team-coordinate/
+               team-review-code/  team-review-runs/  team-review-results/
+               team-review-math/  team-review-card/
+hooks/         write_guard.py  sealed_guard.py  command_guard.py  lessons.py
+               settings-fragment.json
+ci/            team-ci.yml
+tools/         deploy.py  check.py  role.py  teamlib.py
+templates/     project.json  board.md  delegations.md  research-plan.md
+               decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
+               models.json
+VERSION        CHANGELOG.md
+```
+
+`write_guard.py` 同时承担设计中的受管文件守卫（`docs/DESIGN_ZH.md` 第 4.3 节）：两者判断的都是编辑。`teamlib.py` 存放钩子和工具共用的代码：项目映射、角色标记、路径模式和记录文件头。所有被部署的东西都运行于 Python 3.12 或更高版本，只使用标准库。
+
+## 3. 每个部分放到哪里
+
+| 来源 | 项目中的目标位置 | 种类 |
+|---|---|---|
+| `agents/<role>.md` | `.claude/agents/<role>.md` | 团队的 |
+| `skills/team-*/` | `.claude/skills/team-*/` | 团队的 |
+| `hooks/*.py` | `.claude/hooks/team/*.py` | 团队的 |
+| `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | 团队的 |
+| `tools/check.py`、`tools/role.py`、`tools/teamlib.py`、`VERSION` | `.claude/team/` | 团队的 |
+| `hooks/settings-fragment.json` | `.claude/settings.json` 中的若干条目 | 共享 |
+| `templates/CLAUDE.block.md` | `CLAUDE.md` 中一个带标记的文本块 | 共享 |
+| `templates/CODEOWNERS.block` | `.github/CODEOWNERS` 中一个带标记的文本块，只在机器账号模式下 | 共享 |
+| `templates/project.json` | `team/project.json` | 项目的 |
+| `templates/board.md`、`templates/delegations.md` | `team/board.md`、`team/delegations.md` | 项目的 |
+| `templates/lessons.md` | 每个角色的 `team/lessons/<role>.md`，以及 `team/lessons/all.md` | 项目的 |
+| `templates/models.json` | `team/models.json`，即模型策略（`docs/models_ZH.md` 第 4 节） | 项目的 |
+| `templates/research-plan.md`、`decision-log.md`、`experiment-log.md` | 项目映射所写明的路径 | 项目的 |
+| 由脚本写出 | `team/deploy-lock.json` | 锁文件 |
+
+文件的种类说明它的内容归谁，是团队的还是项目的。这决定了脚本以后可以对它做什么：
+
+| 种类 | 规则 |
+|---|---|
+| 团队的 | 内容完全属于团队，项目里放的是一份副本。整个文件归脚本所有，任何人都不在项目中编辑它，更新时会替换它 |
+| 共享 | 文件属于项目，其中有一小部分属于团队。脚本只拥有它自己的条目或它带标记的文本块，其余部分绝不触碰 |
+| 项目的 | 内容完全属于项目。脚本只在文件不存在时创建一次，此后绝不更改或移除它 |
+
+`deploy.py` 本身不会被复制。它从本仓库运行。
+
+## 4. 项目映射
+
+`team/project.json` 是通用团队与具体项目相接的唯一位置。角色和钩子都读取它；角色文件从不写具体路径。
+
+| 字段 | 含义 |
+|---|---|
+| `paths` | 每种记录存放在哪里：`plan`、`decision_log`、`experiment_log`、`board`、`tasks`、`changes`、`delegations`、`math`、`references`、`configs`、`runs`、`results`、`lessons`、`requests`、`archive` |
+| `writes` | 每个角色可以写入的路径模式。写入守卫和审查时的检查都读取它 |
+| `sealed` | 任何角色都不得读取的路径模式，例如留出数据 |
+| `guarded` | 除团队的文件之外，任何角色都不得编辑的路径模式 |
+| `reserved` | 按 R1 至 R6 分类的路径模式，对它们的改动只能由作者合并（任务流程第 13.2 节）。角色仍可在任务中编辑它们 |
+| `github_identity` | 各代理如何登录 GitHub：`single` 为作者自己的账号，`machine` 为机器账号（任务流程第 13.4 节） |
+| `author_account`、`machine_account` | GitHub 登录名。机器账号只在 `machine` 模式下使用 |
+| `ci_tests` | 供 CI 使用的命令，运行那些既不需要许可证、也不需要 git 之外数据的测试 |
+| `commands` | `launch`：启动运行或向计算主机发送代码的命令，只允许在检出干净、且正是固定提交的启动工作树中运行（任务流程第 10 节）。`never`：始终被拒绝的命令 |
+| `default_branch` | 拉取请求合并进去的分支 |
+| `remote` | 项目自己的远端，任务分支推送到这里。其他任何远端都在本机边界之外 |
+| `team_repository` | GitHub 上的团队仓库，写作 `owner/name`。协调者唯一可以在其中做事的其他仓库：打开一项已批准请求的议题 |
+| `project_label` | 在团队仓库的议题中用来称呼本项目的简短标签，代替项目的仓库名 |
+| `setup` | 为一个新工作树做准备的命令：它的环境以及指向数据的链接。在创建工作树时运行 |
+| `code_skill` | 开发者在改动实验代码之前要加载的技能（如果项目有的话） |
+| `tools` | 外部工具的路径，例如 `math-proof` 插件所在的文件夹 |
+| `learning` | `on` 或 `off`：各角色是否阅读它们的经验（学习设计，第 8 节） |
+
+安装时由脚本起草这个文件。它查找项目已有的文件，填入找到的内容，无法判断的地方写上 `TODO`。由作者补全并批准。`status` 会报告每一个 `TODO` 以及每一个不存在的路径。
+
+```json
+{
+  "paths": {
+    "plan": "plan/research-plan.md",
+    "decision_log": "plan/decision-log.md",
+    "experiment_log": "plan/experiment-log.md",
+    "board": "team/board.md",
+    "tasks": "team/tasks",
+    "changes": "team/changes",
+    "delegations": "team/delegations.md",
+    "math": "math",
+    "references": "references",
+    "configs": "configs",
+    "runs": "runs",
+    "results": "results",
+    "lessons": "team/lessons",
+    "requests": "team/requests",
+    "archive": "archive"
+  },
+  "writes": {
+    "coordinator": ["plan/decision-log.md", "plan/experiment-log.md", "team/board.md", "team/changes/**", "team/delegations.md", "team/lessons/**", "team/requests/**"],
+    "developer": ["src/**", "tests/**"],
+    "experimenter": ["configs/**"],
+    "reviewer": ["tests/checks/**", "results/*/AUDIT.md"],
+    "mathematician": ["math/**"],
+    "librarian": ["references/**"],
+    "analyst": ["results/*/NOTE.md", "results/*/analysis/**", "results/*/tables/**", "results/*/figures/**"]
+  },
+  "sealed": [],
+  "guarded": ["team/project.json", "team/deploy-lock.json"],
+  "reserved": {
+    "R1": [".claude/**", ".github/**", "CLAUDE.md", "team/project.json", "team/delegations.md", "team/models.json"],
+    "R2": ["plan/research-plan.md"],
+    "R3": [],
+    "R4": [],
+    "R5": ["data/**"],
+    "R6": []
+  },
+  "github_identity": "single",
+  "author_account": "",
+  "machine_account": "",
+  "ci_tests": "",
+  "commands": {"launch": [], "never": []},
+  "default_branch": "main",
+  "remote": "origin",
+  "team_repository": "",
+  "project_label": "",
+  "setup": "",
+  "code_skill": "",
+  "tools": {"math_proof": ""},
+  "learning": "on"
+}
+```
+
+每个角色还可以写入自己任务文件夹中的文件；这条规则内置在守卫中，无需在这里写条目。
+
+## 5. 锁文件
+
+`team/deploy-lock.json` 记录一次部署。它由脚本写出，`status`、`update` 和 `remove` 都依据它工作。
+
+| 字段 | 内容 |
+|---|---|
+| `team_version`、`source_tag` | 发布版本：其版本号，以及读取文件所用的标签 |
+| `source_commit` | 该标签所指向的提交 |
+| `deployed_on` | 日期 |
+| `files` | 团队的每个文件的路径和 SHA-256 校验和 |
+| `settings_entries` | 脚本添加到 `.claude/settings.json` 中的钩子条目、权限规则和设置，逐字记录 |
+| `claude_md_block` | 带标记文本块的校验和 |
+
+```json
+{
+  "team_version": "0.1.0",
+  "source_tag": "v0.1.0",
+  "source_commit": "4f2c9e1",
+  "deployed_on": "2026-12-01",
+  "files": {
+    ".claude/agents/developer.md": "sha256:9b1d...",
+    ".claude/hooks/team/write_guard.py": "sha256:53aa..."
+  },
+  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}},
+  "claude_md_block": "sha256:c07e..."
+}
+```
+
+## 6. 共享文件
+
+**`.claude/settings.json`。** 片段中有钩子条目、权限规则和一项设置 `autoMemoryEnabled: false`（学习设计，第 9 节）。脚本添加其中尚不存在的每一条，并在锁文件中列出它添加了什么。更新或移除时，它只取出锁文件中列出的那些条目，别的一概不动。它绝不调整文件的顺序。如果该文件不是合法的 JSON，脚本就停下，不作任何改动。如果项目设置中已经给 `autoMemoryEnabled` 设了另一个值，脚本同样停下，并指出这项设置，由作者决定。
+
+片段的概要：
+
+```json
+{
+  "autoMemoryEnabled": false,
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/write_guard.py"}]},
+      {"matcher": "Read|Grep|Glob|Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/sealed_guard.py"}]},
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py"}]}
+    ],
+    "SessionStart": [
+      {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
+    ],
+    "SubagentStart": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
+    ]
+  }
+}
+```
+
+**`CLAUDE.md`。** 脚本在文件末尾的两行标记之间插入一个文本块；如果没有这个文件，就创建它。更新时它替换两行标记之间的文字。标记之外的文字绝不触碰。
+
+```
+<!-- engineering-experiment-team: begin (the team's block; do not edit between these lines) -->
+## Engineering Experiment Team
+
+This project is worked by the Engineering Experiment Team. Its version is in `team/deploy-lock.json`.
+
+- Your role is the one that your brief or the author names. Its rules are in `.claude/agents/<role>.md`; read that file before you start. Without a role you are not part of the team: change nothing under `team/` and none of the deployed files.
+- Where things live in this project, and who may write where: `team/project.json`.
+- `role.py set` and the team's hooks give you your role's lessons. Follow them: a lesson only adds to the rules. If one seems to conflict with a rule, follow the rule and tell the Coordinator.
+- How work is handed over, checked and recorded: the skill `team-protocol`.
+- A role may start workers of its own kind, as subagents or sub-sessions, for parallel pieces of its work and for the inner check before a hand-over. This is the author's standing instruction.
+- The files under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/` come from the team repository. Never edit them here.
+<!-- engineering-experiment-team: end -->
+```
+
+**`.github/CODEOWNERS`，只在机器账号模式下。** 脚本写入一个带标记的文本块，把 `reserved` 中的每一条路径指派给 `author_account`；如果没有这个文件，就创建它。文本块之外的文字绝不触碰。当文本块与 `reserved` 不再一致时，`status` 会报告，`update` 会重新写出它。在 `single` 模式下，脚本不写入文本块；如果已有，就移除它。
+
+## 7. 脚本
+
+它只使用 Python 标准库，运行于 Python 3.12 或更高版本。每条命令都带 `--project <path>`。
+
+在任何会写入的命令之前，脚本检查三件事，有一件不满足就拒绝执行：
+
+| # | 条件 | 原因 |
+|---|---|---|
+| 1 | 项目是一个 git 仓库 | 副本必须被提交 |
+| 2 | 所指定的发布标签存在于本仓库中 | 文件从 git 中该标签读取，绝不从工作文件夹读取，因此文件夹处于什么状态都无关紧要 |
+| 3 | 项目中脚本将要写入的文件没有未提交的改动 | 这样就不会覆盖任何未保存的内容 |
+
+脚本不关心项目在哪个分支上，它也从不提交或推送。在默认分支受保护的项目里，会话在提交之前把这些未提交的文件转到一个新分支上，改动再通过拉取请求进入。
+
+各条命令：
+
+| 命令 | 做什么 | 何时拒绝 |
+|---|---|---|
+| `plan` | 列出它将触及的每个路径及其动作：创建、替换、合并、保留或跳过。不写入任何内容 | 从不 |
+| `install` | 复制团队的文件。合并设置片段。插入文本块。创建项目的文件中缺少的那些，并起草项目映射。写出锁文件 | 锁文件已经存在 |
+| `status` | 重新计算每个校验和并与锁文件比较。报告已部署版本与本仓库版本的对比、团队的文件中被手工改动或缺失的、共享文件中已经不在的团队条目，以及项目映射中的缺口 | 从不。发现差异时以代码 2 结束 |
+| `update` | 替换团队的文件中每一个校验和仍与锁文件一致的。删除新版本不再包含的那些。更换共享文件中团队的条目和文本块。重写锁文件 | 团队的某个文件被手工改动过。它列出这些文件，不作任何改动。或者该发布版本跨越了主版本而没有给出 `--migrate`：此时它显示迁移说明 |
+| `remove` | 删除团队的文件、共享文件中团队的条目和文本块，以及锁文件。保留项目的所有文件和每一份记录 | 团队的某个文件被手工改动过 |
+
+`install` 和 `update` 接受 `--to <tag>`，用以指定发布版本。没有它时，取最新的发布版本。没有发布标签的提交会被拒绝。
+
+它如何写入：它先算出所有动作。只要有一个被拒绝，就什么都不写。每个文件先写到临时文件名，然后再改名。
+
+它绝不做的事：
+
+| 绝不 |
+|---|
+| 做提交、推送，或打开拉取请求 |
+| 使用网络 |
+| 读取数据文件夹，或第 3 节清单之外的任何文件 |
+| 在创建了项目的某个文件之后再去改动它 |
+| 往已有的项目映射里填入新字段。它把该字段报告出来，由作者添加 |
+
+## 8. 版本与更新
+
+| 要点 | 规则 |
+|---|---|
+| 版本号 | 三段，写在 `VERSION` 中。第三段在措辞改动时递增。第二段在新增一项不影响记录的能力时递增。第一段在某种记录格式或某条规则改变时递增；这样的发布版本附带一份迁移说明 `migrations/<from>-to-<to>.md`（维护设计第 6 节） |
+| 一次部署写明什么 | 发布标签、其版本号及其提交，记在锁文件中 |
+| 项目何时更新 | 只在作者发话时。没有任何东西会自行更新：`update` 只在作者明确指示时运行。协调者可以在阶段关闭时指出已有更新的版本 |
+| 谁批准 | 作者。团队自己的规则属于决策权中的硬性界限，因此安装或更新只在作者发话时进行。在默认分支受保护的项目里，它通过由作者合并的拉取请求进入 |
+| 在项目中发现的改进 | 在本仓库中修改，获得一个版本号，再通过 `update` 回到项目。已部署的文件绝不就地编辑 |
+
+## 9. 第一次部署：逐步说明
+
+| 步骤 | 由谁 | 做什么 |
+|---|---|---|
+| 1 | 作者 | 项目自己的计划把这次部署写成一个步骤 |
+| 2 | 项目中的一个会话 | 在默认分支受保护的项目里，为这次部署创建一个分支 |
+| 3 | 该会话 | 运行 `plan` 并展示清单 |
+| 4 | 该会话 | 运行 `install` |
+| 5 | 该会话，与作者一起 | 补全 `team/project.json`：把 `plan`、`decision_log` 和 `experiment_log` 指向项目已有的文件，并根据项目的规则填写 `writes`、`sealed`、`guarded` 和 `commands` |
+| 6 | 该会话，与作者一起 | 列出项目自动记忆文件夹中的笔记。作者把仍然有效的笔记移入 `CLAUDE.md`，或移入作者自己的用户级指令，然后合并才关闭自动记忆 |
+| 7 | 该会话 | 运行 `status`，直到它报告没有差异、也没有 `TODO` |
+| 8 | 该会话 | 提交，并打开拉取请求 |
+| 9 | 作者 | 阅读项目映射和设置条目，合并，并完成任务流程第 13.6 节的仓库设置 |
+| 10 | 作者 | 启动协调者的会话 |
+
+已有计划和日志的项目保留它们。脚本只在项目映射所写路径尚不存在的地方创建模板。
+
+## 10. 脚本如何测试
+
+测试在一个小型样例项目上运行，每个用例都重新构建该项目。
+
+| # | 用例 | 预期 |
+|---|---|---|
+| 1 | 在空项目中 `install` | 第 3 节的每个文件都存在，`status` 报告没有差异 |
+| 2 | 第二次 `install` | 被拒绝；没有任何变化 |
+| 3 | 在 `CLAUDE.md` 和 `.claude/settings.json` 已有其他内容的项目中 `install` | 在文本块和新增条目之外，这些内容逐字节保持不变 |
+| 4 | 手工改动团队的一个文件，然后 `status` | 该文件被点名，退出代码为 2 |
+| 5 | 同上，然后 `update` | 被拒绝；没有任何变化 |
+| 6 | `update` 到一个去掉一个文件、新增一个文件的版本 | 被去掉的文件不见了，新文件存在，锁文件与之相符 |
+| 7 | `remove` | 团队的文件、条目和文本块一个都没有留下；项目的所有文件和每一份记录都未被触碰 |
+| 8 | 在原本就有设置的项目中先 `install` 再 `remove` | 设置文件与安装之前的状态相同 |
+| 9 | `install` 或 `update` 指定了不存在的标签，或指定了没有发布标签的提交 | 被拒绝 |
+| 10 | 更新中途发生拒绝 | 没有任何文件被改动 |
+| 11 | 以 `github_identity` 为 `single` 运行 `install`，再改为 `machine` 并运行 `update` | CODEOWNERS 文本块在 `single` 模式下不存在，在 `machine` 模式下存在，并与 `reserved` 一致 |
+| 12 | 团队仓库的工作文件夹有未提交改动时运行 `update` | 部署的是该标签的文件，不受文件夹影响 |
+| 13 | `update` 到一个跨越主版本的发布版本，先不带、再带 `--migrate` | 先被拒绝，并显示迁移说明；然后完成，锁文件与之相符 |
+| 14 | 项目设置中已把 `autoMemoryEnabled` 设为 `true` 时运行 `install` | 被拒绝；指出这项设置，不作任何改动 |
+
+## 11. 决定
+
+| # | 事项 | 设计 | 另一种做法 |
+|---|---|---|---|
+| P1 | 脚本可以在哪个分支上写入 | **已决定（2026 年 11 月 28 日）：** 任何分支，包括默认分支 | — |
+| P2 | 项目何时更换版本 | **已决定（2026 年 11 月 28 日）：** 只在作者明确指示时。没有任何东西会自行更新 | — |
+| P3 | 拉取请求模板 | **已决定（2026 年 11 月 28 日）：** 不在 `.github/` 下安装拉取请求模板。正文取自技能 `team-protocol` 内的模板，任务的正文由检查工具生成（`docs/task-workflow_ZH.md` 的 W6） | — |

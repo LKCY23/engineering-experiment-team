@@ -1,0 +1,500 @@
+# Task workflow
+
+> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since draft 0.10: accepted as it stood. No decision is open. Draft 0.10 had decided W12: a run executes exactly the commit the Reviewer passed, from a launch worktree that nobody edits.
+> The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
+> Section 15 lists the decisions.
+> The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
+
+## 1. What this covers
+
+Several role sessions work in one repository at the same time, each in its own worktree. This design says where each piece of work lives, how the parts of one task stay together, who may push when, and how the work reaches the default branch. Every change to the repository goes through a task, except the Coordinator's own records (Section 8).
+
+## 2. The unit: one task
+
+| Part | Form | Example |
+|---|---|---|
+| Id | `S<stage>-T<number>`, given by the Coordinator, never reused | `S1-T3` |
+| Branch | `s<stage>/t<number>-<short-name>`, cut from the tip of the default branch | `s1/t3-loaders` |
+| Folder | `team/tasks/<id>/` | `team/tasks/S1-T3/` |
+| Pull request | One, from the task's branch into the default branch | `S1-T3: loaders for the two data sources` |
+
+The folder holds the records of the task, in the order they are written:
+
+| File | Written by | When |
+|---|---|---|
+| `brief.md` | The owner, word for word as the Coordinator sent it | First commit of the branch. Never rewritten |
+| `inner-<n>.md` | The owner's fresh worker | Before each hand-over |
+| `report-<n>.md` | The owner | At each hand-over |
+| `review-<n>.md` | The Reviewer | After each outer check |
+
+Because the work and these four records travel on one branch, merging the pull request files the whole task in the project's history.
+
+## 3. Where each role works
+
+| Session | Folder | Branch |
+|---|---|---|
+| Coordinator | Its own worktree | `records`, a long-lived branch for the board and the logs |
+| Developer, Mathematician, Librarian, Analyst | Each its own worktree | The branch of the task in hand |
+| Experimenter | Its own worktree for configuration tasks. For each launch, a launch worktree, detached at the pinned commit (Section 10) | The task's branch; none in a launch worktree |
+| Reviewer | Its own worktree | None of its own. A detached checkout of the tip of the branch under review |
+| A worker that writes | Its own worktree | Section 9 |
+
+git lets a branch be checked out in one worktree only. So the Reviewer works on a detached checkout and pushes its review commit to the task's branch, and the owner pulls before its next round.
+
+Each session says who it is with one command when it takes up a task: `python3 .claude/team/role.py set <role> <task id>`. The role belongs to the session, not to the folder, because more than one session can work in one folder: a sub-session can be started in its role's folder, and the author can open a session in any folder.
+
+| Point | Rule |
+|---|---|
+| Who records it | The command guard. Every hook is told the id of the session that calls it, so when the guard allows `role.py set`, it first checks that the role is one of the seven and that the task's folder exists, then records the role and the task under that session's id |
+| Where | One small file per session in the repository's shared git folder, never committed |
+| Who reads it | Every hook, by the id of the session that calls it: the write guard, the command guard and the lessons hook |
+| A session that set no role | Has none, wherever it works. It is the author's own session, or a session outside the team |
+| A subagent | Recognised by its type, which Claude Code gives every hook that fires inside it. A subagent whose type is not a role takes the role of its session |
+| A new task | `role.py set` again; the new role and task replace the old |
+| A forked session | Is a new session, and has no role until it sets one |
+
+## 4. The baton
+
+One party holds a task's branch at a time, and only the holder pushes to it. The holder is read from the task folder at the tip of the branch.
+
+| The folder's newest record is... | The holder is... |
+|---|---|
+| `brief.md`, or a review that asks for changes | The owner |
+| A report with no review of the same round | The Reviewer |
+| A review with the verdict "pass" | Nobody. GitHub merges, or the author for a reserved pull request. No role pushes any more |
+
+The board repeats the holder for the reader. The folder is what counts.
+
+## 5. Life of a task
+
+| # | Who | Does | State afterwards |
+|---|---|---|---|
+| 1 | Coordinator | Adds the task to the board | proposed |
+| 2 | Author | Approves the stage's task list | approved |
+| 3 | Coordinator, Reviewer | The Coordinator drafts the brief, and the Reviewer adds the checks it will run | approved |
+| 4 | Coordinator | Sends the brief and the branch name to the owner's session | in progress |
+| 5 | Owner | Sets its role with `role.py set`, which also gives it its lessons. Fetches. Cuts the branch from the tip of the default branch. Saves the brief as `brief.md` and commits it alone. Pushes, and opens the pull request as a draft | in progress |
+| 6 | Owner | Does the work, in commits that begin with the task id | in progress |
+| 7 | Owner | Merges the default branch in, if it has moved. Runs the inner check and commits `inner-<n>.md`. Fixes what it found | in progress |
+| 8 | Owner | Writes `report-<n>.md`. Runs `team check`. Pushes. Marks the pull request ready if it is still a draft. Tells the Coordinator | handed over |
+| 9 | Coordinator | Sends the review request to the Reviewer's session: the task id, the branch and the kind of work | in review |
+| 10 | Reviewer | Sets its role with `role.py set`. Fetches, and checks out the tip, detached. Loads the configuration for the kind of work. Does the outer check. Commits `review-<n>.md`, pushes it to the task's branch, and tells the Coordinator the verdict | changes requested, or passed |
+| 11 | Owner, on "changes requested" | Pulls. Answers every finding. The next round starts at step 6. There are at most three rounds | in progress |
+| 12 | Coordinator, on "pass" | As in Section 13.5: not reserved, switches on auto-merge; reserved, puts the pull request on the author's list, with the log entries it rests on | passed |
+| 13 | GitHub, or the author | Merges: GitHub for a pull request that is not reserved, the author for one that is (Section 13.4) | merged |
+| 14 | Coordinator | Completes the board and the logs | closed |
+
+The owner then starts its next task on a fresh branch, cut from the new tip of the default branch.
+
+## 6. Pull requests
+
+There are three kinds. Each has its own title and its own body.
+
+| Kind | Opened by | Title | Body |
+|---|---|---|---|
+| Task | The owner | `S1-T3: loaders for the two data sources` | Produced by the check tool from the task folder |
+| Records | The Coordinator | `Records: stage 1, task list for approval` | Filled from a template |
+| Deployment | The session that ran the script | `Team: update 0.1.0 to 0.2.0` | Filled from a template, with the script's own output |
+
+The three templates are files of the skill `team-protocol`. No pull-request template is installed under `.github/`, so a pull request that the author opens by hand is not pre-filled.
+
+Rules for a task's pull request:
+
+| Point | Rule |
+|---|---|
+| Draft and ready | The pull request is opened as a draft at the first push. The owner marks it ready at the first hand-over at the end of the task, and it stays ready through any later rounds. At an earlier hand-over point named in the brief it stays a draft. GitHub cannot merge a draft, so unfinished work cannot be merged by mistake |
+| Commits | Each message begins with the task id |
+| The body is produced, not typed | `python3 .claude/team/check.py --task S1-T3 --pr-body` writes it from the brief, the records and the last check. The owner refreshes it at every hand-over, and the Reviewer after every review |
+| A pass names its commit | The review states the commit it reviewed. After a pass nobody pushes, so exactly that state is merged |
+| Merge | A squash merge: one commit per task on the default branch, titled with the task id. The repository allows no other merge method. The pull request keeps the single commits. Who merges, and when: Section 13 |
+
+The body of a task's pull request:
+
+```
+## S1-T3 · loaders for the two data sources
+
+Stage and kind:  stage 1 · code
+Plan:            version 1.0, Section 6, stage 1
+Owner:           Developer
+State:           passed · round 2
+
+Records, in team/tasks/S1-T3/:
+  brief.md
+  round 1:  inner-1.md · report-1.md · review-1.md (changes requested)
+  round 2:  inner-2.md · report-2.md · review-2.md (pass, on commit 4f2c9e1)
+
+Done when, as last run by the Reviewer:
+  [x] <command>   passed
+  [x] <command>   passed
+
+Open findings:   none
+Not done:        none
+Log entries:     D-301, D-304
+team check:      8 of 8 passed
+```
+
+The body of a records pull request:
+
+```
+## Records · stage 1 · task list for approval
+
+Occasion:        task list for approval | plan change | close of the stage
+Log entries:     D-301 to D-309
+Board:           tasks added S1-T1 to S1-T6
+Change requests: none
+Delegations:     G-1, new, for your approval
+Lessons:         L-reviewer-3, new, provisional
+Requests:        TR-3, drafted, for your approval
+Asked of you:    approve the task list of stage 1
+```
+
+The body of a deployment pull request:
+
+```
+## Team · update 0.1.0 to 0.2.0
+
+Command:         install | update | remove
+Team version:    0.1.0 (4f2c9e1) to 0.2.0 (a81b33d)
+Team's files:    3 replaced, 1 added, 0 removed
+Shared files:    1 entry changed in .claude/settings.json; the block in CLAUDE.md replaced
+Project map:     fields to add by hand: none
+status:          no difference
+```
+
+## 7. The board
+
+`team/board.md` has one row per task and is written only by the Coordinator.
+
+| Column | Content |
+|---|---|
+| Task | The id and a few words |
+| Stage, Kind | The stage of the plan; the kind of work |
+| Owner | The role |
+| Branch, Pull request | The names |
+| State | One of the states of Section 5, or blocked, or dropped |
+| Holder | Owner or Reviewer; nobody after a pass |
+| Round | 1, 2 or 3 |
+| Log entries | The numbers that belong to the task |
+
+## 8. The Coordinator's records
+
+The board, the two logs, the change requests, the drafts of delegations, the lessons and the requests to the team are not part of any task. The Coordinator commits them on the `records` branch.
+
+| Point | Rule |
+|---|---|
+| How they reach the default branch | By a records pull request. It merges automatically, unless it changes the delegations file, which makes it reserved (Section 13.2) |
+| When one is opened | Whenever there are new records, and at least at each gate: when a stage's task list is ready for approval, when the plan changes, and at the close of a stage |
+| Conflicts with task pull requests | None. They touch different files |
+| When a lesson takes effect | When the records pull request that carries it merges (learning design, L1) |
+| How other roles learn of a log entry | The Coordinator's message carries the entry's number and text. No role needs to read the live log |
+
+This section follows decision 8 of the design, one writer for both logs, decided on 28 Nov 2026.
+
+## 9. Parallel work
+
+| Case | Rule |
+|---|---|
+| Two tasks at once | Each has its own branch, folder and pull request. Their `may_write` lists share no folder; the Coordinator checks this when it writes a brief |
+| One role with two tasks at once | The role's session holds one. A worker of the role takes the other, in its own worktree, on that task's own branch. The session stays accountable for both |
+| Pieces of one task in parallel | Each writing worker gets its own worktree and a branch named `<task branch>-w<n>`, cut from the task's branch. The session merges the pieces into the task's branch. Only the task's branch has a pull request |
+| A change that several tasks need, such as a shared interface | It is a task of its own and merges first. The other tasks merge the default branch in afterwards |
+| The default branch moves while a task is open | The owner merges it into the task's branch before a hand-over. It never rebases once a review exists, so that reviewed commits stay as they were |
+
+## 10. The kinds of work
+
+Every kind uses the same unit. What differs is what the branch carries besides the task folder.
+
+| Kind | Owner | The branch carries |
+|---|---|---|
+| Code | Developer | Code and tests |
+| Runs, before launch | Experimenter | The frozen configuration files and the record of the pilot run |
+| Runs, afterwards | Experimenter | The run records, or their checksums where the project keeps runs outside git |
+| Results | Analyst | The analysis scripts, the tables and figures, the stage note |
+| Mathematics | Mathematician | The item under `math/` |
+| Method card | Librarian | The card under `references/` |
+
+A run must execute exactly the code and configurations that the Reviewer passed, nothing may change them while the run is active, and the run's record must prove both (W12):
+
+| Part | Rule |
+|---|---|
+| Pin | The commit that runs is the merge commit of the pre-launch task. `check.py --launch <task id>` finds it and confirms that its code and configurations are identical to those of the commit that the pre-launch review passed. If another merge changed them in between, nothing is launched, and the Coordinator sends the task back for a new pilot |
+| Snapshot | Runs are launched only from a launch worktree: checked out at the pinned commit, detached, prepared by the project's set-up command, which also links the data, and edited by nobody. Never from the main folder, and never from a task's branch |
+| Prove | The run record names the commit and the code hash. In the review after the runs, the Reviewer computes the hash again from the commit's files and compares |
+| The compute host | Its code does not change while a run from it is active: the project's sync tool refuses to send code meanwhile |
+| Seat belt | The command guard allows the commands that the project map lists under `launch` only in a launch worktree whose checkout is clean and is the pinned commit |
+| Afterwards | The run data is pulled into the launch worktree. What git tracks reaches the default branch through the task "Runs, afterwards"; what git ignores is copied, with checksums, to the project's run paths in the main folder. Then the launch worktree is closed (Section 12) |
+
+## 11. Other paths
+
+| Case | What happens |
+|---|---|
+| An earlier hand-over point | The same branch and pull request, which stays a draft. The round number goes on, and the report names the point |
+| The brief changes | The change arrives as `brief-2.md`, which says what it replaces. `brief.md` is never rewritten |
+| Blocked after three rounds | The pull request stays open as a draft. The Coordinator diagnoses the cause (Section 5.5 of the design) and either sends a changed brief or drops the task |
+| Dropped | The pull request is closed without a merge. The Coordinator copies the task folder to the `records` branch with a note, `dropped.md`, so that the record still reaches the default branch |
+| A fault found after the merge | A new task that names the old one. The old folder is not edited |
+
+## 12. Closing worktrees
+
+### 12.1 The rule
+
+**A worktree is disposable.** Whatever is worth keeping is committed and pushed, or copied to its place, before the worktree goes. Whatever is left in a worktree can be deleted without loss. A worktree is closed as soon as its work is merged or it has become useless; the team does not wait for the app's own clean-up of idle sessions.
+
+### 12.2 Which worktrees there are, and when one is ready to close
+
+| Worktree of | Made by | Ready to close when |
+|---|---|---|
+| A worker that is a subagent | Claude Code | Its piece is merged into the task's branch, or its attempt is given up. If it changed nothing, Claude Code has already removed it |
+| A worker that is a sub-session | The app | The same |
+| A role's session | The app | The role holds no open task and the coming work does not need it |
+| A launch | The Experimenter | Its runs have ended, their data is kept as in Section 12.4, and the task "Runs, afterwards" is merged |
+| Nobody: a leftover | Either | As soon as it is found. Examples: a worktree the app kept after archiving because it held uncommitted changes; one left by a subagent that stopped halfway |
+
+Two tests decide "ready":
+
+| Test | How it is made |
+|---|---|
+| Merged | For a task's branch: its pull request has the state "merged". For a worker's branch: its tip is contained in the task's branch |
+| Useless | The Coordinator has dropped the task and logged it; or the role has given up its own worker's attempt; or the worktree has no session any more |
+
+### 12.3 Procedure: closing a worktree
+
+| # | Step | Who | How |
+|---|---|---|---|
+| 1 | **Find.** List the worktrees and mark each one as in use, merged or useless | A role, for its own workers, right after it merges a piece. The Coordinator, for all, after every task's merge and at the close of a stage | `git worktree list` in the main folder, and the app's storage view |
+| 2 | **Look inside.** See what the worktree holds that is not yet saved | The role whose worktree it is; the Coordinator for a leftover | The leave check of Section 12.6 |
+| 3 | **Save or discard.** Sort every leftover. What belongs to the four groups of Section 12.4 is committed and pushed, or copied to its place. The rest is disposable | The same | A worker's attempt that its role has given up is deleted by the role, which says so in its next report. A task's own commits are never lost: its pull request keeps them after the branch is deleted |
+| 4 | **Remove the worktree.** | For a subagent's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force. git refuses while anything is unsaved, which leads back to step 2. The environment, the caches and the scratch folder go with the worktree |
+| 5 | **Delete the branch.** | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. For a task merged by squash, git cannot see the merge, so the branch is deleted with `-D` only after the pull request's state is confirmed as "merged". The remote branch is deleted by the hosting service at the merge |
+| 6 | **Confirm.** | The Coordinator | `git worktree prune`, then `git worktree list` shows only worktrees in use |
+
+Three limits hold throughout:
+
+| Limit | Detail |
+|---|---|
+| No force | A worktree or branch that will not go without force still holds something. It is reported, not forced |
+| Own workers only | A role closes the worktrees of its own workers. Every other worktree goes through the Coordinator, and a session's worktree through the author |
+| Orphan commits need the author | Commits that are merged nowhere and belong to no pull request, as in a leftover worktree, are deleted only on the author's word |
+
+### 12.4 What is kept before a worktree goes
+
+Four groups, each with one place.
+
+| Group | What belongs to it | Kept where | When |
+|---|---|---|---|
+| 1. The work and its task records | Code, tests, configurations, mathematics items, method cards, stage notes, tables and figures with their scripts. The brief, the inner checks, the reports and the reviews. Evidence, which is written inside the report | The default branch, through the task's pull request | At the merge |
+| 2. The team's own records | The board, the two logs, change requests, delegations. Each role's lessons, and the requests to the team. The records of a dropped task | The default branch, through the Coordinator's records pull request | At each gate |
+| 3. Run data | Run records and raw outputs | What git tracks: the default branch, through the task "Runs, afterwards". What git ignores: the project's run paths in the main folder, with checksums | After the runs are pulled |
+| 4. Dropped and replaced work | The code of a dropped task. Files that were replaced | Dropped code: its closed pull request, which keeps its commits after the branch is deleted. Replaced files: `archive/` | When a task is dropped; at the replacement |
+
+### 12.5 Runtime files
+
+| What | Where it sits | What happens to it |
+|---|---|---|
+| The Python environment, caches, build outputs | The worktree, ignored by git | Stay while the worktree lives. Deleted with it. Rebuilt in a fresh worktree by the project's set-up command |
+| Scratch outputs of trial runs and quick checks | One ignored folder in the worktree, `.scratch/` | Emptied by the role after each merge. If a report needs one, it is evidence and belongs to group 1 |
+| Temporary files of the tools | The system's temporary folder, never the repository | Deleted by the tool |
+| The role markers | The repository's shared git folder, one per session | Replaced at each new task. All removed at the close of a stage |
+| Copies of runs on a compute host | The host | Removed only under the project's own compute rules, and never before the pulled copy has been verified by checksum |
+
+### 12.6 The leave check
+
+`python3 .claude/team/check.py --leave` passes only when the worktree holds nothing that would be lost:
+
+| # | Check |
+|---|---|
+| 1 | No uncommitted change, and no untracked file that git does not ignore |
+| 2 | No commit that is not on the remote |
+| 3 | No stash |
+| 4 | No local branch whose work is neither merged nor pushed |
+| 5 | No worker worktree or worker branch left over |
+| 6 | No open task of which this role is the holder |
+| 7 | The role's proposals for lessons have been sent to the Coordinator |
+
+### 12.7 When the procedure runs
+
+| Moment | Whose worktrees | Who starts it |
+|---|---|---|
+| A worker's piece is merged into the task's branch, or given up | That worker's | The role's session |
+| A task's pull request is merged | The task's workers'. The role's own worktree stays: it deletes the task's local branch, empties `.scratch/`, and moves to its next task | The Coordinator tells the owner |
+| A task is dropped | The same, after its pull request is closed | The Coordinator |
+| A launch's runs have ended and the task "Runs, afterwards" is merged | The launch worktree | The Experimenter |
+| The close of a stage | Every worktree. Sessions that the next stage does not need are archived by the author | The Coordinator |
+| The app reports a kept or idle worktree | That one | The Coordinator |
+
+## 13. Merging and CI
+
+### 13.1 Two ways a pull request is merged
+
+| Way | Which pull requests | What happens after the Reviewer's pass |
+|---|---|---|
+| Automatic | Every pull request that touches no reserved path | The Coordinator switches on auto-merge. GitHub merges as soon as the required checks pass |
+| Reserved | Every pull request that touches a reserved path (Section 13.2) | The author decides, as in Section 13.4 |
+
+Either way, nothing is merged before the Reviewer's pass, because the team-check job (Section 13.3) fails until the review of the newest commit says "pass".
+
+### 13.2 The reserved paths
+
+A pull request is reserved when merging it would put into the default branch a change that is the author's to decide under the decision rights. The project map lists these paths in its field `reserved`, in six classes:
+
+| Class | The pull request changes... | From the decision rights |
+|---|---|---|
+| R1. The team's rules and guards | Role files, skills, hooks and settings; the CI workflows; the project map; the delegations file; the model policy; `CLAUDE.md`; any other guard the project names. Every deployment | Hard limit 4 |
+| R2. The plan and the claims | The research plan, and the documents that state the claims | Class 3 |
+| R3. Frozen items | Frozen configurations and seeds. While the plan's frozen period lasts, also all code and configurations | Class 3 |
+| R4. Held-out data | The sealed data, the code that guards it, and results computed on it | Hard limit 1 |
+| R5. What comes in from outside | Data files and their checksums; new packages in the environment lock | Hard limit 3 |
+| R6. What enters the paper | The manuscript | The checking protocol |
+
+R3 is kept as a list of paths too: the freeze is itself an R1 pull request that adds the code and configuration folders to `reserved`, and the end of the freeze removes them.
+
+Not reserved, and so merged automatically: code and tests outside these paths, configurations before the freeze, run records and results of the development stages, mathematics items, method cards, the board and the logs. The author reads mathematics items and method cards when the manuscript uses them, which is R6.
+
+### 13.3 CI
+
+One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs on every push to a task's branch and on every push to the default branch.
+
+| Job | What it does | Required for the merge |
+|---|---|---|
+| tests | Runs the project's CI test command, `ci_tests` in the project map | Yes |
+| team-check | Runs `check.py --ci`. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind | Yes |
+| reserved-gate | Lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. It always succeeds | No |
+
+GitHub's machines have no licences and none of the raw data that git does not hold. So `ci_tests` runs only the tests that need neither. The Reviewer's local check still runs every test and remains the main check; CI is the automatic gate behind it.
+
+### 13.4 Two identity modes
+
+The project map's field `github_identity` says how the agents sign in to GitHub.
+
+| | Single account (`single`) | Machine account (`machine`) |
+|---|---|---|
+| Who the agents act as | The author's own account | A machine account, a collaborator with write access. The author's account is the only admin |
+| An automatic pull request | The Coordinator switches on auto-merge; GitHub merges when the required checks pass | The same |
+| A reserved pull request | The author merges it by hand, with the squash button | The author approves it on its review page; GitHub then merges by itself |
+| What stops an agent from merging a reserved pull request | The command guard only | GitHub: CODEOWNERS assigns every reserved path to the author, and the default branch requires the code owner's review. The command guard as well |
+| What stops an agent from changing the protection | The command guard only | GitHub: the machine account is not an admin |
+| Installed by the deployment script | The CI workflow | The CI workflow, and a marked block in `.github/CODEOWNERS`, generated from `reserved` |
+| Strength | Holds against mistakes and drift. An agent that deliberately went around the guard with the author's stored login would not be stopped, only found at the stage's check of reserved merges | Holds as long as the agents' sessions are signed in only as the machine account |
+
+In both modes the command guard refuses the following:
+
+| Refused | Exception |
+|---|---|
+| `gh pr merge` | The Coordinator, for a pull request that touches no reserved path, with `--auto --squash`. The guard decides this itself: it reads the changed files from GitHub and matches them against `reserved` on the default branch |
+| Removing the label `needs-author` | None |
+| `gh api` calls and `gh repo edit` that change settings, protection, rulesets or collaborators | None |
+| `gh auth` commands | None |
+| Setting any of Claude Code's model or effort environment variables in a command | None |
+| Any `gh` command on the team repository | The Coordinator's `gh issue create` for an approved request (maintenance design, Section 3.5) |
+| Pushes to the default branch, and force pushes | None |
+
+Switching from single to machine: an R1 pull request that changes `github_identity`, then `update`, which installs the CODEOWNERS block. The author adds the machine account as a collaborator and changes the protection (Section 13.6).
+
+### 13.5 Procedure: merging a pull request
+
+| # | Who | Does |
+|---|---|---|
+| 1 | Reviewer | Commits the review with the verdict "pass", and pushes it |
+| 2 | GitHub | Runs CI on that commit |
+| 3 | Coordinator | Not reserved: runs `gh pr merge <number> --auto --squash`. Reserved: puts the pull request on the author's list, with its classes and log entries, and tells the author |
+| 4 | GitHub, or the author | Not reserved: GitHub merges when tests and team-check pass. If a check fails, nothing is merged, and the Coordinator sends the task back to its owner. Reserved, single mode: the author merges with the squash button. Reserved, machine mode: the author approves the review, and GitHub merges when the checks pass |
+| 5 | Coordinator | Confirms the merge, and starts the closing of Section 12 |
+
+At the close of each stage the Coordinator runs `check.py --reserved-merges <stage>`, which lists every merge of the stage that touched a reserved path. The author sees the list at the stage review, so nothing reserved reaches the default branch unseen.
+
+### 13.6 Repository settings
+
+The author changes these on GitHub; no agent may.
+
+| Setting | Single account | Machine account |
+|---|---|---|
+| Allowed merge methods | Squash only | Squash only |
+| Allow auto-merge | On | On |
+| Delete branches after merge (W8) | On | On |
+| Default branch: pull request required; no exemption for admins | On | On |
+| Default branch: required checks `tests` and `team-check` | On | On |
+| Default branch: review from code owners required | Off | On, with no further approval required |
+| Collaborators | None | The machine account, with write access |
+
+### 13.7 Not verified
+
+| # | Assumption | If it fails |
+|---|---|---|
+| 1 | Code-owner review can be required while no other approval is, on a private repository of a personal account | Machine mode must require one approval for every pull request. Every merge then needs the author, and machine mode loses its point |
+| 2 | Draft pull requests, code owners and auto-merge are available on the author's plan for a private repository | A missing feature is replaced by the command guard, as in single mode |
+| 3 | The agents' sessions can be signed in to GitHub only as the machine account, with no access to the author's login on the same computer | Machine mode is no stronger than single mode |
+| 4 | GitHub Actions can run `ci_tests` within the monthly minutes of a private repository | CI runs a smaller set, or only on the default branch |
+
+## 14. What holds the rules in place
+
+| Rule | Held by |
+|---|---|
+| A role writes only its own folders, the task's `may_write`, and the task folder | The write guard, from the role of the calling session and the brief's header; then check 2 below |
+| A session's role is the one it set | The command guard records it (Section 3). The managed-file guard refuses edits to the markers, and the command guard refuses commands that name their folder |
+| A run executes exactly the code the Reviewer passed | `check.py --launch` before the launch; the run record, which the Reviewer checks against the commit; the command guard as a seat belt (Section 10) |
+| In a task folder, only the Reviewer writes `review-*.md`, and only the owner writes `brief.md`, `report-*.md` and `inner-*.md` | The write guard |
+| Only the holder pushes | The command guard refuses a push to a task's branch from a role that is not the holder |
+| Nothing reaches the default branch except by a pull request that passed the required checks | The protection of the default branch (Section 13.6) |
+| A reserved pull request is merged only by the author | The command guard; in machine mode also GitHub's code-owner review (Section 13.4) |
+| The pull request is complete | `team check`, run by the owner before each hand-over and by the Reviewer in each outer check |
+
+What `team check` verifies for a task:
+
+| # | Check |
+|---|---|
+| 1 | The branch, the folder and the pull request's title carry the same task id |
+| 2 | Every changed file lies in the brief's `may_write`, in the role's folders, or in the task folder |
+| 3 | `brief.md` is unchanged since its first commit |
+| 4 | Each round has its records in order: inner check, report, review |
+| 5 | No commit follows a review with the verdict "pass" |
+| 6 | At a hand-over, the branch is not behind the default branch |
+| 7 | Every record has a complete header |
+| 8 | The pull request's body equals what the tool produces |
+
+## 15. One example, and the decisions
+
+The owner, at the start and at the hand-over:
+
+```
+git fetch origin
+git switch -c s1/t3-loaders origin/main
+python3 .claude/team/role.py set developer S1-T3
+git add team/tasks/S1-T3/brief.md && git commit -m "S1-T3: brief"
+git push -u origin s1/t3-loaders
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --title "S1-T3: loaders for the two data sources" --body-file -
+# ... the work, the inner check, the report ...
+git merge origin/main
+python3 .claude/team/check.py --task S1-T3
+git push && gh pr ready
+```
+
+The Reviewer:
+
+```
+git fetch origin
+git switch --detach origin/s1/t3-loaders
+python3 .claude/team/role.py set reviewer S1-T3
+# ... the outer check ...
+git add team/tasks/S1-T3/review-1.md && git commit -m "S1-T3: review 1, changes requested"
+git push origin HEAD:s1/t3-loaders
+```
+
+The owner, at the start of round 2: `git pull --ff-only`.
+
+Decisions:
+
+| # | Point | Design | Alternative |
+|---|---|---|---|
+| W1 | Where the review lives | **Decided, 28 Nov 2026:** a file on the task's branch, committed by the Reviewer. The team-check job of Section 13 reads it | — |
+| W2 | How a task is merged | **Decided, 28 Nov 2026:** squash only, enforced by the repository setting that allows no other merge method | — |
+| W3 | When the pull request is opened | **Decided, 28 Nov 2026:** as a draft at the first push; switched to ready the first time the owner says the whole task is done (Section 6) | — |
+| W4 | The Coordinator's records | **Decided, 28 Nov 2026:** a `records` branch, merged by a records pull request whenever there are new records and at least at each gate. It merges automatically, unless it changes the delegations file | — |
+| W6 | The bodies of pull requests | **Decided, 28 Nov 2026:** three kinds, as in Section 6. A task's body is produced by the check tool. No pull-request template is installed under `.github/` | — |
+| W5 | Pushing to the project's own remote | **Decided, 28 Nov 2026:** pushing a task's branch there and opening its pull request are part of the workflow, not a crossing of the machine's boundary. Any other remote is | — |
+| W7 | The transcripts of sessions | **Dropped, 28 Nov 2026:** not archived. The records hold everything that matters, and the app keeps its own history for 30 days by default | — |
+| W8 | The remote branch of a merged task | **Decided, 28 Nov 2026:** deleted by the hosting service at the merge, a repository setting that the author turns on | — |
+| W9 | The code of a dropped task | **Dropped, 28 Nov 2026:** no tag. The code stays in the task's closed pull request, which keeps its commits after the branch is deleted | — |
+| W10 | CI and automatic merge | **Decided, 28 Nov 2026:** as in Section 13. GitHub merges a pull request that is not reserved once its checks pass; the author merges a reserved one | — |
+| W11 | How the agents sign in to GitHub | **Decided, 28 Nov 2026:** both modes are supported, single account and machine account. The project starts with the single account | — |
+| W12 | What a run is launched from | **Decided, 28 Nov 2026:** pin, snapshot, prove, as in Section 10. The merge commit of the pre-launch task runs, from a launch worktree that nobody edits, and the Reviewer checks the code hash against it. The main folder is not used for runs | — |

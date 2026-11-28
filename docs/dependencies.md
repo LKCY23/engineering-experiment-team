@@ -1,0 +1,61 @@
+# What the team relies on
+
+Every field, hook event and behaviour of Claude Code and of GitHub that the team's files depend on, with where it was read and when it was last confirmed (`docs/maintenance.md`, Sections 7 and 8). A work package confirms its entries before it writes the first file that depends on them (`docs/implementation-plan.md`, Section 3).
+
+The status of an entry is one of three:
+
+| Status | Meaning |
+|---|---|
+| Confirmed | Read word for word in the documentation on the date given |
+| To confirm | Read earlier, or only in a summary of the page. The package named confirms it before it builds on it |
+| For the trial | The documentation does not settle it. The trial tries it (P4-4), and its design names a fallback |
+
+## 1. Hooks
+
+| # | What the team relies on | Used by | Source | Status |
+|---|---|---|---|---|
+| 1 | Every hook receives one JSON object on standard input, with `session_id`, `transcript_path`, `cwd`, `permission_mode` and `hook_event_name` | Every hook; the role markers | Hooks reference | Confirmed, 28 Nov 2026 |
+| 2 | Inside a subagent, the input also carries `agent_id` and `agent_type` | Write guard; lessons hook | Hooks reference | Confirmed, 28 Nov 2026 |
+| 3 | For a custom subagent, `agent_type` is the `name` of its role file | Write guard; lessons hook | Hooks reference | To confirm, before P2-3 |
+| 4 | A PreToolUse hook for `Bash` receives the whole command in `tool_input.command` | Command guard; sealed guard | Hooks reference | Confirmed, 28 Nov 2026 |
+| 5 | A PreToolUse hook refuses a tool call by exiting with code 2, and its standard error reaches Claude | Every guard | Hooks reference | To confirm, before P2-2 |
+| 6 | What a SessionStart hook prints to standard output is added to the context | Lessons hook | Hooks reference | Confirmed, 28 Nov 2026 |
+| 7 | The matcher of SessionStart takes the sources `startup`, `resume`, `clear`, `compact` and `fork` | Settings fragment | Hooks reference | To confirm, before P1-7 |
+| 8 | A SubagentStart hook adds text to the subagent with `hookSpecificOutput.additionalContext` | Lessons hook | Hooks reference | To confirm, before P2-6 |
+| 9 | `CLAUDE_PROJECT_DIR` is set for a hook's command | Settings fragment | Hooks reference | Confirmed, 28 Nov 2026 |
+| 10 | The form of a hook entry in the settings: the event, a `matcher`, and `hooks` with `type` and `command` | Settings fragment | Hooks reference | To confirm, before P1-7 |
+| 11 | Hooks of a project's settings run inside subagents and in sessions that work in a worktree | Every guard | — | For the trial (design, Section 13, item 2) |
+| 12 | A session keeps its `session_id` after compaction and after it is resumed | The role markers | — | For the trial (design, Section 13, item 13) |
+| 13 | In sessions of the desktop app, hook output reaches the context, and SessionStart runs after compaction | Lessons hook | — | For the trial (learning design, Section 10, item 4) |
+
+## 2. Settings and memory
+
+| # | What the team relies on | Used by | Source | Status |
+|---|---|---|---|---|
+| 14 | `autoMemoryEnabled` may be set in a project's `.claude/settings.json`, and `false` turns auto memory off for that project | Settings fragment | Settings reference; memory page | Confirmed, 28 Nov 2026 |
+| 15 | With auto memory off, Claude neither reads nor writes the memory folder | Learning design, Section 9 | Settings reference | To confirm, before P1-7 |
+| 16 | The `memory` field of a role file has no effect while auto memory is off | Role files | Subagents page | To confirm, before P1-6 |
+| 17 | `CLAUDE.md` and memory are context and are not enforced; a PreToolUse hook is the documented way to block an action | The guards, as a principle | Memory page | Confirmed, 28 Nov 2026 |
+
+## 3. Role files, skills, models
+
+| # | What the team relies on | Used by | Source | Status |
+|---|---|---|---|---|
+| 18 | The header fields of a role file: `name`, `description`, `tools`, `model`, `effort`, `skills` | Role files | Subagents page | To confirm, before P1-6 |
+| 19 | A skill is a folder with `SKILL.md`, whose header has `name` and `description`; its other files are read when needed | Every skill | Skills page | To confirm, before P1-3 |
+| 20 | The aliases of the models, the effort levels, and the order in which Claude Code chooses between them | Models design, Sections 2 and 3 | Model configuration pages | To confirm, before P1-6 |
+| 21 | A session started from the desktop app is not bound to a role file | Design, Section 4.2 | Observed in the app | For the trial (design, Section 13, item 7) |
+| 22 | The tool that starts a subagent accepts a model, and an effort where the tool has that setting | Models design, Section 3 | Observed in the app | For the trial (models design, Section 8) |
+
+## 4. GitHub
+
+| # | What the team relies on | Used by | Source | Status |
+|---|---|---|---|---|
+| 23 | On a private repository of a personal account: draft pull requests, auto-merge, required checks, and review by code owners | Task workflow, Section 13 | GitHub documentation | For the trial (task workflow, Section 13.7) |
+| 24 | `gh pr create --draft`, `gh pr merge --auto --squash`, `gh pr ready` and `gh issue create --body-file -` | Task workflow; maintenance design | GitHub CLI manual | To confirm, before P2-5 |
+
+## 5. Python
+
+| # | What the team relies on | Used by | Source | Status |
+|---|---|---|---|---|
+| 25 | The `python3` that a session finds, in the desktop app too, is 3.12 or later | Every hook and tool | — | For the trial (implementation plan, Section 8) |
