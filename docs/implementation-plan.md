@@ -1,7 +1,7 @@
 # Implementation plan
 
 > **Draft 0.4, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.3: Sections 1 and 2 give the state after the packages of Phases 1 to 3 were built. The points that the packages raised and the maintainer settled are in the decision log, D-5 to D-11, for the author's review; I5 is still to confirm.
+> Changes since 0.3: Sections 1 and 2 give the state after the packages of Phases 1 to 3 were built. The points that the packages raised and the maintainer settled are in the decision log, D-5 to D-13, for the author's review; I5 is still to confirm.
 > How the accepted design is built: the work packages, their order, their tests, and the state of the repository today. It turns Section 11 of `docs/DESIGN.md` into work that can be done and checked piece by piece. It changes nothing in the design.
 > Section 9 lists the points to confirm.
 > The Chinese version is `docs/implementation-plan_ZH.md`, section for section and table for table.
@@ -32,7 +32,7 @@ pyproject.toml  uv.lock     the development environment: Python 3.12 and pytest,
 .python-version             3.12
 VERSION                     0.1.0
 CHANGELOG.md                one line for each package under 0.1.0, not yet released
-docs/decision-log.md        D-1 to D-11
+docs/decision-log.md        D-1 to D-13
 docs/dependencies.md        what the team relies on in Claude Code and GitHub, and what is confirmed
 ```
 

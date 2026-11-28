@@ -1,7 +1,7 @@
 # 实施计划
 
 > **草案 0.4，2026 年 11 月 28 日，供作者审阅。由 Claude 起草（AI-drafted）。**
-> 自 0.3 以来的变更：第 1 节和第 2 节给出第 1 至第 3 阶段各工作包构建完成之后的状态。各工作包提出、由维护者定下的要点记在决策日志 D-5 至 D-11 中，供作者审阅；I5 仍待确认。
+> 自 0.3 以来的变更：第 1 节和第 2 节给出第 1 至第 3 阶段各工作包构建完成之后的状态。各工作包提出、由维护者定下的要点记在决策日志 D-5 至 D-13 中，供作者审阅；I5 仍待确认。
 > 已接受的设计如何构建：各个工作包、它们的顺序、它们的测试，以及仓库今天的状态。它把 `docs/DESIGN.md` 第 11 节变成可以一块一块去做、一块一块去检查的工作。它不改动设计中的任何内容。
 > 第 9 节列出需要确认的事项。
 > 英文版为 `docs/implementation-plan.md`，两者逐节、逐表对应。
@@ -32,7 +32,7 @@ pyproject.toml  uv.lock     开发环境：Python 3.12 和 pytest，由 uv 构�
 .python-version             3.12
 VERSION                     0.1.0
 CHANGELOG.md                0.1.0 之下每个工作包一行，尚未发布
-docs/decision-log.md        D-1 至 D-11
+docs/decision-log.md        D-1 至 D-13
 docs/dependencies.md        团队在 Claude Code 和 GitHub 上依赖什么，以及哪些已确认
 ```
 
