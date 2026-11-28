@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> **Version 1.2, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.1: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -358,7 +358,7 @@ One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs 
 | Job | What it does | Required for the merge |
 |---|---|---|
 | tests | Runs the project's CI test command, `ci_tests` in the project map | Yes |
-| team-check | Runs `check.py --ci`. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind | Yes |
+| team-check | Runs `check.py --ci`. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind. A deployment may also create the plan and the two logs, where the default branch has none | Yes |
 | reserved-gate | Lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Its command always succeeds; the job fails only when the label or the comment could not be written | No |
 
 GitHub's machines have no licences and none of the raw data that git does not hold. So `ci_tests` runs only the tests that need neither. The Reviewer's local check still runs every test and remains the main check; CI is the automatic gate behind it.
@@ -401,7 +401,7 @@ Switching from single to machine: an R1 pull request that changes `github_identi
 | 4 | GitHub, or the author | Not reserved: GitHub merges when tests and team-check pass. If a check fails, nothing is merged, and the Coordinator sends the task back to its owner. Reserved, single mode: the author merges with the squash button. Reserved, machine mode: the author approves the review, and GitHub merges when the checks pass |
 | 5 | Coordinator | Confirms the merge, and starts the closing of Section 12 |
 
-At the close of each stage the Coordinator runs `check.py --reserved-merges <stage>`, which lists every merge of the stage that touched a reserved path. The author sees the list at the stage review, so nothing reserved reaches the default branch unseen.
+At the close of each stage the Coordinator runs `check.py --reserved-merges <stage>`, which lists every merge of the stage that touched a reserved path. The author sees the list at the stage review, so nothing reserved reaches the default branch unseen. The first stage begins with the commit that deployed the team: an earlier commit belongs to no stage, whatever its title says.
 
 ### 13.6 Repository settings
 

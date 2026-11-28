@@ -1,7 +1,7 @@
 # Deployment
 
-> **Version 1.2, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.1: the script also writes Claude Code's sandbox and deny rules from the project map, which gains the field `sandbox` (`docs/decision-log.md`, D-15); the lock records what the script had to create in the settings, and `status` leaves its exit code alone for gaps in the map (D-11). Changes in 1.1: `tools/teamlib.py`, Python 3.12, and the field `decision_log_form` (D-1, D-2 and D-4).
+> **Version 1.3, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.2: the first deployment is worked from a session outside the project; for a deployment that was never committed, `update` and `remove` are not refused because of its uncommitted files; and cases 20 to 26 test a really installed project (`docs/decision-log.md`, D-16). Changes in 1.2: the script also writes Claude Code's sandbox and deny rules from the project map, which gains the field `sandbox` (`docs/decision-log.md`, D-15); the lock records what the script had to create in the settings, and `status` leaves its exit code alone for gaps in the map (D-11). Changes in 1.1: `tools/teamlib.py`, Python 3.12, and the field `decision_log_form` (D-1, D-2 and D-4).
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -247,9 +247,11 @@ The commands:
 
 `install` and `update` take `--to <tag>`, naming the release. Without it they take the newest release. A commit that carries no release tag is refused.
 
-How it writes: it works out every action first. If any one is refused, nothing is written. Each file is written to a temporary name and then renamed.
+How it writes: it works out every action first. If any one is refused, nothing is written. Each file is written to a temporary name and then renamed. A file that holds a change git has not committed is not overwritten: the command is refused and names the file. The one exception is a deployment that was never committed: `update` and `remove` then rewrite what the script itself wrote, so that the map can be completed and applied before the first commit (Section 9).
 
-Where the sandbox is on, a session inside the project cannot write the team's files, so `update` and `remove` are run from a session in the team repository, or by the author in a terminal.
+Where the sandbox is on, a session inside the project cannot write the team's files, the project map or the settings, and the write guard refuses the map to every session inside the project. So the script is run, and the map is completed, from a session outside the project, such as one in the team repository, or by the author in a terminal.
+
+A removal takes the CI workflow with it, so GitHub runs no check on the pull request that removes the team. Before the author merges it, the author takes `tests` and `team-check` off the required checks of the default branch. This has not been shown on GitHub yet (`docs/dependencies.md`, entry 42).
 
 What it never does:
 
@@ -276,14 +278,14 @@ What it never does:
 | Step | Who | What |
 |---|---|---|
 | 1 | Author | The project's own plan names the deployment as a step |
-| 2 | A session in the project | Creates a branch for the deployment, where the default branch is protected |
+| 2 | A session outside the project, in the team repository | In the project's folder, creates a branch for the deployment, where the default branch is protected |
 | 3 | That session | Runs `plan` and shows the list |
 | 4 | That session | Runs `install` |
-| 5 | That session, with the author | Completes `team/project.json`: points `plan`, `decision_log` and `experiment_log` at the project's existing files, and fills `writes`, `sealed`, `guarded` and `commands` from the project's rules |
+| 5 | That session, with the author | Completes `team/project.json`: points `plan`, `decision_log` and `experiment_log` at the project's existing files, and fills `writes`, `sealed`, `guarded` and `commands` from the project's rules. Once the team is installed, no session inside the project may edit this file |
 | 6 | That session, with the author | Lists the notes in the project's auto-memory folder. The author moves those that still hold into `CLAUDE.md`, or into the author's own user-level instructions, before the merge turns auto memory off |
 | 7 | That session, with the author | Confirms that no held-out data lies in the project's folder or in its git history, and lists it under `sealed` so that the sandbox closes the place where it will later lie. Fills `sandbox.write` and `sandbox.domains` with what the project's tools need |
-| 8 | That session | Runs `status` until it reports no difference and no `TODO` |
-| 9 | That session | Commits, and opens a pull request |
+| 8 | That session | Runs `status`. Where it reports that the sandbox settings no longer match the map, runs `update`, which is allowed before the first commit, and `status` again, until it reports no difference and no `TODO` |
+| 9 | That session | Commits, and opens a pull request whose title begins with "Team: " |
 | 10 | Author | Reads the project map and the settings entries, merges, and sets the repository settings of Section 13.6 of the task workflow |
 | 11 | Author | Starts the Coordinator's session |
 
@@ -291,7 +293,7 @@ A project that already has a plan and logs keeps them. The script creates a temp
 
 ## 10. How the script is tested
 
-The tests run on a small fixture project, built fresh for each case.
+The tests run on a small fixture project, built fresh for each case. Cases 20 to 26 start from a project that `install` itself wrote, and run the hooks and tools from the copies in it.
 
 | # | Case | Expected |
 |---|---|---|
@@ -314,6 +316,13 @@ The tests run on a small fixture project, built fresh for each case.
 | 17 | A change of `sealed` or of `sandbox` in the map, then `status` and `update` | `status` reports that the settings no longer match and ends with code 2; `update` writes them again |
 | 18 | `sandbox.mode` set to `off`, then `update`; and a map without the field | No sandbox and no deny rule of the team is in the settings; the hooks stay. A map without the field gets none, and the field is reported |
 | 19 | `install` where the project's settings hold a `sandbox` setting of their own | Refused; nothing changes |
+| 20 | The project that the other tests build by hand, against a real install | The team's files are the same, path for path and byte for byte |
+| 21 | The pull request of a first deployment: where `install` created the plan and the logs, and where the project had its own | `check.py --ci` passes both. A change to a log that the default branch already holds is refused |
+| 22 | `install`, then `sealed` filled in the map, then `status`, `update` and `status`, with nothing committed | `status` asks for `update`, `update` runs, and `status` then reports no difference. `remove` runs as well. After a commit, an uncommitted change refuses the update again |
+| 23 | The pull request of an update, and that of a removal | `check.py --ci` passes both; the removal with the tool of the default branch. A lock deleted by hand, with the team's files still there, fails check 8 |
+| 24 | One task whose brief, inner check, report and review are the forms of the skill `team-protocol` | The 8 checks of the task, the 11 checks of the project and the leave check pass |
+| 25 | Every deployed hook and tool, run where Python may write compiled files | No `__pycache__` appears in the project |
+| 26 | Every option that the installed role files, skills and workflow give `check.py` | The tool has it |
 
 ## 11. Decisions
 

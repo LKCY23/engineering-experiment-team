@@ -192,6 +192,10 @@ class Project:
             raise Refused("%s is not a list of fields" % MAP)
         return data
 
+    def never_committed(self, path):
+        """Whether the checkout's commit does not hold a file: it was written, and not committed yet."""
+        return git(self.root, "cat-file", "-e", "HEAD:" + path, check=False) is None
+
     def unsaved(self, paths):
         """Those of the paths that hold a change git has not committed, untracked files included."""
         paths = sorted(path for path in paths if (self.root / path).exists())
@@ -812,10 +816,15 @@ def plan_remove(project):
     return plan
 
 
-def carry_out(project, plan):
-    """Write what a plan holds. Refuses first if anything it would write holds an unsaved change."""
+def carry_out(project, plan, first=False):
+    """Write what a plan holds. Refuses first if anything it would write holds an unsaved change.
+
+    `first` is for an update or a removal of a deployment that was never committed: all it rewrites is
+    what the script itself wrote and the team's own entries in the shared files, so there is no commit
+    to keep them for, and the refusal would only force a commit of a half-finished deployment.
+    """
     writes = plan.writes()
-    unsaved = project.unsaved([path for _, path, _ in writes])
+    unsaved = [] if first else project.unsaved([path for _, path, _ in writes])
     if unsaved:
         raise Refused("these files hold changes that are not committed, and the script would write them: %s. Commit "
                       "or discard the changes first. Nothing is changed" % ", ".join(unsaved))
@@ -876,6 +885,9 @@ def after_words(project, release, pmap):
     return lines
 
 
+FIRST_NOTE = "note: this deployment was never committed, so its files were rewritten with no commit to return to"
+
+
 def command_install(project, options):
     release = release_named(options.to)
     plan, pmap = plan_install(project, release)
@@ -890,8 +902,9 @@ def command_install(project, options):
 def command_update(project, options):
     release = release_named(options.to)
     plan, pmap = plan_update(project, release, options.migrate)
-    carry_out(project, plan)
-    lines = plan.lines + ["Nothing is committed. Run `status`, then commit."]
+    first = project.never_committed(LOCK)
+    carry_out(project, plan, first)
+    lines = plan.lines + [FIRST_NOTE] * first + ["Nothing is committed. Run `status`, then commit."]
     if plan.notes:
         lines += ["", "The migration notes of this update:", ""] + plan.notes
     sys.stdout.write("\n".join(lines) + "\n")
@@ -900,8 +913,9 @@ def command_update(project, options):
 
 def command_remove(project, options):
     plan = plan_remove(project)
-    carry_out(project, plan)
-    sys.stdout.write("\n".join(plan.lines + ["Nothing is committed."]) + "\n")
+    first = project.never_committed(LOCK)
+    carry_out(project, plan, first)
+    sys.stdout.write("\n".join(plan.lines + [FIRST_NOTE] * first + ["Nothing is committed."]) + "\n")
     return 0
 
 

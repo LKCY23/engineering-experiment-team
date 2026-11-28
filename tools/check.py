@@ -26,6 +26,10 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
+# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
+# `teamlib.py`, an untracked file inside the team's own folder.
+sys.dont_write_bytecode = True
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import argparse  # noqa: E402
@@ -571,10 +575,25 @@ def check_links(project, report):
                     report.fail(7, "%s: the link to %s leads nowhere" % (relative, link))
 
 
+def team_files_here(project):
+    """The team's own files that this checkout holds, whatever the lock says."""
+    listed = teamlib.git(project.root, "ls-files", "--cached", "--others", "--exclude-standard", check=False) or ""
+    roles = [".claude/agents/%s.md" % role for role in teamlib.ROLES]
+    return sorted(name for name in listed.split("\n")
+                  if name and (project.root / name).is_file() and teamlib.is_deployed(name)
+                  and (not name.startswith(".claude/agents/") or name in roles))
+
+
 def check_lock(project, report):
     path = project.root / teamlib.LOCK_FILE
     if not path.is_file():
-        report.fail(8, "there is no %s: the team is not deployed here, or its lock was removed" % teamlib.LOCK_FILE)
+        left = team_files_here(project)
+        if left:
+            report.fail(8, "there is no %s, but %d of the team's files are here (first: %s): the lock was removed "
+                           "by hand, or a removal is not complete" % (teamlib.LOCK_FILE, len(left), left[0]))
+        else:
+            report.note("check 8: there is no %s and none of the team's files: the team is removed in this checkout"
+                        % teamlib.LOCK_FILE)
         return
     try:
         files = json.loads(read(path)).get("files", {})
@@ -949,6 +968,15 @@ GATE_CHECKS = [
 
 # What a deployment may change besides the team's own files (docs/deployment.md, Section 3).
 DEPLOYMENT_FILES = ("team/**", ".claude/settings.json", "CLAUDE.md", ".github/CODEOWNERS", ".gitignore")
+# What a deployment creates from a template where the project has none, by its key in the map's `paths`.
+DEPLOYMENT_CREATES = ("plan", "decision_log", "experiment_log")
+
+
+def created_by_deployment(project, name):
+    """Whether a changed file is the plan or a log that this pull request creates: the default branch has none."""
+    if name not in [project.pmap.path(key) for key in DEPLOYMENT_CREATES]:
+        return False
+    return not teamlib.git_ok(project.root, "cat-file", "-e", "%s:%s" % (project.pmap.default_ref(), name))
 
 
 def merge_gate(project, task_id):
@@ -985,7 +1013,8 @@ def other_pull_request(project, branch):
     kind, word = ("deployment", "Team: ") if deployment else ("records", "Records: ")
     checks = [(1, "The title begins with \"%s\"" % word)]
     if deployment:
-        checks.append((2, "It changes only the team's files, the lock, the project's team files and the shared files"))
+        checks.append((2, "It changes only the team's files, the lock, the project's team files, the shared files, "
+                          "and a plan or log that the deployment creates"))
     report = Report("team check: the %s pull request of the branch %s" % (kind, branch), checks)
     try:
         title = pull_request(project, branch)["title"]
@@ -995,7 +1024,8 @@ def other_pull_request(project, branch):
         report.fail(1, str(error))
     if deployment:
         for name in changed:
-            if not teamlib.is_deployed(name) and not teamlib.matches_any(name, DEPLOYMENT_FILES):
+            if (not teamlib.is_deployed(name) and not teamlib.matches_any(name, DEPLOYMENT_FILES)
+                    and not created_by_deployment(project, name)):
                 report.fail(2, "%s is not a file that a deployment changes" % name)
     return report
 
@@ -1223,19 +1253,37 @@ def stage_named(title):
     return int(match.group(1)) if match else None
 
 
+def deployed_from(project):
+    """The first commit of the default branch that holds the lock: the team's work begins there.
+
+    None where no commit of the default branch holds it; the whole history then counts, as in a
+    project that began with the team.
+    """
+    listed = teamlib.git(project.root, "rev-list", "--first-parent", "--reverse", project.pmap.default_ref(),
+                         "--", teamlib.LOCK_FILE, check=False)
+    commits = [line for line in (listed or "").split("\n") if line]
+    return commits[0] if commits else None
+
+
 def stage_history(project):
     """Every commit of the default branch, oldest first, with the stage it belongs to: (commit, date, title, stage).
 
     A commit belongs to the stage its title names. One that names none belongs to the stage
     of the last commit before it that names one, and to the first stage named when none precedes.
+    A commit from before the team was deployed belongs to no stage, whatever its title says.
     """
     log = teamlib.git(project.root, "log", "--first-parent", "--reverse", "--date=short",
                       "--format=%H%x09%ad%x09%s", project.pmap.default_ref(), check=False)
     commits = [line.split("\t", 2) for line in log.split("\n") if line.count("\t") >= 2]
-    named = [stage_named(title) for _, _, title in commits]
+    first = deployed_from(project)
+    began = next((index for index, item in enumerate(commits) if item[0] == first), 0)
+    named = [stage_named(title) if index >= began else None for index, (_, _, title) in enumerate(commits)]
     current = next((stage for stage in named if stage is not None), None)
     found = []
-    for (commit, date, title), stage in zip(commits, named):
+    for index, ((commit, date, title), stage) in enumerate(zip(commits, named)):
+        if index < began:
+            found.append((commit, date, title, None))
+            continue
         current = stage if stage is not None else current
         found.append((commit, date, title, current))
     return found
