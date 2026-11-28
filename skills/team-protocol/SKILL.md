@@ -29,6 +29,7 @@ Run step 1 again whenever you take up another task. Without it you have no role,
 | Every hand-over passes through the Coordinator | Roles do not message each other. They read each other's files |
 | Deployed files are never edited | Everything under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/`, the project map and the lock |
 | Sealed paths are never read or named | The map lists them under `sealed` |
+| You work in your own worktree | Your session starts in a worktree of its own, never in the project's main folder. Where the project has Claude Code's sandbox on, your shell commands write only there, in the repository's git store, a temporary folder, the run folder of the main folder and the folders the map lists (`docs/protection.md`) |
 | A superseded file is copied, not overwritten | The old file goes to the archive folder with the date in its name, and the new file's header names it |
 | Logs are written only by the Coordinator | You send the text of an entry, wait for its number, and cite the number |
 
@@ -75,7 +76,7 @@ Your session does the role's work itself. A worker is a tool you may use.
 | Of your own kind | Start it as a subagent of your own role, or as a sub-session that sets your role. For reading and searching only, the built-in read-only kind may be used |
 | One level deep | A worker starts no worker |
 | It reports to you | Never to the Coordinator or another role. The hand-over is yours |
-| Two writers never share a folder | Each writing worker gets its own worktree and a branch `<task branch>-w<n>`. You merge the pieces into the task's branch |
+| Two writers never share a folder | Each writing worker gets its own worktree, made inside yours under `.scratch/` (`git worktree add -b <task branch>-w<n> .scratch/w<n> HEAD`), and the branch `<task branch>-w<n>`. You merge the pieces into the task's branch |
 | The inner check is a fresh worker | A subagent of your role with a new context. It gets the brief, the work and the command outputs, and nothing of your conversation |
 
 ## 6. Model and effort
@@ -95,6 +96,8 @@ A raise applies to a subagent: work that your session does itself is raised by m
 ## 7. When work is blocked
 
 Report the problem to the Coordinator and stop that task. Do not repair anything before the cause is recorded. The Coordinator records it, names the possible causes, and asks the role that can tell them apart for evidence.
+
+A command that Claude Code's sandbox refuses, with "Operation not permitted", is reported the same way, with the command and its message. Never run it again outside the sandbox, and never look for another way to the same file. Two things the sandbox refuses that have a plain replacement: a pipe into `diff -` (write the output to a file in your worktree and compare the files), and a tool that keeps its cache in your home folder (point its cache into your worktree, as `UV_CACHE_DIR=.scratch/uv-cache`).
 
 ## 8. Lessons and requests
 

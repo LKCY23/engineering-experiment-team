@@ -557,3 +557,26 @@ Evidence:   tests/tools/test_check_task.py and tests/tools/test_check_workflow.p
             change on `records`, and of a log, a delegation and a lesson that the default branch
             gained during a review, locally and under `--ci` (each fails on v0.1.5)
 ```
+
+```
+D-26 · 2026-11-29 · building the protection of D-24 · class 2 · decided by the maintainer, under D-17
+Trigger:    D-24 accepted docs/protection.md, to be tried before it is built. A session of the desktop
+            app and one of its subagents were held as the sessions of the command line had been
+            (docs/dependencies.md, entry 52). The build left choices that the document does not settle
+Decision:   by the maintainer. The write block names the team's CI workflow file, not the whole folder
+            `.github/workflows`, so that a project's own workflows stay open to its commands; the role
+            files, skills, hooks and settings are left to the sandbox, which closes them by itself, and
+            the deny rules still name every file of the team. The run folder of the main folder goes
+            into `allowWrite` as a full path, found from the repository's shared git folder. The command
+            guard refuses any variable set in front of the nine `git` commands, beside the options of
+            `pull` and `push` that start a program, and a call with `dangerouslyDisableSandbox` while
+            `retry` is false; it judges these only where the map has the sandbox on. `role.py set` is
+            refused in the main folder whatever the sandbox's mode. A map of the first design keeps its
+            values; `status` names the fields of `sandbox` that it lacks
+Not taken:  the whole of `.github/workflows` closed, as tried: it would close a project's own CI to the
+            Developer's commands. A list of dangerous variables: any variable may change what git runs,
+            and the protocol sets none. Refusing the main folder only with the sandbox on: each role
+            works in its own worktree either way
+Evidence:   tests/deploy/test_deploy.py, cases 15 to 18; tests/hooks/test_command_guard.py, the tests of
+            the nine commands and of the retry; tests/hooks/test_role_set.py, the test of the main folder
+```

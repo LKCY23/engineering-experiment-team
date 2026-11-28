@@ -151,6 +151,9 @@ def check_role_set(call, arguments):
         raise Refusal("a subagent is recognised by its type and sets no role; only a session sets one")
     if not call.session:
         raise Refusal("the hook input names no session, so the role cannot be recorded")
+    if teamlib.is_main_folder(call.folder):
+        raise Refusal("this is the project's main folder, and every role's session works in a worktree of its own, "
+                      "the Coordinator's included: start this session in its own worktree and set the role there")
     marker = teamlib.read_marker(call.root, call.session)
     if marker and marker.get("role") != role:
         raise Refusal("this session is the %s. One session holds one role; a second role needs its own session"
@@ -445,6 +448,33 @@ def check_launch(call, entry):
 
 
 # ---------------------------------------------------------------------------
+# the `git` commands that run outside the sandbox (docs/protection.md, Sections 4 and 7)
+
+# Options with which `git pull` and `git push` start a program of the caller's choice.
+STARTS_A_PROGRAM = ("--upload-pack", "--receive-pack", "--exec")
+
+
+def check_outside(call, subcommand, rest, assignments):
+    """Where the sandbox is on, one of the nine `git` commands runs outside it, so it may not start another program."""
+    if assignments:
+        raise Refusal("`git %s` runs outside Claude Code's sandbox here, so no variable is set in front of it: "
+                      "a variable such as GIT_SSH_COMMAND would start a program outside the sandbox. Run it without %s"
+                      % (subcommand, ", ".join(name for name, _ in assignments)))
+    for word in rest:
+        if word.split("=", 1)[0] in STARTS_A_PROGRAM:
+            raise Refusal("`git %s %s` would start a program outside Claude Code's sandbox. The protocol never needs it"
+                          % (subcommand, word.split("=", 1)[0]))
+
+
+def check_retry(call):
+    """Where the sandbox is on and the map allows no retry, no command is run again outside it."""
+    if (call.input.get("tool_input") or {}).get("dangerouslyDisableSandbox") and call.pmap.sandbox_on \
+            and not call.pmap.sandbox.get("retry"):
+        raise Refusal("a command that the sandbox refused is not run again outside it: the project map's "
+                      "`sandbox.retry` is false. Report what was refused, with its message, to the Coordinator")
+
+
+# ---------------------------------------------------------------------------
 
 
 def check(call, words, assignments):
@@ -461,6 +491,8 @@ def check(call, words, assignments):
         check_gh(call, words)
     elif program == "git":
         subcommand, rest, folder = git_subcommand(call, words)
+        if call.pmap.sandbox_on and subcommand in teamlib.GIT_OUTSIDE:
+            check_outside(call, subcommand, rest, assignments)
         if on_team_repository(call, words):
             check_team_repository(call, words)
         elif subcommand == "push":
@@ -478,6 +510,7 @@ def decide(hook_input):
         return  # not a project of the team
     pmap = teamlib.ProjectMap.load(root)
     call = Call(hook_input, root, pmap, folder)
+    check_retry(call)
     call.line = simple_commands(command)
     for words, assignments in call.line:
         plain = without_redirections(words)

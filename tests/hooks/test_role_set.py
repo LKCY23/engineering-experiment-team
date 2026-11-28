@@ -21,8 +21,10 @@ def bash(command, **fields):
 
 
 def set_role(project, role, task, session="session-1", cwd=None, **fields):
+    """Set a role from a worktree: by default the session's own, made by the fixture `listed`."""
     command = "python3 .claude/team/role.py set %s %s" % (role, task)
-    return project.hook("command_guard.py", bash(command, session_id=session, **fields), cwd=cwd)
+    return project.hook("command_guard.py", bash(command, session_id=session, **fields),
+                        cwd=cwd or getattr(project, "own", None))
 
 
 @pytest.fixture
@@ -31,6 +33,7 @@ def listed(project):
     project.add_task("S1-T5", kind="runs", owner="experimenter")
     project.commit("task list")
     project.git("push", "-q", "origin", "main")
+    project.own = project.worktree("own", "worktree-own")
     return project
 
 
@@ -67,6 +70,13 @@ def test_a_role_is_recorded_for_the_session_that_sets_it(listed):
     assert done.returncode == 0, done.stderr
     marker = teamlib.read_marker(listed.root, "session-1")
     assert (marker["role"], marker["task"]) == ("developer", "S1-T3")
+
+
+def test_no_role_is_set_in_the_main_folder(listed):
+    """docs/protection.md, Section 7: a session in the main folder would have every worktree inside its boundary."""
+    done = set_role(listed, "coordinator", "records", cwd=listed.root)
+    assert done.returncode == 2 and "this is the project's main folder" in done.stderr
+    assert teamlib.read_marker(listed.root, "session-1") is None
 
 
 def test_two_sessions_in_one_folder_hold_two_roles(listed):
@@ -107,7 +117,7 @@ def test_the_coordinator_sets_records_in_a_tasks_place(listed):
 
 def test_a_session_takes_a_new_task_but_never_a_second_role(listed):
     assert set_role(listed, "developer", "S1-T3").returncode == 0
-    listed.add_task("S1-T4")
+    listed.add_task("S1-T4", cwd=listed.own)
     assert set_role(listed, "developer", "S1-T4").returncode == 0
     assert teamlib.read_marker(listed.root, "session-1")["task"] == "S1-T4"
     done = set_role(listed, "reviewer", "S1-T4")
@@ -191,7 +201,8 @@ def test_role_py_refuses_a_wrong_call(listed, arguments):
 
 
 def test_the_deployed_copies_work_from_where_deployment_puts_them(listed):
-    done = listed.hook("command_guard.py", bash("python3 .claude/team/role.py set developer S1-T3"), deployed=True)
+    done = listed.hook("command_guard.py", bash("python3 .claude/team/role.py set developer S1-T3"), deployed=True,
+                       cwd=listed.own)
     assert done.returncode == 0, done.stderr
     done = listed.tool("role.py", "set", "developer", "S1-T3", deployed=True)
     assert done.returncode == 0 and "Role set" in done.stdout

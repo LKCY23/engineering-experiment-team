@@ -38,6 +38,11 @@ MARKER_FOLDER = "team-roles"
 # Claude Code's settings of a project: the team's hooks are entries there, so no session edits them.
 SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
 
+# Where a project has Claude Code's sandbox on, these `git` commands run outside it: each must write what the
+# sandbox closes whatever its settings say, the configuration and the worktrees inside `.git` and the team's files
+# under `.claude` (docs/protection.md, Section 4). Every other `git` command stays inside, `add` and `commit` among them.
+GIT_OUTSIDE = ("merge", "pull", "switch", "checkout", "restore", "reset", "push", "branch", "worktree")
+
 # The deployed files: whatever lies under these folders belongs to the team, and
 # nobody edits it in a project (docs/deployment.md, Section 3).
 DEPLOYED = (".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
@@ -75,6 +80,14 @@ def common_dir(folder):
     """The git folder that all worktrees of the repository share."""
     path = Path(git(folder, "rev-parse", "--git-common-dir"))
     return path if path.is_absolute() else (Path(folder) / path).resolve()
+
+
+def is_main_folder(folder):
+    """Whether a folder lies in the repository's main folder, and not in one of its linked worktrees."""
+    done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--absolute-git-dir"], capture_output=True, text=True)
+    if done.returncode != 0:
+        return False
+    return Path(done.stdout.strip()).resolve() == common_dir(folder).resolve()
 
 
 def show(folder, ref, path):
@@ -144,6 +157,16 @@ class ProjectMap:
     @property
     def sealed(self):
         return list(self.data.get("sealed", []))
+
+    @property
+    def sandbox(self):
+        """The map's `sandbox` field, or an empty one: a map without it has Claude Code's sandbox off."""
+        box = self.data.get("sandbox")
+        return box if isinstance(box, dict) else {}
+
+    @property
+    def sandbox_on(self):
+        return self.sandbox.get("mode") == "on"
 
     @property
     def guarded(self):

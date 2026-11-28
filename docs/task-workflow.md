@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.5, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.4: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> **Version 1.6, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.5: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -197,7 +197,7 @@ This section follows decision 8 of the design, one writer for both logs, decided
 |---|---|
 | Two tasks at once | Each has its own branch, folder and pull request. Their `may_write` lists share no folder; the Coordinator checks this when it writes a brief |
 | One role with two tasks at once | The role's session holds one. A worker of the role takes the other, in its own worktree, on that task's own branch. The session stays accountable for both |
-| Pieces of one task in parallel | Each writing worker gets its own worktree and a branch named `<task branch>-w<n>`, cut from the task's branch. The session merges the pieces into the task's branch. Only the task's branch has a pull request |
+| Pieces of one task in parallel | Each writing worker gets its own worktree, made inside the session's own under `.scratch/`, and a branch named `<task branch>-w<n>`, cut from the task's branch. The session merges the pieces into the task's branch. Only the task's branch has a pull request |
 | A change that several tasks need, such as a shared interface | It is a task of its own and merges first. The other tasks merge the default branch in afterwards |
 | The default branch moves while a task is open | The owner merges it into the task's branch before a hand-over. It never rebases once a review exists, so that reviewed commits stay as they were |
 
@@ -484,7 +484,7 @@ git push origin HEAD:s1/t3-loaders
 
 The owner, at the start of round 2: `git pull --ff-only origin s1/t3-loaders`.
 
-Every push and pull names the remote and the branch, and a branch made from `origin/...` takes `--no-track`: under Claude Code's sandbox a session cannot write `.git/config`, so no branch has an upstream (`docs/decision-log.md`, D-18). After every `git switch` and `git merge` a session runs `check.py`; if check 8 fails right after it, the worktree predates an update of the team, which the maintainer brings in from outside the sandbox (D-20).
+Every push and pull names the remote and the branch, and a branch made from `origin/...` takes `--no-track` (`docs/decision-log.md`, D-18); the form is right with the sandbox on or off. A session brings its own worktree up to date: it merges the default branch in, an update of the team included, since `git merge` runs outside the sandbox (`docs/protection.md`; D-24). After every `git switch` and `git merge` it runs `check.py`; if check 8 fails right after it, git could not write the team's files, and the session stops and tells the Coordinator.
 
 Decisions:
 

@@ -49,5 +49,5 @@
   "tools": {"math_proof": ""},
   "learning": "on",
   "decision_log_form": "default",
-  "sandbox": {"mode": "on", "write": [], "domains": ["github.com", "api.github.com"], "weaker_network_for_gh": true}
+  "sandbox": {"mode": "on", "outside": [], "write": [], "domains": ["*"], "retry": false}
 }

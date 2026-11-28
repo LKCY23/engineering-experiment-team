@@ -566,3 +566,44 @@ def test_the_deployed_copy_works_from_where_deployment_puts_it(project):
     payload = {"tool_name": "Bash", "tool_input": {"command": "gh auth login"}}
     assert refused(project.hook("command_guard.py", payload, deployed=True), "gh auth")
     assert json.loads("{}") == {}
+
+
+# --- docs/protection.md: the nine `git` commands that run outside the sandbox, and no retry ---
+
+@pytest.mark.parametrize("command, said", [
+    ("GIT_SSH_COMMAND='sh -c id' git push origin HEAD:s1/t3-work", "GIT_SSH_COMMAND"),
+    ("GIT_EDITOR=vi git merge --no-edit origin/main", "GIT_EDITOR"),
+    ("git push --receive-pack='sh -c id' origin HEAD:s1/t3-work", "--receive-pack"),
+    ("git push --exec=evil origin HEAD:s1/t3-work", "--exec"),
+    ("git pull --upload-pack 'sh -c id' --ff-only origin main", "--upload-pack"),
+    ("git -C . pull --upload-pack=evil origin main", "--upload-pack"),
+])
+def test_where_the_sandbox_is_on_a_git_command_outside_it_starts_no_program(project, command, said):
+    assert project.map()["sandbox"]["mode"] == "on", "the template turns the sandbox on"
+    assert refused(bash(project, command), "outside Claude Code's sandbox", said)
+
+
+@pytest.mark.parametrize("command", [
+    "git merge --no-edit origin/main",
+    "git pull --ff-only origin main",
+    "GIT_TRACE=1 git status",
+    "git fetch --upload-pack=x origin",
+])
+def test_the_ordinary_forms_and_the_commands_inside_the_sandbox_are_left_alone(project, command):
+    assert allowed(bash(project, command))
+
+
+def test_where_the_sandbox_is_off_the_guard_does_not_judge_what_runs_outside_it(project):
+    project.set_map(sandbox=dict(project.map()["sandbox"], mode="off"))
+    assert allowed(bash(project, "GIT_EDITOR=vi git merge --no-edit origin/main"))
+
+
+def test_no_command_is_run_again_outside_the_sandbox_unless_the_map_allows_it(project):
+    command = "cat secrets/key.txt"
+    assert refused(bash(project, command, tool_input={"command": command, "dangerouslyDisableSandbox": True}),
+                   "not run again outside it", "`sandbox.retry` is false")
+    assert allowed(bash(project, command))
+    project.set_map(sandbox=dict(project.map()["sandbox"], retry=True))
+    assert allowed(bash(project, command, tool_input={"command": command, "dangerouslyDisableSandbox": True}))
+    project.set_map(sandbox=dict(project.map()["sandbox"], mode="off", retry=False))
+    assert allowed(bash(project, command, tool_input={"command": command, "dangerouslyDisableSandbox": True}))
