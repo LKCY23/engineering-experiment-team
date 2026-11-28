@@ -459,3 +459,21 @@ Evidence:   tests/hooks/test_command_guard.py, the tests of filing; tests/tools/
             the tests of a condition over two lines; skills/team-protocol/reference/records.md,
             Section 4; agents/mathematician.md
 ```
+
+```
+D-22 · 2026-11-28 · the branch of the Reviewer's detached checkout · class 2 · decided by the maintainer, under D-17
+Trigger:    request TR-7 of the fixture experiment (issue 19): the protocol has the Reviewer refresh
+            the pull request's body before `git push origin HEAD:<branch>`. Its checkout is detached
+            and one commit ahead of the remote branch, so `current_branch` found no branch, check 1
+            of `--task` failed, and the body said "7 of 8" where CI's body after the push says
+            "8 of 8"
+Decision:   by the maintainer. A detached checkout is read as the nearest remote branch it stands
+            on, its own unpushed commits on top, among those the default branch does not already
+            hold. The protocol's order, refresh and then push, stays
+Not taken:  pushing first and refreshing after: the checks GitHub runs on the push would read the
+            old body and fail check 8 until the edit runs them again. Naming the branch on the
+            command line: a second way for the body and CI to disagree
+Evidence:   tests/tools/test_check_task.py: the body from the Reviewer's checkout before the push
+            equals CI's after it, and says 8 of 8 (it said 7 of 8 on v0.1.4); a detached checkout of
+            the default branch names no branch merged into it
+```

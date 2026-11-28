@@ -101,19 +101,28 @@ def read(path):
 
 
 def current_branch(project):
-    """The branch of this checkout; for a detached checkout, the remote branch whose tip it is; in CI, the pull request's."""
+    """The branch of this checkout; for a detached checkout, the remote branch it stands on; in CI, the pull request's."""
     if os.environ.get("GITHUB_HEAD_REF"):
         return os.environ["GITHUB_HEAD_REF"]
     branch = teamlib.git(project.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
     if branch:
         return branch
+    # Detached, as the Reviewer works: the remote branch this checkout stands on, its own unpushed commits
+    # on top, such as a review not yet pushed (request TR-7 of the fixture experiment). A branch that the
+    # default branch already holds is never meant, so that a launch worktree on it names no branch.
     prefix = "refs/remotes/" + project.pmap.remote + "/"
-    for ref in teamlib.git(project.root, "for-each-ref", "--points-at", "HEAD", "--format=%(refname)", prefix,
+    default = project.pmap.default_ref()
+    found = []
+    for ref in teamlib.git(project.root, "for-each-ref", "--merged", "HEAD", "--format=%(refname)", prefix,
                            check=False).split("\n"):
         name = ref[len(prefix):]
-        if ref.startswith(prefix) and name not in ("HEAD", project.pmap.default_branch):
-            return name
-    return ""
+        if not ref.startswith(prefix) or name in ("HEAD", project.pmap.default_branch):
+            continue
+        if teamlib.git_ok(project.root, "merge-base", "--is-ancestor", ref, default):
+            continue
+        ahead = teamlib.git(project.root, "rev-list", "--count", ref + "..HEAD", check=False)
+        found.append((int(ahead or 0), name))
+    return min(found)[1] if found else ""
 
 
 def changed_files(project):

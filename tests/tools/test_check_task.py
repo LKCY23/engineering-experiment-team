@@ -125,6 +125,38 @@ def test_5_a_detached_checkout_of_a_task_s_branch_is_read_as_that_branch(project
     assert 5 in failed(output)
 
 
+def test_1_the_reviewer_s_detached_checkout_with_its_unpushed_review_names_the_task_s_branch(project):
+    """Request TR-7 of the fixture experiment: the Reviewer refreshes the body before it pushes, from a
+    detached checkout one commit ahead of the remote branch, and the tool found no branch there."""
+    tree = handed_over(project)
+    project.git("push", "-q", cwd=tree)
+    review = project.worktree("review", start="origin/s1/t2-work", detach=True)
+    project.review("S1-T2", 1, review)
+    before_push = body_of(project, review)
+    assert "team check:      8 of 8 passed" in before_push, before_push
+    github(project, review, body=before_push)
+    code, output, _ = task_check(project, review)
+    assert code == 0, output
+    project.git("push", "-q", "origin", "HEAD:s1/t2-work", cwd=review)
+    ci = project.worktree("ci", start="origin/s1/t2-work", detach=True)
+    _, after_push, _ = check(project, "--task", "S1-T2", "--pr-body", cwd=ci, env={"GITHUB_HEAD_REF": "s1/t2-work"})
+    assert after_push == before_push, "the body the Reviewer pushed is the body CI makes"
+
+
+def test_1_a_detached_checkout_of_the_default_branch_names_no_branch_merged_into_it(project, monkeypatch):
+    monkeypatch.delenv("GITHUB_HEAD_REF", raising=False)  # the tool is called in this process; CI sets it
+    project.git("switch", "-q", "-c", "old-work")
+    project.write("README.md", "A project, and a line.\n")
+    project.commit("an old change")
+    project.git("push", "-q", "origin", "old-work")
+    project.git("switch", "-q", "main")
+    project.git("merge", "-q", "--no-ff", "--no-edit", "old-work")
+    project.git("push", "-q", "origin", "main")
+    launch = project.worktree("launch", start="origin/main", detach=True)
+    module = check_tool()
+    assert module.current_branch(module.Project(str(launch))) == ""
+
+
 # --- protocol check 1, which reads the order of the commits ---
 
 

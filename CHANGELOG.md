@@ -2,6 +2,12 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.1.5, 28 Nov 2026
+
+A correction from stage 1 of the trial (request TR-7 of the fixture experiment, issue 19; D-22).
+
+- Fix: `check.py` names the branch of a detached checkout that stands on a task's remote branch with unpushed commits of its own, as the Reviewer's checkout does before it pushes its review. The body the Reviewer refreshes before the push now says 8 of 8, the same body CI makes after it. A branch that the default branch already holds is never named, so a launch worktree on the default branch names none.
+
 ## 0.1.4, 28 Nov 2026
 
 Corrections from stage 1 of the trial (requests TR-3 to TR-6 of the fixture experiment; D-20, D-21).
