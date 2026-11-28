@@ -1,7 +1,7 @@
 # Deployment
 
-> **Version 1.3, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.2: the first deployment is worked from a session outside the project; for a deployment that was never committed, `update` and `remove` are not refused because of its uncommitted files; and cases 20 to 26 test a really installed project (`docs/decision-log.md`, D-16). Changes in 1.2: the script also writes Claude Code's sandbox and deny rules from the project map, which gains the field `sandbox` (`docs/decision-log.md`, D-15); the lock records what the script had to create in the settings, and `status` leaves its exit code alone for gaps in the map (D-11). Changes in 1.1: `tools/teamlib.py`, Python 3.12, and the field `decision_log_form` (D-1, D-2 and D-4).
+> **Version 1.4, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.3: what the sandbox refuses whatever `write` says, `.git/config` and the folders of worktrees, and case 27 (D-18). Changes in 1.3: the first deployment is worked from a session outside the project; for a deployment that was never committed, `update` and `remove` are not refused because of its uncommitted files; and cases 20 to 26 test a really installed project (`docs/decision-log.md`, D-16). Changes in 1.2: the script also writes Claude Code's sandbox and deny rules from the project map, which gains the field `sandbox` (`docs/decision-log.md`, D-15); the lock records what the script had to create in the settings, and `status` leaves its exit code alone for gaps in the map (D-11). Changes in 1.1: `tools/teamlib.py`, Python 3.12, and the field `decision_log_form` (D-1, D-2 and D-4).
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -179,7 +179,7 @@ Every role may also write the files of its own task folder; that rule is built i
 
 **`.claude/settings.json`.** The fragment holds hook entries, permission rules and one setting, `autoMemoryEnabled: false` (learning design, Section 9). The script adds each one that is not already there, and lists what it added in the lock. At an update or a removal it takes out exactly the entries in the lock and nothing else. It never reorders the file. If the file is not valid JSON, the script stops and changes nothing. If the project's settings already give `autoMemoryEnabled` another value, the script stops as well and names the setting, for the author to decide.
 
-**The sandbox and the deny rules, inside the same file.** A hook reads the text of a command before it runs, and a command can reach a file without naming it. So, when the map's `sandbox.mode` is `on`, the script also writes two things that Claude Code enforces by itself. One is the setting `sandbox`: the operating system then refuses every shell command that reads a path the map lists under `sealed`, or writes one of the team's files, the project map, the lock or the settings file, whatever the command's text; a blocked command is not run again outside the sandbox; commands reach only the hosts under `domains` and write outside the project only under `write`. The other is a list of deny rules that hold the same paths against Claude's own file tools, which run outside the sandbox. Both are generated from the map, recorded in the lock, and written again by `update` when the map changes; `status` reports when they no longer match. If the project's settings already hold a `sandbox` setting of their own, the script stops and names it. What the sandbox does not cover: the hooks themselves, a file that is in git's history, and a session on a system without the sandbox. Held-out data therefore stays out of the folder and out of git until the author opens it (Section 9).
+**The sandbox and the deny rules, inside the same file.** A hook reads the text of a command before it runs, and a command can reach a file without naming it. So, when the map's `sandbox.mode` is `on`, the script also writes two things that Claude Code enforces by itself. One is the setting `sandbox`: the operating system then refuses every shell command that reads a path the map lists under `sealed`, or writes one of the team's files, the project map, the lock or the settings file, whatever the command's text; a blocked command is not run again outside the sandbox; commands reach only the hosts under `domains` and write outside the project only under `write`. The other is a list of deny rules that hold the same paths against Claude's own file tools, which run outside the sandbox. Both are generated from the map, recorded in the lock, and written again by `update` when the map changes; `status` reports when they no longer match. If the project's settings already hold a `sandbox` setting of their own, the script stops and names it. What the sandbox does not cover: the hooks themselves, a file that is in git's history, and a session on a system without the sandbox. Held-out data therefore stays out of the folder and out of git until the author opens it (Section 9). What the sandbox refuses whatever `write` says, as tried on Claude Code 2.1.330 (`docs/dependencies.md`, entries 43 and 44): a write of the repository's `.git/config`, so no branch gets an upstream, and every push and pull of the protocol names its remote and its branch (D-18); and the creation or removal of a worktree, because git cannot create or delete the worktree's folder under `.git/worktrees`. A session works inside a worktree that Claude Code made for it, and runs no `git worktree add`, `remove` or `prune`: `remove` deletes the files and then fails, and leaves the worktree half removed.
 
 The fragment, in outline:
 
@@ -293,7 +293,7 @@ A project that already has a plan and logs keeps them. The script creates a temp
 
 ## 10. How the script is tested
 
-The tests run on a small fixture project, built fresh for each case. Cases 20 to 26 start from a project that `install` itself wrote, and run the hooks and tools from the copies in it.
+The tests run on a small fixture project, built fresh for each case. Cases 20 to 27 start from a project that `install` itself wrote, and run the hooks and tools from the copies in it.
 
 | # | Case | Expected |
 |---|---|---|
@@ -323,6 +323,7 @@ The tests run on a small fixture project, built fresh for each case. Cases 20 to
 | 24 | One task whose brief, inner check, report and review are the forms of the skill `team-protocol` | The 8 checks of the task, the 11 checks of the project and the leave check pass |
 | 25 | Every deployed hook and tool, run where Python may write compiled files | No `__pycache__` appears in the project |
 | 26 | Every option that the installed role files, skills and workflow give `check.py` | The tool has it |
+| 27 | Every `git push`, `git pull`, and `git switch -c` from `origin/...` that the installed role files and skills give a role | Each names its remote and its branch, none uses `-u`, and a branch made from `origin/...` takes `--no-track` |
 
 ## 11. Decisions
 

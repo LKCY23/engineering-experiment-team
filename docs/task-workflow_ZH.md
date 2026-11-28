@@ -1,7 +1,7 @@
 # 任务流程
 
-> **版本 1.2，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.1 的变化：部署的拉取请求可以创建计划和两份日志，阶段不包含团队部署之前的任何提交（`docs/decision-log.md`，D-16）。1.1 中的变化：角色是为一项已列在看板上的任务设定的，因为负责人开始工作时任务的文件夹还不存在；协调者没有任务，它在任务的位置上写 `records`（`docs/decision-log.md`，D-6）。
+> **版本 1.3，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.2 的变化：每一次推送和拉取都写明远程仓库和分支，因为在沙箱中会话无法写入 `.git/config`（D-18）。1.2 中的变化：部署的拉取请求可以创建计划和两份日志，阶段不包含团队部署之前的任何提交（`docs/decision-log.md`，D-16）。1.1 中的变化：角色是为一项已列在看板上的任务设定的，因为负责人开始工作时任务的文件夹还不存在；协调者没有任务，它在任务的位置上写 `records`（`docs/decision-log.md`，D-6）。
 > 这是针对 `docs/DESIGN.md` 中决定 7 的完整设计：一项任务从任务书到合并，如何保持为一个整体。这里的内容尚未构建。
 > 第 15 节列出各项决定。
 > 英文版为 `docs/task-workflow.md`，两者逐节、逐表对应。
@@ -458,16 +458,16 @@ GitHub 的机器上没有许可证，也没有 git 之外的原始数据。因�
 
 ```
 git fetch origin
-git switch -c s1/t3-loaders origin/main
+git switch -c s1/t3-loaders --no-track origin/main
 python3 .claude/team/role.py set developer S1-T3
 git add team/tasks/S1-T3/brief.md && git commit -m "S1-T3: brief"
-git push -u origin s1/t3-loaders
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --title "S1-T3: loaders for the two data sources" --body-file -
+git push origin s1/t3-loaders
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --head s1/t3-loaders --title "S1-T3: loaders for the two data sources" --body-file -
 # ... 工作、内部检查、报告 ...
 git merge origin/main
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit --body-file -
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
 python3 .claude/team/check.py --task S1-T3
-git push && gh pr ready
+git push origin s1/t3-loaders && gh pr ready s1/t3-loaders
 ```
 
 审查者：
@@ -482,7 +482,9 @@ python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders 
 git push origin HEAD:s1/t3-loaders
 ```
 
-负责人，在第 2 轮开始时：`git pull --ff-only`。
+负责人，在第 2 轮开始时：`git pull --ff-only origin s1/t3-loaders`。
+
+每一次推送和拉取都写明远程仓库和分支，从 `origin/...` 创建的分支加上 `--no-track`：在 Claude Code 的沙箱中，会话无法写入 `.git/config`，所以没有任何分支有上游（`docs/decision-log.md`，D-18）。
 
 各项决定：
 

@@ -363,3 +363,29 @@ Evidence:   docs/implementation-plan.md, Section 1, the row "For the trial". Thi
             Section 4, and the author's part in Sections 13.2 and 13.6 of the task workflow where
             the decision is routine. The designs themselves are unchanged
 ```
+
+```
+D-18 · 2026-11-28 · git under the sandbox: no upstream, no worktree made or removed by a session · class 2 · decided by the maintainer, under D-17
+Trigger:    the fixture's Coordinator, in its first session, reported two faults with their output:
+            TR-1, `git push -u` cannot record the upstream under the sandbox, so the protocol's
+            bare `git push` and `git pull --ff-only` fail; TR-2, the command guard read `2>&1`
+            after a push as the remote `2`. Tried again in a `claude -p` session with the
+            sandbox on: the owner's `git switch -c <branch> origin/main` also fails, and a
+            session can neither create nor remove a worktree
+Decision:   by the maintainer, under D-17. Every push and pull of the protocol names its remote
+            and its branch, none uses `-u`, and a branch made from `origin/...` takes
+            `--no-track`; the Coordinator is given the commands for its branch `records`. The
+            command guard drops redirections, and the number of a file descriptor written
+            before them, before it reads arguments by position; the check for the folder of
+            the role markers still reads every word. A session runs no `git worktree add`,
+            `remove` or `prune`; the author removes a worktree in a terminal. How a launch
+            worktree is made under the sandbox is left open, for the author to decide before
+            the first run chain
+Not taken:  setting `push.autoSetupRemote` or the upstreams by the deployment: the session still
+            cannot write the configuration, and `git pull` still needs an upstream. Asking the
+            author to set each upstream by hand: a stop for every branch. Listing `.git/config`
+            under `sandbox.write`: the sandbox refuses it whatever the list says
+Evidence:   tests/deploy/test_real_install.py, case 27, which fails on the text of v0.1.1;
+            tests/hooks/test_command_guard.py, the tests of redirections after a push;
+            docs/dependencies.md, entries 43 and 44, with the session's output
+```

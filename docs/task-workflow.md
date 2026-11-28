@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.2, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.1: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> **Version 1.3, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.2: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -458,16 +458,16 @@ The owner, at the start and at the hand-over:
 
 ```
 git fetch origin
-git switch -c s1/t3-loaders origin/main
+git switch -c s1/t3-loaders --no-track origin/main
 python3 .claude/team/role.py set developer S1-T3
 git add team/tasks/S1-T3/brief.md && git commit -m "S1-T3: brief"
-git push -u origin s1/t3-loaders
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --title "S1-T3: loaders for the two data sources" --body-file -
+git push origin s1/t3-loaders
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --head s1/t3-loaders --title "S1-T3: loaders for the two data sources" --body-file -
 # ... the work, the inner check, the report ...
 git merge origin/main
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit --body-file -
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
 python3 .claude/team/check.py --task S1-T3
-git push && gh pr ready
+git push origin s1/t3-loaders && gh pr ready s1/t3-loaders
 ```
 
 The Reviewer:
@@ -482,7 +482,9 @@ python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders 
 git push origin HEAD:s1/t3-loaders
 ```
 
-The owner, at the start of round 2: `git pull --ff-only`.
+The owner, at the start of round 2: `git pull --ff-only origin s1/t3-loaders`.
+
+Every push and pull names the remote and the branch, and a branch made from `origin/...` takes `--no-track`: under Claude Code's sandbox a session cannot write `.git/config`, so no branch has an upstream (`docs/decision-log.md`, D-18).
 
 Decisions:
 

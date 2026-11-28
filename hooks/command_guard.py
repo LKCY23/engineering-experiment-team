@@ -37,6 +37,10 @@ import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
 _OPERATORS = {";", "&&", "||", "|", "&", "|&", "(", ")", ";;"}
+# A redirection and its target are no arguments of the command: `git push origin x 2>&1` pushes x.
+_REDIRECTIONS = {">", ">>", "<", "<<", "<<<", ">&", "<&", "&>", "&>>", ">|", "<>"}
+# The number of a file descriptor, written right before `<` or `>`, as in `2>&1` or `2>/dev/null`.
+_DESCRIPTOR = re.compile(r"(?<![^\s;|&(])\d+(?=[<>])")
 _WRAPPERS = {"sudo", "command", "env", "time", "nohup", "exec", "builtin"}
 _ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
 
@@ -47,6 +51,7 @@ def simple_commands(command):
     A shell line is split at `;`, `&&`, `||`, `|` and line breaks. Words that set a
     variable in front of a command are returned apart. A `bash -c "..."` is read through.
     """
+    command = _DESCRIPTOR.sub("", command)
     try:
         lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -89,6 +94,19 @@ def _unwrap(words):
         if inner:
             return [([], assignments)] + simple_commands(inner[0])
     return [(words, assignments)]
+
+
+def without_redirections(words):
+    """The words of a simple command without its redirections and their targets."""
+    kept, skip = [], False
+    for word in words:
+        if skip:
+            skip = False
+        elif word in _REDIRECTIONS:
+            skip = True
+        else:
+            kept.append(word)
+    return kept
 
 
 class Call:
@@ -419,7 +437,8 @@ def check_launch(call, entry):
 
 
 def check(call, words, assignments):
-    check_for_everyone(call, words, assignments)
+    check_for_everyone(call, words, assignments)  # every word, a redirection's target included
+    words = without_redirections(words)
     if not words:
         return
     arguments = role_set_arguments(words)
@@ -450,8 +469,9 @@ def decide(hook_input):
     call = Call(hook_input, root, pmap, folder)
     call.line = simple_commands(command)
     for words, assignments in call.line:
-        if words and words[0] == "cd" and len(words) == 2:
-            call.folder = os.path.normpath(os.path.join(call.folder, os.path.expanduser(words[1])))
+        plain = without_redirections(words)
+        if plain and plain[0] == "cd" and len(plain) == 2:
+            call.folder = os.path.normpath(os.path.join(call.folder, os.path.expanduser(plain[1])))
             continue
         check(call, words, assignments)
     for action in call.actions:

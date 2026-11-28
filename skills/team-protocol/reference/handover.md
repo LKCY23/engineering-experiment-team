@@ -216,7 +216,7 @@ The owner:
 | 3 | Merge the default branch in, if it has moved. Never rebase once a review exists |
 | 4 | Start the inner check. File `inner-<n>.md` and commit it. Fix what it found, or list it as open |
 | 5 | Write `report-<n>.md` and commit it. Refresh the pull request's body. Run `python3 .claude/team/check.py --task <id>`: all eight checks pass before you push. Push. Mark the pull request ready, unless this is an earlier hand-over point. Tell the Coordinator |
-| 6 | On "changes requested": pull, answer every finding, and start the next round at step 2 |
+| 6 | On "changes requested": pull with `git pull --ff-only origin <branch>`, answer every finding, and start the next round at step 2 |
 
 The Reviewer:
 

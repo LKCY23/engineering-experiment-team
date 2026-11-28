@@ -18,21 +18,23 @@ There are three kinds. Each has its own title and its own body.
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
 | Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one. No role merges, except that the Coordinator switches on auto-merge |
 
+Every push and every pull names the remote and the branch. Under Claude Code's sandbox a session cannot write `.git/config`, so no branch gets an upstream: never `-u`, never a bare `git push` or `git pull`, and a branch made from `origin/...` takes `--no-track`. Without it, `git switch -c` creates the branch, fails, and leaves you on the branch you were on.
+
 The owner, at the start and at the hand-over:
 
 ```
 python3 .claude/team/role.py set developer S1-T3
 git fetch origin
-git switch -c s1/t3-loaders origin/main
+git switch -c s1/t3-loaders --no-track origin/main
 git add team/tasks/S1-T3/brief.md && git commit -m "S1-T3: brief"
-git push -u origin s1/t3-loaders
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --title "S1-T3: loaders for the two data sources" --body-file -
+git push origin s1/t3-loaders
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --head s1/t3-loaders --title "S1-T3: loaders for the two data sources" --body-file -
 # ... the work, the inner check, the report ...
 git merge origin/main
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit --body-file -
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
 python3 .claude/team/check.py --task S1-T3
-git push
-gh pr ready
+git push origin s1/t3-loaders
+gh pr ready s1/t3-loaders
 ```
 
 The Reviewer:
@@ -47,7 +49,9 @@ python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders 
 git push origin HEAD:s1/t3-loaders
 ```
 
-The owner, at the start of the next round: `git pull --ff-only`.
+The owner, at the start of the next round: `git pull --ff-only origin s1/t3-loaders`.
+
+The Coordinator, once, in its own worktree: `git fetch origin`, then `git switch -c records --no-track origin/records` where the remote has the branch `records`, and `git switch -c records --no-track origin/main` where it has not yet. It pushes with `git push origin records`, and starts each later session with `git pull --ff-only origin records`.
 
 The default branch and the tasks folder in these lines are examples; take the real ones from the project map.
 
