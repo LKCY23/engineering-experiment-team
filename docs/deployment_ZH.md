@@ -1,7 +1,7 @@
 # 部署
 
-> **版本 1.1，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.0 的变化：钩子和工具共用的代码 `tools/teamlib.py` 与 `check.py` 一起部署；所有被部署的东西都需要 Python 3.12 或更高版本；项目映射增加了字段 `decision_log_form`（`docs/decision-log.md`，D-1、D-2 和 D-4）。
+> **版本 1.2，2026 年 11 月 28 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.1 的变化：脚本还根据项目映射写出 Claude Code 的沙箱和拒绝规则，项目映射为此增加了字段 `sandbox`（`docs/decision-log.md`，D-15）；锁文件记录脚本在设置中不得不新建的东西，`status` 不因映射中的缺口改变退出代码（D-11）。1.1 中的变化：`tools/teamlib.py`、Python 3.12，以及字段 `decision_log_form`（D-1、D-2 和 D-4）。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出各项决定。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -85,6 +85,7 @@ VERSION        CHANGELOG.md
 | `tools` | 外部工具的路径，例如 `math-proof` 插件所在的文件夹 |
 | `learning` | `on` 或 `off`：各角色是否阅读它们的经验（学习设计，第 8 节） |
 | `decision_log_form` | `default`：决策日志采用团队自己的形式，`team check` 检查其中的条目。`own`：项目保留它已有的形式；这些检查不运行，`team check` 会说明这一点（决策权第 8 节） |
+| `sandbox` | 在钩子之外，由 Claude Code 自己强制执行的内容（第 6 节）。`mode`：`on` 或 `off`。`write`：项目的工具必须写入的、项目之外的文件夹，例如包缓存，或建立工作树的文件夹。`domains`：shell 命令可以访问的主机。`weaker_network_for_gh`：让 `gh` 在 macOS 的沙箱内能够验证证书 |
 
 安装时由脚本起草这个文件。它查找项目已有的文件，填入找到的内容，无法判断的地方写上 `TODO`。由作者补全并批准。`status` 会报告每一个 `TODO` 以及每一个不存在的路径。
 
@@ -139,7 +140,8 @@ VERSION        CHANGELOG.md
   "code_skill": "",
   "tools": {"math_proof": ""},
   "learning": "on",
-  "decision_log_form": "default"
+  "decision_log_form": "default",
+  "sandbox": {"mode": "on", "write": [], "domains": ["github.com", "api.github.com"], "weaker_network_for_gh": true}
 }
 ```
 
@@ -168,7 +170,7 @@ VERSION        CHANGELOG.md
     ".claude/agents/developer.md": "sha256:9b1d...",
     ".claude/hooks/team/write_guard.py": "sha256:53aa..."
   },
-  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}, "created": ["hooks"]},
+  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false, "sandbox": {"...": "..."}}, "created": ["hooks"]},
   "claude_md_block": "sha256:c07e..."
 }
 ```
@@ -176,6 +178,8 @@ VERSION        CHANGELOG.md
 ## 6. 共享文件
 
 **`.claude/settings.json`。** 片段中有钩子条目、权限规则和一项设置 `autoMemoryEnabled: false`（学习设计，第 9 节）。脚本添加其中尚不存在的每一条，并在锁文件中列出它添加了什么。更新或移除时，它只取出锁文件中列出的那些条目，别的一概不动。它绝不调整文件的顺序。如果该文件不是合法的 JSON，脚本就停下，不作任何改动。如果项目设置中已经给 `autoMemoryEnabled` 设了另一个值，脚本同样停下，并指出这项设置，由作者决定。
+
+**沙箱和拒绝规则，在同一个文件里。** 钩子在命令运行之前读取命令的文本，而一条命令可以不提文件名就接触到文件。因此，当映射的 `sandbox.mode` 为 `on` 时，脚本还写出两样由 Claude Code 自己强制执行的东西。一是设置 `sandbox`：此后，凡是读取映射中 `sealed` 所列路径的 shell 命令，或写入团队的文件、项目映射、锁文件或设置文件的 shell 命令，不论命令文本如何，都由操作系统拒绝；被拦下的命令不会在沙箱之外重新运行；命令只能访问 `domains` 之下的主机，在项目之外只能写入 `write` 之下的位置。二是一组拒绝规则，它们针对 Claude 自己的文件工具守住同样的路径，因为这些工具在沙箱之外运行。两者都由映射生成，记录在锁文件中，映射变化时由 `update` 重新写出；它们不再匹配时，`status` 会报告。如果项目的设置里已经有它自己的 `sandbox` 设置，脚本就停下并指出它。沙箱管不到的：钩子本身、已经进入 git 历史的文件，以及在没有沙箱的系统上的会话。因此，在作者开放之前，留出数据既不放进文件夹，也不放进 git（第 9 节）。
 
 片段的概要：
 
@@ -245,6 +249,8 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 它如何写入：它先算出所有动作。只要有一个被拒绝，就什么都不写。每个文件先写到临时文件名，然后再改名。
 
+沙箱开启时，项目内的会话无法写入团队的文件，所以 `update` 和 `remove` 由团队仓库中的会话运行，或由作者在终端中运行。
+
 它绝不做的事：
 
 | 绝不 |
@@ -275,10 +281,11 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | 4 | 该会话 | 运行 `install` |
 | 5 | 该会话，与作者一起 | 补全 `team/project.json`：把 `plan`、`decision_log` 和 `experiment_log` 指向项目已有的文件，并根据项目的规则填写 `writes`、`sealed`、`guarded` 和 `commands` |
 | 6 | 该会话，与作者一起 | 列出项目自动记忆文件夹中的笔记。作者把仍然有效的笔记移入 `CLAUDE.md`，或移入作者自己的用户级指令，然后合并才关闭自动记忆 |
-| 7 | 该会话 | 运行 `status`，直到它报告没有差异、也没有 `TODO` |
-| 8 | 该会话 | 提交，并打开拉取请求 |
-| 9 | 作者 | 阅读项目映射和设置条目，合并，并完成任务流程第 13.6 节的仓库设置 |
-| 10 | 作者 | 启动协调者的会话 |
+| 7 | 该会话，与作者一起 | 确认项目的文件夹和它的 git 历史中都没有留出数据，并把它列在 `sealed` 之下，这样沙箱会关闭它日后所在的位置。把项目的工具所需要的内容填进 `sandbox.write` 和 `sandbox.domains` |
+| 8 | 该会话 | 运行 `status`，直到它报告没有差异、也没有 `TODO` |
+| 9 | 该会话 | 提交，并打开拉取请求 |
+| 10 | 作者 | 阅读项目映射和设置条目，合并，并完成任务流程第 13.6 节的仓库设置 |
+| 11 | 作者 | 启动协调者的会话 |
 
 已有计划和日志的项目保留它们。脚本只在项目映射所写路径尚不存在的地方创建模板。
 
@@ -302,6 +309,11 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | 12 | 团队仓库的工作文件夹有未提交改动时运行 `update` | 部署的是该标签的文件，不受文件夹影响 |
 | 13 | `update` 到一个跨越主版本的发布版本，先不带、再带 `--migrate` | 先被拒绝，并显示迁移说明；然后完成，锁文件与之相符 |
 | 14 | 项目设置中已把 `autoMemoryEnabled` 设为 `true` 时运行 `install` | 被拒绝；指出这项设置，不作任何改动 |
+| 15 | 映射的 `sandbox.mode` 为 `on` 时运行 `install` | 设置中有沙箱，团队的每个文件、映射、锁文件和设置文件都不可写入，并各有一条拒绝规则 |
+| 16 | 同上，且 `sealed` 之下有路径 | 每条封存路径都不可读取，既在沙箱中，也通过拒绝规则。以通配符开头的封存模式被拒绝 |
+| 17 | 改动映射中的 `sealed` 或 `sandbox`，然后运行 `status` 和 `update` | `status` 报告设置不再匹配，并以代码 2 结束；`update` 重新写出它们 |
+| 18 | 把 `sandbox.mode` 设为 `off`，然后运行 `update`；以及一份没有该字段的映射 | 设置中没有团队的沙箱，也没有团队的拒绝规则；钩子保留。没有该字段的映射不会得到沙箱，并且该字段会被报告 |
+| 19 | 项目的设置里有它自己的 `sandbox` 设置时运行 `install` | 被拒绝；不作任何改动 |
 
 ## 11. 决定
 

@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
+> **Version 1.2, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.1: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
 > Nothing described here is built: the repository holds the design files and a README.
 > Section 12 lists the decisions, all taken on 28 Nov 2026.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -151,7 +151,7 @@ The hooks, each a short script:
 | Command guard | Commands the project map lists, for example a launch command outside a launch worktree at the pinned commit, or a push to the default branch | Role and folder |
 | Lessons hook | Nothing. It puts the role's lessons into the context after compaction or resume, and into each worker at its start (`docs/learning.md`, Section 9) | The session's role; the worker's type |
 
-A hook is a seat belt against drift. It does not stop a determined shell command. The control that holds is the check of changed files at review (Section 8), followed by the required checks of CI and, for a reserved pull request, the author's merge.
+A hook is a seat belt against drift. It reads the text of a command before the command runs, so it does not stop a determined shell command, nor one that reaches a file without naming it. Three things hold where a hook does not. Claude Code's own sandbox and deny rules, which the deployment writes from the project map, keep every shell command and every edit from reading a sealed path or changing the team's files, whatever the command's text (`docs/deployment.md`, Section 6). Held-out data stays out of the project's folder and out of git until the author opens it. And the check of changed files at review (Section 8) is followed by the required checks of CI and, for a reserved pull request, the author's merge.
 
 ---
 

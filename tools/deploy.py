@@ -263,7 +263,11 @@ class Settings:
                 missing.append("the %s hook %s" % (item["event"], command_of(item["entry"])))
         for key, value in entries.get("settings", {}).items():
             if self.data.get(key, None) != value or key not in self.data:
-                missing.append("the setting %s: %s" % (key, json.dumps(value)))
+                missing.append("the setting %s" % key if key == "sandbox" else "the setting %s: %s" % (key, json.dumps(value)))
+        deny = self.data.get("permissions", {}).get("deny") if isinstance(self.data.get("permissions"), dict) else None
+        for rule in entries.get("deny", []):
+            if rule not in (deny or []):
+                missing.append("the deny rule %s" % rule)
         return missing
 
     def add(self, fragment):
@@ -275,6 +279,10 @@ class Settings:
             if key in ("hooks", "permissions"):
                 continue
             if key in self.data:
+                if self.data[key] != value and key == "sandbox":
+                    raise Refused("%s already holds a `sandbox` setting that is not the team's. The author decides "
+                                  "which holds: take it out and list what it allowed under `sandbox` in %s, or set "
+                                  "`sandbox.mode` to `off` there. Nothing is changed" % (SETTINGS, MAP))
                 if self.data[key] != value:
                     raise Refused("%s already sets `%s` to %s, and the team needs %s. The author decides which "
                                   "holds; change the setting and run this again. Nothing is changed"
@@ -395,6 +403,62 @@ def owners_block(release, pmap):
             if line not in lines:
                 lines.append(line)
     return release.text("templates/CODEOWNERS.block").replace("{entries}", "\n".join(lines)).rstrip("\n") + "\n"
+
+
+def protected_paths(files):
+    """What no shell command and no edit may change: the team's files, the project map, the lock, the settings.
+
+    Returns (path, whether it is a folder) pairs. A folder that holds only the team's files is named whole.
+    """
+    found = {}
+    for path in files:
+        if path.startswith((".claude/hooks/team/", ".claude/team/")):
+            found[path.rsplit("/", 1)[0]] = True
+        elif path.startswith(".claude/skills/"):
+            found["/".join(path.split("/")[:3])] = True
+        else:
+            found[path] = False
+    for path in (MAP, LOCK, SETTINGS):
+        found[path] = False
+    return sorted(found.items())
+
+
+def sandbox_settings(pmap, files):
+    """The settings that let Claude Code itself hold what the hooks only watch: (the `sandbox` setting, deny rules).
+
+    The sandbox is enforced by the operating system on every shell command, whatever its text: no read
+    of a sealed path, no write to the team's files. The deny rules do the same for Claude's own file
+    tools, which run outside the sandbox. Both come from the project map (docs/deployment.md, Section 6).
+    Nothing is generated unless the map's `sandbox.mode` is `on`.
+    """
+    box = pmap.get("sandbox")
+    if not isinstance(box, dict) or box.get("mode") != "on":
+        return None, []
+    sealed = [str(pattern).strip("/") for pattern in pmap.get("sealed", []) if str(pattern).strip("/")]
+    deny_read = []
+    for pattern in sealed:
+        cut = min([pattern.index(char) for char in "*?[" if char in pattern] or [len(pattern)])
+        start = pattern[:cut] if cut == len(pattern) else pattern[:cut].rsplit("/", 1)[0] if "/" in pattern[:cut] else ""
+        if not start:
+            raise Refused("the sealed pattern %r of %s begins with a wildcard, so the sandbox cannot be told which "
+                          "folder to close. Name the folder first, as in data/test/**. Nothing is changed" % (pattern, MAP))
+        if "./" + start not in deny_read:
+            deny_read.append("./" + start)
+    protected = protected_paths(files)
+    filesystem = {"denyWrite": ["./" + path for path, _ in protected]}
+    if deny_read:
+        filesystem["denyRead"] = deny_read
+    if box.get("write"):
+        filesystem["allowWrite"] = [str(path) for path in box["write"]]
+    setting = {"enabled": True, "allowUnsandboxedCommands": False, "autoAllowBashIfSandboxed": False,
+               "filesystem": filesystem}
+    if box.get("domains"):
+        setting["network"] = {"allowedDomains": [str(domain) for domain in box["domains"]]}
+    if box.get("weaker_network_for_gh"):
+        setting["enableWeakerNetworkIsolation"] = True
+    rules = ["Read(./%s)" % pattern for pattern in sealed]
+    rules += ["Edit(./%s%s)" % (path, "/**" if folder else "") for path, folder in protected]
+    return setting, rules
 
 
 # ---------------------------------------------------------------------------
@@ -556,17 +620,23 @@ def edited_by_hand(project, lock):
     return edited, missing
 
 
-def shared_files(plan, project, release, pmap, lock):
+def shared_files(plan, project, release, pmap, lock, files):
     """Plan the three shared files; returns the entries and the block's checksum for the new lock."""
     old = (lock or {}).get("settings_entries") or no_entries()
     settings = Settings(project.text(SETTINGS))
     settings.take_out(old)
-    added = settings.add(json.loads(release.text("hooks/settings-fragment.json")))
+    fragment = json.loads(release.text("hooks/settings-fragment.json"))
+    sandbox, rules = sandbox_settings(pmap, files)
+    if sandbox is not None:
+        fragment["sandbox"] = sandbox
+        fragment.setdefault("permissions", {}).setdefault("deny", []).extend(rules)
+    added = settings.add(fragment)
     if "file" in old.get("created", []) and "file" not in added["created"]:
         added["created"].insert(0, "file")
     text = settings.render()
     if text != project.text(SETTINGS):
-        count = "%d hook entries%s" % (len(added["hooks"]), "".join(", " + key for key in added["settings"]))
+        count = "%d hook entries%s%s" % (len(added["hooks"]), "".join(", " + key for key in added["settings"]),
+                                         ", %d deny rules" % len(added["deny"]) if added["deny"] else "")
         plan.add("merge" if project.exists(SETTINGS) else "create", SETTINGS, "the team's entries: " + count, text.encode("utf-8"))
     else:
         plan.add("keep", SETTINGS, "the team's entries are in place")
@@ -635,7 +705,7 @@ def plan_install(project, release):
             plan.add("keep", path, "the project's own")
         else:
             plan.add("create", path, "from the template", data)
-    entries, block = shared_files(plan, project, release, pmap, None)
+    entries, block = shared_files(plan, project, release, pmap, None, files)
     plan.add("create", LOCK, "", lock_bytes(new_lock(release, files, entries, block)))
     plan.lines = ["Command:         install",
                   "Team version:    %s (%s)" % (version_text(release.version), release.commit[:7]),
@@ -690,7 +760,7 @@ def plan_update(project, release, migrate):
     for path in removed:
         if project.exists(path):
             plan.add("delete", path, "no longer part of the team")
-    entries, block = shared_files(plan, project, release, pmap, lock)
+    entries, block = shared_files(plan, project, release, pmap, lock, files)
     plan.add("replace", LOCK, "", lock_bytes(new_lock(release, files, entries, block)))
     _, absent, _ = map_gaps(release, project, pmap)
     plan.notes.extend(notes)
@@ -883,6 +953,11 @@ def command_status(project, options):
                     shared.append("the block in %s no longer matches `reserved`: run `update`" % CODEOWNERS)
             elif owners is not None:
                 shared.append("%s holds the team's block, and the mode is `single`: run `update`" % CODEOWNERS)
+            recorded = lock.get("settings_entries") or no_entries()
+            sandbox, rules = sandbox_settings(pmap, lock.get("files", {}))
+            if recorded.get("settings", {}).get("sandbox") != sandbox or \
+                    [rule for rule in recorded.get("deny", []) if rule.startswith(("Read(./", "Edit(./"))] != rules:
+                shared.append("the sandbox settings no longer match `sandbox` and `sealed` in %s: run `update`" % MAP)
             if release is not None:
                 todo, absent, lacking = map_gaps(release, project, pmap)
                 gaps += ["fields to fill: " + ", ".join(todo)] if todo else []

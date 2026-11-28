@@ -28,3 +28,4 @@ Every change to the team's files has an entry here, newest first. A release turn
 - P3-2: `tools/deploy.py`: `update` and `remove`.
 - Fix: the write guard and the sealed guard judge a path that runs through a symbolic link under both of its names (D-12).
 - Fix: the sealed guard also judges the paths that a shell command names, so that a link to sealed data is refused there too (D-13).
+- `deploy.py` writes Claude Code's sandbox and deny rules from the project map, which gains the field `sandbox` (D-15).

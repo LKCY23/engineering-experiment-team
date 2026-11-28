@@ -61,6 +61,19 @@ The status of an entry is one of three:
 | 31 | On GitHub's runner: `gh` is installed and signs in with `GH_TOKEN` set to `github.token`; the job's permissions `issues: write` and `pull-requests: write` allow a label and a comment; the runner's `python3` is 3.12 or later; the event file holds the pull request's title and body; `GITHUB_HEAD_REF` holds its branch | Project CI workflow | — | For the trial (P4-2) |
 | 32 | A required check is matched by the name of the job, and `concurrency` with `cancel-in-progress` leaves the newest run of a pull request as the one that counts | Project CI workflow | — | For the trial (P4-2) |
 
+## 4a. Claude Code's sandbox and permission rules
+
+| # | What the team relies on | Used by | Source | Status |
+|---|---|---|---|---|
+| 33 | `sandbox.enabled` turns on a sandbox for shell commands on macOS, Linux and WSL2, enforced by the operating system; it "covers shell commands only", and Claude's file tools, MCP servers and hooks run outside it | Deployment script | Sandboxing page | Confirmed, 28 Nov 2026 |
+| 34 | `sandbox.filesystem.denyRead` and `denyWrite` close paths to a sandboxed command whatever its text, and `allowWrite` opens a folder outside the project. Tried with Claude Code 2.1.330 on macOS: a Python one-liner and a link made on the spot could not read a closed file; a Python one-liner could not write one; `./` paths are taken from the project's folder | Deployment script | Sandboxing page; trial in a scratch folder | Confirmed, 28 Nov 2026 |
+| 35 | `sandbox.allowUnsandboxedCommands: false` keeps a blocked command from being run again outside the sandbox | Deployment script | Sandboxing page | Confirmed, 28 Nov 2026 |
+| 36 | `sandbox.network.allowedDomains` lets commands reach the listed hosts; another host was refused in the trial. On macOS `gh` fails inside the sandbox on a certificate error; with `sandbox.enableWeakerNetworkIsolation` it works, in a pipe too. Listing `gh *` under `excludedCommands` works only for `gh` as a plain command, not in a pipe or a chain | Deployment script; the project map's `sandbox` | Sandboxing page; trial in a scratch folder | Confirmed, 28 Nov 2026. What the setting weakens was read only in the settings index |
+| 37 | `Read(...)` and `Edit(...)` deny rules hold against Claude's file tools, and are evaluated before every allow rule; an allow rule cannot open what a deny rule closes. Tried: the Read and the Edit tool were both refused | Deployment script | Permissions page; trial in a scratch folder | Confirmed, 28 Nov 2026 |
+| 38 | A file in git's history is readable through git with the sandbox on: `git show HEAD:<sealed file>` printed it in the trial | Deployment design, Section 6: held-out data stays out of git | Trial in a scratch folder | Confirmed, 28 Nov 2026 |
+| 39 | Under the sandbox, in sessions of the desktop app and in subagents: a role can commit, merge the default branch, make a worker's or a launch worktree, push, and run the project's tools, with `sandbox.write` and `sandbox.domains` filled in. A commit in a worktree and `git ls-remote` over https worked in the scratch trial; the rest is untried | Task workflow | — | For the trial (P4-2 and P4-3) |
+| 40 | In a session started with `claude -p` (Claude Code 2.1.330, macOS), in a project that `deploy.py install` had just written: the team's hooks ran and the sealed guard refused a command; the deny rules refused the Read and the Edit tool; the sandbox refused a Python one-liner that wrote the map and one that wrote a guard script; an ordinary file was written; and `check.py` ran inside the sandbox | Every guard; deployment script | Trial in a scratch project, 28 Nov 2026 | Confirmed for a command-line session. The desktop app and subagents: for the trial (entries 11 to 13, 39) |
+
 ## 5. Python
 
 | # | What the team relies on | Used by | Source | Status |

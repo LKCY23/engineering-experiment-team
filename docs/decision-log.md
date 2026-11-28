@@ -279,3 +279,30 @@ Evidence:   tools/teamlib.py, `run_guard`; tests/hooks: a guard with a broken ma
             outside Claude Code. A hook that is killed or runs out of time is still let through by
             Claude Code; no code of the team can change that
 ```
+
+```
+D-15 · 2026-11-28 · Claude Code's sandbox and deny rules, written by the deployment · class 3 · decided by the author
+Trigger:    the author, after the faults of D-12 and D-13: a guard built on hooks cannot fully hold
+            against a shell command, least of all a deliberate one. Shown beforehand: a shell command
+            may rewrite the project map, a guard script, the lock or the settings, and the guards
+            then follow what was rewritten
+Decision:   the hooks stay what the design calls them, a seat belt against mistakes, and the
+            protection that must hold is put where a command cannot reach it. (1) The deployment
+            script writes Claude Code's `sandbox` setting and deny rules from the project map:
+            sealed paths are closed to reading, and the team's files, the map, the lock and the
+            settings file to writing; a blocked command is not run again outside. (2) The map gains
+            the field `sandbox`: a switch, the outside folders the project's tools write, the hosts
+            they reach, and a setting that lets `gh` work inside the sandbox on macOS. (3) Held-out
+            data stays out of the folder and out of git until the author opens it. (4) Where the
+            sandbox is on, `update` and `remove` are run from the team repository or a terminal. The
+            author, on 28 Nov 2026, to the proposal: "Yes, build it"
+Not taken:  reading the project map from the default branch in the guards: it protects the map only,
+            and costs the rewriting of some 330 tests. A rule in the command guard against commands
+            that write the team's files: it reads the command's text, like the rest of the guard.
+            Running `gh` outside the sandbox: it works only as a plain command, and the team's
+            commands pipe into it. Waiting for the trial: the trial is where this is tested
+Evidence:   tools/deploy.py, `sandbox_settings`; tests/deploy/test_deploy.py, cases 15 to 19;
+            docs/dependencies.md, entries 33 to 39, with what was tried in a scratch folder on
+            Claude Code 2.1.330. Not yet shown: how the sandbox sits with a role's daily work in the
+            desktop app and in subagents (entry 39); the trial shows it, and the switch turns it off
+```

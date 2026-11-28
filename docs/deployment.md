@@ -1,7 +1,7 @@
 # Deployment
 
-> **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: `tools/teamlib.py`, the code that the hooks and the tools share, is deployed beside `check.py`; everything that is deployed needs Python 3.12 or later; and the project map gains the field `decision_log_form` (`docs/decision-log.md`, D-1, D-2 and D-4).
+> **Version 1.2, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.1: the script also writes Claude Code's sandbox and deny rules from the project map, which gains the field `sandbox` (`docs/decision-log.md`, D-15); the lock records what the script had to create in the settings, and `status` leaves its exit code alone for gaps in the map (D-11). Changes in 1.1: `tools/teamlib.py`, Python 3.12, and the field `decision_log_form` (D-1, D-2 and D-4).
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project. Nothing here is built yet.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -85,6 +85,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `tools` | Paths of outside tools, such as the folder of the `math-proof` plugin |
 | `learning` | `on` or `off`: whether the roles read their lessons (learning design, Section 8) |
 | `decision_log_form` | `default`: the decision log has the team's own form, and `team check` checks its entries. `own`: the project keeps the form it already has; those checks are not run, and `team check` says so (decision rights, Section 8) |
+| `sandbox` | What Claude Code itself enforces, beside the hooks (Section 6). `mode`: `on` or `off`. `write`: folders outside the project that the project's tools must write, such as a package cache or the folder where worktrees are made. `domains`: the hosts that shell commands may reach. `weaker_network_for_gh`: lets `gh` verify certificates inside the sandbox on macOS |
 
 At installation the script drafts this file. It looks for files the project already has, fills in what it finds, and writes `TODO` where it cannot tell. The author completes and approves it. `status` reports every `TODO` and every path that does not exist.
 
@@ -139,7 +140,8 @@ At installation the script drafts this file. It looks for files the project alre
   "code_skill": "",
   "tools": {"math_proof": ""},
   "learning": "on",
-  "decision_log_form": "default"
+  "decision_log_form": "default",
+  "sandbox": {"mode": "on", "write": [], "domains": ["github.com", "api.github.com"], "weaker_network_for_gh": true}
 }
 ```
 
@@ -168,7 +170,7 @@ Every role may also write the files of its own task folder; that rule is built i
     ".claude/agents/developer.md": "sha256:9b1d...",
     ".claude/hooks/team/write_guard.py": "sha256:53aa..."
   },
-  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}, "created": ["hooks"]},
+  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false, "sandbox": {"...": "..."}}, "created": ["hooks"]},
   "claude_md_block": "sha256:c07e..."
 }
 ```
@@ -176,6 +178,8 @@ Every role may also write the files of its own task folder; that rule is built i
 ## 6. The shared files
 
 **`.claude/settings.json`.** The fragment holds hook entries, permission rules and one setting, `autoMemoryEnabled: false` (learning design, Section 9). The script adds each one that is not already there, and lists what it added in the lock. At an update or a removal it takes out exactly the entries in the lock and nothing else. It never reorders the file. If the file is not valid JSON, the script stops and changes nothing. If the project's settings already give `autoMemoryEnabled` another value, the script stops as well and names the setting, for the author to decide.
+
+**The sandbox and the deny rules, inside the same file.** A hook reads the text of a command before it runs, and a command can reach a file without naming it. So, when the map's `sandbox.mode` is `on`, the script also writes two things that Claude Code enforces by itself. One is the setting `sandbox`: the operating system then refuses every shell command that reads a path the map lists under `sealed`, or writes one of the team's files, the project map, the lock or the settings file, whatever the command's text; a blocked command is not run again outside the sandbox; commands reach only the hosts under `domains` and write outside the project only under `write`. The other is a list of deny rules that hold the same paths against Claude's own file tools, which run outside the sandbox. Both are generated from the map, recorded in the lock, and written again by `update` when the map changes; `status` reports when they no longer match. If the project's settings already hold a `sandbox` setting of their own, the script stops and names it. What the sandbox does not cover: the hooks themselves, a file that is in git's history, and a session on a system without the sandbox. Held-out data therefore stays out of the folder and out of git until the author opens it (Section 9).
 
 The fragment, in outline:
 
@@ -245,6 +249,8 @@ The commands:
 
 How it writes: it works out every action first. If any one is refused, nothing is written. Each file is written to a temporary name and then renamed.
 
+Where the sandbox is on, a session inside the project cannot write the team's files, so `update` and `remove` are run from a session in the team repository, or by the author in a terminal.
+
 What it never does:
 
 | Never |
@@ -275,10 +281,11 @@ What it never does:
 | 4 | That session | Runs `install` |
 | 5 | That session, with the author | Completes `team/project.json`: points `plan`, `decision_log` and `experiment_log` at the project's existing files, and fills `writes`, `sealed`, `guarded` and `commands` from the project's rules |
 | 6 | That session, with the author | Lists the notes in the project's auto-memory folder. The author moves those that still hold into `CLAUDE.md`, or into the author's own user-level instructions, before the merge turns auto memory off |
-| 7 | That session | Runs `status` until it reports no difference and no `TODO` |
-| 8 | That session | Commits, and opens a pull request |
-| 9 | Author | Reads the project map and the settings entries, merges, and sets the repository settings of Section 13.6 of the task workflow |
-| 10 | Author | Starts the Coordinator's session |
+| 7 | That session, with the author | Confirms that no held-out data lies in the project's folder or in its git history, and lists it under `sealed` so that the sandbox closes the place where it will later lie. Fills `sandbox.write` and `sandbox.domains` with what the project's tools need |
+| 8 | That session | Runs `status` until it reports no difference and no `TODO` |
+| 9 | That session | Commits, and opens a pull request |
+| 10 | Author | Reads the project map and the settings entries, merges, and sets the repository settings of Section 13.6 of the task workflow |
+| 11 | Author | Starts the Coordinator's session |
 
 A project that already has a plan and logs keeps them. The script creates a template only where the project map's path does not exist yet.
 
@@ -302,6 +309,11 @@ The tests run on a small fixture project, built fresh for each case.
 | 12 | `update` while the team repository's working folder holds uncommitted changes | The files of the tag are deployed, unaffected by the folder |
 | 13 | `update` to a release that crosses a major version, first without and then with `--migrate` | First refused, with the migration note shown; then done, and the lock matches |
 | 14 | `install` where the project's settings already set `autoMemoryEnabled` to `true` | Refused; the setting is named, and nothing changes |
+| 15 | `install` with the map's `sandbox.mode` set to `on` | The settings hold the sandbox, with every one of the team's files, the map, the lock and the settings file closed to writing, and a deny rule for each |
+| 16 | The same, with paths under `sealed` | Each sealed path is closed to reading, in the sandbox and by a deny rule. A sealed pattern that begins with a wildcard is refused |
+| 17 | A change of `sealed` or of `sandbox` in the map, then `status` and `update` | `status` reports that the settings no longer match and ends with code 2; `update` writes them again |
+| 18 | `sandbox.mode` set to `off`, then `update`; and a map without the field | No sandbox and no deny rule of the team is in the settings; the hooks stay. A map without the field gets none, and the field is reported |
+| 19 | `install` where the project's settings hold a `sandbox` setting of their own | Refused; nothing changes |
 
 ## 11. Decisions
 
