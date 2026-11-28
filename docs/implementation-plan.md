@@ -1,7 +1,7 @@
 # Implementation plan
 
-> **Draft 0.4, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.3: Sections 1 and 2 give the state after the packages of Phases 1 to 3 were built. The points that the packages raised and the maintainer settled are in the decision log, D-5 to D-13, for the author's review; I5 is still to confirm.
+> **Draft 0.5, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.4: the author confirmed I5 as it was built (decision log, D-14), and approved the research plan of the fixture experiment, which completes P4-1. The points that the packages of Phases 1 to 3 raised and the maintainer settled are in the decision log, D-5 to D-13, still for the author's review.
 > How the accepted design is built: the work packages, their order, their tests, and the state of the repository today. It turns Section 11 of `docs/DESIGN.md` into work that can be done and checked piece by piece. It changes nothing in the design.
 > Section 9 lists the points to confirm.
 > The Chinese version is `docs/implementation-plan_ZH.md`, section for section and table for table.
@@ -12,7 +12,7 @@
 |---|---|
 | Design | Accepted: `docs/DESIGN.md` and the seven part designs, each at version 1.0 or 1.1 |
 | Built | Phases 1 to 3, except the first release (P3-3), which waits for the merge into `main`: the ten templates, the seven skills, the seven role files, the settings fragment, the three guards and the lessons hook, `teamlib.py`, `role.py`, `check.py`, the CI workflow of a project, and `deploy.py`. Every package has its tests, and `uv run pytest` runs them all |
-| Not built | Phase 4, the trial on the fixture experiment, and Phase 5, the deployment into the first project. Both need the author (Sections 4.5 and 4.6) |
+| Not built | Phase 4, the trial on the fixture experiment, except its first package: the fixture experiment's repository exists on the author's computer, and the author approved its research plan, version 1.0, on 28 Nov 2026 (P4-1). The deployment into it (P4-2) waits for the first release. Phase 5, the deployment into the first project. Both need the author (Sections 4.5 and 4.6) |
 | Not yet shown | What only the trial can show: every entry of `docs/dependencies.md` marked "For the trial". Among them: that the hooks run inside subagents and in worktrees, that a session keeps its id, and that the CI workflow of a project runs on GitHub as it runs in the tests |
 | On GitHub | One pull request for the design and one for each phase, stacked, each with the one before it as its base. `main` holds only the first commit until the author merges them, in their order |
 
@@ -32,7 +32,7 @@ pyproject.toml  uv.lock     the development environment: Python 3.12 and pytest,
 .python-version             3.12
 VERSION                     0.1.0
 CHANGELOG.md                one line for each package under 0.1.0, not yet released
-docs/decision-log.md        D-1 to D-13
+docs/decision-log.md        D-1 to D-14
 docs/dependencies.md        what the team relies on in Claude Code and GitHub, and what is confirmed
 ```
 
@@ -189,4 +189,4 @@ The way a guard refuses, and the fields of the role files and the skills, are co
 | I2 | Building before `main` is protected | **Decided, 28 Nov 2026:** Phase 0 first. The design branch is pushed with this plan, and every package is a pull request from the start | — |
 | I3 | The test framework | **Decided, 28 Nov 2026:** `pytest` | — |
 | I4 | The Python version | **Decided, 28 Nov 2026:** 3.12 or later for what is deployed, and development in a virtual environment built by `uv` (decision log, D-2) | — |
-| I5 | What a guard does when it cannot decide: an error inside it, or a Python that is too old | Built as proposed, for the author to confirm: it refuses the call and says why, so that a broken guard is noticed at once. Claude Code itself lets a call through when a hook fails in any other way | It lets the call through, so that a broken guard never blocks work; the check at review is then the only control until it is repaired |
+| I5 | What a guard does when it cannot decide: an error inside it, or a Python that is too old | **Decided, 28 Nov 2026:** it refuses the call and says why, so that a broken guard is noticed at once and the protection never switches off unseen. Claude Code itself lets a call through when a hook fails in any other way (decision log, D-14) | — |

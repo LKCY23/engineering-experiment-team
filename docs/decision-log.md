@@ -261,3 +261,21 @@ Not taken:  reading the command as the shell does, with variables, substitutions
             the author opens it
 Evidence:   tests/hooks/test_symlinks.py, the tests of a shell command that names a link
 ```
+
+```
+D-14 · 2026-11-28 · what a guard does when it cannot decide (I5) · class 3 · decided by the author
+Trigger:    I5 of the implementation plan. Claude Code blocks a tool call only when a hook ends with
+            code 2, and lets the call through when a hook fails in any other way. A guard can fail:
+            a fault in its code, a project map that is not valid, a Python that is too old
+Decision:   a guard that cannot decide refuses the call and says why. The author, on 28 Nov 2026:
+            "Confirm I5". It was built so from P2-1 on (`teamlib.run_guard`, and the version check
+            at the top of every deployed script)
+Not taken:  letting the call through, so that a broken guard never stops work: the protection
+            would then switch off with nothing to show it, and a read of held-out data cannot be
+            undone by a later review
+Evidence:   tools/teamlib.py, `run_guard`; tests/hooks: a guard with a broken map and a guard under
+            an older Python both refuse. The cost, shown to the author before the decision: while a
+            guard is broken, every session in that project is refused until the cause is repaired
+            outside Claude Code. A hook that is killed or runs out of time is still let through by
+            Claude Code; no code of the team can change that
+```
