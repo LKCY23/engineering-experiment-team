@@ -35,6 +35,9 @@ MAP_FILE = "team/project.json"
 LOCK_FILE = "team/deploy-lock.json"
 MARKER_FOLDER = "team-roles"
 
+# Claude Code's settings of a project: the team's hooks are entries there, so no session edits them.
+SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
+
 # The deployed files: whatever lies under these folders belongs to the team, and
 # nobody edits it in a project (docs/deployment.md, Section 3).
 DEPLOYED = (".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",

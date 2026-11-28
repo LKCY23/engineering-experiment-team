@@ -125,9 +125,14 @@ def current_branch(project):
     return min(found)[1] if found else ""
 
 
+def branch_point(project):
+    """Where this checkout left the default branch: their merge base, or None where they share no commit."""
+    return teamlib.git(project.root, "merge-base", project.pmap.default_ref(), "HEAD", check=False) or None
+
+
 def changed_files(project):
     """The files this checkout changed against the default branch, uncommitted and new files included."""
-    base = teamlib.git(project.root, "merge-base", project.pmap.default_ref(), "HEAD", check=False)
+    base = branch_point(project)
     if not base:
         return []
     names = set(teamlib.git(project.root, "diff", "--name-only", base).split("\n"))
@@ -442,7 +447,9 @@ def lost_lines(before, now):
 
 
 def check_logs_and_archive(project, report):
-    ref = project.pmap.default_ref()
+    # Judged against where the branch left the default branch, not against its tip: what the default branch
+    # gained since is not this branch's change, and a branch that has passed its review may take no push
+    ref = branch_point(project) or project.pmap.default_ref()
     log = folder_of(project, "decision_log")
     before = teamlib.show(project.root, ref, project.pmap.path("decision_log")) if log is not None else None
     if before is not None:
@@ -496,10 +503,16 @@ def check_changed_files(project, report):
             report.fail(5, "%s is outside the brief's `may_write`, the folders of the %s, and the task folder of %s"
                         % (name, this.brief().get("owner"), task_id))
     elif branch == "records":
-        allowed = project.pmap.writes("coordinator") + [project.pmap.path("tasks") + "/**"]
+        pmap = project.pmap
+        allowed = pmap.writes("coordinator") + [pmap.path("tasks") + "/**"]
+        archive = pmap.path("archive").rstrip("/") + "/" if pmap.path("archive") else None
+        archived = set(teamlib.list_files(project.root, branch_point(project) or pmap.default_ref(), archive)) if archive else set()
         for name in changed_files(project):
-            if not teamlib.matches_any(name, allowed):
-                report.fail(5, "%s is not one of the Coordinator's records, and this is the branch `records`" % name)
+            if teamlib.matches_any(name, allowed) or teamlib.is_the_plan(pmap, name):
+                continue  # the plan: a change the author decided, applied by the Coordinator; its pull request is reserved
+            if archive and name.startswith(archive) and name not in archived:
+                continue  # a new copy of what the change supersedes; check 4 holds what the archive already has
+            report.fail(5, "%s is not one of the Coordinator's records, and this is the branch `records`" % name)
     else:
         report.note("check 5: this checkout is neither a task's branch nor `records`, so no brief limits its files")
 
@@ -565,6 +578,8 @@ def check_links(project, report):
             match = re.fullmatch(r"(S\d+-[TV]\d+) ([a-z]+-\d+\.md|brief(?:-\d+)?\.md)", entry)
             if match:
                 target = project.root / tasks / match.group(1) / match.group(2)
+            elif entry.startswith(("/", "~")):
+                target = None  # a file outside the repository, such as a source kept out of git: named, not resolved
             elif " " not in entry and "/" in entry:
                 target = project.root / entry
             elif re.fullmatch(r"[a-z]+(-\d+)?\.md", entry):
@@ -685,7 +700,8 @@ def check_decisions(project, report, closing):
             report.note("check 10: %d entries await the author's mark at the close of the stage: %s"
                         % (len(waiting), ", ".join(waiting)))
     path = folder_of(project, "delegations")
-    before = teamlib.show(project.root, project.pmap.default_ref(), project.pmap.path("delegations")) if path is not None else None
+    ref = branch_point(project) or project.pmap.default_ref()  # as check 4: what the default branch gained since is not this branch's
+    before = teamlib.show(project.root, ref, project.pmap.path("delegations")) if path is not None else None
     if before is not None:
         now = teamlib.delegations(read(path)) if path.is_file() else {}
         for number, old in teamlib.delegations(before).items():
@@ -716,7 +732,7 @@ def check_lessons(project, report):
         log_ids = {entry["id"] for entry in teamlib.log_entries(read(log))}
     reserved = [pattern for patterns in project.pmap.reserved.values() for pattern in patterns]
     seen = {}
-    ref = project.pmap.default_ref()
+    ref = branch_point(project) or project.pmap.default_ref()  # as check 4: what the default branch gained since is not this branch's
     for path in sorted(folder.glob("*.md")):
         relative = teamlib.relative(path, project.root)
         entries = teamlib.lessons(read(path))

@@ -2,6 +2,15 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.1.6, 29 Nov 2026
+
+Requests TR-10, TR-11 and TR-13 of the fixture experiment (issues 23, 24 and 27; D-25), and the first part of the protection design (D-24, decided by the author).
+
+- Fix: check 7 does not resolve an input that is a full path outside the repository, such as a source that may not be copied into git. It passed on the author's machine and failed on GitHub's runner. The records' form says how such an input is named: by its full path, with its checksum in the body.
+- Fix: check 5 on the branch `records` allows what the write guard allows the Coordinator: the plan and its translations, and new copies in the archive. A plan change that the author decided, applied by the Coordinator, no longer fails `team-check`; its pull request stays reserved.
+- Fix: checks 4, 10 and 11 judge the logs, the archive, the delegations and the lessons from where the branch left the default branch, not from its tip. A task whose review passed no longer fails `team-check` when a records pull request merges meanwhile; such a branch may take no push.
+- The write guard refuses `.claude/settings.json` and `.claude/settings.local.json` to every session: the settings carry the team's hooks.
+
 ## 0.1.5, 28 Nov 2026
 
 Corrections from stage 1 of the trial (requests TR-7 to TR-9 of the fixture experiment, issues 19 to 21; D-22, D-23).

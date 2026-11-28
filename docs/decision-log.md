@@ -500,3 +500,60 @@ Not taken:  for TR-8, passing check 6 when the commits the branch lacks touch no
 Evidence:   tests/tools/test_check_task.py, the tests of check 6 (the first fails on v0.1.4);
             tests/hooks/test_write_guard.py, the tests of the plan and the archive
 ```
+
+```
+D-24 · 2026-11-29 · protection: the design of docs/protection.md is accepted, to be tried before it is built; the write guard refuses the settings now · class 3 · decided by the author
+Trigger:    on the first day of the trial about half of the faults came from the sandbox of D-15
+            (issues 13 and 18; D-18 to D-20). The author: "I think it overly restricts the agent
+            team's network access. It's very common for different roles to look up papers, data,
+            posts, and so on during the experiment, and many of them do it through the shell. And I
+            definitely don't have the time to approve them one by one"; and: "The key thing is that
+            we need to review the sandbox design and how, within reasonable boundaries, we protect
+            the necessary files or the workspace state". On 28 Nov the author first chose to switch
+            the sandbox off by default; the fixture experiment switched it off as a stopgap (its
+            pull request 12), and that default was drafted but never released. The maintainer then
+            drafted docs/protection.md, which keeps the sandbox on with the role's own worktree as
+            its boundary, and tried it in real sessions started from the command line
+Decision:   by the author, 29 Nov 2026: in the trial's session, "Accept all four"; and to the
+            maintainer's "Which should the team ship?": "protection.md, tested first
+            (Recommended)". The four decisions of its Section 9 are taken as proposed: the sandbox is on by
+            default, its boundary the role's own worktree; shell commands reach every web host;
+            nine `git` commands run outside the sandbox (`merge`, `pull`, `switch`, `checkout`,
+            `restore`, `reset`, `push`, `branch`, `worktree`); a refused command is not retried
+            outside it. Before the release that builds it, the points its tests did not reach are
+            tried: sessions started from the desktop app, and subagents. The document lands with
+            that release. Its first part ships at once: the write guard refuses
+            `.claude/settings.json` and `.claude/settings.local.json` to every session, since the
+            settings carry the team's hooks
+Not taken:  the sandbox off by default, the author's first choice of 28 Nov: nothing would then stop
+            a shell command from reading a sealed path or writing outside the project. Building the
+            design at once, with the untried points left as known limits
+Evidence:   tests/hooks/test_write_guard.py, the test of the settings files
+```
+
+```
+D-25 · 2026-11-29 · requests TR-11 and TR-13 of the fixture experiment · class 2 · decided by the maintainer, under D-17
+Trigger:    TR-11 (issue 24): since 0.1.5 the Coordinator applies a plan change on `records`, writing
+            the plan, its translation and their copies in the archive, which the write guard allows
+            (D-23). Check 5 on `records` allowed only the Coordinator's `writes` and the tasks
+            folder, so it failed once for each of those files, locally and in CI, and the reserved
+            pull request of a plan change could not pass `team-check`. TR-13 (issue 27): check 4 compared the
+            logs and the archive with the tip of the default branch, and CI checks out the pull
+            request's head. A records pull request that merged while a task was in review made the
+            task's unchanged log read as "rewritten", and no push may follow a pass, so the task's
+            pull request could not merge
+Decision:   by the maintainer. On `records`, check 5 also allows the plan the map names and its
+            translations, and a file in the archive that the default branch does not have. A file
+            the archive already has stays refused here, as check 4 refuses it. Check 4 judges the
+            logs and the archive from where the branch left the default branch, their merge base,
+            as check 6 judges a hand-over by the default branch of its time (D-23). Checks 10 and
+            11 compared the delegations and the lessons with the tip in the same way, and a records
+            pull request adds both; they are judged from the merge base too
+Not taken:  for TR-11, the plan and the archive in the Coordinator's `writes` of the template: a
+            project's map is the project's, so existing projects would need the author to edit theirs
+            (as for D-23). For TR-13, checking out GitHub's merge of the pull request in CI: the
+            gate and check 8 of the task read the head, which the Reviewer's pass names
+Evidence:   tests/tools/test_check_task.py and tests/tools/test_check_workflow.py, the tests of a plan
+            change on `records`, and of a log, a delegation and a lesson that the default branch
+            gained during a review, locally and under `--ci` (each fails on v0.1.5)
+```

@@ -278,3 +278,12 @@ def test_no_other_role_writes_the_plan_but_each_archives_what_it_supersedes(task
     assert allowed(edit(task, "archive/2026-12-01_note-1.md", tool="Write", cwd=task.tree))
     task.write("archive/2026-12-01_e0.toml", "seed = 0\n", task.tree)
     assert refused(edit(task, "archive/2026-12-01_e0.toml", cwd=task.tree))
+
+
+# --- D-24: the settings carry the team's hooks, so no session edits them ---
+
+@pytest.mark.parametrize("path", [".claude/settings.json", ".claude/settings.local.json"])
+def test_no_session_edits_claude_code_s_settings_of_the_project(project, path):
+    assert refused(edit(project, path, tool="Write"), "the team's hooks among them")
+    as_role(project, "coordinator", "records")
+    assert refused(edit(project, path), "Only the author changes it")

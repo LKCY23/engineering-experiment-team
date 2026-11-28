@@ -116,6 +116,21 @@ def test_5_on_the_branch_records_only_the_coordinator_s_records_change(project):
     assert "src/model.py is not one of the Coordinator's records, and this is the branch `records`" in output
 
 
+def test_5_on_the_branch_records_the_plan_change_that_the_coordinator_applies(project):
+    """Issue 24 (request TR-11): check 5 allows on `records` what the write guard allows the Coordinator."""
+    tree = project.worktree("records", "records")
+    plan = project.read("plan/research-plan.md")
+    project.write("archive/2026-12-01_research-plan-1.0.md", plan, tree)
+    project.write("archive/2026-12-01_research-plan-1.0_ZH.md", "The translation of plan 1.0.\n", tree)
+    project.write("plan/research-plan.md", plan + "\nA change that the author decided.\n", tree)
+    project.write("plan/research-plan_ZH.md", "The translation of plan 1.1.\n", tree)
+    code, output, _ = check(project, cwd=tree)
+    assert 5 not in failed(output), output
+    project.write("plan/notes.md", "Not the plan.\n", tree)
+    code, output, _ = check(project, cwd=tree)
+    only(output, 5)
+    assert "plan/notes.md is not one of the Coordinator's records" in output
+
 def test_5_a_detached_checkout_of_a_task_s_branch_is_read_as_that_branch(project):
     tree = handed_over(project)
     project.git("push", "-q", cwd=tree)
@@ -339,6 +354,24 @@ def test_3_a_second_brief_is_how_a_brief_changes(project):
     code, output, _ = task_check(project, tree)
     assert code == 0, output
 
+
+def test_project_4_what_the_default_branch_gained_after_the_branch_left_it_is_not_the_branch_s_change(project):
+    """Request TR-13 of the fixture experiment: a records pull request merged while a task was in review. The task's
+    branch may take no push after its pass, so checks 4, 10 and 11 judge it from where it left the default branch."""
+    tree = handed_over(project)
+    project.write("plan/decision-log.md", project.read("plan/decision-log.md") + "\nA later entry.\n")
+    project.write("archive/2026-12-01_e0.toml", "seed = 0\n")
+    project.write("team/delegations.md", project.read("team/delegations.md") + _sound.DELEGATION)
+    lessons = "team/lessons/reviewer.md"
+    project.write(lessons, _sound.under(project.read(lessons), "## In effect", _sound.LESSON))
+    project.commit("Records: an entry, a delegation and a lesson, merged while the task was in review")
+    project.git("push", "-q", "origin", "main")
+    project.git("fetch", "-q", "origin", cwd=tree)
+    code, output, _ = check(project, cwd=tree)
+    assert not {4, 10, 11} & set(failed(output)), output
+    project.write("plan/decision-log.md", "Rewritten.\n", tree)
+    code, output, _ = check(project, cwd=tree)
+    assert "plan/decision-log.md was rewritten" in output
 
 def test_4_a_report_without_an_inner_check_and_a_review_without_a_report(project):
     project.add_task("S1-T2")

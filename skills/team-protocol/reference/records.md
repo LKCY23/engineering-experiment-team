@@ -37,7 +37,7 @@ ai-drafted: true
 | `id` | The id of the task, the stage or the item the file belongs to |
 | `role` | The role that wrote it |
 | `status` | `draft`, `submitted`, `checked`, `accepted` or `superseded` |
-| `inputs` | The files it rests on, each with its commit, and the run ids |
+| `inputs` | The files it rests on, each with its commit, and the run ids. A file kept outside the repository, such as a source that may not be copied into git, is named by its full path, beginning with `/` or `~`, with its checksum in the body; it is named, not checked |
 | `supersedes` | The id of what this replaces, when it replaces something |
 | `ai-drafted` | `true` |
 
