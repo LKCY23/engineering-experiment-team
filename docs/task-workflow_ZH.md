@@ -77,9 +77,9 @@ git 只允许一个分支在一个工作树中被检出。因此审查者在分�
 | 5 | 负责人 | 用 `role.py set` 设定自己的角色，这同时把它的经验交给它。获取远端更新。从默认分支的最新提交切出分支。把任务书保存为 `brief.md` 并单独提交。推送，并以草稿形式打开拉取请求 | in progress |
 | 6 | 负责人 | 完成工作，每个提交都以任务编号开头 | in progress |
 | 7 | 负责人 | 如果默认分支有了新提交，把它合并进来。运行内部检查并提交 `inner-<n>.md`。修复它发现的问题 | in progress |
-| 8 | 负责人 | 撰写 `report-<n>.md`。运行 `team check`。推送。如果拉取请求仍是草稿，就把它标为就绪。告知协调者 | handed over |
+| 8 | 负责人 | 撰写 `report-<n>.md`。刷新拉取请求的正文。运行 `team check`。推送。如果拉取请求仍是草稿，就把它标为就绪。告知协调者 | handed over |
 | 9 | 协调者 | 把审查请求发给审查者的会话：任务编号、分支和工作的种类 | in review |
-| 10 | 审查者 | 用 `role.py set` 设定自己的角色。获取远端更新，对最新提交做分离检出。加载该种工作的配置。做外部检查。提交 `review-<n>.md`，把它推送到任务分支，并把结论告知协调者 | changes requested，或 passed |
+| 10 | 审查者 | 用 `role.py set` 设定自己的角色。获取远端更新，对最新提交做分离检出。加载该种工作的配置。做外部检查。提交 `review-<n>.md`，刷新拉取请求的正文，把这份审查推送到任务分支，并把结论告知协调者 | changes requested，或 passed |
 | 11 | 负责人，结论为"要求修改"时 | 拉取。回应每一项发现。下一轮从第 6 步开始。最多三轮 | in progress |
 | 12 | 协调者，结论为"通过"时 | 按第 13.5 节处理：不保留的，开启自动合并；保留的，把拉取请求放进给作者的清单，并附上它所依据的日志条目 | passed |
 | 13 | GitHub，或作者 | 合并：不保留的拉取请求由 GitHub 合并，保留的由作者合并（第 13.4 节） | merged |
@@ -105,7 +105,7 @@ git 只允许一个分支在一个工作树中被检出。因此审查者在分�
 |---|---|
 | 草稿与就绪 | 拉取请求在第一次推送时以草稿形式打开。负责人在任务结束时的第一次交接时把它标为就绪，此后各轮一直保持就绪。在任务书写明的更早交接点，它仍是草稿。GitHub 不能合并草稿，因此未完成的工作不会被误合并 |
 | 提交 | 每条提交信息都以任务编号开头 |
-| 正文是生成的，不是手打的 | `python3 .claude/team/check.py --task S1-T3 --pr-body` 根据任务书、各份记录和最近一次检查写出正文。负责人在每次交接时刷新它，审查者在每次审查之后刷新它 |
+| 正文是生成的，不是手打的 | `python3 .claude/team/check.py --task S1-T3 --pr-body` 根据任务书、各份记录和最近一次检查写出正文。负责人在每次交接时刷新它，审查者在每次审查之后刷新它。两者都在推送之前刷新，这样 GitHub 针对这次推送运行的检查读到的就是与之对应的正文 |
 | "通过"要写明提交 | 审查意见写明它审查的是哪个提交。通过之后任何人都不再推送，因此被合并的正是那个状态 |
 | 合并 | 压缩合并：每项任务在默认分支上是一个提交，以任务编号为标题。仓库不允许任何其他合并方式。各个单独的提交保留在拉取请求里。由谁合并、何时合并：见第 13 节 |
 
@@ -353,13 +353,13 @@ R3 也以路径清单的形式保存：冻结本身是一个 R1 拉取请求，�
 
 ### 13.3 CI
 
-一个工作流 `.github/workflows/team-ci.yml`，属于团队的文件。它在每次向任务分支推送时、以及每次向默认分支推送时运行。
+一个工作流 `.github/workflows/team-ci.yml`，属于团队的文件。它在拉取请求的每个事件（开启、有新推送、重新开启、标题或正文被编辑、标为就绪）上运行，也在每次向默认分支推送时运行。拉取请求由已经合并的内容来评判：各个作业从默认分支取检查工具、`reserved` 和 `ci_tests`，只有在默认分支还没有这些内容时，也就是首次部署时，才从拉取请求中取。
 
 | 作业 | 做什么 | 合并是否必需 |
 |---|---|---|
 | tests | 运行项目的 CI 测试命令，即项目映射中的 `ci_tests` | 是 |
 | team-check | 运行 `check.py --ci`。对任务的拉取请求：任务的记录齐全；最新的审查意见对它之前的那个提交写明"通过"；该审查意见之后没有任何提交；每个被改动的文件都在任务书的文件夹之内。对记录或部署的拉取请求：运行该种类的检查 | 是 |
-| reserved-gate | 列出被改动的文件，并与 `reserved` 比对；`reserved` 从默认分支读取，绝不从拉取请求读取。只要有一个匹配，就给拉取请求加上标签 `needs-author`，并在评论中写明路径和类别。它总是成功 | 否 |
+| reserved-gate | 列出被改动的文件，并与 `reserved` 比对；`reserved` 从默认分支读取，绝不从拉取请求读取。只要有一个匹配，就给拉取请求加上标签 `needs-author`，并在评论中写明路径和类别。它的命令总是成功；只有标签或评论写不进去时，这个作业才失败 | 否 |
 
 GitHub 的机器上没有许可证，也没有 git 之外的原始数据。因此 `ci_tests` 只运行两者都不需要的测试。审查者在本地的检查仍然运行全部测试，它依然是主要的检查；CI 是它背后的自动关口。
 
@@ -465,6 +465,7 @@ git push -u origin s1/t3-loaders
 python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --title "S1-T3: loaders for the two data sources" --body-file -
 # ... 工作、内部检查、报告 ...
 git merge origin/main
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit --body-file -
 python3 .claude/team/check.py --task S1-T3
 git push && gh pr ready
 ```
@@ -477,6 +478,7 @@ git switch --detach origin/s1/t3-loaders
 python3 .claude/team/role.py set reviewer S1-T3
 # ... 外部检查 ...
 git add team/tasks/S1-T3/review-1.md && git commit -m "S1-T3: review 1, changes requested"
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
 git push origin HEAD:s1/t3-loaders
 ```
 

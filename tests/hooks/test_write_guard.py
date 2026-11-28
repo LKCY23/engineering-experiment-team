@@ -1,0 +1,254 @@
+"""The write guard, which is also the managed-file guard (implementation plan, P2-3)."""
+import sys
+
+import pytest
+
+import spec
+
+sys.path.insert(0, str(spec.ROOT / "tools"))
+import teamlib  # noqa: E402
+
+
+def edit(project, path, tool="Edit", cwd=None, **fields):
+    folder = cwd or project.root
+    field = "notebook_path" if tool == "NotebookEdit" else "file_path"
+    payload = {"tool_name": tool, "tool_input": {field: str(folder / path)}}
+    payload.update(fields)
+    return project.hook("write_guard.py", payload, cwd=folder)
+
+
+def as_role(project, role, task, session="session-1", cwd=None):
+    teamlib.write_marker(cwd or project.root, session, role, task)
+
+
+@pytest.fixture
+def task(project):
+    """A code task of the Developer, started in its own worktree."""
+    project.add_task("S1-T3")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    project.tree = project.start_task("S1-T3", may_write=("src/**", "tests/**", "docs/loaders.md"))
+    return project
+
+
+def allowed(done):
+    assert done.returncode == 0, done.stderr
+    return True
+
+
+def refused(done, *said):
+    assert done.returncode == 2, "allowed, but must be refused"
+    for words in said:
+        assert words in done.stderr, done.stderr
+    return True
+
+
+# --- the rules for everyone: the managed-file guard ---
+
+MANAGED = [".claude/agents/developer.md", ".claude/skills/team-protocol/SKILL.md", ".claude/hooks/team/write_guard.py",
+           ".claude/team/check.py", ".github/workflows/team-ci.yml", "team/project.json", "team/deploy-lock.json"]
+
+
+@pytest.mark.parametrize("path", MANAGED)
+def test_nobody_edits_a_deployed_file_the_map_or_the_lock(project, path):
+    assert refused(edit(project, path)), "a session without a role"
+    as_role(project, "coordinator", "records")
+    assert refused(edit(project, path)), "a role"
+
+
+def test_the_refusal_of_a_deployed_file_says_where_a_change_goes(project):
+    assert refused(edit(project, ".claude/agents/developer.md"), "deployed files", "request to the team")
+
+
+def test_nobody_edits_a_role_marker(project):
+    teamlib.write_marker(project.root, "session-9", "developer", "S1-T3")
+    assert refused(edit(project, ".git/team-roles/session-9.json"), "role marker", "role.py set")
+    tree = project.worktree("dev", "s1/t3-x")
+    payload = {"tool_name": "Write", "tool_input": {"file_path": str(project.root / ".git/team-roles/session-9.json")}}
+    assert refused(project.hook("write_guard.py", payload, cwd=tree), "role marker"), "from another worktree too"
+
+
+def test_nobody_edits_what_the_map_guards_or_seals(project):
+    project.set_map(guarded=["team/project.json", "team/deploy-lock.json", "env/**"], sealed=["data/test/**"])
+    assert refused(edit(project, "env/requirements-lock.txt"), "guarded by the project map")
+    assert refused(edit(project, "data/test/day1.csv", tool="Write"), "sealed")
+    as_role(project, "developer", "S1-T3")
+    assert refused(edit(project, "data/test/day1.csv"), "sealed")
+
+
+def test_a_session_without_a_role_is_held_only_by_the_rules_for_everyone(project):
+    for path in ("src/model.py", "plan/decision-log.md", "team/board.md", "README.md", "team/lessons/reviewer.md"):
+        assert allowed(edit(project, path)), path
+
+
+def test_a_file_outside_any_project_of_the_team_is_none_of_the_guards_business(project, tmp_path):
+    as_role(project, "developer", "S1-T3")
+    outside = tmp_path / "elsewhere" / "notes.txt"
+    payload = {"tool_name": "Write", "tool_input": {"file_path": str(outside)}}
+    assert allowed(project.hook("write_guard.py", payload))
+
+
+# --- a role's own folders ---
+
+@pytest.mark.parametrize("role, path", [
+    ("developer", "src/loaders/align.py"), ("developer", "tests/test_align.py"),
+    ("experimenter", "configs/e1.toml"),
+    ("reviewer", "tests/checks/test_by_hand.py"), ("reviewer", "results/stage-1/AUDIT.md"),
+    ("mathematician", "math/M-004-loader/statement.md"),
+    ("librarian", "references/cards/smith2021.md"),
+    ("analyst", "results/stage-1/NOTE.md"), ("analyst", "results/stage-1/analysis/table.py"),
+    ("analyst", "results/stage-1/tables/success.csv"), ("analyst", "results/stage-1/figures/success.pdf"),
+    ("coordinator", "plan/decision-log.md"), ("coordinator", "team/board.md"),
+    ("coordinator", "team/lessons/reviewer.md"), ("coordinator", "team/requests/TR-1.md"),
+    ("coordinator", "team/changes/C-1.md"), ("coordinator", "team/delegations.md"),
+])
+def test_a_role_writes_the_folders_the_map_gives_it(project, role, path):
+    as_role(project, role, "records" if role == "coordinator" else "S1-T3")
+    assert allowed(edit(project, path, tool="Write"))
+
+
+@pytest.mark.parametrize("role, path", [
+    ("developer", "configs/e1.toml"), ("developer", "plan/decision-log.md"), ("developer", "team/board.md"),
+    ("developer", "results/stage-1/NOTE.md"), ("developer", "math/M-1/statement.md"),
+    ("experimenter", "src/model.py"), ("experimenter", "tests/test_model.py"),
+    ("reviewer", "src/model.py"), ("reviewer", "results/stage-1/NOTE.md"), ("reviewer", "configs/e1.toml"),
+    ("mathematician", "src/model.py"), ("librarian", "plan/research-plan.md"), ("librarian", "src/model.py"),
+    ("analyst", "results/stage-1/AUDIT.md"), ("analyst", "results/stage-1/raw/r-0001.json"),
+    ("analyst", "runs/r-0001.json"), ("analyst", "src/model.py"),
+    ("coordinator", "src/model.py"), ("coordinator", "configs/e1.toml"), ("coordinator", "plan/research-plan.md"),
+])
+def test_a_role_is_refused_outside_its_folders(project, role, path):
+    as_role(project, role, "records" if role == "coordinator" else "S1-T3")
+    assert refused(edit(project, path), "outside what the %s may write" % role)
+
+
+@pytest.mark.parametrize("role", ["developer", "experimenter", "reviewer", "mathematician", "librarian", "analyst"])
+def test_only_the_coordinator_writes_a_lessons_file_a_log_or_the_board(project, role):
+    as_role(project, role, "S1-T3")
+    for path in ("team/lessons/%s.md" % role, "team/lessons/all.md", "plan/decision-log.md",
+                 "plan/experiment-log.md", "team/board.md", "team/requests/TR-1.md"):
+        assert refused(edit(project, path)), path
+
+
+def test_the_refusal_names_what_the_role_may_write_and_whom_to_tell(project):
+    as_role(project, "experimenter", "S1-T5")
+    assert refused(edit(project, "src/model.py"), "configs/**", "tell the Coordinator")
+
+
+def test_every_role_may_use_its_scratch_folder(project):
+    as_role(project, "analyst", "S1-T3")
+    assert allowed(edit(project, ".scratch/trial.csv", tool="Write"))
+
+
+def test_a_notebook_is_judged_like_any_other_file(project):
+    as_role(project, "experimenter", "S1-T5")
+    assert refused(edit(project, "src/explore.ipynb", tool="NotebookEdit"))
+    as_role(project, "developer", "S1-T3", session="session-2")
+    assert allowed(edit(project, "src/explore.ipynb", tool="NotebookEdit", session_id="session-2"))
+
+
+# --- the brief's may_write ---
+
+def test_the_brief_adds_folders_for_its_owner_and_only_for_its_owner(task):
+    tree = task.tree
+    as_role(task, "developer", "S1-T3", cwd=tree)
+    assert allowed(edit(task, "docs/loaders.md", cwd=tree)), "listed under may_write"
+    assert refused(edit(task, "docs/other.md", cwd=tree)), "not listed"
+    as_role(task, "reviewer", "S1-T3", session="session-R", cwd=tree)
+    assert refused(edit(task, "docs/loaders.md", cwd=tree, session_id="session-R")), "the Reviewer edits no work"
+    as_role(task, "analyst", "S1-T3", session="session-A", cwd=tree)
+    assert refused(edit(task, "docs/loaders.md", cwd=tree, session_id="session-A")), "another role"
+
+
+def test_may_write_holds_only_for_the_task_the_session_set(task):
+    as_role(task, "developer", "S1-T9", cwd=task.tree)
+    assert refused(edit(task, "docs/loaders.md", cwd=task.tree))
+
+
+def test_a_changed_brief_is_the_one_that_counts(task):
+    tree = task.tree
+    as_role(task, "developer", "S1-T3", cwd=tree)
+    task.write("team/tasks/S1-T3/brief-2.md", task.brief("S1-T3", may_write=("src/**",)), tree)
+    assert refused(edit(task, "docs/loaders.md", cwd=tree))
+
+
+# --- the task folder ---
+
+def test_the_owner_writes_the_brief_the_inner_checks_and_the_reports_of_its_task(task):
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    for name in ("brief.md", "brief-2.md", "inner-1.md", "report-1.md", "report-3.md"):
+        assert allowed(edit(task, "team/tasks/S1-T3/" + name, tool="Write", cwd=task.tree)), name
+
+
+def test_the_owner_never_writes_a_review_and_the_reviewer_writes_nothing_else(task):
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    assert refused(edit(task, "team/tasks/S1-T3/review-1.md", cwd=task.tree), "the Reviewer writes the reviews")
+    as_role(task, "reviewer", "S1-T3", session="session-R", cwd=task.tree)
+    assert allowed(edit(task, "team/tasks/S1-T3/review-1.md", tool="Write", cwd=task.tree, session_id="session-R"))
+    for name in ("brief.md", "inner-1.md", "report-1.md"):
+        assert refused(edit(task, "team/tasks/S1-T3/" + name, cwd=task.tree, session_id="session-R")), name
+
+
+def test_a_role_writes_only_in_the_folder_of_its_own_task(task):
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    assert refused(edit(task, "team/tasks/S1-T4/report-1.md", cwd=task.tree))
+    as_role(task, "reviewer", "S1-T3", session="session-R", cwd=task.tree)
+    assert refused(edit(task, "team/tasks/S1-T4/review-1.md", cwd=task.tree, session_id="session-R"))
+    assert refused(edit(task, "team/tasks/S1-T3/notes/extra.md", cwd=task.tree, session_id="session-R"))
+
+
+def test_the_coordinator_keeps_the_records_of_a_dropped_task(task):
+    as_role(task, "coordinator", "records", session="session-C")
+    assert allowed(edit(task, "team/tasks/S1-T3/dropped.md", tool="Write", session_id="session-C"))
+
+
+# --- who the caller is ---
+
+def test_a_worker_has_the_role_of_its_type_and_the_task_of_its_session(task):
+    tree = task.tree
+    as_role(task, "developer", "S1-T3", cwd=tree)
+    worker = {"agent_id": "agent-1", "agent_type": "developer"}
+    assert allowed(edit(task, "src/model.py", cwd=tree, **worker))
+    assert allowed(edit(task, "docs/loaders.md", cwd=tree, **worker))
+    assert refused(edit(task, "configs/e1.toml", cwd=tree, **worker))
+
+
+def test_a_worker_of_a_built_in_kind_has_the_role_of_its_session(task):
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    assert refused(edit(task, "configs/e1.toml", cwd=task.tree, agent_id="agent-2", agent_type="general-purpose"))
+
+
+def test_a_worker_of_a_role_is_held_even_when_its_session_set_no_role(project):
+    assert refused(edit(project, "src/model.py", agent_id="agent-3", agent_type="reviewer"))
+    assert allowed(edit(project, "tests/checks/test_x.py", tool="Write", agent_id="agent-3", agent_type="reviewer"))
+
+
+def test_two_sessions_in_one_folder_are_judged_each_by_its_own_role(project):
+    as_role(project, "experimenter", "S1-T5", session="session-E")
+    assert refused(edit(project, "src/model.py", session_id="session-E"))
+    assert allowed(edit(project, "src/model.py", session_id="the-authors-session")), \
+        "the author's session in the same folder is not the Experimenter"
+
+
+# --- when the guard cannot decide ---
+
+def test_a_call_without_a_file_is_refused(project):
+    assert refused(project.hook("write_guard.py", {"tool_name": "Edit", "tool_input": {}}), "names no file")
+
+
+def test_a_broken_project_map_refuses_and_says_why(project):
+    project.write("team/project.json", "{ not json")
+    as_role(project, "developer", "S1-T3")
+    assert refused(edit(project, "src/model.py"), "could not decide", "not valid JSON")
+
+
+def test_a_relative_path_is_read_from_the_sessions_folder(project):
+    as_role(project, "experimenter", "S1-T5")
+    payload = {"tool_name": "Edit", "tool_input": {"file_path": "src/model.py"}}
+    assert refused(project.hook("write_guard.py", payload))
+
+
+def test_the_deployed_copy_works_from_where_deployment_puts_it(project):
+    as_role(project, "experimenter", "S1-T5")
+    payload = {"tool_name": "Edit", "tool_input": {"file_path": str(project.root / "src/model.py")}}
+    assert refused(project.hook("write_guard.py", payload, deployed=True), "outside what the experimenter may write")

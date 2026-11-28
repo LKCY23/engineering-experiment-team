@@ -36,7 +36,7 @@ Run by the Coordinator, with every role doing its part. A stage is not closed wh
 
 | # | Step |
 |---|---|
-| 1 | The Coordinator writes the log entry with the author's marks and decisions, in the author's words |
+| 1 | The Coordinator writes the log entry with the author's marks and decisions, in the author's words. `python3 .claude/team/check.py --closing` then confirms that no class 2 entry and no delegated choice is left unmarked |
 | 2 | The statuses change: lessons to active or rejected, requests to approved or withheld, the note to accepted |
 | 3 | Approved requests are filed in the team repository, one issue each |
 | 4 | The records pull request merges. The stage is closed on the board |

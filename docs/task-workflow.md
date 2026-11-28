@@ -77,9 +77,9 @@ The board repeats the holder for the reader. The folder is what counts.
 | 5 | Owner | Sets its role with `role.py set`, which also gives it its lessons. Fetches. Cuts the branch from the tip of the default branch. Saves the brief as `brief.md` and commits it alone. Pushes, and opens the pull request as a draft | in progress |
 | 6 | Owner | Does the work, in commits that begin with the task id | in progress |
 | 7 | Owner | Merges the default branch in, if it has moved. Runs the inner check and commits `inner-<n>.md`. Fixes what it found | in progress |
-| 8 | Owner | Writes `report-<n>.md`. Runs `team check`. Pushes. Marks the pull request ready if it is still a draft. Tells the Coordinator | handed over |
+| 8 | Owner | Writes `report-<n>.md`. Refreshes the pull request's body. Runs `team check`. Pushes. Marks the pull request ready if it is still a draft. Tells the Coordinator | handed over |
 | 9 | Coordinator | Sends the review request to the Reviewer's session: the task id, the branch and the kind of work | in review |
-| 10 | Reviewer | Sets its role with `role.py set`. Fetches, and checks out the tip, detached. Loads the configuration for the kind of work. Does the outer check. Commits `review-<n>.md`, pushes it to the task's branch, and tells the Coordinator the verdict | changes requested, or passed |
+| 10 | Reviewer | Sets its role with `role.py set`. Fetches, and checks out the tip, detached. Loads the configuration for the kind of work. Does the outer check. Commits `review-<n>.md`, refreshes the pull request's body, pushes the review to the task's branch, and tells the Coordinator the verdict | changes requested, or passed |
 | 11 | Owner, on "changes requested" | Pulls. Answers every finding. The next round starts at step 6. There are at most three rounds | in progress |
 | 12 | Coordinator, on "pass" | As in Section 13.5: not reserved, switches on auto-merge; reserved, puts the pull request on the author's list, with the log entries it rests on | passed |
 | 13 | GitHub, or the author | Merges: GitHub for a pull request that is not reserved, the author for one that is (Section 13.4) | merged |
@@ -105,7 +105,7 @@ Rules for a task's pull request:
 |---|---|
 | Draft and ready | The pull request is opened as a draft at the first push. The owner marks it ready at the first hand-over at the end of the task, and it stays ready through any later rounds. At an earlier hand-over point named in the brief it stays a draft. GitHub cannot merge a draft, so unfinished work cannot be merged by mistake |
 | Commits | Each message begins with the task id |
-| The body is produced, not typed | `python3 .claude/team/check.py --task S1-T3 --pr-body` writes it from the brief, the records and the last check. The owner refreshes it at every hand-over, and the Reviewer after every review |
+| The body is produced, not typed | `python3 .claude/team/check.py --task S1-T3 --pr-body` writes it from the brief, the records and the last check. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
 | A pass names its commit | The review states the commit it reviewed. After a pass nobody pushes, so exactly that state is merged |
 | Merge | A squash merge: one commit per task on the default branch, titled with the task id. The repository allows no other merge method. The pull request keeps the single commits. Who merges, and when: Section 13 |
 
@@ -353,13 +353,13 @@ Not reserved, and so merged automatically: code and tests outside these paths, c
 
 ### 13.3 CI
 
-One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs on every push to a task's branch and on every push to the default branch.
+One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs on every event of a pull request (opened, pushed to, reopened, its title or body edited, marked ready) and on every push to the default branch. A pull request is judged by what is already merged: the jobs take the check tool, `reserved` and `ci_tests` from the default branch, and from the pull request only while the default branch has none, which is the first deployment.
 
 | Job | What it does | Required for the merge |
 |---|---|---|
 | tests | Runs the project's CI test command, `ci_tests` in the project map | Yes |
 | team-check | Runs `check.py --ci`. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind | Yes |
-| reserved-gate | Lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. It always succeeds | No |
+| reserved-gate | Lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Its command always succeeds; the job fails only when the label or the comment could not be written | No |
 
 GitHub's machines have no licences and none of the raw data that git does not hold. So `ci_tests` runs only the tests that need neither. The Reviewer's local check still runs every test and remains the main check; CI is the automatic gate behind it.
 
@@ -465,6 +465,7 @@ git push -u origin s1/t3-loaders
 python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --title "S1-T3: loaders for the two data sources" --body-file -
 # ... the work, the inner check, the report ...
 git merge origin/main
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit --body-file -
 python3 .claude/team/check.py --task S1-T3
 git push && gh pr ready
 ```
@@ -477,6 +478,7 @@ git switch --detach origin/s1/t3-loaders
 python3 .claude/team/role.py set reviewer S1-T3
 # ... the outer check ...
 git add team/tasks/S1-T3/review-1.md && git commit -m "S1-T3: review 1, changes requested"
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
 git push origin HEAD:s1/t3-loaders
 ```
 

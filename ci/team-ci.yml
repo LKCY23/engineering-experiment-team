@@ -1,0 +1,102 @@
+# The CI workflow of the Engineering Experiment Team (task workflow, Section 13.3).
+# One of the team's files: the deployment script installs it as .github/workflows/team-ci.yml,
+# and nobody edits it in a project. The default branch requires the checks `tests` and `team-check`.
+# The check tool needs Python 3.12 or later and says so if the runner's `python3` is older.
+name: team-ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+
+# A newer event for the same pull request or branch replaces the run of an older one.
+concurrency:
+  group: team-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+jobs:
+  tests:
+    name: tests
+    if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Run the project's CI tests
+        run: |
+          # The command is `ci_tests` of the project map, as the default branch has it.
+          map="$(git show "origin/$DEFAULT_BRANCH:team/project.json" 2>/dev/null || cat team/project.json)"
+          command="$(printf '%s' "$map" | python3 -c "import json, sys; print(json.load(sys.stdin)['ci_tests'])")"
+          if [ -z "$command" ] || [ "$command" = "TODO" ]; then
+            echo "The project map names no CI test command in ci_tests." >&2
+            exit 1
+          fi
+          echo "ci_tests: $command"
+          bash -euo pipefail -c "$command"
+
+  team-check:
+    name: team-check
+    if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Take the check tool from the default branch
+        run: |
+          # A pull request is checked by the tool that is already merged, not by its own copy.
+          # Only the first deployment has no merged copy yet.
+          mkdir -p "$RUNNER_TEMP/team"
+          for name in check.py teamlib.py; do
+            git show "origin/$DEFAULT_BRANCH:.claude/team/$name" > "$RUNNER_TEMP/team/$name" 2>/dev/null \
+              || cp ".claude/team/$name" "$RUNNER_TEMP/team/$name"
+          done
+      - name: team check
+        run: python3 "$RUNNER_TEMP/team/check.py" --ci
+
+  reserved-gate:
+    name: reserved-gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Take the check tool from the default branch
+        run: |
+          mkdir -p "$RUNNER_TEMP/team"
+          for name in check.py teamlib.py; do
+            git show "origin/$DEFAULT_BRANCH:.claude/team/$name" > "$RUNNER_TEMP/team/$name" 2>/dev/null \
+              || cp ".claude/team/$name" "$RUNNER_TEMP/team/$name"
+          done
+      - name: List the reserved paths this pull request changes
+        id: gate
+        run: python3 "$RUNNER_TEMP/team/check.py" --reserved-gate | tee "$RUNNER_TEMP/gate.md"
+      - name: Label the pull request and name the paths
+        if: steps.gate.outputs.reserved == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create needs-author --repo "$GITHUB_REPOSITORY" --color B60205 \
+            --description "Reserved: only the author merges this pull request" 2>/dev/null || true
+          gh pr edit "$NUMBER" --repo "$GITHUB_REPOSITORY" --add-label needs-author
+          # One comment for each pull request: a later push edits it.
+          gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none --body-file "$RUNNER_TEMP/gate.md"

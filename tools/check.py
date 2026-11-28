@@ -1,0 +1,1610 @@
+#!/usr/bin/env python3
+"""The check tool of the Engineering Experiment Team: `team check`.
+
+    check.py [--closing]                     the checks of the whole project; at the close of a stage, with --closing
+    check.py --task <id>                     the eight checks of one task
+    check.py --task <id> --pr-body           print the body of the task's pull request
+    check.py --ci                            the team-check job of CI
+    check.py --reserved-gate                 the reserved-gate job of CI
+    check.py --leave [--lessons-sent]        the leave check before a worktree is closed
+    check.py --launch <task id>              find and confirm the commit a run is launched at
+    check.py --reserved-merges <stage>       the stage's merges that touched a reserved path
+    check.py --lessons <role>                print the lessons in effect for a role
+    check.py --learning-report [--stage N]   the measures of learning, and the stage by role and kind of work
+    check.py --request <id> --issue-body     print the issue part of an approved request
+
+Exit codes: 0 everything passes; 2 a check fails, or the tool cannot do what was asked; 1 a wrong call.
+A failed check is named by its number in the design that lists it.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+if sys.version_info < (3, 12):
+    sys.stderr.write("[team check] this needs Python 3.12 or later, and was started with %d.%d (%s)\n"
+                     % (sys.version_info[0], sys.version_info[1], sys.executable))
+    sys.exit(2)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import argparse  # noqa: E402
+import json  # noqa: E402
+import re  # noqa: E402
+import subprocess  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import teamlib  # noqa: E402
+
+
+class Project:
+    """The worktree the tool was started in, with its map."""
+
+    def __init__(self, folder):
+        root = teamlib.project_root(folder)
+        if root is None:
+            raise teamlib.TeamError("this folder is not inside a project of the team: no team/project.json above it")
+        self.root = root
+        self.pmap = teamlib.ProjectMap.load(root)
+
+
+
+class Report:
+    """The outcome of a list of numbered checks."""
+
+    def __init__(self, title, checks):
+        self.title = title
+        self.checks = checks
+        self.failures = {number: [] for number, _ in checks}
+        self.notes = []
+
+    def fail(self, number, message):
+        self.failures[number].append(message)
+
+    def note(self, message):
+        self.notes.append(message)
+
+    @property
+    def passed(self):
+        return sum(1 for number, _ in self.checks if not self.failures[number])
+
+    def ok(self):
+        return self.passed == len(self.checks)
+
+    def summary(self):
+        return "%d of %d passed" % (self.passed, len(self.checks))
+
+    def render(self):
+        lines = [self.title]
+        for number, text in self.checks:
+            lines.append("  [%s] %2d  %s" % (" " if self.failures[number] else "x", number, text))
+            lines.extend("          " + message for message in self.failures[number])
+        lines.extend("  note: " + note for note in self.notes)
+        lines.append(self.summary())
+        return "\n".join(lines) + "\n"
+
+
+def folder_of(project, key):
+    """The folder or file of a kind of record, or None where the map names none."""
+    try:
+        return project.root / project.pmap.path(key)
+    except teamlib.TeamError:
+        return None
+
+
+def read(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
+def current_branch(project):
+    """The branch of this checkout; for a detached checkout, the remote branch whose tip it is; in CI, the pull request's."""
+    if os.environ.get("GITHUB_HEAD_REF"):
+        return os.environ["GITHUB_HEAD_REF"]
+    branch = teamlib.git(project.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    if branch:
+        return branch
+    prefix = "refs/remotes/" + project.pmap.remote + "/"
+    for ref in teamlib.git(project.root, "for-each-ref", "--points-at", "HEAD", "--format=%(refname)", prefix,
+                           check=False).split("\n"):
+        name = ref[len(prefix):]
+        if ref.startswith(prefix) and name not in ("HEAD", project.pmap.default_branch):
+            return name
+    return ""
+
+
+def changed_files(project):
+    """The files this checkout changed against the default branch, uncommitted and new files included."""
+    base = teamlib.git(project.root, "merge-base", project.pmap.default_ref(), "HEAD", check=False)
+    if not base:
+        return []
+    names = set(teamlib.git(project.root, "diff", "--name-only", base).split("\n"))
+    names |= set(teamlib.git(project.root, "ls-files", "--others", "--exclude-standard").split("\n"))
+    return sorted(name for name in names if name)
+
+
+def task_ids(project):
+    folder = folder_of(project, "tasks")
+    if folder is None or not folder.is_dir():
+        return []
+    return sorted(path.name for path in folder.iterdir() if path.is_dir() and teamlib.TASK_ID.fullmatch(path.name))
+
+
+def task(project, task_id):
+    return teamlib.Task.in_worktree(project.root, project.pmap, task_id)
+
+
+# ---------------------------------------------------------------------------
+# headers
+
+
+COMMON = ("type", "id", "role", "date", "status", "inputs", "ai-drafted")
+EXTRA = {
+    "brief": ("title", "owner", "kind", "stage", "branch", "plan", "may_write"),
+    "inner": ("round",), "report": ("round",), "review": ("round", "verdict", "commit"), "audit": ("verdict",),
+}
+OWN_HEADER = {
+    "request": ("type", "id", "kind", "status", "source", "team_version", "issue"),
+    "lessons": ("type", "role", "updated"),
+}
+REQUEST_STATUSES = ("drafted", "approved", "withheld", "filed", "released", "declined")
+REQUEST_KINDS = ("lesson", "fault", "improvement")
+
+
+def record_files(project, only_task=None):
+    """Every file a role writes with a header: (path, the type its place calls for, the id its name calls for)."""
+    found = []
+    root = project.root
+    for task_id in task_ids(project):
+        if only_task and task_id != only_task:
+            continue
+        for path in sorted((folder_of(project, "tasks") / task_id).glob("*.md")):
+            match = re.fullmatch(r"(brief)(?:-\d+)?\.md|(inner|report|review)-(\d+)\.md", path.name)
+            if match:
+                found.append((path, match.group(1) or match.group(2), task_id))
+    if only_task:
+        return found
+
+    def add(key, pattern, kind, name_id):
+        folder = folder_of(project, key)
+        if folder is not None and folder.is_dir():
+            for path in sorted(folder.glob(pattern)):
+                found.append((path, kind, name_id(path)))
+
+    add("changes", "C-*.md", "change", lambda path: path.stem)
+    add("requests", "TR-*.md", "request", lambda path: path.stem)
+    add("results", "*/NOTE.md", "note", lambda path: None)
+    add("results", "*/AUDIT.md", "audit", lambda path: None)
+    add("math", "*/statement.md", "math", lambda path: None)
+    add("references", "cards/*.md", "card", lambda path: None)
+    add("references", "answers/*.md", "answer", lambda path: path.stem)
+    add("lessons", "*.md", "lessons", lambda path: None)
+    return found
+
+
+def header_problems(project, path, kind, name_id):
+    relative = teamlib.relative(path, project.root)
+    try:
+        header, _ = teamlib.split_record(read(path))
+    except teamlib.TeamError as error:
+        return ["%s: %s" % (relative, error)], {}
+    if not header:
+        return ["%s: no header" % relative], {}
+    problems = []
+    required = OWN_HEADER.get(kind) or COMMON + EXTRA.get(kind, ())
+    for field in required:
+        if field not in header:
+            problems.append("%s: the header has no `%s`" % (relative, field))
+    if header.get("type") != kind:
+        problems.append("%s: the type is %r, and its place calls for %r" % (relative, header.get("type"), kind))
+    if name_id and header.get("id") and header["id"] != name_id:
+        problems.append("%s: the id is %r, and its place calls for %r" % (relative, header["id"], name_id))
+    if kind not in OWN_HEADER and "status" in header and header["status"] not in teamlib.STATUSES:
+        problems.append("%s: the status %r is not one of %s" % (relative, header["status"], ", ".join(teamlib.STATUSES)))
+    if kind == "request":
+        if header.get("status") not in REQUEST_STATUSES:
+            problems.append("%s: the status %r is not one of %s" % (relative, header.get("status"), ", ".join(REQUEST_STATUSES)))
+        if header.get("kind") not in REQUEST_KINDS:
+            problems.append("%s: the kind %r is not one of %s" % (relative, header.get("kind"), ", ".join(REQUEST_KINDS)))
+        if header.get("status") in ("filed", "released", "declined") and not header.get("issue"):
+            problems.append("%s: the status is %r, but no issue number is given" % (relative, header.get("status")))
+    if kind == "brief":
+        if header.get("kind") not in teamlib.KINDS:
+            problems.append("%s: the kind %r is not one of %s" % (relative, header.get("kind"), ", ".join(teamlib.KINDS)))
+        if header.get("owner") not in teamlib.ROLES:
+            problems.append("%s: the owner %r is not a role" % (relative, header.get("owner")))
+        if "may_write" in header and not isinstance(header["may_write"], list):
+            problems.append("%s: `may_write` is not a list in square brackets" % relative)
+    if kind in ("inner", "report", "review"):
+        number = int(re.search(r"-(\d+)\.md$", path.name).group(1))
+        if header.get("round") != number:
+            problems.append("%s: the round is %r, and its name calls for %d" % (relative, header.get("round"), number))
+    if kind in ("review", "audit") and "verdict" in header and header["verdict"] not in teamlib.VERDICTS:
+        problems.append("%s: the verdict %r is not one of %s" % (relative, header["verdict"], ", ".join(teamlib.VERDICTS)))
+    if kind not in OWN_HEADER and header.get("ai-drafted") is not True:
+        problems.append("%s: `ai-drafted` is not true" % relative)
+    return problems, header
+
+
+def check_headers(project, report, number, only_task=None, unique=True):
+    seen = {}
+    issues = {}
+    log = folder_of(project, "decision_log")
+    log_text = read(log) if log is not None and log.is_file() else ""
+    for path, kind, name_id in record_files(project, only_task):
+        problems, header = header_problems(project, path, kind, name_id)
+        for problem in problems:
+            report.fail(number, problem)
+        if kind == "request" and header.get("status") in ("approved", "filed", "released", "declined"):
+            # the author's approval is a log entry that names the request
+            if not re.search(r"\b%s\b" % re.escape(str(header.get("id"))), log_text):
+                report.fail(number, "%s: the status is %r, but no entry of the decision log names %s"
+                            % (teamlib.relative(path, project.root), header["status"], header.get("id")))
+        if kind == "request" and header.get("issue"):
+            if header["issue"] in issues:
+                report.fail(number, "the requests %s and %s share the issue %s"
+                            % (issues[header["issue"]], header.get("id"), header["issue"]))
+            issues[header["issue"]] = header.get("id")
+        if unique and kind in ("change", "request", "answer", "card", "math", "note", "audit") and header.get("id"):
+            key = (kind, header["id"])
+            if key in seen:
+                report.fail(number, "the id %s is used by two %s records: %s and %s"
+                            % (header["id"], kind, seen[key], teamlib.relative(path, project.root)))
+            seen[key] = teamlib.relative(path, project.root)
+
+
+# ---------------------------------------------------------------------------
+# the checks of the checking protocol, on one task folder
+
+
+def commit_that_added(project, path):
+    """The commit that first added a file, or None while it is not committed."""
+    log = teamlib.git(project.root, "log", "--diff-filter=A", "--format=%H", "--", path, check=False)
+    commits = [line for line in log.split("\n") if line]
+    return commits[-1] if commits else None
+
+
+def comes_before(project, first, second):
+    """Whether one commit comes before another.
+
+    A task reaches the default branch as one squash commit, which adds all its records at
+    once. Their order was checked on the task's branch, before the merge, so on the default
+    branch records that arrived together count as in order.
+    """
+    if first == second:
+        return teamlib.git_ok(project.root, "merge-base", "--is-ancestor", first, project.pmap.default_ref())
+    return teamlib.git_ok(project.root, "merge-base", "--is-ancestor", first, second)
+
+
+def protocol_problems(project, task_id):
+    """What the checking protocol finds in one task folder: (number of its check 1 to 6, message)."""
+    found = []
+    this = task(project, task_id)
+    folder = project.pmap.path("tasks") + "/" + task_id + "/"
+    for number in this.rounds("report"):
+        inner_name, report_name = "inner-%d.md" % number, "report-%d.md" % number
+        if number not in this.rounds("inner"):
+            found.append((1, "%s: report-%d.md has no inner-%d.md" % (task_id, number, number)))
+            continue
+        inner_commit = commit_that_added(project, folder + inner_name)
+        report_commit = commit_that_added(project, folder + report_name)
+        if inner_commit and report_commit and not comes_before(project, inner_commit, report_commit):
+            found.append((1, "%s: inner-%d.md was not committed before report-%d.md" % (task_id, number, number)))
+        _, report_body = this.record(report_name)
+        parts = teamlib.labelled(report_body)
+        answered = {finding: said for _, finding, said in teamlib.answers(parts.get("Inner check", ""))}
+        for finding in teamlib.findings(this.record(inner_name)[1]):
+            said = answered.get(finding["id"], "")
+            if not (said.startswith("fixed") or said.startswith("open")):
+                found.append((2, "%s: the finding %s of inner-%d.md is neither fixed nor open in report-%d.md"
+                              % (task_id, finding["id"], number, number)))
+        if number > 1 and (number - 1) in this.rounds("review"):
+            answered = {finding: said for _, finding, said in teamlib.answers(parts.get("Review %d" % (number - 1), ""))}
+            for finding in teamlib.findings(this.record("review-%d.md" % (number - 1))[1]):
+                if finding["id"] not in answered:
+                    found.append((3, "%s: the finding %s of review-%d.md is not answered in report-%d.md"
+                                  % (task_id, finding["id"], number - 1, number)))
+    for number in this.rounds("review"):
+        _, body = this.record("review-%d.md" % number)
+        for source, finding, said in teamlib.answers(teamlib.labelled(body).get("Earlier findings", "")):
+            if said.startswith("withdrawn") and not said[len("withdrawn"):].strip(" :"):
+                found.append((5, "%s: review-%d.md withdraws %s %s without naming its evidence"
+                              % (task_id, number, source or "", finding)))
+    if this.last_round() > teamlib.MAX_ROUNDS:
+        found.append((6, "%s: %d rounds, and there are at most %d" % (task_id, this.last_round(), teamlib.MAX_ROUNDS)))
+    return found
+
+
+PASSED_STATES = ("passed", "merged", "closed")
+BOARD_STATES = ("proposed", "approved", "in progress", "handed over", "in review", "changes requested",
+                "passed", "merged", "closed", "blocked", "dropped")
+
+
+def has_pass(this):
+    return any(this.verdict(number) == "pass" for number in this.rounds("review"))
+
+
+# ---------------------------------------------------------------------------
+# team check: the checks of the whole project (docs/DESIGN.md, Section 8)
+
+TEAM_CHECKS = [
+    (1, "Every role-written file has a complete header, and its id is unique"),
+    (2, "Every task on the board has its folder, and the folder's state agrees with the board"),
+    (3, "No task is \"passed\" without a verdict, and no stage note is \"accepted\" without an audit"),
+    (4, "Against the default branch: logs only gained lines at the end, and nothing under `archive/` changed"),
+    (5, "Against the default branch: every changed file lies inside the brief's `may_write` list and the role's folders"),
+    (6, "Every table and figure has a provenance file naming its script, the script's commit and the run ids, and those runs exist"),
+    (7, "Every link from a brief, a note or a card to another record resolves"),
+    (8, "The deployed files equal the lock"),
+    (9, "The six checks of the checking protocol, listed in its Section 8"),
+    (10, "The four checks of the decision-rights document, listed in its Section 8"),
+    (11, "Every lessons file holds at most 20 entries in effect, each with all its fields, a unique id and cited events that exist (`docs/learning.md`, Section 9)"),
+]
+
+
+def board(project):
+    path = folder_of(project, "board")
+    return teamlib.board_tasks(read(path)) if path is not None and path.is_file() else {}
+
+
+def check_board(project, report):
+    for task_id, row in sorted(board(project).items()):
+        state = row.get("State", "")
+        this = task(project, task_id)
+        if state not in BOARD_STATES:
+            report.fail(2, "%s has the state %r on the board, which is not a state of a task" % (task_id, state))
+            continue
+        if state in ("merged", "closed", "dropped") and not this.exists():
+            report.fail(2, "%s is %s on the board, but has no folder under %s" % (task_id, state, project.pmap.path("tasks")))
+            continue
+        if not this.exists():
+            continue  # an open task lives on its own branch until it is merged
+        shown = this.state()
+        # The board is written on the branch `records` and reaches a task's branch only when the
+        # default branch is merged in. So the folder may be ahead of the board, never behind it.
+        if state == "dropped" and shown != "dropped":
+            report.fail(2, "%s is dropped on the board, but its folder has no dropped.md" % task_id)
+        if state in PASSED_STATES and shown != "passed":
+            report.fail(2, "%s is %s on the board, but its folder shows \"%s\"" % (task_id, state, shown))
+            report.fail(3, "%s is %s on the board without a review whose verdict is \"pass\"" % (task_id, state))
+        if state in ("handed over", "in review") and not this.rounds("report"):
+            report.fail(2, "%s is %s on the board, but its folder has no report" % (task_id, state))
+        if state == "changes requested" and not this.rounds("review"):
+            report.fail(2, "%s is \"changes requested\" on the board, but its folder has no review" % task_id)
+
+
+def check_notes(project, report):
+    results = folder_of(project, "results")
+    if results is None or not results.is_dir():
+        return
+    for note in sorted(results.glob("*/NOTE.md")):
+        header, _ = teamlib.split_record(read(note))
+        if header.get("status") != "accepted":
+            continue
+        audit = note.with_name("AUDIT.md")
+        relative = teamlib.relative(note, project.root)
+        if not audit.is_file():
+            report.fail(3, "%s is accepted, but there is no AUDIT.md beside it" % relative)
+        elif teamlib.split_record(read(audit))[0].get("verdict") != "pass":
+            report.fail(3, "%s is accepted, but its audit does not have the verdict \"pass\"" % relative)
+
+
+_EMPTY_CELL = ("", "—", "-")
+_EMPTY_LABEL = re.compile(r"^([A-Z][A-Za-z ]*):\s*$")
+
+
+def _cells(line):
+    return [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]] if line.startswith("|") else None
+
+
+def kept(old, new):
+    """Whether a line of the experiment log is still there: as it was, or completed.
+
+    A run's row is opened when the run starts and completed when it ends, and a label
+    such as `Results:` is filled once there is something to name. So an empty cell may
+    be filled and an empty label may gain its text; nothing else of a line changes.
+    """
+    if old == new:
+        return True
+    label = _EMPTY_LABEL.match(old)
+    if label:
+        return new.startswith(label.group(1) + ":")
+    was, now = _cells(old), _cells(new)
+    if was and now and len(was) == len(now) and was[0] == now[0] and was[0] not in _EMPTY_CELL:
+        return all(before == after or before in _EMPTY_CELL for before, after in zip(was, now))
+    return False
+
+
+def lost_lines(before, now):
+    """The lines of the old text that the new text no longer holds in their order."""
+    old_lines = [line.rstrip() for line in before.split("\n") if line.strip()]
+    new_lines = [line.rstrip() for line in now.split("\n") if line.strip()]
+    lost, position = [], 0
+    for old in old_lines:
+        found = next((index for index in range(position, len(new_lines)) if kept(old, new_lines[index])), None)
+        if found is None:
+            lost.append(old)
+        else:
+            position = found + 1
+    return lost
+
+
+def check_logs_and_archive(project, report):
+    ref = project.pmap.default_ref()
+    log = folder_of(project, "decision_log")
+    before = teamlib.show(project.root, ref, project.pmap.path("decision_log")) if log is not None else None
+    if before is not None:
+        if not log.is_file():
+            report.fail(4, "%s is gone" % project.pmap.path("decision_log"))
+        elif not read(log).startswith(before.rstrip("\n")):
+            report.fail(4, "%s was rewritten: an entry on the default branch is no longer there as it was. "
+                        "A log only gains lines at its end" % project.pmap.path("decision_log"))
+    log = folder_of(project, "experiment_log")
+    before = teamlib.show(project.root, ref, project.pmap.path("experiment_log")) if log is not None else None
+    if before is not None:
+        if not log.is_file():
+            report.fail(4, "%s is gone" % project.pmap.path("experiment_log"))
+        else:
+            for line in lost_lines(before, read(log))[:5]:
+                report.fail(4, "%s: this line was removed or rewritten: %s. Sections and rows are added, an open "
+                            "row is completed, and a correction is a new line"
+                            % (project.pmap.path("experiment_log"), line.strip()[:80]))
+    archive = folder_of(project, "archive")
+    if archive is None:
+        return
+    for name in teamlib.list_files(project.root, ref, project.pmap.path("archive") + "/"):
+        path = project.root / name
+        if not path.is_file():
+            report.fail(4, "%s was removed from the archive" % name)
+        elif read(path) != teamlib.show(project.root, ref, name):
+            report.fail(4, "%s was changed in the archive" % name)
+
+
+def allowed_for_task(project, this):
+    brief = this.brief()
+    owner = brief.get("owner")
+    allowed = list(brief.get("may_write") or []) + project.pmap.writes(owner) + project.pmap.writes("reviewer")
+    return allowed + [project.pmap.path("tasks") + "/" + this.id + "/**"]
+
+
+def changed_outside(project, this):
+    allowed = allowed_for_task(project, this)
+    return [name for name in changed_files(project) if not teamlib.matches_any(name, allowed)]
+
+
+def check_changed_files(project, report):
+    branch = current_branch(project)
+    task_id = teamlib.task_of_branch(branch) if branch else None
+    if task_id:
+        this = task(project, task_id)
+        if not this.exists():
+            report.note("check 5: the branch %s has no folder for %s yet" % (branch, task_id))
+            return
+        for name in changed_outside(project, this):
+            report.fail(5, "%s is outside the brief's `may_write`, the folders of the %s, and the task folder of %s"
+                        % (name, this.brief().get("owner"), task_id))
+    elif branch == "records":
+        allowed = project.pmap.writes("coordinator") + [project.pmap.path("tasks") + "/**"]
+        for name in changed_files(project):
+            if not teamlib.matches_any(name, allowed):
+                report.fail(5, "%s is not one of the Coordinator's records, and this is the branch `records`" % name)
+    else:
+        report.note("check 5: this checkout is neither a task's branch nor `records`, so no brief limits its files")
+
+
+def run_exists(project, run_id):
+    """Whether a run has its record: a file or folder named after it, or a line for one in `SHA256SUMS`.
+
+    A project that keeps its run records outside git commits their checksums in their place.
+    """
+    runs = folder_of(project, "runs")
+    if runs is None or not runs.is_dir():
+        return False
+    names = [path.name for path in runs.iterdir()]
+    sums = runs / "SHA256SUMS"
+    if sums.is_file():
+        names += [line.split()[-1].lstrip("*").rsplit("/", 1)[-1] for line in read(sums).splitlines() if line.strip()]
+    return any(name == run_id or name.startswith(run_id + ".") for name in names)
+
+
+def check_provenance(project, report):
+    results = folder_of(project, "results")
+    if results is None or not results.is_dir():
+        return
+    for folder in sorted(list(results.glob("*/tables")) + list(results.glob("*/figures"))):
+        for path in sorted(folder.rglob("*")):
+            if not path.is_file() or path.name.endswith(".provenance.json") or path.name.startswith("."):
+                continue
+            relative = teamlib.relative(path, project.root)
+            provenance = path.with_name(path.name + ".provenance.json")
+            if not provenance.is_file():
+                provenance = path.with_name(path.stem + ".provenance.json")
+            if not provenance.is_file():
+                report.fail(6, "%s has no provenance file beside it" % relative)
+                continue
+            try:
+                data = json.loads(read(provenance))
+            except ValueError:
+                report.fail(6, "%s.provenance.json is not valid JSON" % relative)
+                continue
+            for field in ("script", "commit", "runs"):
+                if not data.get(field):
+                    report.fail(6, "%s.provenance.json names no %s" % (relative, field))
+            if data.get("script") and not (project.root / data["script"]).is_file():
+                report.fail(6, "%s.provenance.json names the script %s, which does not exist" % (relative, data["script"]))
+            for run_id in data.get("runs") or []:
+                if not run_exists(project, run_id):
+                    report.fail(6, "%s.provenance.json names the run %s, which has no record" % (relative, run_id))
+
+
+_LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def check_links(project, report):
+    tasks = project.pmap.path("tasks")
+    for path, kind, _ in record_files(project):
+        if kind == "lessons":
+            continue
+        relative = teamlib.relative(path, project.root)
+        header, body = teamlib.split_record(read(path))
+        inputs = header.get("inputs") if isinstance(header.get("inputs"), list) else []
+        for entry in inputs:
+            target = None
+            match = re.fullmatch(r"(S\d+-[TV]\d+) ([a-z]+-\d+\.md|brief(?:-\d+)?\.md)", entry)
+            if match:
+                target = project.root / tasks / match.group(1) / match.group(2)
+            elif " " not in entry and "/" in entry:
+                target = project.root / entry
+            elif re.fullmatch(r"[a-z]+(-\d+)?\.md", entry):
+                target = path.parent / entry
+            if target is not None and not target.exists():
+                report.fail(7, "%s: its input %s does not exist" % (relative, entry))
+        in_fence = False
+        for line in body.split("\n"):
+            if line.startswith("```"):
+                in_fence = not in_fence
+            if in_fence:
+                continue
+            for link in _LINK.findall(line):
+                if re.match(r"[a-z]+:", link) or link.startswith("#"):
+                    continue
+                if not (path.parent / link.split("#")[0]).exists():
+                    report.fail(7, "%s: the link to %s leads nowhere" % (relative, link))
+
+
+def check_lock(project, report):
+    path = project.root / teamlib.LOCK_FILE
+    if not path.is_file():
+        report.fail(8, "there is no %s: the team is not deployed here, or its lock was removed" % teamlib.LOCK_FILE)
+        return
+    try:
+        files = json.loads(read(path)).get("files", {})
+    except ValueError:
+        report.fail(8, "%s is not valid JSON" % teamlib.LOCK_FILE)
+        return
+    for name, expected in sorted(files.items()):
+        target = project.root / name
+        if not target.is_file():
+            report.fail(8, "%s is in the lock, but missing" % name)
+        elif teamlib.checksum(target) != expected:
+            report.fail(8, "%s was edited by hand: it no longer equals the lock" % name)
+
+
+def check_protocol(project, report):
+    for task_id in task_ids(project):
+        for number, message in protocol_problems(project, task_id):
+            report.fail(9, "protocol check %d: %s" % (number, message))
+    for task_id, row in sorted(board(project).items()):
+        this = task(project, task_id)
+        if row.get("State") in PASSED_STATES and this.exists() and not has_pass(this):
+            report.fail(9, "protocol check 4: %s is %s without a review whose verdict is \"pass\"" % (task_id, row.get("State")))
+
+
+_ENTRY_START = re.compile(r"^### D-\d+")
+
+
+def delegation_in_force(entry, date):
+    status = entry["fields"].get("Status", "")
+    if status.startswith("in force"):
+        return True
+    match = re.match(r"withdrawn on (\S+)", status)
+    return bool(match) and date <= match.group(1)
+
+
+def unmarked(entries):
+    """The class 2 entries and the delegated choices that no later entry marks."""
+    marked = set()
+    for entry in entries:
+        marked.update(re.findall(r"(D-\d+) (?:confirmed|overridden)", entry["fields"].get("Marks", "")))
+    return [entry["id"] for entry in entries
+            if (entry["class"] == 2 or entry["fields"].get("Delegation")) and entry["id"] not in marked]
+
+
+def check_decisions(project, report, closing):
+    log = folder_of(project, "decision_log")
+    if project.pmap.data.get("decision_log_form", "default") != "default":
+        report.note("check 10: the project keeps its own form of decision log, so its entries are not checked")
+    elif log is not None and log.is_file():
+        text = read(log)
+        entries = teamlib.log_entries(text)
+        known = {entry["id"] for entry in entries}
+        in_fence = False
+        for line in text.split("\n"):
+            if line.startswith("```"):
+                in_fence = not in_fence
+            if not in_fence and _ENTRY_START.match(line) and line.split(" · ")[0][4:] not in known:
+                report.fail(10, "rights check 1: the entry \"%s\" does not name its class in the form of the log" % line[4:])
+        given = {}
+        delegations = folder_of(project, "delegations")
+        if delegations is not None and delegations.is_file():
+            given = teamlib.delegations(read(delegations))
+        for entry in entries:
+            if entry["class"] != 3:
+                continue
+            cited = entry["fields"].get("Delegation", "")
+            number = re.match(r"G-\d+", cited)
+            if entry["fields"].get("Author"):
+                continue
+            if not number:
+                report.fail(10, "rights check 2: %s is class 3 and cites neither the author's decision nor a delegation" % entry["id"])
+            elif number.group(0) not in given:
+                report.fail(10, "rights check 2: %s cites %s, which is not in the delegations file" % (entry["id"], number.group(0)))
+            elif not delegation_in_force(given[number.group(0)], entry["date"]):
+                report.fail(10, "rights check 2: %s cites %s, which was not in force" % (entry["id"], number.group(0)))
+        waiting = unmarked(entries)
+        if waiting and closing:
+            report.fail(10, "rights check 4: these entries await the author's mark: %s" % ", ".join(waiting))
+        elif waiting:
+            report.note("check 10: %d entries await the author's mark at the close of the stage: %s"
+                        % (len(waiting), ", ".join(waiting)))
+    path = folder_of(project, "delegations")
+    before = teamlib.show(project.root, project.pmap.default_ref(), project.pmap.path("delegations")) if path is not None else None
+    if before is not None:
+        now = teamlib.delegations(read(path)) if path.is_file() else {}
+        for number, old in teamlib.delegations(before).items():
+            if old["fields"].get("Status", "").startswith("proposed"):
+                continue  # not yet approved: its words may still change
+            if number not in now:
+                report.fail(10, "rights check 3: the approved delegation %s was removed" % number)
+                continue
+
+            def without_status(entry):
+                return [entry["title"]] + [line for line in entry["lines"] if not line.startswith("Status:")]
+
+            if without_status(old) != without_status(now[number]):
+                report.fail(10, "rights check 3: the approved delegation %s was changed in more than its status" % number)
+
+
+LESSON_SCREEN = re.compile(r"team-review-|review-\d+\.md|\breview files?\b|\bCI\b|expected values?", re.I)
+EVIDENCE_RECORD = re.compile(r"(S\d+-[TV]\d+) ((?:review|report|inner)-\d+\.md)")
+
+
+def check_lessons(project, report):
+    folder = folder_of(project, "lessons")
+    if folder is None or not folder.is_dir():
+        return
+    log_ids = set()
+    log = folder_of(project, "decision_log")
+    if log is not None and log.is_file():
+        log_ids = {entry["id"] for entry in teamlib.log_entries(read(log))}
+    reserved = [pattern for patterns in project.pmap.reserved.values() for pattern in patterns]
+    seen = {}
+    ref = project.pmap.default_ref()
+    for path in sorted(folder.glob("*.md")):
+        relative = teamlib.relative(path, project.root)
+        entries = teamlib.lessons(read(path))
+        in_effect = [entry for entry in entries if entry["status"] in teamlib.IN_EFFECT]
+        if len(in_effect) > 20:
+            report.fail(11, "%s holds %d entries in effect, and at most 20 are allowed" % (relative, len(in_effect)))
+        for entry in entries:
+            where = "%s, %s" % (relative, entry["id"])
+            if entry["id"] in seen:
+                report.fail(11, "the id %s is used twice: in %s and in %s" % (entry["id"], seen[entry["id"]], relative))
+            seen[entry["id"]] = relative
+            if entry["role"] != path.stem:
+                report.fail(11, "%s: the id names the role %s, and the file is %s" % (where, entry["role"], path.name))
+            for field in teamlib.LESSON_FIELDS:
+                if not entry["fields"].get(field):
+                    report.fail(11, "%s: no `%s`" % (where, field))
+            if entry["status"] not in ("provisional", "active", "promoted", "retired", "rejected"):
+                report.fail(11, "%s: the status %r is not one of the five" % (where, entry["status"]))
+            evidence = entry["fields"].get("Evidence", "")
+            cited = EVIDENCE_RECORD.findall(evidence)
+            entries_cited = re.findall(r"D-\d+", evidence)
+            if evidence and not cited and not entries_cited:
+                report.fail(11, "%s: its evidence cites no review, report or log entry that can be opened" % where)
+            for task_id, name in cited:
+                if not (project.root / project.pmap.path("tasks") / task_id / name).is_file():
+                    report.fail(11, "%s: it cites %s %s, which does not exist" % (where, task_id, name))
+            for cited_entry in entries_cited:
+                if log_ids and cited_entry not in log_ids:
+                    report.fail(11, "%s: it cites %s, which is not in the decision log" % (where, cited_entry))
+            said = " ".join(entry["fields"].get(field, "") for field in ("When", "Do", "Why"))
+            if path.stem != "reviewer" and LESSON_SCREEN.search(said):
+                report.fail(11, "%s: it speaks of how work is checked (%r). Only the Reviewer holds such a lesson"
+                            % (where, LESSON_SCREEN.search(said).group(0)))
+            for word in re.findall(r"[A-Za-z0-9_.*-]+(?:/[A-Za-z0-9_.*-]+)+/?|CLAUDE\.md", said):
+                if teamlib.matches_any(word.rstrip("/"), reserved) or any(
+                        teamlib.literal_prefix(pattern) and word.rstrip("/").startswith(teamlib.literal_prefix(pattern))
+                        for pattern in reserved):
+                    report.fail(11, "%s: it names the reserved path %s. A lesson never concerns the team's rules" % (where, word))
+        before = teamlib.show(project.root, ref, teamlib.relative(path, project.root))
+        if before is None:
+            continue
+        now = {entry["id"]: entry for entry in entries}
+        for old in teamlib.lessons(before):
+            if old["id"] not in now:
+                report.fail(11, "%s: the entry %s was removed. A lesson is retired, never deleted" % (relative, old["id"]))
+                continue
+
+            def fixed(entry):
+                return [line for line in entry["lines"] if not line.startswith(("Status:", "Applied:"))]
+
+            if fixed(old) != fixed(now[old["id"]]):
+                report.fail(11, "%s: the entry %s was rewritten. After it is written only its `Status` and "
+                            "`Applied` lines change" % (relative, old["id"]))
+
+
+def team_check(project, closing=False):
+    report = Report("team check: the %d checks of the project" % len(TEAM_CHECKS), TEAM_CHECKS)
+    check_headers(project, report, 1)
+    check_board(project, report)
+    check_notes(project, report)
+    check_logs_and_archive(project, report)
+    check_changed_files(project, report)
+    check_provenance(project, report)
+    check_links(project, report)
+    check_lock(project, report)
+    check_protocol(project, report)
+    check_decisions(project, report, closing)
+    check_lessons(project, report)
+    return report
+
+
+# ---------------------------------------------------------------------------
+# --task: the eight checks of one task (docs/task-workflow.md, Section 14)
+
+TASK_CHECKS = [
+    (1, "The branch, the folder and the pull request's title carry the same task id"),
+    (2, "Every changed file lies in the brief's `may_write`, in the role's folders, or in the task folder"),
+    (3, "`brief.md` is unchanged since its first commit"),
+    (4, "Each round has its records in order: inner check, report, review"),
+    (5, "No commit follows a review with the verdict \"pass\""),
+    (6, "At a hand-over, the branch is not behind the default branch"),
+    (7, "Every record has a complete header"),
+    (8, "The pull request's body equals what the tool produces"),
+]
+
+
+def pull_request(project, branch):
+    """The title and body of the pull request of a branch: from the event CI gives, or from GitHub."""
+    event = os.environ.get("GITHUB_EVENT_PATH")
+    if event and os.path.isfile(event):
+        data = json.loads(read(event)).get("pull_request")
+        if data:
+            return {"title": data.get("title") or "", "body": data.get("body") or ""}
+    try:
+        done = subprocess.run(["gh", "pr", "view", branch, "--json", "title,body"], cwd=str(project.root),
+                              capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise teamlib.TeamError("GitHub could not be asked: %s" % error)
+    if done.returncode != 0:
+        raise teamlib.TeamError("GitHub could not be asked: gh pr view %s: %s"
+                                % (branch, done.stderr.strip() or "exit code %d" % done.returncode))
+    data = json.loads(done.stdout)
+    return {"title": data.get("title") or "", "body": data.get("body") or ""}
+
+
+def round_order_problems(project, this):
+    found = []
+    folder = project.pmap.path("tasks") + "/" + this.id + "/"
+    last = this.last_round()
+    for number in range(1, last + 1):
+        names = ["%s-%d.md" % (kind, number) for kind in ("inner", "report", "review")]
+        present = [name in this.files for name in names]
+        if number < last and not all(present):
+            missing = [name for name, there in zip(names, present) if not there]
+            found.append("round %d is not complete, and round %d has begun: no %s" % (number, last, ", ".join(missing)))
+        if present[1] and not present[0]:
+            found.append("report-%d.md has no inner-%d.md before it" % (number, number))
+        if present[2] and not present[1]:
+            found.append("review-%d.md has no report-%d.md before it" % (number, number))
+        commits = [commit_that_added(project, folder + name) if there else None for name, there in zip(names, present)]
+        for (first, first_commit), (second, second_commit) in zip(list(zip(names, commits))[:-1], list(zip(names, commits))[1:]):
+            if first_commit and second_commit and not comes_before(project, first_commit, second_commit):
+                found.append("%s was not committed before %s" % (first, second))
+    if last > teamlib.MAX_ROUNDS:
+        found.append("%d rounds, and there are at most %d" % (last, teamlib.MAX_ROUNDS))
+    return found
+
+
+def task_checks(project, task_id, github=True):
+    """The eight checks of a task. With `github` off, the two that read the pull request are taken as passed."""
+    if not teamlib.TASK_ID.fullmatch(task_id):
+        raise teamlib.TeamError("%r is not a task id" % task_id)
+    report = Report("team check: the %d checks of the task %s" % (len(TASK_CHECKS), task_id), TASK_CHECKS)
+    this = task(project, task_id)
+    if not this.exists():
+        raise teamlib.TeamError("the task %s has no folder under %s in this checkout" % (task_id, project.pmap.path("tasks")))
+    brief = this.brief()
+    branch = current_branch(project)
+    request = None
+    if not branch:
+        report.fail(1, "this checkout is on no branch that can be named")
+    else:
+        if teamlib.task_of_branch(branch) != task_id:
+            report.fail(1, "the branch %s does not carry the id %s" % (branch, task_id))
+        if brief.get("branch") != branch:
+            report.fail(1, "the brief names the branch %r, and this is %s" % (brief.get("branch"), branch))
+    if brief.get("id") != task_id:
+        report.fail(1, "the brief carries the id %r" % brief.get("id"))
+    if github and branch:
+        try:
+            request = pull_request(project, branch)
+            if not request["title"].startswith(task_id + ": "):
+                report.fail(1, "the pull request's title is %r, and it must begin with \"%s: \"" % (request["title"], task_id))
+        except teamlib.TeamError as error:
+            report.fail(1, str(error))
+    for name in changed_outside(project, this):
+        report.fail(2, "%s is outside the brief's `may_write`, the folders of the %s, and the task folder"
+                    % (name, brief.get("owner")))
+    brief_path = project.pmap.path("tasks") + "/" + task_id + "/brief.md"
+    commits = [line for line in teamlib.git(project.root, "log", "--format=%H", "--", brief_path, check=False).split("\n") if line]
+    if len(commits) > 1:
+        report.fail(3, "brief.md was changed after its first commit. A change arrives as brief-2.md")
+    elif commits and teamlib.git(project.root, "status", "--porcelain", "--", brief_path):
+        report.fail(3, "brief.md holds an uncommitted change. A change arrives as brief-2.md")
+    for problem in round_order_problems(project, this):
+        report.fail(4, problem)
+    passes = [number for number in this.rounds("review") if this.verdict(number) == "pass"]
+    if passes:
+        folder = project.pmap.path("tasks") + "/" + task_id + "/"
+        passed = commit_that_added(project, folder + "review-%d.md" % passes[-1])
+        head = teamlib.git(project.root, "rev-parse", "HEAD")
+        if passed and passed != head:
+            later = teamlib.git(project.root, "rev-list", "--count", passed + "..HEAD")
+            report.fail(5, "%s commits follow review-%d.md, whose verdict is \"pass\"" % (later, passes[-1]))
+        if teamlib.git(project.root, "status", "--porcelain"):
+            report.fail(5, "the checkout holds changes after a review with the verdict \"pass\"")
+    if this.state() == "handed over":
+        ref = project.pmap.default_ref()
+        if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", ref, "HEAD"):
+            report.fail(6, "the branch is behind %s: merge it in before the hand-over" % ref)
+    check_headers(project, report, 7, only_task=task_id, unique=False)
+    if github and request is not None:
+        produced = pr_body(project, task_id)
+        if request["body"].replace("\r\n", "\n").strip() != produced.strip():
+            report.fail(8, "the pull request's body is not what `check.py --task %s --pr-body` prints: refresh it" % task_id)
+    return report
+
+
+# ---------------------------------------------------------------------------
+# --pr-body: the body of a task's pull request (docs/task-workflow.md, Section 6)
+
+
+def commands_of_brief(body):
+    found = []
+    for line in teamlib.labelled(body).get("Done when", "").split("\n"):
+        line = line.strip().lstrip("-").strip()
+        if line:
+            match = re.search(r"`([^`]+)`", line)
+            found.append(match.group(1) if match else line)
+    return found
+
+
+def pr_body(project, task_id):
+    this = task(project, task_id)
+    brief, brief_body = this.record(this.briefs()[-1])
+    last = this.last_round()
+    state = this.state() + (" · round %d" % last if last else "")
+    lines = ["## %s · %s" % (task_id, brief.get("title", "")), "",
+             "Stage and kind:  stage %s · %s" % (brief.get("stage", "?"), brief.get("kind", "?")),
+             "Plan:            %s" % brief.get("plan", ""),
+             "Owner:           %s" % str(brief.get("owner", "")).capitalize(),
+             "State:           %s" % state, "",
+             "Records, in %s/%s/:" % (project.pmap.path("tasks"), task_id)]
+    lines.extend("  " + name for name in this.briefs())
+    for number in range(1, last + 1):
+        records = []
+        for kind in ("inner", "report", "review"):
+            name = "%s-%d.md" % (kind, number)
+            if name not in this.files:
+                continue
+            if kind == "review":
+                header, _ = this.record(name)
+                verdict = header.get("verdict", "")
+                name += " (%s%s)" % (verdict, ", on commit %s" % header.get("commit") if verdict == "pass" else "")
+            records.append(name)
+        lines.append("  round %d:  %s" % (number, " · ".join(records)))
+    lines.extend(["", "Done when, as last run by the Reviewer:"])
+    reviews = this.rounds("review")
+    open_findings = []
+    if reviews:
+        _, body = this.record("review-%d.md" % reviews[-1])
+        for line in teamlib.labelled(body).get("Checks run", "").split("\n"):
+            match = re.match(r"\[( |x)\] (.*)$", line.strip())
+            if match:
+                lines.append("  [%s] %s   %s" % (match.group(1), match.group(2), "passed" if match.group(1) == "x" else "failed"))
+        open_findings = ["%s (%s)" % (finding["id"], finding.get("weight", ""))
+                         for finding in teamlib.findings(body) if finding.get("weight") in ("blocks", "to fix")]
+    else:
+        lines.extend("  [ ] %s   not yet run by the Reviewer" % command for command in commands_of_brief(brief_body))
+    reports = this.rounds("report")
+    parts = teamlib.labelled(this.record("report-%d.md" % reports[-1])[1]) if reports else {}
+    checks = task_checks(project, task_id, github=False)
+    lines.extend(["",
+                  "Open findings:   %s" % (", ".join(open_findings) or "none"),
+                  "Not done:        %s" % (parts.get("Not done") or ("none" if reports else "the work is not handed over yet")),
+                  "Log entries:     %s" % (parts.get("Decisions") or "none"),
+                  "team check:      %s" % checks.summary()])
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# --ci: the team-check job of CI (docs/task-workflow.md, Section 13.3)
+
+GATE_CHECKS = [
+    (1, "The newest record of the task is a review with the verdict \"pass\""),
+    (2, "That review names the commit before it"),
+]
+
+# What a deployment may change besides the team's own files (docs/deployment.md, Section 3).
+DEPLOYMENT_FILES = ("team/**", ".claude/settings.json", "CLAUDE.md", ".github/CODEOWNERS", ".gitignore")
+
+
+def merge_gate(project, task_id):
+    """Nothing is merged before the Reviewer's pass: this fails until the review of the newest commit says "pass"."""
+    report = Report("team check: the gate of the pull request of %s" % task_id, GATE_CHECKS)
+    this = task(project, task_id)
+    reviews = this.rounds("review")
+    if this.state() != "passed":
+        report.fail(1, "the task's folder shows \"%s\": the Reviewer has not passed the newest hand-over" % this.state())
+        report.fail(2, "there is no passing review yet")
+        return report
+    name = "review-%d.md" % reviews[-1]
+    header, _ = this.record(name)
+    added = commit_that_added(project, project.pmap.path("tasks") + "/" + task_id + "/" + name)
+    before = teamlib.git(project.root, "rev-parse", "--verify", "--quiet", added + "^", check=False) if added else ""
+    named = str(header.get("commit") or "")
+    if not added:
+        report.fail(2, "%s is not committed" % name)
+    elif len(named) < 7 or not before.startswith(named):
+        report.fail(2, "%s names the commit %r, and the commit before the review is %s: the review was "
+                    "not made on the state that would be merged" % (name, named, before[:12]))
+    return report
+
+
+def other_pull_request(project, branch):
+    """The checks of a pull request that belongs to no task: records, a deployment, or one made by hand."""
+    changed = changed_files(project)
+    deployment = any(teamlib.is_deployed(name) or name == teamlib.LOCK_FILE for name in changed)
+    if branch != "records" and not deployment:
+        report = Report("team check: the pull request of the branch %s" % (branch or "(none)"), [])
+        report.note("this pull request belongs to no task, and is neither a records nor a deployment pull "
+                    "request: only the checks of the project run")
+        return report
+    kind, word = ("deployment", "Team: ") if deployment else ("records", "Records: ")
+    checks = [(1, "The title begins with \"%s\"" % word)]
+    if deployment:
+        checks.append((2, "It changes only the team's files, the lock, the project's team files and the shared files"))
+    report = Report("team check: the %s pull request of the branch %s" % (kind, branch), checks)
+    try:
+        title = pull_request(project, branch)["title"]
+        if not title.startswith(word):
+            report.fail(1, "the title is %r" % title)
+    except teamlib.TeamError as error:
+        report.fail(1, str(error))
+    if deployment:
+        for name in changed:
+            if not teamlib.is_deployed(name) and not teamlib.matches_any(name, DEPLOYMENT_FILES):
+                report.fail(2, "%s is not a file that a deployment changes" % name)
+    return report
+
+
+def command_ci(project):
+    event = os.environ.get("GITHUB_EVENT_NAME", "")
+    branch = current_branch(project)
+    reports = []
+    if event.startswith("pull_request") or (not event and branch and branch != project.pmap.default_branch):
+        task_id = teamlib.task_of_branch(branch) if branch else None
+        if task_id:
+            reports.append(task_checks(project, task_id))
+            reports.append(merge_gate(project, task_id))
+        else:
+            reports.append(other_pull_request(project, branch))
+    reports.append(team_check(project))
+    sys.stdout.write("\n".join(report.render() for report in reports))
+    return 0 if all(report.ok() for report in reports) else 2
+
+
+def command_reserved_gate(project):
+    """List the changed files that are reserved, by the map of the default branch. It always succeeds."""
+    note = ""
+    try:
+        reserved = teamlib.ProjectMap.at(project.root, project.pmap.default_ref())
+    except (teamlib.TeamError, ValueError):
+        reserved = project.pmap
+        note = ("\nThe default branch has no project map yet, so the map of this pull request was read. "
+                "That is right only for the first deployment.\n")
+    found = {}
+    for name in changed_files(project):
+        for group in reserved.reserved_classes(name):
+            found.setdefault(group, []).append(name)
+    if found:
+        lines = ["**Reserved: the author merges this pull request.**", "",
+                 "It changes paths that are the author's to decide (task workflow, Section 13.2):", ""]
+        for group in sorted(found):
+            names = found[group]
+            shown = ", ".join("`%s`" % name for name in names[:10])
+            lines.append("- %s: %s%s" % (group, shown, " and %d more" % (len(names) - 10) if len(names) > 10 else ""))
+    else:
+        lines = ["No reserved path is changed: this pull request merges by itself once its checks pass."]
+    sys.stdout.write("\n".join(lines) + "\n" + note)
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as handle:
+            handle.write("reserved=%s\n" % ("true" if found else "false"))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# --leave: the leave check (docs/task-workflow.md, Section 12.6)
+
+LEAVE_CHECKS = [
+    (1, "No uncommitted change, and no untracked file that git does not ignore"),
+    (2, "No commit that is not on the remote"),
+    (3, "No stash"),
+    (4, "No local branch whose work is neither merged nor pushed"),
+    (5, "No worker worktree or worker branch left over"),
+    (6, "No open task of which this role is the holder"),
+    (7, "The role's proposals for lessons have been sent to the Coordinator"),
+]
+
+_WORKER = re.compile(r"^(.*)-w\d+$")
+
+
+def worktrees(project):
+    """The worktrees of the repository: (folder, branch or None for a detached one)."""
+    found = []
+    for line in teamlib.git(project.root, "worktree", "list", "--porcelain").split("\n"):
+        if line.startswith("worktree "):
+            found.append([line[len("worktree "):], None])
+        elif line.startswith("branch refs/heads/") and found:
+            found[-1][1] = line[len("branch refs/heads/"):]
+    return [tuple(item) for item in found]
+
+
+def not_on_remote(project, commit):
+    """How many commits of a history are in no branch of the remote."""
+    count = teamlib.git(project.root, "rev-list", "--count", commit, "--not", "--remotes=" + project.pmap.remote, check=False)
+    return int(count or 0)
+
+
+def merged_by_squash(project, branch, commit):
+    """Whether the work of a task's branch reached the default branch in the task's squash merge.
+
+    After a squash merge git sees no merge, and GitHub has deleted the remote branch. The
+    work counts as merged when the default branch holds the task's merge commit, and every
+    file the branch changed is in that commit exactly as the branch left it.
+    """
+    task_id = teamlib.task_of_branch(branch) if branch else None
+    merged = teamlib.merge_commit(project.root, project.pmap, task_id) if task_id else None
+    if not merged:
+        return False
+    base = teamlib.git(project.root, "merge-base", commit, merged, check=False)
+    if not base:
+        return False
+    for name in teamlib.git(project.root, "diff", "--name-only", base, commit).split("\n"):
+        if not name:
+            continue
+        ours = teamlib.git(project.root, "rev-parse", "--verify", "--quiet", commit + ":" + name, check=False)
+        theirs = teamlib.git(project.root, "rev-parse", "--verify", "--quiet", merged + ":" + name, check=False)
+        if ours != theirs:
+            return False
+    return True
+
+
+def saved(project, branch, commit):
+    """Whether nothing of a branch would be lost with it: all on the remote, merged, or held by its task's branch."""
+    if not_on_remote(project, commit) == 0 or merged_by_squash(project, branch, commit):
+        return True
+    worker = _WORKER.match(branch or "")
+    return bool(worker) and teamlib.git_ok(project.root, "merge-base", "--is-ancestor", commit, "refs/heads/" + worker.group(1))
+
+
+def roles_here(project, branch):
+    """The roles that worked in this worktree, each with its task: from the role markers, or else from the checkout."""
+    found = set()
+    folder = teamlib.marker_dir(project.root)
+    here = os.path.realpath(str(project.root))
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        if path.name == "last.json":
+            continue
+        try:
+            data = json.loads(read(path))
+        except ValueError:
+            continue
+        if os.path.realpath(str(data.get("folder", ""))) == here and teamlib.TASK_ID.fullmatch(str(data.get("task", ""))):
+            found.add((data.get("role"), data["task"]))
+    task_id = teamlib.task_of_branch(branch) if branch else None
+    if task_id and not any(known == task_id for _, known in found):
+        attached = bool(teamlib.git(project.root, "symbolic-ref", "--quiet", "HEAD", check=False))
+        this = task(project, task_id)
+        found.add((this.brief().get("owner") if attached else "reviewer", task_id))
+    return sorted(item for item in found if item[0])
+
+
+def newest_folder(project, task_id):
+    """The folder of a task where it is newest: on its remote branch, or else in this checkout."""
+    row = board(project).get(task_id, {})
+    ref = project.pmap.remote + "/" + row.get("Branch", "")
+    if row.get("Branch") and teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/remotes/" + ref):
+        remote = teamlib.Task.at(project.root, project.pmap, task_id, ref)
+        if remote.exists():
+            return remote
+    return task(project, task_id)
+
+
+def leave_check(project, lessons_sent):
+    report = Report("team check: the leave check of %s" % project.root, LEAVE_CHECKS)
+    branch = teamlib.git(project.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    named = branch or current_branch(project)
+    for line in teamlib.git(project.root, "status", "--porcelain").split("\n"):
+        if line:
+            report.fail(1, line)
+    head = teamlib.git(project.root, "rev-parse", "HEAD")
+    if not saved(project, named, head):
+        report.fail(2, "%d commits of this checkout are on no branch of the remote, and in no merge: push them"
+                    % not_on_remote(project, head))
+    for line in teamlib.git(project.root, "stash", "list").split("\n"):
+        if line:
+            report.fail(3, line)
+    elsewhere = {name for folder, name in worktrees(project)
+                 if name and os.path.realpath(folder) != os.path.realpath(str(project.root))}
+    refs = teamlib.git(project.root, "for-each-ref", "refs/heads", "--format=%(refname:short) %(objectname)")
+    local = dict(line.split(" ") for line in refs.split("\n") if line)
+    for name, commit in sorted(local.items()):
+        if name != branch and name not in elsewhere and not saved(project, name, commit):
+            report.fail(4, "the branch %s holds %d commits that are neither merged nor pushed"
+                        % (name, not_on_remote(project, commit)))
+    task_branch = named if teamlib.task_of_branch(named or "") and not _WORKER.match(named or "") else None
+    for name in sorted(local):
+        worker = _WORKER.match(name)
+        if worker and teamlib.task_of_branch(name) and (task_branch is None or worker.group(1) == task_branch):
+            where = [folder for folder, checked_out in worktrees(project) if checked_out == name]
+            report.fail(5, "the worker branch %s is still there%s" % (name, ", with its worktree " + where[0] if where else ""))
+    for role, task_id in roles_here(project, named):
+        this = newest_folder(project, task_id)
+        merged = teamlib.merge_commit(project.root, project.pmap, task_id)
+        if this.exists() and not merged and this.holder() == role:
+            report.fail(6, "the %s holds %s, which is \"%s\": hand it over, or tell the Coordinator"
+                        % (role, task_id, this.state()))
+    if not lessons_sent:
+        report.fail(7, "send your proposals for lessons to the Coordinator, then run this with --lessons-sent; "
+                    "run it so as well when you have none")
+    return report
+
+
+# ---------------------------------------------------------------------------
+# --launch: the commit a run is launched at (docs/task-workflow.md, Section 10)
+
+
+def command_launch(project, task_id):
+    if not teamlib.TASK_ID.fullmatch(task_id):
+        raise teamlib.TeamError("%r is not a task id" % task_id)
+    try:
+        pinned = teamlib.pin(project.root, project.pmap, task_id)
+    except teamlib.TeamError as error:
+        raise teamlib.TeamError("%s. Nothing may be launched. (If the task was merged a moment ago, run "
+                                "`git fetch %s` first.)" % (error, project.pmap.remote))
+    passed = teamlib.passed_commit(project.root, project.pmap, task_id, pinned)
+    folder = "../launch-" + task_id.lower()
+    lines = ["%s may be launched." % task_id,
+             "Pinned commit:  %s  (the merge commit of %s on %s)" % (pinned, task_id, project.pmap.default_ref()),
+             "Passed commit:  %s  (the Reviewer's pass; code and configurations are identical)" % passed,
+             "Launch only from a worktree at the pinned commit, detached, that nobody edits:",
+             "  git worktree add --detach %s %s" % (folder, pinned)]
+    setup = project.pmap.data.get("setup")
+    if setup:
+        lines.append("  cd %s && %s" % (folder, setup))
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# the stages, as the default branch shows them
+
+
+def stage_named(title):
+    """The stage a commit's title names: by a task id, or by the words "stage <n>"."""
+    match = re.match(r"S(\d+)-[TV]\d+\b", title)
+    if match:
+        return int(match.group(1))
+    match = re.search(r"\bstage (\d+)\b", title)
+    return int(match.group(1)) if match else None
+
+
+def stage_history(project):
+    """Every commit of the default branch, oldest first, with the stage it belongs to: (commit, date, title, stage).
+
+    A commit belongs to the stage its title names. One that names none belongs to the stage
+    of the last commit before it that names one, and to the first stage named when none precedes.
+    """
+    log = teamlib.git(project.root, "log", "--first-parent", "--reverse", "--date=short",
+                      "--format=%H%x09%ad%x09%s", project.pmap.default_ref(), check=False)
+    commits = [line.split("\t", 2) for line in log.split("\n") if line.count("\t") >= 2]
+    named = [stage_named(title) for _, _, title in commits]
+    current = next((stage for stage in named if stage is not None), None)
+    found = []
+    for (commit, date, title), stage in zip(commits, named):
+        current = stage if stage is not None else current
+        found.append((commit, date, title, current))
+    return found
+
+
+def before_stage(project, stage):
+    """The commit of the default branch just before a stage began; None when the stage began with the history."""
+    history = stage_history(project)
+    first = next((index for index, item in enumerate(history) if item[3] == stage), None)
+    if first is None:
+        raise teamlib.TeamError("no commit on %s belongs to stage %d" % (project.pmap.default_ref(), stage))
+    return history[first - 1][0] if first > 0 else None
+
+
+def command_reserved_merges(project, stage):
+    reserved = teamlib.ProjectMap.at(project.root, project.pmap.default_ref())
+    commits = [item for item in stage_history(project) if item[3] == stage]
+    if not commits:
+        raise teamlib.TeamError("no commit on %s belongs to stage %d" % (project.pmap.default_ref(), stage))
+    lines = ["team check: the merges of stage %d that touched a reserved path" % stage]
+    touched = 0
+    for commit, date, title, _ in commits:
+        if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", commit + "^"):
+            names = teamlib.git(project.root, "diff", "--name-only", commit + "^", commit)
+        else:
+            names = teamlib.git(project.root, "show", "--name-only", "--format=", commit)
+        found = {}
+        for name in names.split("\n"):
+            for group in reserved.reserved_classes(name) if name else []:
+                found.setdefault(group, []).append(name)
+        if not found:
+            continue
+        touched += 1
+        lines.append("  %s  %s  %s" % (commit[:12], date, title))
+        for group in sorted(found):
+            names = found[group]
+            lines.append("      %s  %s%s" % (group, ", ".join(names[:5]),
+                                              " and %d more" % (len(names) - 5) if len(names) > 5 else ""))
+    lines.append("%d of the %d merges of stage %d touched a reserved path" % (touched, len(commits), stage))
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# --learning-report: the measures of learning (docs/learning.md, Section 8; docs/models.md, Section 7)
+
+_EVENT = re.compile(r"^Event:\s*(defect after pass|blocked|escalation (E\d))[,:]?\s+(S\d+-[TV]\d+)", re.M)
+_APPLIED = re.compile(r"(\d+)\s*·\s*defects despite it:\s*(\d+)")
+
+
+def without_fences(text):
+    kept, in_fence = [], False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            in_fence = not in_fence
+        elif not in_fence:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def stage_tasks(project, stage):
+    """What the folders of a stage's tasks show, one mapping for each task."""
+    found = []
+    for task_id in task_ids(project):
+        if teamlib.task_stage(task_id) != stage:
+            continue
+        this = task(project, task_id)
+        brief = this.brief()
+        verdicts = [this.verdict(number) for number in this.rounds("review")]
+        raised = set()
+        for kind in ("report", "review"):
+            for number in this.rounds(kind):
+                raised.update(re.findall(r"raised by (E\d)", this.record("%s-%d.md" % (kind, number))[1]))
+        found.append({"id": task_id, "kind": brief.get("kind", "?"), "owner": brief.get("owner", "?"),
+                      "rounds": this.last_round(), "reviewed": bool(verdicts),
+                      "sent_back": "changes requested" in verdicts, "blocked": "blocked" in verdicts,
+                      "raised": raised})
+    return found
+
+
+def stage_events(project, stage):
+    """The events of a stage that the decision log records with an `Event:` line, whatever the log's form."""
+    log = folder_of(project, "decision_log")
+    text = without_fences(read(log)) if log is not None and log.is_file() else ""
+    events = {"defect": [], "blocked": [], "escalation": []}
+    for match in _EVENT.finditer(text):
+        if teamlib.task_stage(match.group(3)) != stage:
+            continue
+        if match.group(2):
+            events["escalation"].append((match.group(2), match.group(3)))
+        else:
+            events["defect" if match.group(1).startswith("defect") else "blocked"].append(match.group(3))
+    return events
+
+
+def lessons_at(project, ref):
+    """Every lesson of the project, by id: from this checkout, or as a commit has them."""
+    found = {}
+    folder = project.pmap.path("lessons")
+    if ref is None:
+        texts = [read(path) for path in sorted((project.root / folder).glob("*.md"))] if (project.root / folder).is_dir() else []
+    else:
+        texts = [teamlib.show(project.root, ref, name) or "" for name in teamlib.list_files(project.root, ref, folder + "/")]
+    for text in texts:
+        for entry in teamlib.lessons(text):
+            match = _APPLIED.search(entry["fields"].get("Applied", ""))
+            entry["applied"], entry["despite"] = (int(match.group(1)), int(match.group(2))) if match else (0, 0)
+            found[entry["id"]] = entry
+    return found
+
+
+def table_lines(header, rows):
+    if not rows:
+        return ["None.", ""]
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    lines.extend("| " + " | ".join(str(cell) for cell in row) + " |" for row in rows)
+    return lines + [""]
+
+
+def learning_report(project, stage):
+    ref = project.pmap.default_ref()
+    if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", ref, "HEAD"):
+        raise teamlib.TeamError("this checkout is behind %s: merge it in first, so that the report reads every "
+                                "record of the stage" % ref)
+    if stage is None:
+        stages = [teamlib.task_stage(task_id) for task_id in task_ids(project)]
+        if not stages:
+            raise teamlib.TeamError("there is no task folder yet, so there is nothing to report")
+        stage = max(stages)
+    tasks = stage_tasks(project, stage)
+    kind_of = {item["id"]: item["kind"] for item in tasks}
+    owner_of = {item["id"]: item["owner"] for item in tasks}
+    events = stage_events(project, stage)
+    kinds = sorted({item["kind"] for item in tasks})
+    blocked = sorted({item["id"] for item in tasks if item["blocked"]} | set(events["blocked"]))
+    raises = {(rule, item["id"]) for item in tasks for rule in item["raised"]} | set(events["escalation"])
+    head = teamlib.git(project.root, "rev-parse", "--short", "HEAD")
+    lines = ["# Learning report · stage %d" % stage, "",
+             "Made by `check.py --learning-report` from the records at commit %s, with no agent's judgment. "
+             "Stages differ in difficulty, so a trend is a signal and not proof." % head, "",
+             "## Second rounds", ""]
+    rows = []
+    for kind in kinds:
+        reviewed = [item for item in tasks if item["kind"] == kind and item["reviewed"]]
+        back = [item for item in reviewed if item["sent_back"]]
+        if reviewed:
+            rows.append((kind, len(reviewed), len(back), "%d%%" % round(100.0 * len(back) / len(reviewed))))
+    lines += table_lines(("Kind of work", "Tasks reviewed", "Sent back at least once", "Share"), rows)
+    lines += ["## Defects after a pass", ""]
+    rows = []
+    for kind in sorted({kind_of.get(task_id, "?") for task_id in events["defect"]}):
+        found = [task_id for task_id in events["defect"] if kind_of.get(task_id, "?") == kind]
+        rows.append((kind, len(found), ", ".join(found)))
+    lines += table_lines(("Kind of work", "Defects", "In"), rows)
+    lines += ["## Blocked tasks", "", "%d: %s" % (len(blocked), ", ".join(blocked)) if blocked else "None.", "",
+              "## Escalations", ""]
+    rows = []
+    for rule in sorted({rule for rule, _ in raises}):
+        found = sorted(task_id for raised, task_id in raises if raised == rule)
+        rows.append((rule, len(found), ", ".join(found)))
+    lines += table_lines(("Rule", "Tasks", "In"), rows)
+
+    now = lessons_at(project, None)
+    start = before_stage(project, stage)
+    then = lessons_at(project, start) if start else {}
+    lines += ["## Lessons", ""]
+    added = sorted(lesson_id for lesson_id, entry in now.items() if entry["stage"] == stage)
+    lines.append("Added:     %s" % (", ".join(added) or "none"))
+    for word, status in (("Approved", "active"), ("Rejected", "rejected"), ("Retired", "retired"), ("Promoted", "promoted")):
+        moved = sorted(lesson_id for lesson_id, entry in now.items()
+                       if entry["status"] == status and then.get(lesson_id, {}).get("status") != status)
+        lines.append("%-10s %s" % (word + ":", ", ".join(moved) or "none"))
+    lines.append("")
+    rows = [(lesson_id, entry["applied"], entry["despite"]) for lesson_id, entry in sorted(now.items())
+            if entry["status"] == "active"]
+    lines += table_lines(("Active lesson", "Applied", "Defects found despite it"), rows)
+    try:
+        two_back = before_stage(project, stage - 1) if stage > 1 else None
+    except teamlib.TeamError:
+        two_back = None
+    earlier = lessons_at(project, two_back) if two_back else {}
+    unused = sorted(lesson_id for lesson_id, entry in now.items()
+                    if entry["status"] in teamlib.IN_EFFECT and lesson_id in earlier
+                    and earlier[lesson_id]["applied"] == entry["applied"])
+    lines += ["Not applied in two stages, for the author to keep or retire: %s" % (", ".join(unused) or "none"), "",
+              "## Models: the stage by role and kind of work", ""]
+    rows, proposals = [], []
+    for owner, kind in sorted({(item["owner"], item["kind"]) for item in tasks}):
+        group = [item for item in tasks if (item["owner"], item["kind"]) == (owner, kind)]
+        ids = {item["id"] for item in group}
+        by_rule = {}
+        for rule, task_id in raises:
+            if task_id in ids:
+                by_rule.setdefault(rule, set()).add(task_id)
+        rows.append((owner, kind, len(group), "%.1f" % (sum(item["rounds"] for item in group) / float(len(group))),
+                     sum(1 for task_id in events["defect"] if task_id in ids),
+                     sum(1 for task_id in blocked if task_id in ids),
+                     ", ".join("%s × %d" % (rule, len(found)) for rule, found in sorted(by_rule.items())) or "none"))
+        for rule, found in sorted(by_rule.items()):
+            if len(found) > 1:
+                proposals.append("- %s, %s: rule %s raised it in %d tasks (%s). Proposal: raise its default by one step"
+                                 % (kind, owner, rule, len(found), ", ".join(sorted(found))))
+    lines += table_lines(("Role", "Kind of work", "Tasks", "Rounds per task", "Defects after a pass", "Blocked",
+                          "Escalations"), rows)
+    lines += ["Proposed raises of the model policy, for the author to decide:", ""]
+    lines += proposals or ["None: no rule raised the same kind of work more than once."]
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# --request <id> --issue-body: the issue part of an approved request (docs/maintenance.md, Section 3.5)
+
+# What an issue may name: the team's own files, as the team repository and a deployment have them.
+TEAM_FILES = ("agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "docs/", "migrations/", "tests/",
+              ".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
+              ".github/workflows/team-ci.yml")
+_PATH = re.compile(r"[A-Za-z0-9_.~*<>-]*(?:/[A-Za-z0-9_.*<>-]+)+/?")
+
+
+def looks_like_a_path(word):
+    return word.count("/") >= 2 or word.endswith("/") or bool(re.search(r"\.[A-Za-z0-9]{1,5}$", word))
+
+
+def repository_names(project):
+    """The names by which the project's repository is known on GitHub: `owner/name`, and the name."""
+    url = teamlib.git(project.root, "remote", "get-url", project.pmap.remote, check=False)
+    match = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", url)
+    return [match.group(1) + "/" + match.group(2), match.group(2)] if match else []
+
+
+def screen_issue(project, text):
+    """Why an issue part may not be filed: a simple screen for project content, not a proof that there is none."""
+    problems = []
+    if "```" in text:
+        problems.append("it holds a fenced block, which looks like the content of a file")
+    if any(line.lstrip().startswith("|") and re.search(r"\|\s*-?\d", line) for line in text.split("\n")):
+        problems.append("it holds a table of numbers")
+    runs = sorted(set(re.findall(r"\br-\d{2,}\b", text)))
+    if runs:
+        problems.append("it names runs: %s" % ", ".join(runs))
+    if re.search(r"https?://", text):
+        problems.append("it holds a link")
+    for name in repository_names(project):
+        if re.search(r"(?<![A-Za-z0-9_-])" + re.escape(name) + r"(?![A-Za-z0-9_-])", text, re.I):
+            problems.append("it names the project's repository, %s: the project's label stands in for it" % name)
+            break
+    for word in sorted(set(_PATH.findall(without_links(text)))):
+        word = word.rstrip(".,;:)").lstrip("(")
+        if not looks_like_a_path(word) or word.startswith(TEAM_FILES):
+            continue
+        if re.fullmatch(re.escape(project.pmap.path("requests")) + r"/TR-\d+\.md", word):
+            continue
+        problems.append("it names %s, which is not one of the team's files" % word)
+    return problems
+
+
+def without_links(text):
+    return re.sub(r"https?://\S+", " ", text)
+
+
+def command_issue_body(project, request_id):
+    if not re.fullmatch(r"TR-\d+", request_id):
+        raise teamlib.TeamError("%r is not the id of a request: TR-<number>" % request_id)
+    folder = folder_of(project, "requests")
+    path = folder / (request_id + ".md") if folder is not None else None
+    if path is None or not path.is_file():
+        raise teamlib.TeamError("there is no request %s in %s" % (request_id, project.pmap.path("requests")))
+    header, body = teamlib.split_record(read(path))
+    if header.get("status") != "approved":
+        raise teamlib.TeamError("the request %s has the status %r. Only a request that the author approved is filed, "
+                                "and only once" % (request_id, header.get("status")))
+    match = re.search(r"^## Issue\s*\n(.*?)(?=^## |\Z)", body, re.S | re.M)
+    if not match or not match.group(1).strip():
+        raise teamlib.TeamError("the request %s has no part \"## Issue\"" % request_id)
+    issue = match.group(1).strip("\n")
+    problems = screen_issue(project, issue)
+    if problems:
+        raise teamlib.TeamError("the issue part of %s is not printed, because it seems to hold content of the "
+                                "project:\n  - %s\nAn issue describes the problem only in terms of the team's own parts"
+                                % (request_id, "\n  - ".join(problems)))
+    sys.stdout.write(issue + "\n")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# --lessons
+
+
+def command_lessons(project, role):
+    if role not in teamlib.ROLES:
+        sys.stderr.write("%r is not a role of the team. The roles are: %s\n" % (role, ", ".join(teamlib.ROLES)))
+        return 1
+    text = teamlib.lessons_in_effect(project.root, project.pmap, role)
+    if text:
+        sys.stdout.write(text)
+    return 0
+
+
+# ---------------------------------------------------------------------------
+
+
+def finish(report):
+    sys.stdout.write(report.render())
+    return 0 if report.ok() else 2
+
+
+def parser():
+    parse = argparse.ArgumentParser(prog="check.py", description="The check tool of the Engineering Experiment Team.")
+    parse.add_argument("--task", metavar="ID", help="the eight checks of one task")
+    parse.add_argument("--pr-body", action="store_true", help="with --task: print the body of the task's pull request")
+    parse.add_argument("--closing", action="store_true", help="at the close of a stage: unmarked entries fail")
+    parse.add_argument("--ci", action="store_true", help="the team-check job of CI")
+    parse.add_argument("--reserved-gate", action="store_true", help="the reserved-gate job of CI: list the reserved paths a pull request changes")
+    parse.add_argument("--leave", action="store_true", help="the leave check before a worktree is closed")
+    parse.add_argument("--lessons-sent", action="store_true", help="with --leave: the proposals for lessons are sent")
+    parse.add_argument("--launch", metavar="ID", help="find and confirm the commit a run is launched at")
+    parse.add_argument("--reserved-merges", metavar="STAGE", type=int, help="the stage's merges that touched a reserved path")
+    parse.add_argument("--lessons", metavar="ROLE", help="print the lessons in effect for a role")
+    parse.add_argument("--learning-report", action="store_true", help="the measures of learning")
+    parse.add_argument("--stage", metavar="N", type=int, help="with --learning-report: the stage; the newest one otherwise")
+    parse.add_argument("--request", metavar="ID", help="with --issue-body: a request to the team")
+    parse.add_argument("--issue-body", action="store_true", help="with --request: print the issue part of an approved request")
+    return parse
+
+
+def wrong_call(message):
+    sys.stderr.write("[team check] " + message + "\n")
+    return 1
+
+
+def main(arguments):
+    options = parser().parse_args(arguments)
+    if options.pr_body and not options.task:
+        return wrong_call("--pr-body needs --task <id>")
+    if bool(options.request) != bool(options.issue_body):
+        return wrong_call("--request <id> and --issue-body go together")
+    if options.lessons_sent and not options.leave:
+        return wrong_call("--lessons-sent goes with --leave")
+    if options.stage is not None and not options.learning_report:
+        return wrong_call("--stage goes with --learning-report")
+    try:
+        project = Project(os.getcwd())
+        if options.lessons:
+            return command_lessons(project, options.lessons)
+        if options.request:
+            return command_issue_body(project, options.request)
+        if options.reserved_gate:
+            return command_reserved_gate(project)
+        if options.ci:
+            return command_ci(project)
+        if options.leave:
+            return finish(leave_check(project, options.lessons_sent))
+        if options.launch:
+            return command_launch(project, options.launch)
+        if options.reserved_merges is not None:
+            return command_reserved_merges(project, options.reserved_merges)
+        if options.learning_report:
+            return learning_report(project, options.stage)
+        if options.pr_body:
+            sys.stdout.write(pr_body(project, options.task))
+            return 0
+        if options.task:
+            return finish(task_checks(project, options.task))
+        return finish(team_check(project, closing=options.closing))
+    except teamlib.TeamError as error:
+        sys.stderr.write("[team check] " + str(error) + "\n")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

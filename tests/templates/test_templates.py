@@ -149,6 +149,7 @@ def test_the_decision_log_template_carries_the_entry_form_of_the_decision_rights
     assert form.splitlines()[0].startswith("### D-1 · ")
     assert " · class 2 · " in form.splitlines()[0]
     assert "\nMarks:" in form and "\nAuthor:" in form
+    assert "\nEvent:      defect after pass, S1-T3" in form, "the learning report counts these lines"
     assert template("decision-log.md").rstrip().endswith("## Entries")
 
 
