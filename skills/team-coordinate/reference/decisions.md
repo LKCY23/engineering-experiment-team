@@ -17,6 +17,7 @@ Evidence:   a file, a test or a run that a reader can open
 | Every entry names its class | 1, 2 or 3. A class 1 choice needs no entry |
 | A class 3 entry cites its authority | The field `Author`, with the author's words, or the field `Delegation`, with the number of a delegation in force |
 | Nothing is rewritten | A correction is a new entry that names the old one |
+| An event that the learning report counts | The entry that records a defect found after a pass, a blocked task, or a raise of your diagnosis by rule E3 carries the field `Event`: `defect after pass, S1-T3`, `blocked, S1-T3` or `escalation E3, S1-T3`. Write the line in the same way where the project keeps its own form of log |
 | The author's marks | At the close of a stage the author marks each class 2 entry and each delegated choice as confirmed or overridden. Record the marks in a new entry with the field `Marks`, and open a task for each override |
 
 ## 2. A class 3 choice, or a hard limit

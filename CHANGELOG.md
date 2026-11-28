@@ -22,3 +22,4 @@ Every change to the team's files has an entry here, newest first. A release turn
 - P2-5: the command guard, complete: `gh`, pushes and the baton, launches at the pinned commit, the team repository.
 - P2-6: the lessons hook, and `check.py --lessons`.
 - P2-7: `check.py`: the eleven checks of the project, the eight checks of a task, and the body of a task's pull request (D-8).
+- P2-8: `check.py`: the leave check, the launch pin, the team-check and reserved-gate jobs of CI, the reserved merges of a stage, the learning report, and the issue part of a request (D-9).

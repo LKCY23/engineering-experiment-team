@@ -120,7 +120,7 @@ At every close of a stage, `check.py --learning-report` computes from the record
 | Escalations | Their number, per rule |
 | Lessons | Added, approved, rejected, retired and promoted in the stage; for each active lesson, how often it was applied, and any defect found despite it; the lessons not applied in two stages |
 
-The author sees the report beside the previous stages' at each stage review. Stages differ in difficulty, so a trend is a signal and not proof.
+Second rounds and the raises of an owner's or the Reviewer's work are read from the task folders. A defect found after a pass, a blocked task and a raise by rule E3 are read from the lines `Event:` that the Coordinator writes into the log entries which record them. The author sees the report beside the previous stages' at each stage review. Stages differ in difficulty, so a trend is a signal and not proof.
 
 The project map has a switch, `learning: on | off`. With it off, `check.py --lessons` prints nothing (Section 9), so no session reads the lessons. Lessons are still proposed, verified and recorded, so turning it back on restores them. It is for stopping the loop at once if something goes wrong. Running a stage without lessons to compare is possible, but weak evidence, since stages differ.
 

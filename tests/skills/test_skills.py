@@ -60,10 +60,18 @@ def test_no_skill_names_a_project(skill):
             assert word not in lowered, f"{path.name} names {word}"
 
 
+def _options_of_the_check_tool():
+    """The options that `tools/check.py` takes, read from its own parser."""
+    import importlib.util
+    module = importlib.util.spec_from_file_location("check_tool", _skills.SKILLS.parent / "tools" / "check.py")
+    tool = importlib.util.module_from_spec(module)
+    module.loader.exec_module(tool)
+    return {option for action in tool.parser()._actions for option in action.option_strings if option.startswith("--")}
+
+
 @pytest.mark.parametrize("skill", BUILT)
 def test_every_command_of_a_skill_is_one_the_tools_have(skill):
-    known = {"--task", "--pr-body", "--ci", "--leave", "--lessons-sent", "--launch", "--reserved-merges",
-             "--lessons", "--learning-report", "--request", "--issue-body", "--closing"}
+    known = _options_of_the_check_tool()
     folder = _skills.SKILLS / skill
     for path in folder.rglob("*.md"):
         for line in path.read_text(encoding="utf-8").splitlines():

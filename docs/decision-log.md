@@ -128,3 +128,37 @@ Not taken:  (1) comparing the two states for equality: it fails on every task's 
             and accepting one failed run at every hand-over.
 Evidence:   tools/check.py; tests/tools/test_check_project.py; tests/tools/test_check_task.py
 ```
+
+```
+D-9 · 2026-11-28 · what the workflow commands of check.py add to the design · class 1 · decided by the maintainer, for the author's review
+Trigger:    building the commands of P2-8 showed points that the design leaves open
+Decision:   (1) The learning report must count defects found after a pass, blocked tasks and raises
+            by rule E3 with no agent's judgment, and the design records them only as "a log
+            entry". The entry that records one now carries a line `Event:` (`defect after pass,
+            S1-T3`, `blocked, S1-T3`, `escalation E3, S1-T3`), read from the log whatever its form.
+            The learning design (Section 8), the log template and the Coordinator's skill say so.
+            (2) A commit of the default branch belongs to the stage its title names, by a task id
+            or the words "stage <n>"; one that names none belongs to the stage of the last commit
+            before it that names one. `--reserved-merges` and the lessons part of the learning
+            report use this.
+            (3) "Not applied in two stages": a lesson in effect whose `Applied` count is the same
+            as at the start of the stage before the one reported.
+            (4) The leave check: after a squash merge the branch's work counts as merged when the
+            task's merge commit holds every file the branch changed, as the branch left it. A
+            branch checked out in another worktree belongs to that worktree's leave check. The
+            roles of a worktree are those whose markers were set in it; without a marker, the
+            owner on the task's branch and the Reviewer on a detached checkout of it.
+            (5) `--ci` for a task's pull request runs the eight checks of the task, a gate of two
+            checks (the newest record is a passing review; it names the commit before it), and
+            the eleven checks of the project. A deployment pull request is known by its files.
+            (6) New options: `--reserved-gate` (the third job of CI), `--stage` (with the learning
+            report), `--lessons-sent` (check 7 of the leave check). `team check` also holds the
+            three rules for requests of the maintenance design, Section 3.5, under check 1.
+            (7) The screen of `--issue-body` refuses a fenced block, a table of numbers, run ids, a
+            link, the repository's name, and a path that is not one of the team's files.
+Not taken:  (1) counting log entries by the words of their titles: that is a judgment, and it
+            fails for a project's own form of log. (2) asking the Coordinator for a commit range:
+            one more thing to get wrong at every close. (4) asking for force after a squash merge:
+            the closing procedure forbids force.
+Evidence:   tools/check.py; tests/tools/test_check_workflow.py
+```
