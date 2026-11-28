@@ -27,7 +27,7 @@ The status of an entry is one of three:
 | 11 | Hooks of a project's settings run inside subagents and in sessions that work in a worktree | Every guard | — | For the trial (design, Section 13, item 2) |
 | 12 | A session keeps its `session_id` after compaction and after it is resumed | The role markers | — | For the trial (design, Section 13, item 13) |
 | 13 | In sessions of the desktop app, hook output reaches the context, and SessionStart runs after compaction | Lessons hook | — | For the trial (learning design, Section 10, item 4) |
-| 26 | The tools that change files are `Edit`, `Write` and `NotebookEdit`; for `Edit`, `Write` and `Read` the input's `file_path` is absolute | Write guard; sealed guard | Hooks reference | Confirmed, 28 Nov 2026. The input field of `NotebookEdit` is not on the page: to confirm, before P2-3 |
+| 26 | The tools that change files are `Edit`, `Write` and `NotebookEdit`; for `Edit`, `Write` and `Read` the input's `file_path` is absolute | Write guard; sealed guard | Hooks reference | Confirmed, 28 Nov 2026. The input field of `NotebookEdit`, `notebook_path`, is not on the page: it was read from the tool's own definition in a session of Claude Code 2.1.330, and the write guard reads it |
 
 ## 2. Settings and memory
 

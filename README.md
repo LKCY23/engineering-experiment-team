@@ -2,7 +2,7 @@
 
 A team of Claude Code agents for planning, building, running and checking engineering experiments.
 
-**Status, 28 Nov 2026:** the design is accepted. Phases 1 to 3 of the [implementation plan](docs/implementation-plan.md) are built and have their tests: the team's text, the hooks and tools, and the deployment script. Not done yet: the first release (`v0.1.0`), the trial on a small fixture experiment (Phase 4), and the first deployment into a project (Phase 5). Nothing here has run inside Claude Code yet; what only the trial can show is listed in [docs/dependencies.md](docs/dependencies.md) as "For the trial". The design is in [docs/DESIGN.md](docs/DESIGN.md); its parts are designed in full in their own documents:
+**Status, 28 Nov 2026:** the design is accepted. Phases 1 to 3 of the [implementation plan](docs/implementation-plan.md) are built and have their tests: the team's text, the hooks and tools, and the deployment script. The first release is `v0.1.0`; it is the release the trial uses. Not done yet: the trial on a small fixture experiment (Phase 4), and the first deployment into a project (Phase 5). Nothing here has run inside Claude Code yet; what only the trial can show is listed in [docs/dependencies.md](docs/dependencies.md) as "For the trial". The design is in [docs/DESIGN.md](docs/DESIGN.md); its parts are designed in full in their own documents:
 
 | Document | Status |
 |---|---|
@@ -44,7 +44,7 @@ Nothing in this environment is deployed. The hooks and tools that a project rece
 
 ## Deploying into a project
 
-Once a release is tagged, from this repository:
+From this repository, for the newest release, or for the one that `--to` names:
 
 ```
 uv run python tools/deploy.py plan    --project <path>    # what would be written; writes nothing
