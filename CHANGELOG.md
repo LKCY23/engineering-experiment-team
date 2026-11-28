@@ -2,11 +2,11 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.1.0, not yet released
+## 0.1.0, 28 Nov 2026
 
 - The design, version 1.0, and the seven part designs, each with its Chinese version.
-- The implementation plan, draft 0.1.
-- The initial structure of the repository. No part of the team is built yet.
+- The implementation plan.
+- The structure of the repository.
 - The development environment: Python 3.12 and pytest, built by uv.
 - P1-1: the repository's own checks, as tests under `tests/repo/`, and its CI workflow.
 - P1-2: the ten templates, each compared by a test with the example in its design.

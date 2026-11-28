@@ -11,10 +11,10 @@
 | Item | State on 28 Nov 2026 |
 |---|---|
 | Design | Accepted: `docs/DESIGN.md` and the seven part designs, each at version 1.0 or 1.1 |
-| Built | Phases 1 to 3, except the first release (P3-3), which waits for the merge into `main`: the ten templates, the seven skills, the seven role files, the settings fragment, the three guards and the lessons hook, `teamlib.py`, `role.py`, `check.py`, the CI workflow of a project, and `deploy.py`. Every package has its tests, and `uv run pytest` runs them all |
-| Not built | Phase 4, the trial on the fixture experiment, except its first package: the fixture experiment's repository exists on the author's computer, and the author approved its research plan, version 1.0, on 28 Nov 2026 (P4-1). The deployment into it (P4-2) waits for the first release. Phase 5, the deployment into the first project. Both need the author (Sections 4.5 and 4.6) |
+| Built | Phases 1 to 3, with the first release, `v0.1.0` (P3-3): the ten templates, the seven skills, the seven role files, the settings fragment, the three guards and the lessons hook, `teamlib.py`, `role.py`, `check.py`, the CI workflow of a project, and `deploy.py`. Every package has its tests, and `uv run pytest` runs them all |
+| Not built | Phase 4, the trial on the fixture experiment, except its first package: the fixture experiment's repository exists on the author's computer, and the author approved its research plan, version 1.0, on 28 Nov 2026 (P4-1). The deployment into it (P4-2) is the next package. Phase 5, the deployment into the first project. Both need the author (Sections 4.5 and 4.6) |
 | Not yet shown | What only the trial can show: every entry of `docs/dependencies.md` marked "For the trial". Among them: that the hooks run inside subagents and in worktrees, that a session keeps its id, and that the CI workflow of a project runs on GitHub as it runs in the tests |
-| On GitHub | Pull requests 1 to 4, one for the design and one for each phase, were merged on 28 Nov 2026, each into the branch it was stacked on. By them only the design reached `main`; the three phases reached the branch `build/phase-1`. One further pull request carries that branch, Phases 1 to 3 as merged, into `main` |
+| On GitHub | Pull requests 1 to 4, one for the design and one for each phase, were merged on 28 Nov 2026, each into the branch it was stacked on. By them only the design reached `main`; the three phases reached the branch `build/phase-1`, and pull request 5 carried that branch into `main`. `main` is not protected yet (maintenance design, Section 10, step 3) |
 
 ## 2. The structure, as initialised
 
@@ -31,7 +31,7 @@ migrations/                 empty                                               
 pyproject.toml  uv.lock     the development environment: Python 3.12 and pytest, built by uv
 .python-version             3.12
 VERSION                     0.1.0
-CHANGELOG.md                one line for each package under 0.1.0, not yet released
+CHANGELOG.md                one line for each package under 0.1.0, the first release
 docs/decision-log.md        D-1 to D-15
 docs/dependencies.md        what the team relies on in Claude Code and GitHub, and what is confirmed
 ```
@@ -49,7 +49,7 @@ An empty folder holds one file, `.gitkeep`, so that git keeps the folder. No fil
 | What is deployed has no dependencies | `check.py`, `role.py`, `deploy.py`, `teamlib.py` and the hooks use only Python's standard library, on Python 3.12 or later. Each script checks the version first, and says so plainly if the Python it was started with is older |
 | Tests | Written with `pytest`. Every hook and every check is tested on small git repositories that the tests build fresh, in a temporary folder. GitHub is never called from a test: where a command needs `gh`, the test puts a script in its place that answers from a file |
 | The development environment | A virtual environment that `uv` builds from `pyproject.toml` and `uv.lock`, on Python 3.12. `uv sync` builds it, and `uv run pytest` runs the tests. Nothing in it is deployed |
-| The version | `VERSION` stays at 0.1.0 until the first release. The version check of the repository's CI applies from the tag `v0.1.0` on |
+| The version | The first release is 0.1.0. From its tag, `v0.1.0`, the version check of the repository's CI applies: a change to a deployed file raises `VERSION` |
 
 ## 4. The work packages
 
