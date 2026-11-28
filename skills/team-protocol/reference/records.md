@@ -61,7 +61,7 @@ Lists are written on one line, in square brackets, with commas.
 | Tables and figures | `results` | The Analyst's script | The Reviewer: made again in a clean checkout |
 | Stage note | `results` | Analyst | Reviewer |
 | Audit | `results` | Reviewer | The Coordinator reads it; the author at the close of the stage |
-| Superseded files | `archive` | Anyone, by copying | `team check`: nothing there changes |
+| Superseded files | `archive` | The role that supersedes the file, by copying it there as a new file | `team check`: nothing there changes |
 
 ## 4. The knowledge records
 

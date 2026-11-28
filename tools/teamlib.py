@@ -297,6 +297,24 @@ def checksum(path):
     return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def is_the_plan(pmap, path):
+    """Whether a path is the plan the map names, or a translation of it beside it (`<plan>_<language>.md`).
+
+    The Coordinator applies a change of the plan that the author decided; the plan stays reserved, so
+    the author merges it (skills/team-protocol/reference/plan-change.md, Section 4).
+    """
+    plan = pmap.path("plan")
+    if not plan:
+        return False
+    return path == plan or (plan.endswith(".md") and bool(re.fullmatch(re.escape(plan[:-3]) + r"_[A-Za-z-]+\.md", path)))
+
+
+def new_in_archive(pmap, path, root):
+    """Whether a path is a new copy in the archive: a superseded file is copied there, and never changed after."""
+    archive = pmap.path("archive")
+    return bool(archive) and path.startswith(archive.rstrip("/") + "/") and not os.path.exists(os.path.join(str(root), path))
+
+
 def is_deployed(path):
     """Whether a path is one of the team's deployed files."""
     return any(path == prefix or path.startswith(prefix) for prefix in DEPLOYED)

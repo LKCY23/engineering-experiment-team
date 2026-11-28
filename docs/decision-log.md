@@ -459,3 +459,44 @@ Evidence:   tests/hooks/test_command_guard.py, the tests of filing; tests/tools/
             the tests of a condition over two lines; skills/team-protocol/reference/records.md,
             Section 4; agents/mathematician.md
 ```
+
+```
+D-22 · 2026-11-28 · the branch of the Reviewer's detached checkout · class 2 · decided by the maintainer, under D-17
+Trigger:    request TR-7 of the fixture experiment (issue 19): the protocol has the Reviewer refresh
+            the pull request's body before `git push origin HEAD:<branch>`. Its checkout is detached
+            and one commit ahead of the remote branch, so `current_branch` found no branch, check 1
+            of `--task` failed, and the body said "7 of 8" where CI's body after the push says
+            "8 of 8"
+Decision:   by the maintainer. A detached checkout is read as the nearest remote branch it stands
+            on, its own unpushed commits on top, among those the default branch does not already
+            hold. The protocol's order, refresh and then push, stays
+Not taken:  pushing first and refreshing after: the checks GitHub runs on the push would read the
+            old body and fail check 8 until the edit runs them again. Naming the branch on the
+            command line: a second way for the body and CI to disagree
+Evidence:   tests/tools/test_check_task.py: the body from the Reviewer's checkout before the push
+            equals CI's after it, and says 8 of 8 (it said 7 of 8 on v0.1.4); a detached checkout of
+            the default branch names no branch merged into it
+```
+
+```
+D-23 · 2026-11-28 · requests TR-8 and TR-9 of the fixture experiment · class 2 · decided by the maintainer, under D-17
+Trigger:    TR-8 (issue 20): check 6 of `--task` compared the branch with the present tip of the
+            default branch, so any merge of another task between a hand-over and its review failed
+            the brief's command `check.py --task <id>` when the Reviewer ran it, and only a round of
+            "changes requested" got out of it. TR-9 (issue 21): the procedure of a plan change has
+            the plan changed and the old version copied to the archive, but no role's writes held
+            the plan or the archive, so the write guard refused the Coordinator; records.md says
+            anyone copies a superseded file there
+Decision:   by the maintainer. Check 6 judges the branch against the default branch as it was when
+            the newest report was committed: a hand-over that was behind still fails. The write
+            guard lets the Coordinator write the plan the map names and its translation beside it;
+            the plan stays reserved, so the author merges its pull request. Every role may add a
+            new file under the archive, the copy of what it supersedes; no role changes a file
+            there. The procedure names the Coordinator as the one who applies a change
+Not taken:  for TR-8, passing check 6 when the commits the branch lacks touch none of its files: it
+            needs a second notion of a conflict beside git's. For TR-9, adding the plan to the
+            Coordinator's `writes` in the template: a project's map is the project's, so existing
+            projects would need the author to edit theirs
+Evidence:   tests/tools/test_check_task.py, the tests of check 6 (the first fails on v0.1.4);
+            tests/hooks/test_write_guard.py, the tests of the plan and the archive
+```

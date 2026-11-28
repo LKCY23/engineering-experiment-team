@@ -74,6 +74,10 @@ def for_a_role(path, role, task_id, root, pmap):
         return
     if teamlib.matches_any(path, pmap.writes(role)):
         return
+    if role == "coordinator" and teamlib.is_the_plan(pmap, path):
+        return  # a change of the plan that the author decided; its pull request is reserved
+    if teamlib.new_in_archive(pmap, path, root):
+        return  # a superseded file is copied to the archive by whoever supersedes it, and never changed after
     tasks = pmap.path("tasks") + "/"
     if path.startswith(tasks):
         folder, _, name = path[len(tasks):].partition("/")
