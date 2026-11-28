@@ -353,13 +353,13 @@ Not reserved, and so merged automatically: code and tests outside these paths, c
 
 ### 13.3 CI
 
-One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs on every push to a task's branch and on every push to the default branch.
+One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs on every event of a pull request (opened, pushed to, reopened, its title or body edited, marked ready) and on every push to the default branch. A pull request is judged by what is already merged: the jobs take the check tool, `reserved` and `ci_tests` from the default branch, and from the pull request only while the default branch has none, which is the first deployment.
 
 | Job | What it does | Required for the merge |
 |---|---|---|
 | tests | Runs the project's CI test command, `ci_tests` in the project map | Yes |
 | team-check | Runs `check.py --ci`. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind | Yes |
-| reserved-gate | Lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. It always succeeds | No |
+| reserved-gate | Lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Its command always succeeds; the job fails only when the label or the comment could not be written | No |
 
 GitHub's machines have no licences and none of the raw data that git does not hold. So `ci_tests` runs only the tests that need neither. The Reviewer's local check still runs every test and remains the main check; CI is the automatic gate behind it.
 

@@ -162,3 +162,34 @@ Not taken:  (1) counting log entries by the words of their titles: that is a jud
             the closing procedure forbids force.
 Evidence:   tools/check.py; tests/tools/test_check_workflow.py
 ```
+
+```
+D-10 · 2026-11-28 · how the project's CI workflow is built · class 1 · decided by the maintainer, for the author's review
+Trigger:    P2-9 builds `ci/team-ci.yml` from Section 13.3 of the task workflow, which names the
+            three jobs and leaves the rest open
+Decision:   (1) The workflow starts on `pull_request` (opened, synchronize, reopened, edited,
+            ready_for_review) and on `push`; on a push its jobs run only for the default branch,
+            which is read from the event and never written into the file. `edited` is there so
+            that a body typed by hand is checked too. A newer event for the same pull request
+            replaces the run of an older one.
+            (2) A pull request is judged by what is already merged: the jobs take `check.py` and
+            `teamlib.py`, the map's `reserved` and its `ci_tests` from the default branch, and
+            fall back to the pull request's own copy only while the default branch has none,
+            which is the first deployment. A pull request that weakens the tool, the reserved
+            list or the test command is therefore still checked by the old ones.
+            (3) The tests job runs `ci_tests` and nothing else: no set-up command, because the
+            project's set-up also links data that GitHub does not have.
+            (4) The gate's command always succeeds. Its job fails only when the label or the
+            comment could not be written, so that a reserved pull request that could not be
+            marked is seen. The job is not a required check.
+            (5) The only action used is `actions/checkout`. The tool runs on the runner's own
+            `python3` and stops with a message if it is older than 3.12.
+Not taken:  (1) starting on every push to a task's branch, as the design words it: a push event
+            carries no title and no body, and the required checks of a pull request are those of
+            its head commit either way. (2) reading the tool from the pull request: a change to
+            the tool would then check itself. (5) an action that installs Python: one more
+            outside part to keep current.
+Evidence:   ci/team-ci.yml; tests/ci/test_team_ci.py, which runs the shell steps of each job in a
+            fixture project; docs/dependencies.md, entries 28 to 32. The run on GitHub itself is
+            part of the trial (P4-2)
+```

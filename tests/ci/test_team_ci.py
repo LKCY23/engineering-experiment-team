@@ -1,0 +1,275 @@
+"""P2-9: the CI workflow that a project gets, `ci/team-ci.yml` (docs/task-workflow.md, Section 13.3).
+
+The file is read as GitHub reads it, and the shell steps of each job are run here, in a
+fixture project, with the variables GitHub would set. Its run on GitHub itself is confirmed
+in the trial (docs/implementation-plan.md, P4-2).
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+import pytest
+import yaml
+
+import spec
+
+sys.path.insert(0, str(spec.ROOT / "tests" / "tools"))
+sys.path.insert(0, str(spec.ROOT / "tools"))
+import teamlib  # noqa: E402
+from test_check_task import TITLE, body_of, handed_over  # noqa: E402
+
+FILE = spec.ROOT / "ci" / "team-ci.yml"
+TEXT = FILE.read_text(encoding="utf-8")
+WORKFLOW = yaml.safe_load(TEXT)
+TRIGGERS = WORKFLOW[True] if True in WORKFLOW else WORKFLOW["on"]  # YAML reads a bare `on` as true
+JOBS = WORKFLOW["jobs"]
+EXPRESSIONS = {"github.event.repository.default_branch": "main", "github.token": "a-token",
+               "github.event.pull_request.number": "7"}
+
+
+# --- the file ---
+
+
+def test_the_jobs_are_the_three_of_the_design_by_their_names():
+    rows = spec.table(spec.section(spec.document("task-workflow.md"), "13.3 CI"), "Job")
+    assert [row[0] for row in rows] == list(JOBS)
+    assert all(job["name"] == key for key, job in JOBS.items()), "a required check is found by the job's name"
+    settings = spec.section(spec.document("task-workflow.md"), "13.6 Repository settings")
+    assert "required checks `tests` and `team-check`" in settings
+
+
+def test_it_runs_on_pull_requests_and_on_pushes_and_never_with_the_target_s_rights():
+    assert set(TRIGGERS) == {"pull_request", "push"}
+    assert "pull_request_target" not in TEXT
+    assert {"opened", "synchronize", "reopened", "edited"} <= set(TRIGGERS["pull_request"]["types"]), \
+        "`edited`: a body typed by hand is checked too"
+
+
+def test_on_a_push_only_the_default_branch_is_checked_and_no_branch_is_named_in_the_file():
+    for name in ("tests", "team-check"):
+        assert JOBS[name]["if"] == ("github.event_name == 'pull_request' || "
+                                    "github.ref_name == github.event.repository.default_branch")
+    assert JOBS["reserved-gate"]["if"] == "github.event_name == 'pull_request'"
+    assert not re.search(r"\b(main|master)\b", TEXT), "the default branch is read, never written into the file"
+
+
+def test_every_job_checks_out_the_head_of_the_pull_request_with_its_whole_history():
+    for name, job in JOBS.items():
+        checkout = job["steps"][0]
+        assert checkout["uses"].startswith("actions/checkout@"), name
+        assert checkout["with"] == {"ref": "${{ github.event.pull_request.head.sha }}", "fetch-depth": 0}, name
+        assert [step["uses"] for step in job["steps"] if "uses" in step] == [checkout["uses"]], \
+            "the only action the workflow depends on is the checkout"
+
+
+def test_only_the_gate_may_write_and_only_to_the_pull_request():
+    assert WORKFLOW["permissions"] == {"contents": "read"}
+    assert "permissions" not in JOBS["tests"] and "permissions" not in JOBS["team-check"]
+    assert JOBS["reserved-gate"]["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "write"}
+
+
+def test_every_command_of_the_check_tool_in_the_file_is_one_the_tool_has():
+    import importlib.util
+    module = importlib.util.spec_from_file_location("check_tool", spec.ROOT / "tools" / "check.py")
+    tool = importlib.util.module_from_spec(module)
+    module.loader.exec_module(tool)
+    known = {option for action in tool.parser()._actions for option in action.option_strings}
+    used = set(re.findall(r"check\.py\" (--[a-z-]+)", TEXT))
+    assert used == {"--ci", "--reserved-gate"} and used <= known
+
+
+def test_the_workflow_is_one_of_the_team_s_deployed_files():
+    assert teamlib.is_deployed(".github/workflows/team-ci.yml")
+
+
+def test_every_expression_in_a_shell_step_is_one_this_test_knows():
+    for job in JOBS.values():
+        for step in job["steps"]:
+            assert "${{" not in step.get("run", ""), "a step reads GitHub's values from its environment, not from its text"
+            for value in step.get("env", {}).values():
+                for expression in re.findall(r"\$\{\{ (.*?) \}\}", value):
+                    assert expression in EXPRESSIONS, expression
+    for expression in re.findall(r"\$\{\{ (.*?) \}\}", WORKFLOW["env"]["DEFAULT_BRANCH"]):
+        assert expression in EXPRESSIONS
+
+
+# --- the jobs, run here ---
+
+
+def expand(value):
+    return re.sub(r"\$\{\{ (.*?) \}\}", lambda match: EXPRESSIONS[match.group(1)], value)
+
+
+def run_job(project, name, tree, branch, title="", body="", event="pull_request"):
+    """Run the shell steps of a job as GitHub's runner would; returns each step's name with its finished process."""
+    runner = project.base / "runner"
+    runner.mkdir(exist_ok=True)
+    output = project.base / "github-output"
+    output.write_text("")
+    payload = project.base / "event.json"
+    payload.write_text(json.dumps({"pull_request": {"title": title, "body": body}} if event == "pull_request" else {}))
+    project.bin.mkdir(exist_ok=True)
+    python = project.bin / "python3"
+    if not python.exists():
+        python.symlink_to(sys.executable)
+    env = project.env({"RUNNER_TEMP": str(runner), "GITHUB_OUTPUT": str(output), "GITHUB_EVENT_NAME": event,
+                       "GITHUB_EVENT_PATH": str(payload), "GITHUB_HEAD_REF": branch if event == "pull_request" else "",
+                       "GITHUB_REPOSITORY": "owner/project", "DEFAULT_BRANCH": expand(WORKFLOW["env"]["DEFAULT_BRANCH"])})
+    done = []
+    for step in JOBS[name]["steps"]:
+        if "run" not in step:
+            continue
+        if "if" in step:
+            assert step["if"] == "steps.gate.outputs.reserved == 'true'"
+            if "reserved=true" not in output.read_text():
+                continue
+        step_env = dict(env, **{key: expand(value) for key, value in step.get("env", {}).items()})
+        process = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=str(tree), env=step_env, capture_output=True, text=True)
+        done.append((step["name"], process))
+        if process.returncode != 0:
+            break
+    return done
+
+
+def last(done):
+    name, process = done[-1]
+    return name, process.returncode, process.stdout + process.stderr
+
+
+def passed(project):
+    tree = handed_over(project)
+    project.review("S1-T2", 1, tree)
+    project.git("push", "-q", cwd=tree)
+    return tree
+
+
+def head_of(project, branch="s1/t2-work"):
+    return project.worktree("ci", start="origin/" + branch, detach=True)
+
+
+def test_team_check_passes_for_a_task_the_reviewer_passed(project):
+    tree = passed(project)
+    project.fake_gh({})
+    name, code, output = last(run_job(project, "team-check", head_of(project), "s1/t2-work", TITLE, body_of(project, tree)))
+    assert (name, code) == ("team check", 0), output
+    assert "8 of 8 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
+
+
+def test_team_check_fails_before_the_reviewer_s_pass(project):
+    tree = handed_over(project)
+    project.git("push", "-q", cwd=tree)
+    project.fake_gh({})
+    name, code, output = last(run_job(project, "team-check", head_of(project), "s1/t2-work", TITLE, body_of(project, tree)))
+    assert (name, code) == ("team check", 2), output
+    assert "the Reviewer has not passed the newest hand-over" in output
+
+
+def test_a_pull_request_is_checked_by_the_merged_tool_not_by_its_own_copy(project):
+    tree = handed_over(project)
+    project.write(".claude/team/check.py", "import sys\nsys.exit(0)\n", tree)
+    project.commit("S1-T2: a check tool that passes everything", tree)
+    project.git("push", "-q", cwd=tree)
+    project.fake_gh({})
+    name, code, output = last(run_job(project, "team-check", head_of(project), "s1/t2-work", TITLE))
+    assert (name, code) == ("team check", 2), output
+    assert ".claude/team/check.py was edited by hand" in output
+
+
+def test_at_the_first_deployment_the_tool_of_the_pull_request_is_used(project):
+    project.git("rm", "-q", "-r", ".claude", ".github", "team/deploy-lock.json")
+    project.commit("before the team")
+    project.git("push", "-q", "origin", "main")
+    tree = project.worktree("install", "team-install")
+    project.copy_deployed_files(tree)
+    project.commit("Team: install 0.1.0", tree)
+    project.fake_gh({})
+    done = run_job(project, "team-check", tree, "team-install", "Team: install 0.1.0")
+    assert done[0][1].returncode == 0, done[0][1].stderr
+    name, code, output = last(done)
+    assert (name, code) == ("team check", 0), output
+    assert "the deployment pull request of the branch team-install" in output
+
+
+def test_team_check_on_a_push_to_the_default_branch(project):
+    project.fake_gh({})
+    name, code, output = last(run_job(project, "team-check", project.root, "", event="push"))
+    assert (name, code) == ("team check", 0), output
+    assert "11 of 11 passed" in output
+
+
+def with_ci_tests(project, command):
+    project.set_map(ci_tests=command)
+    project.write_lock()
+    project.commit("Team: the CI test command")
+    project.git("push", "-q", "origin", "main")
+
+
+def test_tests_runs_the_command_of_the_project_map(project):
+    with_ci_tests(project, "test -f src/model.py && echo ran-the-tests")
+    tree = handed_over(project)
+    name, code, output = last(run_job(project, "tests", tree, "s1/t2-work"))
+    assert code == 0, output
+    assert "ci_tests: test -f src/model.py" in output and "ran-the-tests" in output
+
+
+def test_tests_fails_when_the_command_fails(project):
+    with_ci_tests(project, "echo one-test-failed && false")
+    tree = handed_over(project)
+    name, code, output = last(run_job(project, "tests", tree, "s1/t2-work"))
+    assert code != 0 and "one-test-failed" in output
+
+
+def test_tests_reads_the_command_from_the_default_branch_not_from_the_pull_request(project):
+    with_ci_tests(project, "echo the-real-tests && false")
+    tree = handed_over(project)
+    project.set_map(tree, ci_tests="true")
+    project.commit("S1-T2: CI made easy", tree)
+    name, code, output = last(run_job(project, "tests", tree, "s1/t2-work"))
+    assert code != 0 and "the-real-tests" in output
+
+
+@pytest.mark.parametrize("command", ["TODO", ""])
+def test_tests_fails_while_the_map_names_no_command(project, command):
+    with_ci_tests(project, command)
+    name, code, output = last(run_job(project, "tests", project.root, "", event="push"))
+    assert code == 1 and "names no CI test command" in output
+
+
+def test_the_gate_labels_a_reserved_pull_request_and_names_the_paths(project):
+    tree = handed_over(project)
+    project.write("plan/research-plan.md", "changed\n", tree)
+    project.fake_gh({"label create": "", "pr edit": "", "pr comment": ""})
+    done = run_job(project, "reserved-gate", tree, "s1/t2-work")
+    assert all(process.returncode == 0 for _, process in done), [process.stderr for _, process in done]
+    assert [name for name, _ in done][-1] == "Label the pull request and name the paths"
+    calls = project.gh_calls()
+    assert calls[0].startswith("label create needs-author --repo owner/project")
+    assert calls[1] == "pr edit 7 --repo owner/project --add-label needs-author"
+    assert calls[2].startswith("pr comment 7 --repo owner/project --edit-last --create-if-none --body-file ")
+    assert len(calls) == 3, "one comment for each pull request"
+    comment = (project.base / "runner" / "gate.md").read_text()
+    assert "- R2: `plan/research-plan.md`" in comment
+
+
+def test_a_label_that_exists_already_is_no_failure_but_a_failed_comment_is(project):
+    tree = handed_over(project)
+    project.write("plan/research-plan.md", "changed\n", tree)
+    project.fake_gh({"label create": [1, ""], "pr edit": "", "pr comment": ""})
+    done = run_job(project, "reserved-gate", tree, "s1/t2-work")
+    assert all(process.returncode == 0 for _, process in done)
+    project.fake_gh({"label create": "", "pr edit": "", "pr comment": [1, ""]})
+    done = run_job(project, "reserved-gate", tree, "s1/t2-work")
+    assert done[-1][1].returncode != 0, "a pull request that could not be marked shows a failed job"
+
+
+def test_the_gate_does_nothing_to_a_pull_request_that_changes_no_reserved_path(project):
+    tree = handed_over(project)
+    project.fake_gh({})
+    done = run_job(project, "reserved-gate", tree, "s1/t2-work")
+    assert [name for name, _ in done][-1] == "List the reserved paths this pull request changes"
+    assert all(process.returncode == 0 for _, process in done)
+    assert project.gh_calls() == []

@@ -55,6 +55,11 @@ The status of an entry is one of three:
 |---|---|---|---|---|
 | 23 | On a private repository of a personal account: draft pull requests, auto-merge, required checks, and review by code owners | Task workflow, Section 13 | GitHub documentation | For the trial (task workflow, Section 13.7) |
 | 24 | `gh pr create --draft`, `gh pr merge --auto --squash`, `gh pr ready` and `gh issue create --body-file -` | Task workflow; maintenance design | GitHub CLI manual | To confirm, before P2-5 |
+| 28 | A workflow started by `pull_request` runs by default for `opened`, `synchronize` and `reopened`; `edited` and `ready_for_review` are activity types too. For this event `GITHUB_SHA` is the merge commit, and the head commit is `github.event.pull_request.head.sha` | Project CI workflow | GitHub documentation, "Events that trigger workflows" | Confirmed, 28 Nov 2026 |
+| 29 | `actions/checkout` with `ref` set to the head commit checks that commit out, detached; `fetch-depth: 0` fetches "all history for all branches and tags"; an empty `ref` gives the commit of the event | Project CI workflow; this repository's workflow | README of `actions/checkout` | Confirmed, 28 Nov 2026. The README's current release is v7; both workflows use v4, which ran on GitHub on 27 Nov 2026 |
+| 30 | `gh pr comment` takes `--edit-last` with `--create-if-none`, and `--body-file` | Project CI workflow, the gate | GitHub CLI manual | Confirmed, 28 Nov 2026 |
+| 31 | On GitHub's runner: `gh` is installed and signs in with `GH_TOKEN` set to `github.token`; the job's permissions `issues: write` and `pull-requests: write` allow a label and a comment; the runner's `python3` is 3.12 or later; the event file holds the pull request's title and body; `GITHUB_HEAD_REF` holds its branch | Project CI workflow | — | For the trial (P4-2) |
+| 32 | A required check is matched by the name of the job, and `concurrency` with `cancel-in-progress` leaves the newest run of a pull request as the one that counts | Project CI workflow | — | For the trial (P4-2) |
 
 ## 5. Python
 

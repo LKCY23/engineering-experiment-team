@@ -136,7 +136,7 @@ class Project:
             self.git("config", key, value)
         self.git("remote", "add", "origin", self.remote)
         self._write_project_files(fields)
-        self._copy_deployed_files()
+        self.copy_deployed_files()
         self.commit("start")
         self.git("push", "-q", "-u", "origin", "main")
 
@@ -195,26 +195,30 @@ class Project:
         self.write("configs/e1.toml", "seed = 1\n")
         self.write(".gitignore", ".scratch/\nruns/*.json\n__pycache__/\n")
 
-    def _copy_deployed_files(self):
+    def copy_deployed_files(self, cwd=None):
+        """The team's files, as a deployment puts them into a project, with the lock."""
         for name in ("check.py", "role.py", "teamlib.py"):
             if (ROOT / "tools" / name).exists():
-                self.write(".claude/team/" + name, (ROOT / "tools" / name).read_text(encoding="utf-8"))
-        self.write(".claude/team/VERSION", (ROOT / "VERSION").read_text(encoding="utf-8"))
+                self.write(".claude/team/" + name, (ROOT / "tools" / name).read_text(encoding="utf-8"), cwd)
+        self.write(".claude/team/VERSION", (ROOT / "VERSION").read_text(encoding="utf-8"), cwd)
         for path in sorted((ROOT / "hooks").glob("*.py")):
-            self.write(".claude/hooks/team/" + path.name, path.read_text(encoding="utf-8"))
+            self.write(".claude/hooks/team/" + path.name, path.read_text(encoding="utf-8"), cwd)
         for path in sorted((ROOT / "agents").glob("*.md")):
-            self.write(".claude/agents/" + path.name, path.read_text(encoding="utf-8"))
-        self.write(".claude/skills/team-protocol/SKILL.md", "---\nname: team-protocol\n---\n")
-        self.write_lock()
+            self.write(".claude/agents/" + path.name, path.read_text(encoding="utf-8"), cwd)
+        self.write(".claude/skills/team-protocol/SKILL.md", "---\nname: team-protocol\n---\n", cwd)
+        if (ROOT / "ci" / "team-ci.yml").exists():
+            self.write(".github/workflows/team-ci.yml", (ROOT / "ci" / "team-ci.yml").read_text(encoding="utf-8"), cwd)
+        self.write_lock(cwd)
 
     def write_lock(self, cwd=None):
         """The deployment lock: a checksum for each of the team's files, as deploy.py writes it."""
         import hashlib
         folder = Path(cwd or self.root)
         files = {}
-        for path in sorted((folder / ".claude").rglob("*")):
-            if path.is_file():
-                files[path.relative_to(folder).as_posix()] = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        for start in (".claude", ".github/workflows"):
+            for path in sorted((folder / start).rglob("*")):
+                if path.is_file():
+                    files[path.relative_to(folder).as_posix()] = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
         lock = {"team_version": "0.1.0", "source_tag": "v0.1.0", "source_commit": "0000000",
                 "deployed_on": "2026-12-01", "files": files, "settings_entries": {}, "claude_md_block": ""}
         self.write("team/deploy-lock.json", json.dumps(lock, indent=2) + "\n", cwd)
