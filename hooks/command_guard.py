@@ -421,7 +421,7 @@ def check_launch(call, entry):
         raise Refusal(refusal + ". " + str(error))
     if teamlib.git(worktree, "symbolic-ref", "--quiet", "HEAD", check=False):
         raise Refusal(refusal + ". This worktree is on a branch; a launch worktree is detached: "
-                      "git worktree add --detach <path> " + pinned[:12])
+                      "git switch --detach " + pinned[:12])
     head = teamlib.git(worktree, "rev-parse", "HEAD")
     if head != pinned:
         raise Refusal(refusal + ". This worktree is at %s, and the pinned commit of %s is %s"

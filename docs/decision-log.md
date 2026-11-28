@@ -389,3 +389,24 @@ Evidence:   tests/deploy/test_real_install.py, case 27, which fails on the text 
             tests/hooks/test_command_guard.py, the tests of redirections after a push;
             docs/dependencies.md, entries 43 and 44, with the session's output
 ```
+
+```
+D-19 · 2026-11-28 · how a launch worktree is made under the sandbox · class 3 · decided by the author
+Trigger:    D-18: under the sandbox a session can neither make nor remove a worktree, and
+            `check.py --launch` told the Experimenter to make the launch worktree with
+            `git worktree add --detach`. Put to the author on 28 Nov 2026, before any run chain
+Decision:   by the author, to the question put that day: "Claude Code makes it". The
+            Experimenter's launch session starts in a worktree that Claude Code makes for it,
+            and there runs `git fetch origin` and `git switch --detach <pinned commit>`, then the
+            project's set-up command. The author archives the launch session to remove it. The
+            command guard's launch check is unchanged: detached, at the pinned commit, clean
+Not taken:  excluding `git worktree add` and `remove` from the sandbox, with the command guard
+            limiting their paths: two commands would escape the operating system's sandbox,
+            held only by a hook. Launch sessions with the sandbox off: the strongest protection
+            would be off where held-out data and compute are closest
+Evidence:   tools/check.py, `command_launch`; hooks/command_guard.py, `check_launch`;
+            tests/tools/test_check_workflow.py, the test of `--launch`; docs/dependencies.md,
+            entry 44: `git switch --detach` at a given commit in a worktree made outside the
+            sandbox worked in a sandboxed `claude -p` session. Not shown: a launch session
+            started by the desktop app, with a real launch command
+```

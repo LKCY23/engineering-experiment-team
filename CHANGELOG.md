@@ -2,6 +2,13 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.1.3, 28 Nov 2026
+
+The launch worktree under the sandbox (D-19, decided by the author).
+
+- A launch worktree is made by Claude Code: the Experimenter's launch session starts in a worktree of its own and detaches it at the pinned commit with `git switch --detach`. `check.py --launch` prints these commands instead of `git worktree add`, which the sandbox refuses; the command guard's refusal names them too.
+- The Experimenter's role file, the Coordinator's task flow and the task workflow, Section 10, say so; the author archives the launch session to close its worktree.
+
 ## 0.1.2, 28 Nov 2026
 
 Corrections from the first stage of the trial (P4-3; requests TR-1 and TR-2 of the fixture experiment; D-18).

@@ -221,7 +221,7 @@ def test_launch_names_the_merge_commit_and_how_to_make_the_launch_worktree(proje
     assert code == 0
     assert "S1-T2 may be launched." in output
     assert "Pinned commit:  %s" % merged in output
-    assert "  git worktree add --detach ../launch-s1-t2 %s" % merged in output
+    assert "  git switch --detach %s" % merged in output and "git worktree add --detach" not in output
 
 
 def test_launch_adds_the_project_s_set_up_command(tmp_path):
@@ -229,7 +229,7 @@ def test_launch_adds_the_project_s_set_up_command(tmp_path):
     tree = merged_runs_task(project)
     project.merge("S1-T2", tree)
     _, output, _ = check(project, "--launch", "S1-T2")
-    assert "  cd ../launch-s1-t2 && uv sync --locked && tools/link-data.sh" in output
+    assert "\n  uv sync --locked && tools/link-data.sh\n" in output
 
 
 def test_launch_refuses_a_task_that_is_not_merged(project):
