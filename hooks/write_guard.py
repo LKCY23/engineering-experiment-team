@@ -62,6 +62,9 @@ def for_everyone(path, pmap):
         raise Refusal("%s is the project map. Only the author changes it, outside a session" % path)
     if path == teamlib.LOCK_FILE:
         raise Refusal("%s is the deployment lock. Only the deployment script writes it" % path)
+    if path in teamlib.SETTINGS_FILES:
+        raise Refusal("%s holds Claude Code's settings for this project, the team's hooks among them. "
+                      "Only the author changes it, outside a session" % path)
     if teamlib.matches_any(path, pmap.guarded):
         raise Refusal("%s is guarded by the project map: no session edits it" % path)
     if teamlib.matches_any(path, pmap.sealed):

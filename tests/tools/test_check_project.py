@@ -365,6 +365,16 @@ def test_7_an_input_named_inside_the_task_folder_or_in_another_task(sound):
     assert "its input inner-4.md does not exist" in output and "its input S1-T8 review-1.md does not exist" in output
 
 
+def test_7_an_input_outside_the_repository_is_named_and_not_resolved(sound):
+    """Request TR-10 of the fixture experiment: such an input passed on the author's machine and failed in CI."""
+    brief = sound.read("team/tasks/S1-T1/brief.md")
+    sound.write("team/tasks/S1-T1/brief.md",
+                brief.replace("inputs: []", "inputs: [/nowhere/outside/the/repository/paper.pdf, ~/sources/paper.pdf]"))
+    code, output, _ = check(sound)
+    assert 7 not in failed(output), output
+    sound.write("team/tasks/S1-T1/brief.md", brief)
+
+
 def test_7_a_link_of_a_note_that_leads_nowhere(sound):
     path = "results/stage-1/NOTE.md"
     sound.write(path, sound.read(path).replace("tables/success.csv", "tables/gone.csv"))

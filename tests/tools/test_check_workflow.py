@@ -290,6 +290,21 @@ def test_ci_a_task_s_pull_request_passes_once_the_reviewer_passed_its_newest_com
     assert project.gh_calls() == [], "CI reads the pull request from its event"
 
 
+def test_ci_a_passed_task_passes_after_records_merged_during_its_review(project):
+    """Request TR-13 of the fixture experiment: the logs, the delegations and the lessons gained entries on the
+    default branch during the review. The passed branch may take no push, so its checks judge it from its branch point."""
+    tree = passed_and_pushed(project)
+    project.write("plan/decision-log.md", project.read("plan/decision-log.md") + "\nA later entry.\n")
+    project.write("team/delegations.md", project.read("team/delegations.md") + _sound.DELEGATION)
+    lessons = "team/lessons/reviewer.md"
+    project.write(lessons, _sound.under(project.read(lessons), "## In effect", _sound.LESSON))
+    project.commit("Records: merged while S1-T2 was in review")
+    project.git("push", "-q", "origin", "main")
+    head = checkout_of(project, "s1/t2-work")
+    code, output, _ = ci(project, head, "s1/t2-work", TITLE, body_of(project, tree))
+    assert code == 0, output
+    assert "8 of 8 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
+
 def test_ci_fails_until_the_review_says_pass(project):
     tree = handed_over(project)
     project.git("push", "-q", cwd=tree)
@@ -365,6 +380,17 @@ def test_ci_a_records_pull_request_that_changes_code(project):
     assert code == 2
     assert "src/model.py is not one of the Coordinator's records" in output
 
+
+def test_ci_a_records_pull_request_that_applies_a_plan_change(project):
+    """Issue 24 (request TR-11): the plan change that the Coordinator applies passes the CI form on `records`."""
+    tree = records_branch(project)
+    plan = project.read("plan/research-plan.md")
+    project.write("archive/2026-12-01_research-plan-1.0.md", plan, tree)
+    project.write("plan/research-plan.md", plan + "\nA change that the author decided.\n", tree)
+    project.commit("Records: plan 1.1, as the author decided", tree)
+    code, output, _ = ci(project, tree, "records", "Records: plan 1.1, as the author decided")
+    assert code == 0, output
+    assert "not one of the Coordinator's records" not in output
 
 def deployment_branch(project):
     tree = project.worktree("deployment", "team-update")
