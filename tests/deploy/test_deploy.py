@@ -452,10 +452,22 @@ def test_install_is_refused_over_a_file_that_was_never_committed(team, project):
     assert snapshot(project) == before
 
 
-def test_update_right_after_an_install_that_was_not_committed_is_refused(team, project):
+def test_update_right_after_an_install_that_was_never_committed_runs_and_says_so(team, project):
+    """D-16 reverses the earlier refusal: all that is rewritten is what the script itself wrote."""
     ok(team.deploy("install", project))
     second_release(team)
-    refused(team.deploy("update", project), "changes that are not committed")
+    assert "never committed" in ok(team.deploy("update", project))
+    assert "no difference" in ok(team.deploy("status", project))
+    assert json.loads(read(project, "team/deploy-lock.json"))["team_version"] == "0.2.0"
+
+
+def test_update_after_an_uncommitted_install_still_refuses_a_file_of_the_team_edited_by_hand(team, project):
+    ok(team.deploy("install", project))
+    second_release(team)
+    write(project, ".claude/agents/developer.md", "edited\n")
+    before = snapshot(project)
+    refused(team.deploy("update", project), "edited by hand", ".claude/agents/developer.md")
+    assert snapshot(project) == before
 
 
 # ---------------------------------------------------------------------------

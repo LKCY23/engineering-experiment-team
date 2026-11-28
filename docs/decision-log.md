@@ -318,7 +318,9 @@ Trigger:    P4-2 deployed v0.1.0 into the fixture experiment. Its first pull req
 Decision:   by the maintainer; the author, on 28 Nov 2026, to the list of faults: "Yes, fix now".
             (1) A deployment's pull request may create the plan and the two logs, where the
             default branch has none. (2) `update` and `remove` are not refused for uncommitted
-            files while the deployment itself was never committed. (3) Check 8 passes where the
+            files while the deployment itself was never committed; this reverses the refusal that
+            a test of P3-2 held for `update` right after an install, and a file of the team that
+            was edited by hand still refuses both. (3) Check 8 passes where the
             team is removed; a removal's pull request gets no CI run, so the author takes the
             required checks off first. (4) Section 9: the first deployment is worked from a
             session outside the project, because the write guard and the deny rules close the
