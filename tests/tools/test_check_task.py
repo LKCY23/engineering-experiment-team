@@ -505,3 +505,18 @@ def test_the_body_counts_a_check_that_fails(project):
 def test_pr_body_needs_a_task(project):
     code, _, error = check(project, "--pr-body")
     assert code == 1 and "--pr-body needs --task" in error
+
+
+def test_the_tests_do_not_see_the_variables_of_the_machine_that_runs_them(project, monkeypatch, tmp_path):
+    """On GitHub the tests run inside a workflow, whose own branch and event must not reach the fixtures."""
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"title": "another pull request", "body": "x"}}))
+    monkeypatch.setenv("GITHUB_HEAD_REF", "some/other-branch")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    tree = handed_over(project)
+    github(project, tree)
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+    assert "note: check 5" not in check(project, cwd=tree)[1]
+

@@ -17,9 +17,15 @@ ROOT = Path(__file__).resolve().parents[1]
 ROLES = ("coordinator", "developer", "experimenter", "reviewer", "mathematician", "librarian", "analyst")
 
 
+def clean_environment():
+    """This process's environment without what a CI machine or a git hook sets for itself."""
+    return {key: value for key, value in os.environ.items()
+            if not key.startswith(("GITHUB_", "RUNNER_", "GIT_")) and key != "CI"}
+
+
 def run(args, cwd, check=True, input=None, env=None):
     done = subprocess.run([str(arg) for arg in args], cwd=str(cwd), capture_output=True, text=True,
-                          input=input, env=env)
+                          input=input, env=env or clean_environment())
     if check and done.returncode != 0:
         raise AssertionError("%s failed in %s:\n%s\n%s" % (args, cwd, done.stdout, done.stderr))
     return done
@@ -331,9 +337,14 @@ class Project:
         return run([sys.executable, script] + list(args), folder, check=False, env=self.env(env))
 
     def env(self, extra=None):
-        env = dict(os.environ)
+        """The environment of a hook or a tool under test.
+
+        What the machine that runs the tests sets for itself is taken out: on GitHub, the
+        tests run inside a workflow, and the check tool reads GITHUB_HEAD_REF and
+        GITHUB_EVENT_PATH. A test that needs such a variable names it in `extra`.
+        """
+        env = clean_environment()
         env["PATH"] = str(self.bin) + os.pathsep + env["PATH"]
-        env.pop("GIT_DIR", None)
         env.update(extra or {})
         return env
 
