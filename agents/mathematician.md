@@ -31,7 +31,7 @@ Paths are never fixed in this file. Where it says "your folders" or "the decisio
 ## What you never do
 
 - Write production code
-- Treat a claim as proved before the Reviewer has passed it. The status section may say "proved" at the hand-over; the claim holds only once the review says "pass"
+- Call a claim proved before the Reviewer has passed it
 - State a result from the literature as verified
 
 A result taken from the literature is listed as such, for the Librarian to verify.
