@@ -2,6 +2,16 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.1.2, 28 Nov 2026
+
+Corrections from the first stage of the trial (P4-3; requests TR-1 and TR-2 of the fixture experiment; D-18).
+
+- Fix: every push and pull of the protocol names its remote and its branch, and a branch made from `origin/...` takes `--no-track`. Under Claude Code's sandbox a session cannot write `.git/config`: `git push -u` recorded no upstream, the later bare `git push` and `git pull --ff-only` failed, and the owner's first `git switch -c ... origin/main` failed and left the session on the wrong branch.
+- The protocol gives the Coordinator the commands that make and keep its branch `records`.
+- Fix: the command guard reads no redirection as an argument: `git push origin <branch> 2>&1` is no longer taken for a push to the remote `2`.
+- Known: under the sandbox a session can neither make nor remove a worktree (`docs/dependencies.md`, entry 44). The protocol says not to try; how a launch worktree is made is open.
+- Tests: case 27 of the deployment design checks every push, pull and branch command that the installed text gives a role.
+
 ## 0.1.1, 28 Nov 2026
 
 Corrections after the first real deployment (P4-2 of the implementation plan, issue 7; D-16).

@@ -251,3 +251,37 @@ def test_a_stage_holds_no_commit_from_before_the_team_was_deployed(team, tmp_pat
     assert "1 of the 2 merges of stage 1 touched a reserved path" in done.stdout, done.stdout
     done = project.tool("check.py", "--reserved-merges", "3")
     assert done.returncode != 0 and "no commit on" in done.stdout + done.stderr
+
+
+# --- D-18: under the sandbox no session can write `.git/config`, so no branch has an upstream ---
+
+def git_commands_of_the_installed_text(project):
+    found = []
+    texts = [project.root / "CLAUDE.md"] + sorted(p for start in (".claude/agents", ".claude/skills")
+                                                  for p in (project.root / start).rglob("*.md"))
+    for path in texts:
+        for line in path.read_text(encoding="utf-8").split("\n"):
+            if "never" in line.lower():
+                continue  # a rule that says what is never run
+            for command in re.findall(r"git (?:push|pull|switch|checkout|branch)\b[^`|&;\n]*", line):
+                found.append((path.relative_to(project.root).as_posix(), command.strip()))
+    return found
+
+
+def test_every_push_and_pull_of_the_protocol_names_its_remote_and_its_branch(team, tmp_path):
+    project = Installed(tmp_path / "p", team)
+    commands = git_commands_of_the_installed_text(project)
+    assert len([c for _, c in commands if c.startswith("git push")]) >= 4, commands
+    wrong = []
+    for source, command in commands:
+        words = command.split()
+        if words[1] in ("push", "pull"):
+            named = [word for word in words[2:] if not word.startswith("-")]
+            if "-u" in words or "--set-upstream" in words or len(named) < 2:
+                wrong.append((source, command))
+        if words[1] in ("switch", "checkout") and any(w.startswith("origin/") for w in words) \
+                and ("-c" in words or "-b" in words) and "--no-track" not in words:
+            wrong.append((source, command))
+        if words[1] == "branch" and ("-m" in words or "-u" in words or "--set-upstream-to" in " ".join(words)):
+            wrong.append((source, command))
+    assert wrong == []

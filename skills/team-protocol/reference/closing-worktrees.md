@@ -20,8 +20,8 @@ A worktree is disposable. Whatever is worth keeping is committed and pushed, or 
 | 1 | Find. List the worktrees and mark each as in use, merged or useless | A role, for its own workers, right after it merges a piece. The Coordinator, for all, after every task's merge and at the close of a stage | `git worktree list` |
 | 2 | Look inside | The role whose worktree it is; the Coordinator for a leftover | `python3 .claude/team/check.py --leave` |
 | 3 | Save or discard. What belongs to the four groups of Section 3 is committed and pushed, or copied to its place. The rest is disposable | The same | A worker's attempt that its role has given up is deleted by the role, which says so in its next report |
-| 4 | Remove the worktree | For a worker's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force. git refuses while anything is unsaved, which leads back to step 2 |
-| 5 | Delete the branch | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. After a squash merge git cannot see the merge, so use `-D` only once the pull request's state is confirmed as "merged" |
+| 4 | Remove the worktree | For a worker's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force. git refuses while anything is unsaved, which leads back to step 2. Where the sandbox is on, a session runs no `git worktree remove` or `prune`: it deletes the files and then fails, and leaves the worktree half removed. The role names the worktree to the Coordinator, and the author removes it in a terminal |
+| 5 | Delete the branch | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. After a squash merge git cannot see the merge, so use `-D` only once the pull request's state is confirmed as "merged". Under the sandbox git then prints "could not lock config file": the branch is deleted all the same |
 | 6 | Confirm | The Coordinator | `git worktree prune`, then `git worktree list` shows only worktrees in use |
 
 Three limits hold throughout:

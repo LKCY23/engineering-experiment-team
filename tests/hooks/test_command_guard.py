@@ -362,6 +362,35 @@ def test_a_role_pushes_only_to_the_projects_own_remote(task):
     assert allowed(push(task, "the-authors-session", "git push upstream s1/t3-work"))
 
 
+@pytest.mark.parametrize("command", [
+    "git push origin s1/t3-work 2>&1", "git push origin s1/t3-work 2>&1 | tail -3", "git push --dry-run 2>&1 | head -5",
+    "git push origin s1/t3-work 2>/dev/null", "git push origin s1/t3-work >/tmp/push.log 2>&1",
+    "git push origin s1/t3-work &> /tmp/push.log", "git push origin s1/t3-work > /tmp/push.log",
+    "git push origin s1/t3-work </dev/null",
+])
+def test_a_redirection_after_a_push_is_neither_a_remote_nor_a_branch(task, command):
+    """Request TR-2 of the fixture experiment: `2>&1` was read as the remote `2`."""
+    assert allowed(push(task, "session-D", command))
+
+
+@pytest.mark.parametrize("command", [
+    "git push origin main 2>&1", "git push origin s1/t3-work:main 2>/dev/null | cat", "git push upstream s1/t3-work 2>&1",
+    "git push -f origin s1/t3-work 2>&1",
+])
+def test_a_redirection_hides_no_push_that_is_refused(task, command):
+    assert refused(push(task, "session-D", command))
+
+
+def test_a_redirection_into_the_folder_of_the_role_markers_is_still_refused(task):
+    assert refused(push(task, "session-D", "git push origin s1/t3-work > .git/team-roles/session-D.json"),
+                   "folder of the role markers")
+
+
+def test_a_branch_whose_name_is_a_number_is_still_read_as_a_branch(task):
+    assert refused(push(task, "session-D", "git push origin main 2"), "default branch")
+    assert refused(push(task, "session-D", "git push origin 2 main"), "default branch")
+
+
 def test_a_push_from_a_detached_checkout_names_its_branch(task):
     review = task.worktree("rev", detach=True, start="origin/s1/t3-work")
     assert refused(bash(task, "git push", session="session-R", cwd=review), "must name its branch")
