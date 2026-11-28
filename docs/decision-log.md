@@ -40,3 +40,269 @@ Not taken:  3.9, the version that macOS ships, as the lowest version: it was the
             and would have kept the system's Python usable as a fallback
 Evidence:   docs/deployment.md, Sections 2 and 7, version 1.1; pyproject.toml; .python-version
 ```
+
+```
+D-3 · 2026-11-28 · how the packages of Phases 1 to 3 reach main · class 1 · decided by the author
+Trigger:    the author asked for all packages to be built in one go, with attention to testing
+Decision:   each package is built, tested and committed by itself; the packages of a phase reach
+            main as one pull request, three in all, instead of one pull request for each package.
+            No issue is opened for these packages. From Phase 4 on, the maintenance design applies
+            as written. By the author's instruction; the grouping by phase is the maintainer's
+Not taken:  nineteen pull requests, each waiting for the author's merge before the next is built
+Evidence:   docs/implementation-plan.md, Section 3; the commits of the branches build/phase-1,
+            build/phase-2 and build/phase-3, one for each package
+```
+
+```
+D-4 · 2026-11-28 · the form of a project's decision log · class 1 · decided by the maintainer
+Trigger:    the decision rights let a project keep the form of a log it already has, but team check
+            must know whether it can read the entries (P1-2, P2-7)
+Decision:   the project map gains the field decision_log_form: `default` or `own`. With `own`, the
+            checks of the entries are not run, and team check says so in its output
+Not taken:  guessing the form from the file: a guess that fails would either report false faults
+            or skip the checks without saying so
+Evidence:   docs/deployment.md, Section 4, version 1.1; templates/project.json
+```
+
+```
+D-5 · 2026-11-28 · how the author's marks enter an append-only log · class 1 · decided by the maintainer
+Trigger:    the decision rights have the author mark each class 2 entry at the close of a stage,
+            and the design forbids rewriting a log entry (P1-2)
+Decision:   the marks are recorded in a new entry with the field `Marks`, which names each entry
+            and its mark. The first line of an entry keeps the status it was written with
+Not taken:  changing the status in the old entry's first line: the check "lines are only added"
+            would then have to allow edits inside the log
+Evidence:   templates/decision-log.md; docs/decision-rights.md, Sections 7 and 8; docs/DESIGN.md, Section 7.3
+```
+
+```
+D-6 · 2026-11-28 · what role.py set checks about the task · class 1 · decided by the maintainer
+Trigger:    the task workflow had the command guard confirm that the task's folder exists, but an
+            owner sets its role before it has cut the branch and saved the brief (P1-4, P2-2)
+Decision:   the guard confirms that the task is on the board, read from the default branch or from
+            the branch `records`. The Coordinator, which has no task, sets `records` in its place
+Not taken:  keeping the folder check: every owner's first command of a task would be refused
+Evidence:   docs/task-workflow.md, Section 3 and Section 5, step 5, version 1.1
+```
+
+```
+D-7 · 2026-11-28 · what the settings fragment holds · class 1 · decided by the maintainer
+Trigger:    Claude Code changes files with three tools, Edit, Write and NotebookEdit, and the
+            fragment of the deployment design matched only the first two (P1-7)
+Decision:   the write guard is registered for all three. The fragment of version 0.1.0 holds the
+            hook entries and the setting autoMemoryEnabled, and no permission rule: the form of
+            a path rule is not yet confirmed in the documentation, and a wrong rule is ignored
+            without a word. deploy.py still merges and removes permission rules, for a later version
+Not taken:  leaving notebooks unguarded; adding permission rules whose form is unconfirmed
+Evidence:   docs/deployment.md, Section 6; hooks/settings-fragment.json; docs/dependencies.md, entry 26
+```
+
+```
+D-8 · 2026-11-28 · how five checks of check.py read the records · class 1 · decided by the maintainer, for the author's review
+Trigger:    building the checks of P2-7 against a project in which every check must pass showed five
+            places where the words of the design do not settle what the tool does
+Decision:   (1) Project check 2, "the folder's state agrees with the board": the board is written on
+            the branch `records` and reaches a task's branch only when the default branch is merged
+            in, so the folder may be ahead of the board; the check fails only where the board is
+            ahead of the folder, or names a state that no task has.
+            (2) Project check 4, for the experiment log: a run's row is opened and later completed,
+            and `Results:` is filled once there is a note. So an empty cell may be filled and an
+            empty label may gain its text; every other line must still be there, in its order. The
+            decision log stays strict: the text of the default branch is the start of the new text.
+            (3) Protocol check 1 and task check 4, "committed before": a squash merge adds all the
+            records of a task in one commit. Records that arrive together count as in order when
+            that commit is on the default branch; on a task's branch they do not.
+            (4) Rights check 4 holds only at the close of a stage, so it fails only with the new
+            option `--closing`; without it the unmarked entries are listed in a note.
+            (5) Task check 8: the body of a pull request is refreshed before the push, not after
+            it, so that the check GitHub runs on the push reads the body that belongs to it. The
+            task-workflow design (Sections 5, 6 and 15) and the skill `team-protocol` say so now.
+            A run counts as recorded by a file or folder named after it, or by a line for one in
+            `SHA256SUMS`; a provenance file may carry the table's full name or its name without
+            the ending.
+Not taken:  (1) comparing the two states for equality: it fails on every task's branch after the
+            first hand-over. (2) the strict rule for both logs: it forbids completing a row, which
+            the log's own rules require. (3) asking for separate commits everywhere: it fails on
+            the default branch for every merged task. (4) failing at all times: a class 2 entry is
+            by design unmarked until the stage closes. (5) re-running CI when the body is edited
+            and accepting one failed run at every hand-over.
+Evidence:   tools/check.py; tests/tools/test_check_project.py; tests/tools/test_check_task.py
+```
+
+```
+D-9 · 2026-11-28 · what the workflow commands of check.py add to the design · class 1 · decided by the maintainer, for the author's review
+Trigger:    building the commands of P2-8 showed points that the design leaves open
+Decision:   (1) The learning report must count defects found after a pass, blocked tasks and raises
+            by rule E3 with no agent's judgment, and the design records them only as "a log
+            entry". The entry that records one now carries a line `Event:` (`defect after pass,
+            S1-T3`, `blocked, S1-T3`, `escalation E3, S1-T3`), read from the log whatever its form.
+            The learning design (Section 8), the log template and the Coordinator's skill say so.
+            (2) A commit of the default branch belongs to the stage its title names, by a task id
+            or the words "stage <n>"; one that names none belongs to the stage of the last commit
+            before it that names one. `--reserved-merges` and the lessons part of the learning
+            report use this.
+            (3) "Not applied in two stages": a lesson in effect whose `Applied` count is the same
+            as at the start of the stage before the one reported.
+            (4) The leave check: after a squash merge the branch's work counts as merged when the
+            task's merge commit holds every file the branch changed, as the branch left it. A
+            branch checked out in another worktree belongs to that worktree's leave check. The
+            roles of a worktree are those whose markers were set in it; without a marker, the
+            owner on the task's branch and the Reviewer on a detached checkout of it.
+            (5) `--ci` for a task's pull request runs the eight checks of the task, a gate of two
+            checks (the newest record is a passing review; it names the commit before it), and
+            the eleven checks of the project. A deployment pull request is known by its files.
+            (6) New options: `--reserved-gate` (the third job of CI), `--stage` (with the learning
+            report), `--lessons-sent` (check 7 of the leave check). `team check` also holds the
+            three rules for requests of the maintenance design, Section 3.5, under check 1.
+            (7) The screen of `--issue-body` refuses a fenced block, a table of numbers, run ids, a
+            link, the repository's name, and a path that is not one of the team's files.
+Not taken:  (1) counting log entries by the words of their titles: that is a judgment, and it
+            fails for a project's own form of log. (2) asking the Coordinator for a commit range:
+            one more thing to get wrong at every close. (4) asking for force after a squash merge:
+            the closing procedure forbids force.
+Evidence:   tools/check.py; tests/tools/test_check_workflow.py
+```
+
+```
+D-10 · 2026-11-28 · how the project's CI workflow is built · class 1 · decided by the maintainer, for the author's review
+Trigger:    P2-9 builds `ci/team-ci.yml` from Section 13.3 of the task workflow, which names the
+            three jobs and leaves the rest open
+Decision:   (1) The workflow starts on `pull_request` (opened, synchronize, reopened, edited,
+            ready_for_review) and on `push`; on a push its jobs run only for the default branch,
+            which is read from the event and never written into the file. `edited` is there so
+            that a body typed by hand is checked too. A newer event for the same pull request
+            replaces the run of an older one.
+            (2) A pull request is judged by what is already merged: the jobs take `check.py` and
+            `teamlib.py`, the map's `reserved` and its `ci_tests` from the default branch, and
+            fall back to the pull request's own copy only while the default branch has none,
+            which is the first deployment. A pull request that weakens the tool, the reserved
+            list or the test command is therefore still checked by the old ones.
+            (3) The tests job runs `ci_tests` and nothing else: no set-up command, because the
+            project's set-up also links data that GitHub does not have.
+            (4) The gate's command always succeeds. Its job fails only when the label or the
+            comment could not be written, so that a reserved pull request that could not be
+            marked is seen. The job is not a required check.
+            (5) The only action used is `actions/checkout`. The tool runs on the runner's own
+            `python3` and stops with a message if it is older than 3.12.
+Not taken:  (1) starting on every push to a task's branch, as the design words it: a push event
+            carries no title and no body, and the required checks of a pull request are those of
+            its head commit either way. (2) reading the tool from the pull request: a change to
+            the tool would then check itself. (5) an action that installs Python: one more
+            outside part to keep current.
+Evidence:   ci/team-ci.yml; tests/ci/test_team_ci.py, which runs the shell steps of each job in a
+            fixture project; docs/dependencies.md, entries 28 to 32. The run on GitHub itself is
+            part of the trial (P4-2)
+```
+
+```
+D-11 · 2026-11-28 · what deploy.py does where the deployment design leaves it open · class 1 · decided by the maintainer, for the author's review
+Trigger:    building P3-1 and P3-2 against the fourteen cases of the deployment design
+Decision:   (1) The settings file. The script reads it as JSON, changes only its own entries, and
+            writes it back in the order and with the indent it had. A file in the usual form, as
+            Claude Code writes it, comes back byte for byte after `remove`; a file in another
+            form keeps its content and order, and is written in the usual form. The lock's
+            `settings_entries` also lists, under `created`, the file and the lists that the script
+            had to make, so that `remove` takes exactly those away again.
+            (2) A file of the project that has the name of one of the team's files is replaced at
+            `install`. `plan` shows it as "replace" beforehand, and it stays in git.
+            (3) `status` ends with code 2 only for a difference between the lock and the files.
+            Gaps of the project map (fields that say TODO, fields to add, records that do not
+            exist) are listed, and the last line says so; they do not change the code.
+            (4) The draft of the project map. For the plan and the two logs the script keeps the
+            default path if it exists; otherwise it takes the one file of the project whose name
+            fits, writes TODO when several fit, and the default when none does. A decision log it
+            finds makes `decision_log_form` `own`. The author's account comes from the address of
+            the project's remote, the team repository from this repository's. No template is
+            written for a path that says TODO.
+            (5) At `update`, a file of the team that is missing is written again; one that was
+            edited refuses the update. `update` creates none of the project's files.
+            (6) `remove` also takes away a shared file that the script made and that holds nothing
+            else, and the folders it leaves empty.
+            (7) `source_commit` in the lock is the whole commit id.
+Not taken:  (1) editing the settings as text: every form a person can give a JSON file would need
+            its own handling. Keeping the earlier text in the lock: it would bring back settings
+            that the project had changed since. (2) refusing: the design gives the whole file to
+            the team, and `plan` exists to show it first. (3) code 2 for a gap: a fresh
+            installation would then never report "no difference".
+Evidence:   tools/deploy.py; tests/deploy/test_deploy.py: the cases 1 to 14 by their numbers. The
+            tests were also run against the script broken in six ways, and failed each time
+```
+
+```
+D-12 · 2026-11-28 · how the guards place a path that runs through a symbolic link · class 1 · decided by the maintainer, for the author's review
+Trigger:    a fault, found while showing the author what I5 does. The guards found the project of a
+            path after following links, and the path's name inside it without following them. For
+            a path through a link the two did not fit. The write guard then failed, and by I5
+            refused every edit; the sealed guard read a link inside the project that led to sealed
+            data as if it were open
+Decision:   a path has a place under the name that was written, and a place under the name of the
+            file it leads to (`teamlib.places`). The two may lie in one project or in two, such as
+            a worktree and the main folder that its data is linked from. The write guard and the
+            sealed guard judge every place by the map of its own project, and refuse the path if
+            any place is refused
+Not taken:  judging only the file the path leads to: a worktree whose data folder is a link would
+            then be judged by the main folder's map alone, and the name that the worktree's map
+            seals would not count. Judging only the name as written: the fault itself
+Evidence:   tests/hooks/test_symlinks.py, 17 tests, of which 16 fail on the code as it was
+```
+
+```
+D-13 · 2026-11-28 · what the sealed guard reads in a shell command · class 1 · decided by the maintainer, for the author's review
+Trigger:    after D-12 a `Read` of a link to sealed data was refused, and `cat` of the same link in a
+            shell command was not: the guard looked only for the sealed path's own name in the
+            command's text
+Decision:   the guard also takes the words of a command that name a file or folder that exists, as
+            the shell would find it, the folder of a `cd` inside the command included, and judges
+            each one by its places, as D-12 does for a tool call. For a word with a wildcard, the
+            folder before the wildcard counts. A word that names nothing is left alone
+Not taken:  reading the command as the shell does, with variables, substitutions and scripts: the
+            guard stays a seat belt, as the design says. A command can still reach a sealed file
+            without naming it; what holds is that held-out data stays out of the checkout until
+            the author opens it
+Evidence:   tests/hooks/test_symlinks.py, the tests of a shell command that names a link
+```
+
+```
+D-14 · 2026-11-28 · what a guard does when it cannot decide (I5) · class 3 · decided by the author
+Trigger:    I5 of the implementation plan. Claude Code blocks a tool call only when a hook ends with
+            code 2, and lets the call through when a hook fails in any other way. A guard can fail:
+            a fault in its code, a project map that is not valid, a Python that is too old
+Decision:   a guard that cannot decide refuses the call and says why. The author, on 28 Nov 2026:
+            "Confirm I5". It was built so from P2-1 on (`teamlib.run_guard`, and the version check
+            at the top of every deployed script)
+Not taken:  letting the call through, so that a broken guard never stops work: the protection
+            would then switch off with nothing to show it, and a read of held-out data cannot be
+            undone by a later review
+Evidence:   tools/teamlib.py, `run_guard`; tests/hooks: a guard with a broken map and a guard under
+            an older Python both refuse. The cost, shown to the author before the decision: while a
+            guard is broken, every session in that project is refused until the cause is repaired
+            outside Claude Code. A hook that is killed or runs out of time is still let through by
+            Claude Code; no code of the team can change that
+```
+
+```
+D-15 · 2026-11-28 · Claude Code's sandbox and deny rules, written by the deployment · class 3 · decided by the author
+Trigger:    the author, after the faults of D-12 and D-13: a guard built on hooks cannot fully hold
+            against a shell command, least of all a deliberate one. Shown beforehand: a shell command
+            may rewrite the project map, a guard script, the lock or the settings, and the guards
+            then follow what was rewritten
+Decision:   the hooks stay what the design calls them, a seat belt against mistakes, and the
+            protection that must hold is put where a command cannot reach it. (1) The deployment
+            script writes Claude Code's `sandbox` setting and deny rules from the project map:
+            sealed paths are closed to reading, and the team's files, the map, the lock and the
+            settings file to writing; a blocked command is not run again outside. (2) The map gains
+            the field `sandbox`: a switch, the outside folders the project's tools write, the hosts
+            they reach, and a setting that lets `gh` work inside the sandbox on macOS. (3) Held-out
+            data stays out of the folder and out of git until the author opens it. (4) Where the
+            sandbox is on, `update` and `remove` are run from the team repository or a terminal. The
+            author, on 28 Nov 2026, to the proposal: "Yes, build it"
+Not taken:  reading the project map from the default branch in the guards: it protects the map only,
+            and costs the rewriting of some 330 tests. A rule in the command guard against commands
+            that write the team's files: it reads the command's text, like the rest of the guard.
+            Running `gh` outside the sandbox: it works only as a plain command, and the team's
+            commands pipe into it. Waiting for the trial: the trial is where this is tested
+Evidence:   tools/deploy.py, `sandbox_settings`; tests/deploy/test_deploy.py, cases 15 to 19;
+            docs/dependencies.md, entries 33 to 39, with what was tried in a scratch folder on
+            Claude Code 2.1.330. Not yet shown: how the sandbox sits with a role's daily work in the
+            desktop app and in subagents (entry 39); the trial shows it, and the switch turns it off
+```

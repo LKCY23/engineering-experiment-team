@@ -1,0 +1,43 @@
+# The checks of this repository (docs/maintenance.md, Section 5).
+# Each one is a required check of the default branch, by the name given here.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: tests
+            select: tests
+          - name: documents
+            select: tests/repo/test_documents.py
+          - name: links
+            select: tests/repo/test_links.py
+          - name: role files
+            select: tests/repo/test_role_files.py
+          - name: version
+            select: tests/repo/test_version.py
+          - name: credentials
+            select: tests/repo/test_credentials.py
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the version check compares with the last release tag
+      - name: Install uv
+        run: pipx install uv
+      - name: Build the environment
+        run: uv sync --locked
+      - name: ${{ matrix.name }}
+        run: uv run pytest ${{ matrix.select }}

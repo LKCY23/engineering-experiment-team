@@ -1,0 +1,62 @@
+"""The settings fragment registers the team's hooks as the deployment design says (implementation plan, P1-7)."""
+import json
+import re
+
+import spec
+
+FRAGMENT = json.loads((spec.ROOT / "hooks" / "settings-fragment.json").read_text(encoding="utf-8"))
+DEPLOYMENT = spec.document("deployment.md")
+
+
+def commands():
+    return [(event, entry.get("matcher"), hook["command"])
+            for event, entries in FRAGMENT["hooks"].items() for entry in entries for hook in entry["hooks"]]
+
+
+def test_the_fragment_equals_the_fragment_of_the_deployment_design():
+    design = next(block for block in spec.fences(spec.section(DEPLOYMENT, "6. The shared files")) if '"PreToolUse"' in block)
+    assert FRAGMENT == json.loads(design)
+
+
+def test_auto_memory_is_turned_off():
+    assert FRAGMENT["autoMemoryEnabled"] is False
+
+
+def test_every_hook_is_a_script_that_the_team_deploys():
+    tree = spec.fences(spec.section(DEPLOYMENT, "2. What is deployed"))[0]
+    deployed = set(re.findall(r"\b(\w+\.py)\b", tree.split("hooks/")[1].split("ci/")[0]))
+    used = set()
+    for _, _, command in commands():
+        match = re.fullmatch(r'python3 "\$CLAUDE_PROJECT_DIR"/\.claude/hooks/team/(\w+\.py)', command)
+        assert match, command
+        used.add(match.group(1))
+    assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "lessons.py"}
+
+
+def test_each_guard_sees_the_tools_it_must_judge():
+    by_script = {command.rsplit("/", 1)[1]: (event, matcher) for event, matcher, command in commands()
+                 if event == "PreToolUse"}
+    assert by_script["write_guard.py"] == ("PreToolUse", "Edit|Write|NotebookEdit")
+    assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Grep|Glob|Bash")
+    assert by_script["command_guard.py"] == ("PreToolUse", "Bash")
+
+
+def test_a_matcher_is_a_list_of_exact_tool_names():
+    # Letters and `|` only: Claude Code then reads it as exact names, not as a pattern.
+    for event, matcher, _ in commands():
+        if matcher is not None:
+            assert re.fullmatch(r"[A-Za-z]+(\|[A-Za-z]+)*", matcher), matcher
+
+
+def test_the_lessons_hook_runs_after_compaction_and_resume_and_for_every_worker():
+    lessons = [(event, matcher) for event, matcher, command in commands() if command.endswith("lessons.py")]
+    assert ("SessionStart", "resume|compact") in lessons
+    assert ("SubagentStart", None) in lessons
+    assert len(lessons) == 2
+
+
+def test_the_fragment_holds_no_permission_rule_and_sets_no_model_or_effort():
+    assert set(FRAGMENT) == {"autoMemoryEnabled", "hooks"}
+    text = json.dumps(FRAGMENT)
+    for word in ("model", "effort", "CLAUDE_CODE_"):
+        assert word not in text

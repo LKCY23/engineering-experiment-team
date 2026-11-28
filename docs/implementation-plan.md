@@ -1,7 +1,7 @@
 # Implementation plan
 
-> **Draft 0.2, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
-> Changes since 0.1: I1 to I4 are decided: a shared module, Phase 0 first, `pytest`, and Python 3.12 with a development environment built by `uv`. I5 is new and open: what a guard does when it cannot decide.
+> **Draft 0.5, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> Changes since 0.4: the author confirmed I5 as it was built (decision log, D-14), and approved the research plan of the fixture experiment, which completes P4-1. The points that the packages of Phases 1 to 3 raised and the maintainer settled are in the decision log, D-5 to D-13, still for the author's review.
 > How the accepted design is built: the work packages, their order, their tests, and the state of the repository today. It turns Section 11 of `docs/DESIGN.md` into work that can be done and checked piece by piece. It changes nothing in the design.
 > Section 9 lists the points to confirm.
 > The Chinese version is `docs/implementation-plan_ZH.md`, section for section and table for table.
@@ -10,30 +10,29 @@
 
 | Item | State on 28 Nov 2026 |
 |---|---|
-| Design | Accepted: `docs/DESIGN.md` and the seven part designs, each at version 1.0 |
-| Built | Nothing. No role file, skill, hook, tool, template or test exists |
-| Structure | Initialised together with this plan (Section 2) |
-| On GitHub | The design branch, with this plan, is pushed, and its pull request is open, number 1. `main` holds only the first commit until the author merges it |
+| Design | Accepted: `docs/DESIGN.md` and the seven part designs, each at version 1.0 or 1.1 |
+| Built | Phases 1 to 3, except the first release (P3-3), which waits for the merge into `main`: the ten templates, the seven skills, the seven role files, the settings fragment, the three guards and the lessons hook, `teamlib.py`, `role.py`, `check.py`, the CI workflow of a project, and `deploy.py`. Every package has its tests, and `uv run pytest` runs them all |
+| Not built | Phase 4, the trial on the fixture experiment, except its first package: the fixture experiment's repository exists on the author's computer, and the author approved its research plan, version 1.0, on 28 Nov 2026 (P4-1). The deployment into it (P4-2) waits for the first release. Phase 5, the deployment into the first project. Both need the author (Sections 4.5 and 4.6) |
+| Not yet shown | What only the trial can show: every entry of `docs/dependencies.md` marked "For the trial". Among them: that the hooks run inside subagents and in worktrees, that a session keeps its id, and that the CI workflow of a project runs on GitHub as it runs in the tests |
+| On GitHub | Pull requests 1 to 4, one for the design and one for each phase, were merged on 28 Nov 2026, each into the branch it was stacked on. By them only the design reached `main`; the three phases reached the branch `build/phase-1`. One further pull request carries that branch, Phases 1 to 3 as merged, into `main` |
 
 ## 2. The structure, as initialised
 
 ```
-agents/                     empty    filled by P1-6
-skills/team-protocol/       empty    P1-3
-skills/team-coordinate/     empty    P1-4
-skills/team-review-code/    empty    P1-5, with -runs, -results, -math and -card
-hooks/                      empty    P1-7, P2-2 to P2-6
-ci/                         empty    P2-9
-templates/                  empty    P1-2
-tools/                      empty    P2-1, P2-2, P2-7, P2-8, P3-1, P3-2
-tests/                      empty    from P1-1 on
-migrations/                 empty    at the first major release
-.github/workflows/          empty    P1-1
+agents/                     the seven role files                                  P1-6
+skills/                     team-protocol, team-coordinate, five review skills    P1-3 to P1-5
+hooks/                      three guards, the lessons hook, the settings fragment P1-7, P2-2 to P2-6
+ci/                         team-ci.yml, the CI workflow of a project             P2-9
+templates/                  the ten templates                                     P1-2
+tools/                      teamlib.py, role.py, check.py, deploy.py              P2-1, P2-2, P2-7, P2-8, P3-1, P3-2
+tests/                      one folder for each of these, and the fixtures        from P1-1 on
+migrations/                 empty                                                 at the first major release
+.github/workflows/          ci.yml, the checks of this repository                 P1-1
 pyproject.toml  uv.lock     the development environment: Python 3.12 and pytest, built by uv
 .python-version             3.12
 VERSION                     0.1.0
-CHANGELOG.md                the entry for 0.1.0, not yet released
-docs/decision-log.md        the form of an entry; no entry yet
+CHANGELOG.md                one line for each package under 0.1.0, not yet released
+docs/decision-log.md        D-1 to D-15
 docs/dependencies.md        what the team relies on in Claude Code and GitHub, and what is confirmed
 ```
 
@@ -43,7 +42,7 @@ An empty folder holds one file, `.gitkeep`, so that git keeps the folder. No fil
 
 | Rule | Detail |
 |---|---|
-| One package, one pull request | Each work package of Section 4 is one issue, one branch `c/<issue>-<short-name>` and one pull request that the author merges (maintenance design, Section 4). It carries its tests and its line in `CHANGELOG.md` |
+| One package, one commit; one pull request for each phase | Each work package of Section 4 is built, tested and committed by itself. The packages of Phases 1 to 3 are built without waiting for a merge between them, as the author asked on 28 Nov 2026, and reach `main` as one pull request for each phase, which the author merges (decision log, D-3). From Phase 4 on, each change is one issue, one branch `c/<issue>-<short-name>` and one pull request (maintenance design, Section 4). Every package carries its tests and its line in `CHANGELOG.md` |
 | Nothing is a placeholder | A file is added when it does its job and its test passes. There is no empty role file and no stub script |
 | The design is the specification | A package builds what its documents say. Where a document is unclear or wrong, the package stops and the point goes to the author. The answer is recorded in `docs/decision-log.md`, and the document is corrected in the same pull request, in both languages |
 | Facts about Claude Code are recorded | Every field, hook event and behaviour that a package relies on is entered in `docs/dependencies.md`, with its page and the date it was confirmed. What the documentation does not settle is marked for the trial |
@@ -190,4 +189,4 @@ The way a guard refuses, and the fields of the role files and the skills, are co
 | I2 | Building before `main` is protected | **Decided, 28 Nov 2026:** Phase 0 first. The design branch is pushed with this plan, and every package is a pull request from the start | — |
 | I3 | The test framework | **Decided, 28 Nov 2026:** `pytest` | — |
 | I4 | The Python version | **Decided, 28 Nov 2026:** 3.12 or later for what is deployed, and development in a virtual environment built by `uv` (decision log, D-2) | — |
-| I5 | What a guard does when it cannot decide: an error inside it, or a Python that is too old. To be decided before P2-2 | Proposed: it refuses the call and says why, so that a broken guard is noticed at once | It lets the call through, so that a broken guard never blocks work; the check at review is then the only control until it is repaired |
+| I5 | What a guard does when it cannot decide: an error inside it, or a Python that is too old | **Decided, 28 Nov 2026:** it refuses the call and says why, so that a broken guard is noticed at once and the protection never switches off unseen. Claude Code itself lets a call through when a hook fails in any other way (decision log, D-14) | — |

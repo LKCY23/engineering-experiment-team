@@ -2,7 +2,7 @@
 
 A team of Claude Code agents for planning, building, running and checking engineering experiments.
 
-**Status:** design accepted, version 1.0 of 28 Nov 2026. Nothing is built yet: the folders below are empty. What is built, in which order and how it is tested is in the [implementation plan](docs/implementation-plan.md). The design is in [docs/DESIGN.md](docs/DESIGN.md); its parts are designed in full in their own documents:
+**Status, 28 Nov 2026:** the design is accepted. Phases 1 to 3 of the [implementation plan](docs/implementation-plan.md) are built and have their tests: the team's text, the hooks and tools, and the deployment script. Not done yet: the first release (`v0.1.0`), the trial on a small fixture experiment (Phase 4), and the first deployment into a project (Phase 5). Nothing here has run inside Claude Code yet; what only the trial can show is listed in [docs/dependencies.md](docs/dependencies.md) as "For the trial". The design is in [docs/DESIGN.md](docs/DESIGN.md); its parts are designed in full in their own documents:
 
 | Document | Status |
 |---|---|
@@ -15,21 +15,21 @@ A team of Claude Code agents for planning, building, running and checking engine
 | [Learning loop](docs/learning.md) | Accepted |
 | [Implementation plan](docs/implementation-plan.md) | Draft |
 
-Each has a Chinese version beside it, with `_ZH` in its name. No agent is defined here yet.
+Each has a Chinese version beside it, with `_ZH` in its name. The decisions taken while building are in [docs/decision-log.md](docs/decision-log.md).
 
 ## Layout
 
-| Folder | Will hold | Now |
-|---|---|---|
-| `agents/` | The seven role files | Empty |
-| `skills/` | `team-protocol`, `team-coordinate`, and the Reviewer's five configurations | Empty |
-| `hooks/` | The three guards, the lessons hook, and the settings fragment | Empty |
-| `tools/` | `deploy.py`, `check.py`, `role.py` | Empty |
-| `templates/` | The files a project receives | Empty |
-| `ci/` | The CI workflow that a project receives | Empty |
-| `tests/` | The tests of all of the above | Empty |
-| `migrations/` | One note for each major release | Empty |
-| `docs/` | The design, the implementation plan, the decision log, and the list of what the team relies on | Written |
+| Folder | Holds |
+|---|---|
+| `agents/` | The seven role files |
+| `skills/` | `team-protocol`, `team-coordinate`, and the Reviewer's five configurations |
+| `hooks/` | The three guards, the lessons hook, and the settings fragment |
+| `tools/` | `teamlib.py`, `role.py` and `check.py`, which a project receives, and `deploy.py`, which is run from here |
+| `templates/` | The files a project receives once |
+| `ci/` | The CI workflow that a project receives |
+| `tests/` | The tests of all of the above; they build small git repositories in a temporary folder and never call GitHub |
+| `migrations/` | One note for each major release; none yet |
+| `docs/` | The design, the implementation plan, the decision log, and the list of what the team relies on |
 
 ## Development
 
@@ -41,3 +41,15 @@ uv run pytest    # run the tests
 ```
 
 Nothing in this environment is deployed. The hooks and tools that a project receives use only Python's standard library.
+
+## Deploying into a project
+
+Once a release is tagged, from this repository:
+
+```
+uv run python tools/deploy.py plan    --project <path>    # what would be written; writes nothing
+uv run python tools/deploy.py install --project <path>
+uv run python tools/deploy.py status  --project <path>
+```
+
+The script reads the files of the release tag from git, never commits, and never uses the network. The steps of a first deployment are in [docs/deployment.md](docs/deployment.md), Section 9.

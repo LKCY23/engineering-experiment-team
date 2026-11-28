@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Write guard of the Engineering Experiment Team: a hook that runs before every edit of a file.
+
+A role writes only the folders the project map gives it, the folders its brief
+lists under `may_write`, and its own files in the task folder. Nobody edits a
+deployed file, the project map, the lock, a role marker, a path the map guards,
+or a sealed path (docs/DESIGN.md, Section 4.3; docs/task-workflow.md, Section 14;
+docs/learning.md, Section 9). This file is also the managed-file guard.
+
+It reads Claude Code's hook input on standard input. To refuse, it writes the
+reason to standard error and exits with code 2; to allow, it exits with 0.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+if sys.version_info < (3, 12):
+    sys.stderr.write("[team write guard] this needs Python 3.12 or later, and was started with %d.%d (%s)\n"
+                     % (sys.version_info[0], sys.version_info[1], sys.executable))
+    sys.exit(2)
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
+    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
+        sys.path.insert(0, os.path.abspath(_folder))
+        break
+
+import re  # noqa: E402
+
+import teamlib  # noqa: E402
+from teamlib import Refusal  # noqa: E402
+
+SCRATCH = ".scratch/"
+OWNER_FILES = re.compile(r"(brief(-\d+)?|inner-\d+|report-\d+)\.md")
+REVIEW_FILES = re.compile(r"review-\d+\.md")
+
+
+def target_of(hook_input):
+    """The file that the tool call would change."""
+    tool_input = hook_input.get("tool_input") or {}
+    path = tool_input.get("file_path") or tool_input.get("notebook_path")
+    if not path:
+        raise Refusal("the tool call names no file, so the guard cannot judge it")
+    if not os.path.isabs(path):
+        path = os.path.join(hook_input.get("cwd") or os.getcwd(), path)
+    return os.path.normpath(path)
+
+
+def for_everyone(path, pmap):
+    """The rules that hold for every session, with or without a role."""
+    if path.startswith(".git/" + teamlib.MARKER_FOLDER + "/") or "/" + teamlib.MARKER_FOLDER + "/" in "/" + path:
+        raise Refusal("%s is a role marker. A role is set with `role.py set`, never by editing a marker" % path)
+    if teamlib.is_deployed(path):
+        raise Refusal("%s is one of the team's deployed files. It is never edited in a project: a fault in it, "
+                      "or an improvement, goes to the Coordinator as a request to the team" % path)
+    if path == teamlib.MAP_FILE:
+        raise Refusal("%s is the project map. Only the author changes it, outside a session" % path)
+    if path == teamlib.LOCK_FILE:
+        raise Refusal("%s is the deployment lock. Only the deployment script writes it" % path)
+    if teamlib.matches_any(path, pmap.guarded):
+        raise Refusal("%s is guarded by the project map: no session edits it" % path)
+    if teamlib.matches_any(path, pmap.sealed):
+        raise Refusal("%s is sealed by the project map. Held-out data is never touched before the author's word" % path)
+
+
+def for_a_role(path, role, task_id, root, pmap):
+    """Whether this role may write this path."""
+    if path.startswith(SCRATCH):
+        return
+    if teamlib.matches_any(path, pmap.writes(role)):
+        return
+    tasks = pmap.path("tasks") + "/"
+    if path.startswith(tasks):
+        folder, _, name = path[len(tasks):].partition("/")
+        if role == "coordinator":
+            return  # the records of a dropped task are the Coordinator's
+        if task_id and folder == task_id and "/" not in name:
+            if role == "reviewer" and REVIEW_FILES.fullmatch(name):
+                return
+            if role != "reviewer" and OWNER_FILES.fullmatch(name):
+                return
+        raise Refusal(
+            "%s: in a task folder the owner writes the brief, the inner checks and the reports of its own task, "
+            "and the Reviewer writes the reviews of the task it reviews. You are the %s%s"
+            % (path, role, ", on the task " + task_id if task_id else ", with no task set"))
+    if task_id and task_id != "records" and role != "reviewer":
+        brief = teamlib.Task.in_worktree(root, pmap, task_id).brief()
+        if brief.get("owner") == role and teamlib.matches_any(path, brief.get("may_write") or []):
+            return
+    allowed = pmap.writes(role)
+    raise Refusal(
+        "%s is outside what the %s may write. The project map gives this role: %s. A task's brief may add "
+        "folders under `may_write`%s. If the work needs this file, tell the Coordinator"
+        % (path, role, ", ".join(allowed) if allowed else "nothing",
+           "" if task_id else "; this session has set no task"))
+
+
+def decide(hook_input):
+    target = target_of(hook_input)
+    # A path that runs through a symbolic link is judged under the name that was written and
+    # under the name of the file it leads to. Outside every project of the team there is nothing to judge.
+    for root, path in teamlib.places(target):
+        pmap = teamlib.ProjectMap.load(root)
+        for_everyone(path, pmap)
+        role, task_id = teamlib.role_of(root, hook_input)
+        if role is not None:  # a session outside the team is held only by the rules for everyone
+            for_a_role(path, role, task_id, root, pmap)
+
+
+if __name__ == "__main__":
+    sys.exit(teamlib.run_guard(decide, "write guard"))

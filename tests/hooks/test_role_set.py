@@ -1,0 +1,207 @@
+"""`role.py set` and the role markers (implementation plan, P2-2; task workflow, Section 3)."""
+import json
+import shutil
+import sys
+
+import pytest
+
+import spec
+
+sys.path.insert(0, str(spec.ROOT / "tools"))
+import teamlib  # noqa: E402
+
+sys.path.insert(0, str(spec.ROOT / "hooks"))
+import command_guard  # noqa: E402
+
+
+def bash(command, **fields):
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+    payload.update(fields)
+    return payload
+
+
+def set_role(project, role, task, session="session-1", cwd=None, **fields):
+    command = "python3 .claude/team/role.py set %s %s" % (role, task)
+    return project.hook("command_guard.py", bash(command, session_id=session, **fields), cwd=cwd)
+
+
+@pytest.fixture
+def listed(project):
+    project.add_task("S1-T3")
+    project.add_task("S1-T5", kind="runs", owner="experimenter")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    return project
+
+
+# --- reading a shell line ---
+
+@pytest.mark.parametrize("line, expected", [
+    ("git status", [["git", "status"]]),
+    ("git add -A && git commit -m 'S1-T3: the work; more'", [["git", "add", "-A"], ["git", "commit", "-m", "S1-T3: the work; more"]]),
+    ("a | b || c; d", [["a"], ["b"], ["c"], ["d"]]),
+    ("one\ntwo", [["one"], ["two"]]),
+    ("FOO=1 BAR=2 run it", [["run", "it"]]),
+    ("sudo env X=1 time run", [["run"]]),
+    ("bash -c 'git push && gh auth status'", [[], ["git", "push"], ["gh", "auth", "status"]]),
+    ("(cd sub && make)", [["cd", "sub"], ["make"]]),
+])
+def test_a_shell_line_is_read_command_by_command(line, expected):
+    assert [words for words, _ in command_guard.simple_commands(line)] == expected
+
+
+def test_variables_set_in_front_of_a_command_are_seen():
+    found = command_guard.simple_commands("A=1 B='two words' run; export C=3")
+    assert found[0] == (["run"], [("A", "1"), ("B", "two words")])
+    assert found[1][1] == [("C", "3")]
+
+
+def test_a_line_with_an_open_quote_is_still_read():
+    assert [words for words, _ in command_guard.simple_commands("echo 'open && gh auth login")][-1][:2] == ["gh", "auth"]
+
+
+# --- setting a role ---
+
+def test_a_role_is_recorded_for_the_session_that_sets_it(listed):
+    done = set_role(listed, "developer", "S1-T3")
+    assert done.returncode == 0, done.stderr
+    marker = teamlib.read_marker(listed.root, "session-1")
+    assert (marker["role"], marker["task"]) == ("developer", "S1-T3")
+
+
+def test_two_sessions_in_one_folder_hold_two_roles(listed):
+    assert set_role(listed, "experimenter", "S1-T5", session="session-E").returncode == 0
+    assert set_role(listed, "developer", "S1-T3", session="session-D").returncode == 0
+    assert teamlib.role_of(listed.root, {"session_id": "session-E"}) == ("experimenter", "S1-T5")
+    assert teamlib.role_of(listed.root, {"session_id": "session-D"}) == ("developer", "S1-T3")
+
+
+def test_a_session_that_set_no_role_has_none(listed):
+    set_role(listed, "experimenter", "S1-T5", session="session-E")
+    assert teamlib.role_of(listed.root, {"session_id": "the-authors-session"}) == (None, None)
+
+
+def test_the_role_is_the_same_in_every_worktree_of_the_repository(listed):
+    tree = listed.worktree("dev", "s1/t3-work")
+    assert set_role(listed, "developer", "S1-T3", cwd=tree).returncode == 0
+    assert teamlib.role_of(listed.root, {"session_id": "session-1"}) == ("developer", "S1-T3")
+
+
+@pytest.mark.parametrize("role, task, said", [
+    ("builder", "S1-T3", "not a role of the team"),
+    ("developer", "S9-T9", "not on the board"),
+    ("developer", "task-3", "not a task id"),
+    ("developer", "records", "only the Coordinator"),
+    ("coordinator", "S1-T3", "has no task"),
+])
+def test_an_unknown_role_and_an_unknown_task_are_refused(listed, role, task, said):
+    done = set_role(listed, role, task)
+    assert done.returncode == 2 and said in done.stderr
+    assert teamlib.read_marker(listed.root, "session-1") is None
+
+
+def test_the_coordinator_sets_records_in_a_tasks_place(listed):
+    assert set_role(listed, "coordinator", "records").returncode == 0
+    assert teamlib.role_of(listed.root, {"session_id": "session-1"}) == ("coordinator", "records")
+
+
+def test_a_session_takes_a_new_task_but_never_a_second_role(listed):
+    assert set_role(listed, "developer", "S1-T3").returncode == 0
+    listed.add_task("S1-T4")
+    assert set_role(listed, "developer", "S1-T4").returncode == 0
+    assert teamlib.read_marker(listed.root, "session-1")["task"] == "S1-T4"
+    done = set_role(listed, "reviewer", "S1-T4")
+    assert done.returncode == 2 and "One session holds one role" in done.stderr
+    assert teamlib.read_marker(listed.root, "session-1")["role"] == "developer"
+
+
+def test_a_subagent_sets_no_role(listed):
+    done = set_role(listed, "developer", "S1-T3", agent_id="agent-7", agent_type="developer")
+    assert done.returncode == 2 and "recognised by its type" in done.stderr
+
+
+def test_a_wrong_call_is_refused_and_says_how_to_call(listed):
+    done = listed.hook("command_guard.py", bash("python3 .claude/team/role.py set developer"))
+    assert done.returncode == 2 and "role.py set <role> <task id>" in done.stderr
+
+
+def test_the_role_is_set_only_if_the_whole_line_is_allowed(listed):
+    done = listed.hook("command_guard.py", bash(
+        "python3 .claude/team/role.py set developer S1-T3 && python3 .claude/team/role.py set developer S9-T9"))
+    assert done.returncode == 2
+    assert teamlib.read_marker(listed.root, "session-1") is None
+
+
+def test_a_task_listed_only_on_the_records_branch_can_be_taken_up(project):
+    records = project.worktree("coordinator", "records")
+    project.add_task("S2-T1", cwd=records)
+    project.commit("board", records)
+    tree = project.worktree("dev", "s2/t1-work")
+    assert set_role(project, "developer", "S2-T1", cwd=tree).returncode == 0
+
+
+def test_outside_a_project_of_the_team_the_guard_stays_out_of_the_way(project, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    done = project.hook("command_guard.py", bash("python3 role.py set developer S1-T3"), cwd=elsewhere)
+    assert done.returncode == 0
+
+
+# --- role.py itself ---
+
+def test_role_py_confirms_the_role_and_prints_the_lessons(listed):
+    lesson = (spec.ROOT / "skills/team-protocol/reference/records.md").read_text().split("```\n### L-reviewer-3")[1].split("\n```")[0]
+    text = listed.read("team/lessons/developer.md").replace("## In effect\n", "## In effect\n\n### L-developer-1" + lesson.replace("reviewer", "developer") + "\n")
+    listed.write("team/lessons/developer.md", text)
+    listed.commit("a lesson")
+    listed.git("push", "-q", "origin", "main")
+    assert set_role(listed, "developer", "S1-T3").returncode == 0
+    done = listed.tool("role.py", "set", "developer", "S1-T3")
+    assert done.returncode == 0, done.stderr
+    assert "Role set: developer · task S1-T3" in done.stdout
+    assert "L-developer-1" in done.stdout and "build one day by hand" in done.stdout
+
+
+def test_role_py_says_so_when_there_is_no_lesson(listed):
+    set_role(listed, "developer", "S1-T3")
+    done = listed.tool("role.py", "set", "developer", "S1-T3")
+    assert done.returncode == 0 and "No lessons in effect for this role." in done.stdout
+
+
+def test_role_py_says_plainly_when_the_guard_did_not_record_the_role(listed):
+    done = listed.tool("role.py", "set", "developer", "S1-T3")
+    assert done.returncode == 2
+    assert "The role was NOT set" in done.stderr and "hooks are not active" in done.stderr
+
+
+def test_role_py_does_not_confirm_another_role_or_an_old_record(listed):
+    set_role(listed, "developer", "S1-T3")
+    assert listed.tool("role.py", "set", "reviewer", "S1-T3").returncode == 2
+    marker = teamlib.marker_dir(listed.root) / "last.json"
+    data = json.loads(marker.read_text())
+    data["set"] -= 3600
+    marker.write_text(json.dumps(data))
+    assert listed.tool("role.py", "set", "developer", "S1-T3").returncode == 2
+
+
+@pytest.mark.parametrize("arguments", [[], ["set"], ["set", "developer"], ["get", "developer", "S1-T3"], ["set", "builder", "S1-T3"]])
+def test_role_py_refuses_a_wrong_call(listed, arguments):
+    done = listed.tool("role.py", *arguments)
+    assert done.returncode == 1 and done.stderr
+
+
+def test_the_deployed_copies_work_from_where_deployment_puts_them(listed):
+    done = listed.hook("command_guard.py", bash("python3 .claude/team/role.py set developer S1-T3"), deployed=True)
+    assert done.returncode == 0, done.stderr
+    done = listed.tool("role.py", "set", "developer", "S1-T3", deployed=True)
+    assert done.returncode == 0 and "Role set" in done.stdout
+
+
+def test_an_older_python_is_told_what_is_needed_and_the_call_is_refused(listed):
+    old = shutil.which("python3.9") or "/usr/bin/python3"
+    version = __import__("subprocess").run([old, "-c", "import sys; print(sys.version_info >= (3, 12))"],
+                                           capture_output=True, text=True).stdout.strip()
+    if version != "False":
+        pytest.skip("no Python older than 3.12 on this machine")
+    done = listed.hook("command_guard.py", bash("git status"), python=old)
+    assert done.returncode == 2 and "needs Python 3.12 or later" in done.stderr

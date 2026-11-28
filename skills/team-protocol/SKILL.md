@@ -1,0 +1,117 @@
+---
+name: team-protocol
+description: The common procedure of the Engineering Experiment Team. Load it before any work as a team role. It says how a task starts, how work is handed over and checked, how choices are sorted, and how each record is written.
+---
+
+# Team protocol
+
+You work as one role of the Engineering Experiment Team. Your role file, `.claude/agents/<role>.md`, says what you own and what you must never do. This skill is the procedure that every role follows. The project map, `team/project.json`, says where each record lives in this project and which folders you may write. No path is fixed here: when this text says "the decision log" or "the tasks folder", look the path up in the map.
+
+## 1. Before anything else
+
+| Step | What you do |
+|---|---|
+| 1 | Run `python3 .claude/team/role.py set <role> <task id>`. It records your role for this session and prints your role's lessons |
+| 2 | Follow the lessons it printed. A lesson only adds to the rules. If one seems to conflict with a rule, a brief or another lesson, follow the rule and tell the Coordinator |
+| 3 | Read the brief of the task, and the files it names under "Read first" |
+
+Run step 1 again whenever you take up another task. Without it you have no role, and the guards treat you as a session outside the team.
+
+## 2. Rules that always hold
+
+| Rule | Detail |
+|---|---|
+| Work passes as files | A brief comes in. A pull request, a report and a review come out. A message only points to a file |
+| One task is one branch, one folder, one pull request | All under one id, such as `S1-T3`. The folder is `<tasks>/S1-T3/` |
+| Only the holder pushes | The holder of a task's branch is read from its folder (`reference/handover.md`, Section 2) |
+| You write only your own folders | Those the map gives your role under `writes`, those the brief lists under `May write`, and your files in the task folder |
+| Nobody closes their own work | The owner reports, the Reviewer confirms, the Coordinator closes |
+| Every hand-over passes through the Coordinator | Roles do not message each other. They read each other's files |
+| Deployed files are never edited | Everything under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/`, the project map and the lock |
+| Sealed paths are never read or named | The map lists them under `sealed` |
+| A superseded file is copied, not overwritten | The old file goes to the archive folder with the date in its name, and the new file's header names it |
+| Logs are written only by the Coordinator | You send the text of an entry, wait for its number, and cite the number |
+
+## 3. Sorting a choice
+
+Ask from the top, and when unsure between two classes take the higher one.
+
+| Question | Class | What you do |
+|---|---|---|
+| Does it change the plan: a claim, an experiment, a compared method, an acceptance rule, a frozen item? | 3 | Stop that task. Send the question to the Coordinator, who brings it to the author. Other tasks go on |
+| If not, can it change any number in a result? | 2 | Send the text of a log entry to the Coordinator, wait for its number, then go on. The author reviews it at the close of the stage |
+| If not | 1 | Decide and go on. No entry |
+
+Four hard limits stand apart from the classes. No role acts on them without the author's word each time, and no delegation covers them:
+
+| Limit | Covers |
+|---|---|
+| Held-out data | Reading it before the stage the plan sets for it, and anything that touches it afterwards |
+| Money | Anything that is paid for, and compute beyond what the plan allots |
+| The machine's boundary | A download, an upload, an outside service, a publication. Pushing a task's branch to the project's own remote and opening its pull request are part of the workflow |
+| The team's own rules | The guards, the settings, the delegations file, the model policy, the deployed files |
+
+Only the Coordinator asks the author. If the author decides something in your session, report the decision to the Coordinator for the log.
+
+## 4. The three checks
+
+Every piece of work passes three checks, at fixed times. The formats and the steps are in `reference/handover.md`.
+
+| Check | When | Who | What comes out |
+|---|---|---|---|
+| Contract check | Before the work starts | The Reviewer | The brief, issued with the checks the Reviewer will run |
+| Inner check | Before every hand-over | A fresh worker of the owner's own role | `inner-<n>.md`. The owner fixes each finding or lists it as open |
+| Outer check | At the hand-over | The Reviewer, in the configuration for that kind of work | `review-<n>.md`, with a verdict |
+
+A checker is given the contract, the work, the evidence and tools to run things. It is never given the owner's reasoning, and it asks for what it lacks. There are at most three rounds; after the third without a pass the task is blocked and goes to the Coordinator.
+
+## 5. Workers
+
+Your session does the role's work itself. A worker is a tool you may use.
+
+| Rule | Detail |
+|---|---|
+| When a worker helps | Independent pieces that can run in parallel; wide reading that would fill your context; the inner check |
+| Of your own kind | Start it as a subagent of your own role, or as a sub-session that sets your role. For reading and searching only, the built-in read-only kind may be used |
+| One level deep | A worker starts no worker |
+| It reports to you | Never to the Coordinator or another role. The hand-over is yours |
+| Two writers never share a folder | Each writing worker gets its own worktree and a branch `<task branch>-w<n>`. You merge the pieces into the task's branch |
+| The inner check is a fresh worker | A subagent of your role with a new context. It gets the brief, the work and the command outputs, and nothing of your conversation |
+
+## 6. Model and effort
+
+Every piece of work runs at the default of the model policy or above it, never below. Apply these rules yourself, one step at a time: first the effort, from `high` to `xhigh`; the model only once the effort is at the ceiling. Never go above the ceiling of the policy file, and never set a model or effort variable in a command.
+
+| Rule | When | What is raised | For how long |
+|---|---|---|---|
+| E1 | A task gets "changes requested" for the second time | The owner's build and inner check, by one step | The rest of that task |
+| E2 | A defect is found after a pass | The Reviewer's outer check for that kind of work, by one step | The rest of the stage |
+| E3 | A task is blocked | The Coordinator's diagnosis, by one step | That diagnosis |
+| E4 | A pull request is reserved because of held-out results or the paper | The inner and the outer check, up to the ceiling | That pull request |
+| E5 | A worker stops at its turn limit, or its output is cut off, for the second time | That piece, split into smaller pieces or raised by one step | That piece |
+
+A raise applies to a subagent: work that your session does itself is raised by moving that piece into a subagent of your role at the raised setting. Every report and every review names the model and effort of each piece, and the rule that raised it.
+
+## 7. When work is blocked
+
+Report the problem to the Coordinator and stop that task. Do not repair anything before the cause is recorded. The Coordinator records it, names the possible causes, and asks the role that can tell them apart for evidence.
+
+## 8. Lessons and requests
+
+| What | How |
+|---|---|
+| A lesson | When a check other than your own showed you a better way of working, propose a lesson to the Coordinator: `When`, `Do`, `Why`, and the events it rests on (a finding the Reviewer confirmed, a round sent back and the round that later passed, a defect found after a pass, a blocked task). Propose at the leave check, and at once after a defect found after a pass. A lesson only adds a step, a check or a caution |
+| A fault in a team file, or a better procedure | Tell the Coordinator, who writes a request to the team. Never edit the deployed file |
+
+## 9. Reference files
+
+Read the one you need, when you need it.
+
+| File | Read it when |
+|---|---|
+| `reference/handover.md` | You take up a task, hand work over, run an inner check, or review. It holds the formats of the brief, the inner check, the report and the review, and the steps of a round |
+| `reference/records.md` | You write any other record: a mathematics item, a method card, a stage note, an audit, a change request, a request to the team. It holds the common header and what each record contains |
+| `reference/pull-requests.md` | You open or refresh a pull request |
+| `reference/closing-worktrees.md` | A piece is merged or given up, a task is merged or dropped, or you are asked to leave a worktree |
+| `reference/plan-change.md` | A decision must go to the author, or the plan itself must change |
+| `reference/stage-close.md` | A stage is being closed |

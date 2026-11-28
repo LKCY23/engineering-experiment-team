@@ -1,0 +1,41 @@
+---
+name: team-review-code
+description: The Reviewer's configuration for a code task. Load it when a review request names the kind "code", before the outer check of a Developer's pull request.
+---
+
+# Outer check: code
+
+You are the Reviewer, and the review request names a code task. Do the outer check in this order, and write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`.
+
+## What you are given
+
+| Given | Yes or no |
+|---|---|
+| The contract: the brief with its "done when" and the checks you added, the specification with its reference values, the method card, the section of the plan | Yes |
+| The work: the tip of the task's branch, checked out detached | Yes |
+| The report and the inner-check file | Yes |
+| Tools to run and to inspect: the project's test runner, git, Python | Yes |
+| A tool to edit the work | No. You repair nothing you review |
+| The owner's conversation | Never |
+
+## The standing list
+
+Run everything yourself. A command that the report says passed counts only once it has passed for you.
+
+| # | Check | How |
+|---|---|---|
+| 1 | Runs the whole test suite and every command of the contract | Each "done when" of the brief and each check you added, as written. Record each command with its output under `Checks run` |
+| 2 | Confirms the change stays inside the brief's folders | `python3 .claude/team/check.py --task <id>`, and `git diff --name-only` against the default branch |
+| 3 | Confirms no setting sits in the code and no test's expected value changed without a log entry | Search the change for numbers and names that belong in a configuration. Compare the changed tests with the log entries the report lists |
+| 4 | Reproduces the specification's reference values | Compute each value of `reference-values.json` with the code under review, where a specification is named in the brief |
+| 5 | Confirms the same seed gives the same output twice | Run the same command twice with one seed and compare the outputs |
+| 6 | Reads the inner-check file | Every finding of `inner-<n>.md` is fixed or listed as open in the report |
+| 7 | Looks for anything else that makes the result wrong | A case the tests do not cover; a path around a rule; a data file read that should not be |
+
+A check of your own that should stay, such as a hand-built case, is written as a test in the folder the project map gives you, and named in the review.
+
+## Findings and the verdict
+
+Write each finding in the form of the skill `team-protocol`, with a weight: `blocks`, `to fix`, `note` or `question`. Ask for a missing fact as a finding of the weight `question`.
+
+The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, and the list of what you could not check is empty or the Coordinator has accepted it in writing. From round 2 on, list every earlier finding: confirmed as fixed by running the check again, still open, or withdrawn, and a finding is withdrawn only on evidence that you name.
