@@ -306,3 +306,36 @@ Evidence:   tools/deploy.py, `sandbox_settings`; tests/deploy/test_deploy.py, ca
             Claude Code 2.1.330. Not yet shown: how the sandbox sits with a role's daily work in the
             desktop app and in subagents (entry 39); the trial shows it, and the switch turns it off
 ```
+
+```
+D-16 · 2026-11-28 · the faults of the first real deployment, and tests on a real install · class 2 · decided by the maintainer, on the author's word
+Trigger:    P4-2 deployed v0.1.0 into the fixture experiment. Its first pull request failed
+            `team-check`, and the step order of Section 9 of the deployment design got stuck
+            (issue 7). The author asked whether the problems could be found sufficiently. A sweep
+            followed: the existing tests of the hooks and tools were run on a project that
+            `deploy.py install` had written, and with the installed copies. Cause of the faults
+            going unseen: those tests built their project by hand, never by the script
+Decision:   by the maintainer; the author, on 28 Nov 2026, to the list of faults: "Yes, fix now".
+            (1) A deployment's pull request may create the plan and the two logs, where the
+            default branch has none. (2) `update` and `remove` are not refused for uncommitted
+            files while the deployment itself was never committed. (3) Check 8 passes where the
+            team is removed; a removal's pull request gets no CI run, so the author takes the
+            required checks off first. (4) Section 9: the first deployment is worked from a
+            session outside the project, because the write guard and the deny rules close the
+            map to every session inside it. (5) A deployed file sets `sys.dont_write_bytecode`.
+            (6) A stage begins with the commit that deployed the team. (7) A set of tests starts
+            from a real install, and one test holds the hand-built project to it
+Not taken:  Section 9 with a commit between `install` and the map: it leaves the trap for `remove`
+            and for everyone who does not read the step. Building every test's project by a real
+            install: the suite would take about twice as long, and the one comparison holds the
+            two together. Adding `__pycache__/` to the project's `.gitignore`: the script does not
+            write that file, and the folder would still lie inside the team's own. Left for the
+            corrections of the trial (P4-5), because each needs a choice of design: the template's
+            overlap of the Developer's `tests/**` with the Reviewer's `tests/checks/**`; folders
+            outside the project that must stay unreadable; a project's own files under
+            `.claude/agents/`, which the guards take for the team's
+Evidence:   tests/deploy/test_real_install.py: seven of its tests fail on the files of v0.1.0 and
+            pass on this change. docs/deployment.md, version 1.3, Sections 7, 9 and 10;
+            docs/task-workflow.md, version 1.2. docs/dependencies.md, entries 41 and 42. Not
+            shown: a removal's pull request on GitHub (entry 42)
+```

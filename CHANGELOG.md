@@ -2,6 +2,18 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.1.1, not yet released
+
+Corrections after the first real deployment (P4-2 of the implementation plan, issue 7; D-16).
+
+- Fix: `check.py --ci` lets a deployment's pull request create the plan and the two logs, where the default branch has none. The first deployment into a project without its own logs failed the check.
+- Fix: `deploy.py update` and `remove` rewrite a deployment that was never committed, so the map's `sealed` and `sandbox` can be filled and applied before the first commit.
+- Fix: check 8 passes where the team is removed, and fails where the lock is gone but the team's files are still there.
+- Fix: the deployed hooks and tools write no compiled file: no `__pycache__/` appears in `.claude/team/`.
+- Fix: a stage holds no commit from before the team was deployed; `check.py --reserved-merges` no longer lists a project's earlier history under its first stage.
+- The deployment design, Section 9: the first deployment is worked from a session outside the project.
+- Tests: `tests/deploy/test_real_install.py` runs the hooks and tools on a project that `install` itself wrote (cases 20 to 26 of the deployment design).
+
 ## 0.1.0, 28 Nov 2026
 
 - The design, version 1.0, and the seven part designs, each with its Chinese version.
