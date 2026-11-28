@@ -341,3 +341,25 @@ Evidence:   tests/deploy/test_real_install.py: seven of its tests fail on the fi
             docs/task-workflow.md, version 1.2. docs/dependencies.md, entries 41 and 42. Not
             shown: a removal's pull request on GitHub (entry 42)
 ```
+
+```
+D-17 · 2026-11-28 · who merges and who answers for the author, during the trial · class 3 · decided by the author
+Trigger:    on 28 Nov 2026 every fix waited for the author twice, for the merge and for the tag,
+            and the fixture's Coordinator would wait for the author at every routine step. The
+            author: "Only block when there's something you need me to clarify or decide"
+Decision:   by the author, to two questions put on 28 Nov 2026, for the trial only. In the team
+            repository: "Merge and tag myself": the maintainer merges its own correction once the
+            checks pass, tags and publishes the release, updates the fixture, and reports. In the
+            fixture experiment: "I answer routine ones": the maintainer acts for the author where
+            the answer follows from the approved research plan (a task list that matches it, a
+            reserved pull request whose checks pass, a stage review with no open finding). A real
+            choice still goes to the author: a change of the plan, a disputed finding, anything
+            the plan does not settle. The author's own word in a session always comes first
+Not taken:  the maintainer merges but asks before each tag: one stop for each release. The
+            maintainer answers every author decision in the fixture: the research choices would
+            then not be the author's. No change: what the author found too slow
+Evidence:   docs/implementation-plan.md, Section 1, the row "For the trial". This sets aside, for
+            the trial only, "Merge: by the author, every time" of the maintenance design,
+            Section 4, and the author's part in Sections 13.2 and 13.6 of the task workflow where
+            the decision is routine. The designs themselves are unchanged
+```
