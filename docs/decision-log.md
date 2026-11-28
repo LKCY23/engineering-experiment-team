@@ -195,6 +195,40 @@ Evidence:   ci/team-ci.yml; tests/ci/test_team_ci.py, which runs the shell steps
 ```
 
 ```
+D-11 · 2026-11-28 · what deploy.py does where the deployment design leaves it open · class 1 · decided by the maintainer, for the author's review
+Trigger:    building P3-1 and P3-2 against the fourteen cases of the deployment design
+Decision:   (1) The settings file. The script reads it as JSON, changes only its own entries, and
+            writes it back in the order and with the indent it had. A file in the usual form, as
+            Claude Code writes it, comes back byte for byte after `remove`; a file in another
+            form keeps its content and order, and is written in the usual form. The lock's
+            `settings_entries` also lists, under `created`, the file and the lists that the script
+            had to make, so that `remove` takes exactly those away again.
+            (2) A file of the project that has the name of one of the team's files is replaced at
+            `install`. `plan` shows it as "replace" beforehand, and it stays in git.
+            (3) `status` ends with code 2 only for a difference between the lock and the files.
+            Gaps of the project map (fields that say TODO, fields to add, records that do not
+            exist) are listed, and the last line says so; they do not change the code.
+            (4) The draft of the project map. For the plan and the two logs the script keeps the
+            default path if it exists; otherwise it takes the one file of the project whose name
+            fits, writes TODO when several fit, and the default when none does. A decision log it
+            finds makes `decision_log_form` `own`. The author's account comes from the address of
+            the project's remote, the team repository from this repository's. No template is
+            written for a path that says TODO.
+            (5) At `update`, a file of the team that is missing is written again; one that was
+            edited refuses the update. `update` creates none of the project's files.
+            (6) `remove` also takes away a shared file that the script made and that holds nothing
+            else, and the folders it leaves empty.
+            (7) `source_commit` in the lock is the whole commit id.
+Not taken:  (1) editing the settings as text: every form a person can give a JSON file would need
+            its own handling. Keeping the earlier text in the lock: it would bring back settings
+            that the project had changed since. (2) refusing: the design gives the whole file to
+            the team, and `plan` exists to show it first. (3) code 2 for a gap: a fresh
+            installation would then never report "no difference".
+Evidence:   tools/deploy.py; tests/deploy/test_deploy.py: the cases 1 to 14 by their numbers. The
+            tests were also run against the script broken in six ways, and failed each time
+```
+
+```
 D-12 · 2026-11-28 · how the guards place a path that runs through a symbolic link · class 1 · decided by the maintainer, for the author's review
 Trigger:    a fault, found while showing the author what I5 does. The guards found the project of a
             path after following links, and the path's name inside it without following them. For
@@ -226,4 +260,49 @@ Not taken:  reading the command as the shell does, with variables, substitutions
             without naming it; what holds is that held-out data stays out of the checkout until
             the author opens it
 Evidence:   tests/hooks/test_symlinks.py, the tests of a shell command that names a link
+```
+
+```
+D-14 · 2026-11-28 · what a guard does when it cannot decide (I5) · class 3 · decided by the author
+Trigger:    I5 of the implementation plan. Claude Code blocks a tool call only when a hook ends with
+            code 2, and lets the call through when a hook fails in any other way. A guard can fail:
+            a fault in its code, a project map that is not valid, a Python that is too old
+Decision:   a guard that cannot decide refuses the call and says why. The author, on 28 Nov 2026:
+            "Confirm I5". It was built so from P2-1 on (`teamlib.run_guard`, and the version check
+            at the top of every deployed script)
+Not taken:  letting the call through, so that a broken guard never stops work: the protection
+            would then switch off with nothing to show it, and a read of held-out data cannot be
+            undone by a later review
+Evidence:   tools/teamlib.py, `run_guard`; tests/hooks: a guard with a broken map and a guard under
+            an older Python both refuse. The cost, shown to the author before the decision: while a
+            guard is broken, every session in that project is refused until the cause is repaired
+            outside Claude Code. A hook that is killed or runs out of time is still let through by
+            Claude Code; no code of the team can change that
+```
+
+```
+D-15 · 2026-11-28 · Claude Code's sandbox and deny rules, written by the deployment · class 3 · decided by the author
+Trigger:    the author, after the faults of D-12 and D-13: a guard built on hooks cannot fully hold
+            against a shell command, least of all a deliberate one. Shown beforehand: a shell command
+            may rewrite the project map, a guard script, the lock or the settings, and the guards
+            then follow what was rewritten
+Decision:   the hooks stay what the design calls them, a seat belt against mistakes, and the
+            protection that must hold is put where a command cannot reach it. (1) The deployment
+            script writes Claude Code's `sandbox` setting and deny rules from the project map:
+            sealed paths are closed to reading, and the team's files, the map, the lock and the
+            settings file to writing; a blocked command is not run again outside. (2) The map gains
+            the field `sandbox`: a switch, the outside folders the project's tools write, the hosts
+            they reach, and a setting that lets `gh` work inside the sandbox on macOS. (3) Held-out
+            data stays out of the folder and out of git until the author opens it. (4) Where the
+            sandbox is on, `update` and `remove` are run from the team repository or a terminal. The
+            author, on 28 Nov 2026, to the proposal: "Yes, build it"
+Not taken:  reading the project map from the default branch in the guards: it protects the map only,
+            and costs the rewriting of some 330 tests. A rule in the command guard against commands
+            that write the team's files: it reads the command's text, like the rest of the guard.
+            Running `gh` outside the sandbox: it works only as a plain command, and the team's
+            commands pipe into it. Waiting for the trial: the trial is where this is tested
+Evidence:   tools/deploy.py, `sandbox_settings`; tests/deploy/test_deploy.py, cases 15 to 19;
+            docs/dependencies.md, entries 33 to 39, with what was tried in a scratch folder on
+            Claude Code 2.1.330. Not yet shown: how the sandbox sits with a role's daily work in the
+            desktop app and in subagents (entry 39); the trial shows it, and the switch turns it off
 ```
