@@ -203,6 +203,31 @@ def project_root(path):
     return None
 
 
+def places(path):
+    """Where a path lies: each project that holds it, with the name the path has there.
+
+    A path may run through a symbolic link. Then it has two names: the one that was
+    written, and the one of the file it leads to. They may lie in one project or in
+    two, such as a worktree and the main folder that its data is linked from. A guard
+    judges every one of them, and refuses the path if any of them is refused.
+
+    Returns (top folder, name relative to it) pairs, the name as written first; none
+    when the path lies in no project of the team.
+    """
+    found, seen = [], set()
+    for form in (os.path.abspath(str(path)), os.path.realpath(str(path))):
+        here = existing_folder(Path(form))
+        root = next((folder for folder in [here] + list(here.parents) if (folder / MAP_FILE).is_file()), None)
+        if root is None:
+            continue
+        name = Path(form).relative_to(root).as_posix()
+        key = (os.path.realpath(str(root)), name)
+        if key not in seen:
+            seen.add(key)
+            found.append((root, name))
+    return found
+
+
 def relative(path, root):
     """A path as the project writes it: relative to the root, with forward slashes. None if outside."""
     try:

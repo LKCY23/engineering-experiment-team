@@ -193,3 +193,21 @@ Evidence:   ci/team-ci.yml; tests/ci/test_team_ci.py, which runs the shell steps
             fixture project; docs/dependencies.md, entries 28 to 32. The run on GitHub itself is
             part of the trial (P4-2)
 ```
+
+```
+D-12 · 2026-11-28 · how the guards place a path that runs through a symbolic link · class 1 · decided by the maintainer, for the author's review
+Trigger:    a fault, found while showing the author what I5 does. The guards found the project of a
+            path after following links, and the path's name inside it without following them. For
+            a path through a link the two did not fit. The write guard then failed, and by I5
+            refused every edit; the sealed guard read a link inside the project that led to sealed
+            data as if it were open
+Decision:   a path has a place under the name that was written, and a place under the name of the
+            file it leads to (`teamlib.places`). The two may lie in one project or in two, such as
+            a worktree and the main folder that its data is linked from. The write guard and the
+            sealed guard judge every place by the map of its own project, and refuse the path if
+            any place is refused
+Not taken:  judging only the file the path leads to: a worktree whose data folder is a link would
+            then be judged by the main folder's map alone, and the name that the worktree's map
+            seals would not count. Judging only the name as written: the fault itself
+Evidence:   tests/hooks/test_symlinks.py, 17 tests, of which 16 fail on the code as it was
+```

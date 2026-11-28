@@ -68,25 +68,24 @@ def check_read(tool_input, folder):
     if not path:
         return
     target = absolute(path, folder)
-    root = teamlib.project_root(target)
-    if root is None:
-        return
-    sealed = teamlib.ProjectMap.load(root).sealed
-    relative = teamlib.relative(target, root)
-    if sealed and is_sealed(relative, sealed):
-        raise Refusal("%s may not be read. %s" % (relative, WHY))
+    # Under the name that was written, and under the name of the file a symbolic link leads to.
+    for root, relative in teamlib.places(target):
+        sealed = teamlib.ProjectMap.load(root).sealed
+        if sealed and is_sealed(relative, sealed):
+            raise Refusal("%s may not be read. %s" % (relative, WHY))
 
 
 def check_search(tool_name, tool_input, folder):
     """Grep reads the files under its path; Glob lists their names."""
     target = absolute(tool_input.get("path") or ".", folder)
-    root = teamlib.project_root(target)
-    if root is None:
-        return
+    for root, relative in teamlib.places(target):
+        search_in(tool_name, tool_input, root, relative)
+
+
+def search_in(tool_name, tool_input, root, relative):
     sealed = teamlib.ProjectMap.load(root).sealed
     if not sealed:
         return
-    relative = teamlib.relative(target, root) or ""
     if relative in (".", ""):
         relative = ""
     if is_sealed(relative, sealed):
@@ -111,9 +110,11 @@ def check_search(tool_name, tool_input, folder):
 
 
 def check_command(command, folder):
-    root = teamlib.project_root(folder)
-    if root is None:
-        return
+    for root, inside in teamlib.places(folder):
+        command_in(command, root, "" if inside == "." else inside)
+
+
+def command_in(command, root, inside):
     sealed = teamlib.ProjectMap.load(root).sealed
     for pattern in sealed:
         start = teamlib.literal_prefix(pattern)
@@ -123,7 +124,6 @@ def check_command(command, folder):
         if re.search(r"(?<![A-Za-z0-9_.-])" + re.escape(start) + r"(?![A-Za-z0-9_.-])", command):
             raise Refusal("the command names %s. %s" % (start, WHY))
         name = os.path.basename(start)
-        inside = teamlib.relative(folder, root) or ""
         parent = os.path.dirname(start)
         if parent and (inside == parent or inside.startswith(parent + "/")) and \
                 re.search(r"(?<![A-Za-z0-9_./-])(\./)?" + re.escape(name) + r"(?![A-Za-z0-9_.-])", command):
