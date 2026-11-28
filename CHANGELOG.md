@@ -2,7 +2,7 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.1.1, not yet released
+## 0.1.1, 28 Nov 2026
 
 Corrections after the first real deployment (P4-2 of the implementation plan, issue 7; D-16).
 
