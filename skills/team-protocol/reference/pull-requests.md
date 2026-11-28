@@ -14,7 +14,7 @@ There are three kinds. Each has its own title and its own body.
 |---|---|
 | Draft and ready | Opened as a draft at the first push. The owner marks it ready at the first hand-over at the end of the task, and it stays ready through later rounds. At an earlier hand-over point named in the brief it stays a draft |
 | Commits | Each message begins with the task id |
-| The body is produced, not typed | `python3 .claude/team/check.py --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review |
+| The body is produced, not typed | `python3 .claude/team/check.py --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
 | Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one. No role merges, except that the Coordinator switches on auto-merge |
 
@@ -29,9 +29,9 @@ git push -u origin s1/t3-loaders
 python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --title "S1-T3: loaders for the two data sources" --body-file -
 # ... the work, the inner check, the report ...
 git merge origin/main
+python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit --body-file -
 python3 .claude/team/check.py --task S1-T3
 git push
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit --body-file -
 gh pr ready
 ```
 
@@ -43,8 +43,8 @@ git fetch origin
 git switch --detach origin/s1/t3-loaders
 # ... the outer check ...
 git add team/tasks/S1-T3/review-1.md && git commit -m "S1-T3: review 1, changes requested"
-git push origin HEAD:s1/t3-loaders
 python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
+git push origin HEAD:s1/t3-loaders
 ```
 
 The owner, at the start of the next round: `git pull --ff-only`.

@@ -294,6 +294,15 @@ def test_a_lesson_is_read_with_its_fields_and_its_status():
     assert entry["lines"][0].startswith("### L-reviewer-3") and entry["lines"][-1].startswith("Applied:")
 
 
+@pytest.mark.parametrize("written, status", [
+    ("provisional", "provisional"), ("active 2026-12-20", "active"), ("active, 2026-12-20", "active"),
+    ("retired 2026-12-15, superseded by L-reviewer-3", "retired"), ("promoted: 0.2.0", "promoted"),
+])
+def test_the_status_of_a_lesson_is_its_first_word_whatever_follows_it(written, status):
+    entry = teamlib.lessons(LESSON.replace("Status:    provisional", "Status:    " + written))[0]
+    assert entry["status"] == status
+
+
 def test_lessons_in_effect_are_read_from_the_default_branch_and_only_those_in_effect(project):
     pmap = teamlib.ProjectMap.load(project.root)
     assert teamlib.lessons_in_effect(project.root, pmap, "reviewer") == ""

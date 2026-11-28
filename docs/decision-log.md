@@ -96,3 +96,35 @@ Decision:   the write guard is registered for all three. The fragment of version
 Not taken:  leaving notebooks unguarded; adding permission rules whose form is unconfirmed
 Evidence:   docs/deployment.md, Section 6; hooks/settings-fragment.json; docs/dependencies.md, entry 26
 ```
+
+```
+D-8 · 2026-11-28 · how five checks of check.py read the records · class 1 · decided by the maintainer, for the author's review
+Trigger:    building the checks of P2-7 against a project in which every check must pass showed five
+            places where the words of the design do not settle what the tool does
+Decision:   (1) Project check 2, "the folder's state agrees with the board": the board is written on
+            the branch `records` and reaches a task's branch only when the default branch is merged
+            in, so the folder may be ahead of the board; the check fails only where the board is
+            ahead of the folder, or names a state that no task has.
+            (2) Project check 4, for the experiment log: a run's row is opened and later completed,
+            and `Results:` is filled once there is a note. So an empty cell may be filled and an
+            empty label may gain its text; every other line must still be there, in its order. The
+            decision log stays strict: the text of the default branch is the start of the new text.
+            (3) Protocol check 1 and task check 4, "committed before": a squash merge adds all the
+            records of a task in one commit. Records that arrive together count as in order when
+            that commit is on the default branch; on a task's branch they do not.
+            (4) Rights check 4 holds only at the close of a stage, so it fails only with the new
+            option `--closing`; without it the unmarked entries are listed in a note.
+            (5) Task check 8: the body of a pull request is refreshed before the push, not after
+            it, so that the check GitHub runs on the push reads the body that belongs to it. The
+            task-workflow design (Sections 5, 6 and 15) and the skill `team-protocol` say so now.
+            A run counts as recorded by a file or folder named after it, or by a line for one in
+            `SHA256SUMS`; a provenance file may carry the table's full name or its name without
+            the ending.
+Not taken:  (1) comparing the two states for equality: it fails on every task's branch after the
+            first hand-over. (2) the strict rule for both logs: it forbids completing a row, which
+            the log's own rules require. (3) asking for separate commits everywhere: it fails on
+            the default branch for every merged task. (4) failing at all times: a class 2 entry is
+            by design unmarked until the stage closes. (5) re-running CI when the body is edited
+            and accepting one failed run at every hand-over.
+Evidence:   tools/check.py; tests/tools/test_check_project.py; tests/tools/test_check_task.py
+```

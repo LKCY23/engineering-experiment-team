@@ -205,6 +205,19 @@ class Project:
         for path in sorted((ROOT / "agents").glob("*.md")):
             self.write(".claude/agents/" + path.name, path.read_text(encoding="utf-8"))
         self.write(".claude/skills/team-protocol/SKILL.md", "---\nname: team-protocol\n---\n")
+        self.write_lock()
+
+    def write_lock(self, cwd=None):
+        """The deployment lock: a checksum for each of the team's files, as deploy.py writes it."""
+        import hashlib
+        folder = Path(cwd or self.root)
+        files = {}
+        for path in sorted((folder / ".claude").rglob("*")):
+            if path.is_file():
+                files[path.relative_to(folder).as_posix()] = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        lock = {"team_version": "0.1.0", "source_tag": "v0.1.0", "source_commit": "0000000",
+                "deployed_on": "2026-12-01", "files": files, "settings_entries": {}, "claude_md_block": ""}
+        self.write("team/deploy-lock.json", json.dumps(lock, indent=2) + "\n", cwd)
 
     # --- the board and the tasks ---
 

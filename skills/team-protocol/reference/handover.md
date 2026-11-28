@@ -215,7 +215,7 @@ The owner:
 | 2 | Do the work, in commits that begin with the task id |
 | 3 | Merge the default branch in, if it has moved. Never rebase once a review exists |
 | 4 | Start the inner check. File `inner-<n>.md` and commit it. Fix what it found, or list it as open |
-| 5 | Write `report-<n>.md`. Run `python3 .claude/team/check.py --task <id>`. Refresh the pull request's body. Push. Mark the pull request ready, unless this is an earlier hand-over point. Tell the Coordinator |
+| 5 | Write `report-<n>.md` and commit it. Refresh the pull request's body. Run `python3 .claude/team/check.py --task <id>`: all eight checks pass before you push. Push. Mark the pull request ready, unless this is an earlier hand-over point. Tell the Coordinator |
 | 6 | On "changes requested": pull, answer every finding, and start the next round at step 2 |
 
 The Reviewer:
@@ -225,6 +225,6 @@ The Reviewer:
 | 1 | Set the role. Fetch, and check out the tip of the task's branch, detached |
 | 2 | Load the configuration for the kind of work the review request names |
 | 3 | Do the outer check. Write `review-<n>.md` and commit it |
-| 4 | Refresh the pull request's body. Push the review to the task's branch with `git push origin HEAD:<branch>`. Tell the Coordinator the verdict |
+| 4 | Refresh the pull request's body, then push the review to the task's branch with `git push origin HEAD:<branch>`. Tell the Coordinator the verdict |
 
 The commands of both are in `reference/pull-requests.md`.

@@ -266,6 +266,12 @@ def literal_prefix(pattern):
     return pattern[:cut].rstrip("/")
 
 
+def checksum(path):
+    """The checksum of a file, in the form the deployment lock keeps it."""
+    import hashlib
+    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 def is_deployed(path):
     """Whether a path is one of the team's deployed files."""
     return any(path == prefix or path.startswith(prefix) for prefix in DEPLOYED)
@@ -664,7 +670,9 @@ def lessons(text):
         while entry["lines"] and not entry["lines"][-1].strip():
             entry["lines"].pop()
         entry["fields"] = labelled("\n".join(entry["lines"][1:]))
-        entry["status"] = entry["fields"].get("Status", "").split()[0] if entry["fields"].get("Status") else ""
+        # "active 2026-12-20" and "active, 2026-12-20" are the same status
+        words = entry["fields"].get("Status", "").split()
+        entry["status"] = words[0].rstrip(",;:.") if words else ""
     return found
 
 

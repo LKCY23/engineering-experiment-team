@@ -63,7 +63,7 @@ def test_no_skill_names_a_project(skill):
 @pytest.mark.parametrize("skill", BUILT)
 def test_every_command_of_a_skill_is_one_the_tools_have(skill):
     known = {"--task", "--pr-body", "--ci", "--leave", "--lessons-sent", "--launch", "--reserved-merges",
-             "--lessons", "--learning-report", "--request", "--issue-body"}
+             "--lessons", "--learning-report", "--request", "--issue-body", "--closing"}
     folder = _skills.SKILLS / skill
     for path in folder.rglob("*.md"):
         for line in path.read_text(encoding="utf-8").splitlines():
