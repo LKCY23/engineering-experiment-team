@@ -4,9 +4,11 @@ Every change to the team's files has an entry here, newest first. A release turn
 
 ## 0.1.5, 28 Nov 2026
 
-A correction from stage 1 of the trial (request TR-7 of the fixture experiment, issue 19; D-22).
+Corrections from stage 1 of the trial (requests TR-7 to TR-9 of the fixture experiment, issues 19 to 21; D-22, D-23).
 
 - Fix: `check.py` names the branch of a detached checkout that stands on a task's remote branch with unpushed commits of its own, as the Reviewer's checkout does before it pushes its review. The body the Reviewer refreshes before the push now says 8 of 8, the same body CI makes after it. A branch that the default branch already holds is never named, so a launch worktree on the default branch names none.
+- Fix: check 6 of `--task` judges the branch against the default branch as it was when the newest report was committed. A merge of another task after the hand-over no longer fails the Reviewer's run of the brief's command.
+- Fix: the Coordinator writes the plan named in the map and its translation, to apply a change the author decided; the plan's pull request stays reserved. Every role copies a file it supersedes into the archive, as a new file; no file there is changed. The procedure of a plan change says who applies it.
 
 ## 0.1.4, 28 Nov 2026
 

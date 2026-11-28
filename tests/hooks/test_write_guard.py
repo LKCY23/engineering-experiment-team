@@ -115,7 +115,7 @@ def test_a_role_writes_the_folders_the_map_gives_it(project, role, path):
     ("mathematician", "src/model.py"), ("librarian", "plan/research-plan.md"), ("librarian", "src/model.py"),
     ("analyst", "results/stage-1/AUDIT.md"), ("analyst", "results/stage-1/raw/r-0001.json"),
     ("analyst", "runs/r-0001.json"), ("analyst", "src/model.py"),
-    ("coordinator", "src/model.py"), ("coordinator", "configs/e1.toml"), ("coordinator", "plan/research-plan.md"),
+    ("coordinator", "src/model.py"), ("coordinator", "configs/e1.toml"), ("coordinator", "plan/other-notes.md"),
 ])
 def test_a_role_is_refused_outside_its_folders(project, role, path):
     as_role(project, role, "records" if role == "coordinator" else "S1-T3")
@@ -252,3 +252,29 @@ def test_the_deployed_copy_works_from_where_deployment_puts_it(project):
     as_role(project, "experimenter", "S1-T5")
     payload = {"tool_name": "Edit", "tool_input": {"file_path": str(project.root / "src/model.py")}}
     assert refused(project.hook("write_guard.py", payload, deployed=True), "outside what the experimenter may write")
+
+
+# --- request TR-9 of the fixture experiment: who writes the plan's new version ---
+
+def test_the_coordinator_writes_the_plan_its_translation_and_a_new_archive_copy(project):
+    as_role(project, "coordinator", "records")
+    assert allowed(edit(project, "plan/research-plan.md"))
+    assert allowed(edit(project, "plan/research-plan_ZH.md"))
+    assert allowed(edit(project, "archive/2026-12-01_research-plan-1.0.md", tool="Write"))
+
+
+def test_the_coordinator_changes_no_archive_copy_and_writes_nothing_else_of_the_plan_folder(project):
+    project.write("archive/2026-12-01_e0.toml", "seed = 0\n")
+    as_role(project, "coordinator", "records")
+    assert refused(edit(project, "archive/2026-12-01_e0.toml"))
+    assert refused(edit(project, "plan/other-notes.md"))
+
+
+@pytest.mark.parametrize("role", ["developer", "reviewer"])
+def test_no_other_role_writes_the_plan_but_each_archives_what_it_supersedes(task, role):
+    as_role(task, role, "S1-T3", cwd=task.tree)
+    assert refused(edit(task, "plan/research-plan.md", cwd=task.tree))
+    assert refused(edit(task, "plan/research-plan_ZH.md", cwd=task.tree))
+    assert allowed(edit(task, "archive/2026-12-01_note-1.md", tool="Write", cwd=task.tree))
+    task.write("archive/2026-12-01_e0.toml", "seed = 0\n", task.tree)
+    assert refused(edit(task, "archive/2026-12-01_e0.toml", cwd=task.tree))

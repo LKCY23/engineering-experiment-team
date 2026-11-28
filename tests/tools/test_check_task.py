@@ -157,6 +157,48 @@ def test_1_a_detached_checkout_of_the_default_branch_names_no_branch_merged_into
     assert module.current_branch(module.Project(str(launch))) == ""
 
 
+def main_moves(project, title="S1-T9: another task (#9)"):
+    """Another task's pull request merges: the default branch moves on, one second later."""
+    import time
+    time.sleep(1.1)  # commit times count in whole seconds
+    project.write("configs/later.toml", "seed = %d\n" % int(time.time()))
+    project.commit(title)
+    project.git("push", "-q", "origin", "main")
+
+
+def test_6_a_merge_after_the_hand_over_does_not_make_it_late(project):
+    """Request TR-8 of the fixture experiment: check 6 failed at review time whenever another pull
+    request had merged after the hand-over, and the Reviewer could not pass the brief's command."""
+    tree = handed_over(project)
+    project.git("push", "-q", cwd=tree)
+    main_moves(project)
+    review = project.worktree("review", start="origin/s1/t2-work", detach=True)
+    github(project, review)
+    code, output, _ = task_check(project, review)
+    assert code == 0, output
+
+
+def test_6_a_hand_over_that_was_already_behind_still_fails(project):
+    project.add_task("S1-T2")
+    project.commit("Records: S1-T2 added")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T2")
+    project.work("S1-T2", tree)
+    project.inner("S1-T2", 1, tree)
+    main_moves(project)
+    import time
+    time.sleep(1.1)
+    project.report("S1-T2", 1, tree)
+    github(project, tree)
+    _, output, _ = task_check(project, tree)
+    only(output, 6)
+    assert "the branch was behind origin/main at the hand-over: merge it in before the hand-over" in output
+    project.git("merge", "-q", "--no-edit", "origin/main", cwd=tree)
+    github(project, tree)
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+
+
 # --- protocol check 1, which reads the order of the commits ---
 
 
@@ -367,22 +409,6 @@ def test_5_work_after_a_review_that_asked_for_changes_is_the_next_round(project)
     tree = handed_over(project)
     project.review("S1-T2", 1, tree, verdict="changes requested")
     project.work("S1-T2", tree, text="VALUE = 3\n")
-    github(project, tree)
-    code, output, _ = task_check(project, tree)
-    assert code == 0, output
-
-
-def test_6_at_a_hand_over_the_branch_is_not_behind_the_default_branch(project):
-    tree = handed_over(project)
-    project.write("configs/e3.toml", "seed = 3\n")
-    project.commit("another task, merged")
-    project.git("push", "-q", "origin", "main")
-    project.git("fetch", "-q", "origin", cwd=tree)
-    github(project, tree)
-    _, output, _ = task_check(project, tree)
-    only(output, 6)
-    assert "the branch is behind origin/main: merge it in before the hand-over" in output
-    project.git("merge", "-q", "--no-edit", "origin/main", cwd=tree)
     github(project, tree)
     code, output, _ = task_check(project, tree)
     assert code == 0, output

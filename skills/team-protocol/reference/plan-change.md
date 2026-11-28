@@ -48,7 +48,7 @@ Not affected:   the parts of the plan and of the finished work that stay as they
 | Step | Rule |
 |---|---|
 | Decide | The author decides. The decision goes into the decision log, in the author's words |
-| Apply | The plan changes first, with a new version and a row in its change history. Other documents follow in the same step. The old version is copied to the archive folder |
+| Apply | The Coordinator applies it, on the branch `records`: the plan changes first, with a new version and a row in its change history, and its translation with it. Other documents follow in the same step. The old version is copied to the archive folder, as a new file. The plan and the archive are written by no other role |
 | Resume | Briefs written against the old version are checked, and reissued as `brief-<n>.md` if the change touches them |
 
 The plan is reserved: a pull request that changes it is merged by the author.

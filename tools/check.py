@@ -894,9 +894,19 @@ def task_checks(project, task_id, github=True):
         if teamlib.git(project.root, "status", "--porcelain"):
             report.fail(5, "the checkout holds changes after a review with the verdict \"pass\"")
     if this.state() == "handed over":
+        # Judged at the hand-over, against the default branch as it was when the newest report was
+        # committed: a merge of another task afterwards does not make the hand-over late (request TR-8
+        # of the fixture experiment). While the report is not committed, the present tip counts.
         ref = project.pmap.default_ref()
-        if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", ref, "HEAD"):
-            report.fail(6, "the branch is behind %s: merge it in before the hand-over" % ref)
+        folder = project.pmap.path("tasks") + "/" + task_id + "/"
+        handed = commit_that_added(project, folder + "report-%d.md" % this.rounds("report")[-1])
+        tip = ref
+        if handed:
+            when = teamlib.git(project.root, "log", "-1", "--format=%cI", handed)
+            tip = teamlib.git(project.root, "rev-list", "-1", "--first-parent", "--before=" + when, ref,
+                              check=False) or ref
+        if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", tip, "HEAD"):
+            report.fail(6, "the branch was behind %s at the hand-over: merge it in before the hand-over" % ref)
     check_headers(project, report, 7, only_task=task_id, unique=False)
     if github and request is not None:
         produced = pr_body(project, task_id)

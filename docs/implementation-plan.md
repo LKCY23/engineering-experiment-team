@@ -33,7 +33,7 @@ pyproject.toml  uv.lock     the development environment: Python 3.12 and pytest,
 .python-version             3.12
 VERSION                     0.1.5
 CHANGELOG.md                one line for each package under 0.1.0, the first release; the corrections of the trial under 0.1.1 to 0.1.5
-docs/decision-log.md        D-1 to D-22
+docs/decision-log.md        D-1 to D-23
 docs/dependencies.md        what the team relies on in Claude Code and GitHub, and what is confirmed
 ```
 
