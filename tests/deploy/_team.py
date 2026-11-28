@@ -10,12 +10,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests"))
+from fixtures import clean_environment  # noqa: E402
 SOURCES = ("agents", "skills", "hooks", "ci", "tools", "templates")
 ROLES = ("coordinator", "developer", "experimenter", "reviewer", "mathematician", "librarian", "analyst")
 
 
 def git(folder, *args, check=True):
-    done = subprocess.run(["git", "-C", str(folder)] + [str(arg) for arg in args], capture_output=True, text=True)
+    done = subprocess.run(["git", "-C", str(folder)] + [str(arg) for arg in args], capture_output=True, text=True,
+                          env=clean_environment())
     if check and done.returncode != 0:
         raise AssertionError("git %s failed in %s:\n%s" % (args, folder, done.stderr))
     return done.stdout.rstrip("\n")
@@ -65,7 +68,7 @@ class Team:
     def deploy(self, command, project, *args):
         """Run the deployment script of this team repository; returns the finished process."""
         return subprocess.run([sys.executable, str(self.root / "tools" / "deploy.py"), command, "--project", str(project)]
-                              + list(args), capture_output=True, text=True)
+                              + list(args), capture_output=True, text=True, env=clean_environment())
 
 
 def new_project(base, name="project", files=None):

@@ -12,7 +12,7 @@ import sys
 import pytest
 
 import spec
-from _team import ROLES, Team, commit, git, new_project, snapshot
+from _team import ROLES, Team, clean_environment, commit, git, new_project, snapshot
 
 LOCK = "team/deploy-lock.json"
 SETTINGS = ".claude/settings.json"
@@ -144,13 +144,14 @@ def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(tea
 def test_case_1_the_installed_team_passes_its_own_check_tool_and_its_guard_runs(team, project):
     """The lock that deploy.py writes is the one check.py reads, and the hooks work from where they land."""
     installed(team, project)
-    done = subprocess.run([sys.executable, ".claude/team/check.py"], cwd=project, capture_output=True, text=True)
+    done = subprocess.run([sys.executable, ".claude/team/check.py"], cwd=project, capture_output=True, text=True,
+                          env=clean_environment())
     assert done.returncode == 0, done.stdout + done.stderr
     assert "11 of 11 passed" in done.stdout
     edit = {"session_id": "s", "cwd": str(project), "hook_event_name": "PreToolUse", "tool_name": "Edit",
             "tool_input": {"file_path": str(project / ".claude/agents/developer.md")}}
     done = subprocess.run([sys.executable, ".claude/hooks/team/write_guard.py"], cwd=project, input=json.dumps(edit),
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=clean_environment())
     assert done.returncode == 2, "a deployed file is never edited in a project"
 
 
