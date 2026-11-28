@@ -28,6 +28,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         sys.path.insert(0, os.path.abspath(_folder))
         break
 
+import json  # noqa: E402
 import re  # noqa: E402
 import shlex  # noqa: E402
 import subprocess  # noqa: E402
@@ -251,15 +252,25 @@ def check_team_repository(call, words):
     if header.get("status") != "approved":
         raise Refusal("the request %s has the status %r. Only a request the author has approved is filed"
                       % (request, header.get("status")))
-    filed = teamlib.common_dir(call.root) / "team-requests-filed" / request
-    if header.get("issue") or filed.exists():
-        raise Refusal("the request %s has already been filed. A request is filed once" % request)
-
-    def record():
-        filed.parent.mkdir(parents=True, exist_ok=True)
-        filed.write_text(call.session + "\n", encoding="utf-8")
-
-    call.actions.append(record)
+    if header.get("issue"):
+        raise Refusal("the request %s has already been filed, as issue %s. A request is filed once"
+                      % (request, header.get("issue")))
+    # The filing is judged by what GitHub holds, not by a note of this guard: a `gh issue create` that
+    # fails after the guard allowed it (a missing label, the network) leaves nothing filed, and may be
+    # run again. The issues are listed, not searched: the search index lags behind a new issue.
+    own = "%s/%s.md" % (call.pmap.path("requests"), request)
+    label = "project %s," % call.pmap.data.get("project_label")
+    listed = ask_gh(call, "issue", "list", "--repo", call.pmap.data.get("team_repository"), "--state", "all",
+                    "--limit", "500", "--json", "number,body")
+    try:
+        issues = json.loads(listed or "[]")
+    except ValueError:
+        raise Refusal("the guard could not read GitHub's list of issues, so it refuses")
+    for issue in issues:
+        body = issue.get("body") or ""
+        if own in body and label in body:
+            raise Refusal("the request %s has already been filed, as issue %s. Record its number and the status "
+                          "`filed` in the request. A request is filed once" % (request, issue.get("number")))
 
 
 def ask_gh(call, *arguments):

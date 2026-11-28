@@ -410,3 +410,52 @@ Evidence:   tools/check.py, `command_launch`; hooks/command_guard.py, `check_lau
             sandbox worked in a sandboxed `claude -p` session. Not shown: a launch session
             started by the desktop app, with a real launch command
 ```
+
+```
+D-20 · 2026-11-28 · how an update of the team reaches open worktrees under the sandbox · class 3 · decided by the author
+Trigger:    request TR-3 of the fixture experiment: after updates 0.1.2 and 0.1.3 were merged, the
+            Coordinator's `git merge origin/main` on `records` failed with "unable to unlink old
+            '.claude/team/check.py': Operation not permitted" for nine of the team's files. In a
+            sandboxed session the owner's first command, `git switch -c <task> --no-track
+            origin/main`, also exits 0 and leaves the old team files as local changes
+Decision:   by the author, in two answers of 28 Nov 2026. First, to the question whether the
+            sandbox should stop write-protecting the team's tracked files: "Detect, don't block".
+            Then tried: even with only `.claude/settings.json` left closed, Claude Code's sandbox
+            refused every write under `.claude/agents`, `.claude/hooks` and `.claude/skills`, and
+            applied the Edit deny rules to shell commands too, so that answer could not let a
+            session merge an update. Put to the author again with this fact: "I sync them for
+            you". So the protection of D-15 stays as built. After every update is merged in a
+            project, the maintainer, outside the sandbox, fast-forwards the main folder and merges
+            the default branch into each open role worktree, and tells those sessions. Every
+            session runs `check.py` after each `git switch` and `git merge`; check 8 catches a
+            worktree that was missed
+Not taken:  restarting every session whose worktree predates an update: each update would end all
+            open role sessions. The author merging by hand: every release would wait. Turning the
+            sandbox's write protection off: Claude Code keeps its own folders closed regardless
+Evidence:   docs/dependencies.md, entry 45, probed path by path in a sandboxed session; the merge
+            into `records` of the fixture on 28 Nov 2026, from outside the sandbox, after which
+            `check.py` passed 11 of 11 there
+```
+
+```
+D-21 · 2026-11-28 · requests TR-4 to TR-6 of the fixture experiment · class 2 · decided by the maintainer, under D-17
+Trigger:    TR-4: `gh issue create --label fault` failed, the labels did not exist, and the command
+            guard had already noted the request as filed, so it could not be filed again. TR-5: a
+            condition of "Done when" written over two lines became two commands in the pull
+            request's body. TR-6: an item may be called proved only after the Reviewer's pass, and
+            no commit may follow a pass, so no item could ever say "proved"
+Decision:   by the maintainer. The labels of the maintenance design are created in the team
+            repository. The guard judges a filing by GitHub's list of issues of the team
+            repository, matching the request's file and the project's label, and keeps no note of
+            its own. A line indented under a condition without a dash continues it. The status
+            section of an item is written before the hand-over; "proved" holds once the review
+            says "pass", which is where the pass is recorded; the fresh worker's file is `type:
+            check`
+Not taken:  for TR-4, a note written after `gh` succeeds: it needs a hook after the tool call, and
+            the list of issues is the fact itself. For TR-6, the Coordinator writing the status
+            after the merge: the item lies in the Mathematician's folder, which the Coordinator
+            does not write
+Evidence:   tests/hooks/test_command_guard.py, the tests of filing; tests/tools/test_check_task.py,
+            the tests of a condition over two lines; skills/team-protocol/reference/records.md,
+            Section 4; agents/mathematician.md
+```

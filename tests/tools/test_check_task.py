@@ -458,6 +458,40 @@ def test_the_body_at_the_first_push_when_only_the_brief_exists(project):
     assert "team check:      8 of 8 passed" in body
 
 
+def check_tool():
+    """The check tool of this repository, loaded as a module."""
+    import importlib.util
+    import sys
+    sys.path.insert(0, str(spec.ROOT / "tools"))
+    found = importlib.util.spec_from_file_location("team_check_tool", spec.ROOT / "tools" / "check.py")
+    module = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    return module
+
+
+def test_a_condition_of_done_when_may_run_over_two_lines(project):
+    """Request TR-5 of the fixture experiment: a continuation line was read as a command of its own."""
+    check = check_tool()
+    body = ("Objective:  build it\n"
+            "Done when:\n"
+            "  - `python -m pytest tests/unit` passes\n"
+            "  - `python -c \"import qubo; print(qubo.Q.shape, qubo.Q.dtype)\"` prints\n"
+            "    (8, 8) int64\n"
+            "  - the item's status reads one of: checked numerically, sketched,\n"
+            "    open\n"
+            "Reviewer's checks:\n"
+            "  - I will run it\n")
+    assert check.commands_of_brief(body) == [
+        "python -m pytest tests/unit",
+        'python -c "import qubo; print(qubo.Q.shape, qubo.Q.dtype)"',
+        "the item's status reads one of: checked numerically, sketched, open"]
+
+
+def test_a_condition_given_on_the_line_of_the_label_counts(project):
+    check = check_tool()
+    assert check.commands_of_brief("Done when:  `make test` passes\nMust not: x\n") == ["make test"]
+
+
 def test_the_body_after_a_hand_over(project):
     tree = handed_over(project)
     project.report("S1-T2", 1, tree, decisions="D-301, D-304")

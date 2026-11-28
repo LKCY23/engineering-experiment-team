@@ -2,6 +2,16 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.1.4, 28 Nov 2026
+
+Corrections from stage 1 of the trial (requests TR-3 to TR-6 of the fixture experiment; D-20, D-21).
+
+- Fix: the command guard judges whether a request was filed by GitHub's list of issues, not by a note it wrote before `gh` ran. A filing that failed, as on a missing label, may be run again.
+- Fix: a condition of a brief's "Done when" may run over two lines; `check.py` reads an indented line without a dash as part of the condition above it, and the brief's form says so.
+- Fix: a mathematics item's status section is written before the hand-over, and "proved" holds once the review says "pass"; nothing in the item is edited after it. The fresh worker's `check-<n>.md` has the header `type: check`.
+- Every session runs `check.py` after each `git switch` and `git merge`. The sandbox refuses every write under `.claude/agents`, `.claude/hooks` and `.claude/skills`, so the maintainer brings each update of the team into open worktrees from outside the sandbox.
+- The team repository has the labels `author`, `claude-code`, `lesson`, `fault` and `improvement` that the maintenance design names.
+
 ## 0.1.3, 28 Nov 2026
 
 The launch worktree under the sandbox (D-19, decided by the author).
