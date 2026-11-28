@@ -1227,15 +1227,16 @@ def command_launch(project, task_id):
         raise teamlib.TeamError("%s. Nothing may be launched. (If the task was merged a moment ago, run "
                                 "`git fetch %s` first.)" % (error, project.pmap.remote))
     passed = teamlib.passed_commit(project.root, project.pmap, task_id, pinned)
-    folder = "../launch-" + task_id.lower()
     lines = ["%s may be launched." % task_id,
              "Pinned commit:  %s  (the merge commit of %s on %s)" % (pinned, task_id, project.pmap.default_ref()),
              "Passed commit:  %s  (the Reviewer's pass; code and configurations are identical)" % passed,
-             "Launch only from a worktree at the pinned commit, detached, that nobody edits:",
-             "  git worktree add --detach %s %s" % (folder, pinned)]
+             "Launch only from a worktree at the pinned commit, detached, that nobody edits. In the launch session,",
+             "which starts in a worktree that Claude Code made for it (never `git worktree add`: under the sandbox it fails):",
+             "  git fetch %s" % project.pmap.remote,
+             "  git switch --detach %s" % pinned]
     setup = project.pmap.data.get("setup")
     if setup:
-        lines.append("  cd %s && %s" % (folder, setup))
+        lines.append("  " + setup)
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 

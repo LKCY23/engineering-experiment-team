@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.3, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.2: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> **Version 1.4, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.3: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -219,11 +219,11 @@ A run must execute exactly the code and configurations that the Reviewer passed,
 | Part | Rule |
 |---|---|
 | Pin | The commit that runs is the merge commit of the pre-launch task. `check.py --launch <task id>` finds it and confirms that its code and configurations are identical to those of the commit that the pre-launch review passed. If another merge changed them in between, nothing is launched, and the Coordinator sends the task back for a new pilot |
-| Snapshot | Runs are launched only from a launch worktree: checked out at the pinned commit, detached, prepared by the project's set-up command, which also links the data, and edited by nobody. Never from the main folder, and never from a task's branch |
+| Snapshot | Runs are launched only from a launch worktree: checked out at the pinned commit, detached, prepared by the project's set-up command, which also links the data, and edited by nobody. Never from the main folder, and never from a task's branch. A launch worktree is made by Claude Code, never by a command in a session: the Experimenter's launch session is started in a worktree of its own, and there runs `git fetch origin` and `git switch --detach <pinned commit>`. Under the sandbox a session can neither make nor remove a worktree (D-19) |
 | Prove | The run record names the commit and the code hash. In the review after the runs, the Reviewer computes the hash again from the commit's files and compares |
 | The compute host | Its code does not change while a run from it is active: the project's sync tool refuses to send code meanwhile |
 | Seat belt | The command guard allows the commands that the project map lists under `launch` only in a launch worktree whose checkout is clean and is the pinned commit |
-| Afterwards | The run data is pulled into the launch worktree. What git tracks reaches the default branch through the task "Runs, afterwards"; what git ignores is copied, with checksums, to the project's run paths in the main folder. Then the launch worktree is closed (Section 12) |
+| Afterwards | The run data is pulled into the launch worktree. What git tracks reaches the default branch through the task "Runs, afterwards"; what git ignores is copied, with checksums, to the project's run paths in the main folder. Then the launch worktree is closed (Section 12): the author archives the launch session |
 
 ## 11. Other paths
 
