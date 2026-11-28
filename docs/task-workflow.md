@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.4, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.3: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> **Version 1.5, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.4: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -484,7 +484,7 @@ git push origin HEAD:s1/t3-loaders
 
 The owner, at the start of round 2: `git pull --ff-only origin s1/t3-loaders`.
 
-Every push and pull names the remote and the branch, and a branch made from `origin/...` takes `--no-track`: under Claude Code's sandbox a session cannot write `.git/config`, so no branch has an upstream (`docs/decision-log.md`, D-18).
+Every push and pull names the remote and the branch, and a branch made from `origin/...` takes `--no-track`: under Claude Code's sandbox a session cannot write `.git/config`, so no branch has an upstream (`docs/decision-log.md`, D-18). After every `git switch` and `git merge` a session runs `check.py`; if check 8 fails right after it, the worktree predates an update of the team, which the maintainer brings in from outside the sandbox (D-20).
 
 Decisions:
 

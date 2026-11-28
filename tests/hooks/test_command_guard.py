@@ -221,15 +221,46 @@ FILE = ('python3 .claude/team/check.py --request TR-3 --issue-body | gh issue cr
         '--title "Code review: compare one day built by hand" --label lesson --body-file -')
 
 
-def request(project, status="approved", issue=""):
+def request(project, status="approved", issue="", on_github=()):
     project.write("team/requests/TR-3.md", REQUEST.format(status=status, issue=" " + issue if issue else ""))
     as_role(project, "coordinator", "records")
+    github(project, on_github)
+
+
+def github(project, issues):
+    """What GitHub lists as the team repository's issues: (number, body) pairs."""
+    project.fake_gh({"issue list --repo owner/team": json.dumps([{"number": n, "body": b} for n, b in issues])})
+
+
+FILED_BODY = "Title: x\nEvidence:  project p1, team/requests/TR-3.md, commit 4f2c9e1\n"
 
 
 def test_the_coordinator_files_one_issue_for_one_approved_request_once(project):
     request(project)
     assert allowed(bash(project, FILE))
-    assert refused(bash(project, FILE), "already been filed", "filed once")
+    github(project, [(14, FILED_BODY)])
+    assert refused(bash(project, FILE), "already been filed, as issue 14", "filed once")
+
+
+def test_a_filing_that_failed_may_be_run_again(project):
+    """Request TR-4 of the fixture experiment: `gh issue create` failed on a missing label, and the guard
+    had already noted the request as filed, so it could never be filed."""
+    request(project)
+    assert allowed(bash(project, FILE))
+    assert allowed(bash(project, FILE)), "nothing is on GitHub, so nothing was filed"
+
+
+def test_an_issue_of_another_project_or_request_does_not_count(project):
+    request(project, on_github=[(3, "Evidence:  project p2, team/requests/TR-3.md, commit 1"),
+                                (4, "Evidence:  project p1, team/requests/TR-30.md, commit 1"),
+                                (5, "Evidence:  project p1, team/requests/TR-4.md, commit 1")])
+    assert allowed(bash(project, FILE))
+
+
+def test_when_github_cannot_list_the_issues_the_filing_is_refused(project):
+    request(project)
+    project.fake_gh({"issue list": [1, ""]})
+    assert refused(bash(project, FILE), "could not ask GitHub")
 
 
 @pytest.mark.parametrize("status", ["drafted", "withheld", "filed", "released", "declined"])

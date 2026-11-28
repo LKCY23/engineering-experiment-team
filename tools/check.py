@@ -901,12 +901,35 @@ def task_checks(project, task_id, github=True):
 
 
 def commands_of_brief(body):
+    """The conditions of a brief's "Done when", each as its command where it names one.
+
+    A condition begins with "- ". A line indented under it that begins with no dash continues it,
+    such as the expected output on the next line (request TR-5 of the fixture experiment).
+    """
+    conditions, inside = [], False
+    for line in body.split("\n"):
+        match = teamlib._LABEL.match(line)
+        if match:
+            inside = match.group(1) == "Done when"
+            if inside and match.group(2).strip():
+                conditions.append(match.group(2).strip().lstrip("-").strip())
+            continue
+        if not inside:
+            continue
+        if line.strip() and not line.startswith(" "):
+            inside = False
+            continue
+        text = line.strip()
+        if not text:
+            continue
+        if text.startswith("-") or not conditions:
+            conditions.append(text.lstrip("-").strip())
+        else:
+            conditions[-1] += " " + text
     found = []
-    for line in teamlib.labelled(body).get("Done when", "").split("\n"):
-        line = line.strip().lstrip("-").strip()
-        if line:
-            match = re.search(r"`([^`]+)`", line)
-            found.append(match.group(1) if match else line)
+    for condition in conditions:
+        match = re.search(r"`([^`]+)`", condition)
+        found.append(match.group(1) if match else condition)
     return found
 
 

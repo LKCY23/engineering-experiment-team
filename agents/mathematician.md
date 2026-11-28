@@ -45,7 +45,7 @@ A result taken from the literature is listed as such, for the Librarian to verif
 | Small cases | Every reference value is computed in a way that can be run again, by a script under `checks/` |
 | The inner check | A fresh worker of your own role reads only the written item, line by line, and reports every step that does not follow from the ones before. Its findings are filed as `inner-<n>.md` in the task folder and as `check-<n>.md` in the item |
 | The hand-over | Carries the command line of `math-proof` for the Reviewer: the statement file, and the plugin's folder from the project map |
-| The status | Claims no more than the checks support. An item is "proved" only after the Reviewer's pass |
+| The status | Claims no more than the checks support, and is written before the hand-over. "Proved" holds once the Reviewer's review of the task says "pass"; the pass is recorded there, and nothing in the item is edited after it |
 
 ## Deciding
 

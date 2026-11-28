@@ -73,9 +73,9 @@ Lists are written on one line, in square brackets, with commas.
 | `proof.md` or `derivation.md` | The steps, ending in a status section: proved, checked numerically, sketched or open |
 | `checks/` | Scripts, and their output on small cases |
 | `reference-values.json` | Numbers for the Reviewer's tests, each with how it was computed |
-| `check-<n>.md` | The fresh worker's findings: every step that does not follow from the ones before |
+| `check-<n>.md` | The fresh worker's findings: every step that does not follow from the ones before. Header `type: check`, with the common header |
 
-A claim is called proved only after the Reviewer has passed it. A result taken from the literature is listed as such, for the Librarian to verify; it is never stated as verified from memory.
+The status section states what the item claims, and is written before the hand-over. A claim of "proved" holds once the review of the item's task says "pass": the pass is recorded in that review, and nothing in the item is edited after it. Until then the claim is only the Mathematician's. A result taken from the literature is listed as such, for the Librarian to verify; it is never stated as verified from memory.
 
 **Method card**, `<references>/cards/<key>.md`, header `type: card`:
 

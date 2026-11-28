@@ -20,6 +20,8 @@ There are three kinds. Each has its own title and its own body.
 
 Every push and every pull names the remote and the branch. Under Claude Code's sandbox a session cannot write `.git/config`, so no branch gets an upstream: never `-u`, never a bare `git push` or `git pull`, and a branch made from `origin/...` takes `--no-track`. Without it, `git switch -c` creates the branch, fails, and leaves you on the branch you were on.
 
+After every `git switch` and every `git merge`, run `python3 .claude/team/check.py`. If check 8 fails right after it, your worktree predates an update of the team: Claude Code's sandbox refuses every write under `.claude/agents`, `.claude/hooks` and `.claude/skills`, so git left the old files in place. Stop, commit nothing, and tell the Coordinator; the update is brought into the worktree from outside the sandbox.
+
 The owner, at the start and at the hand-over:
 
 ```
