@@ -193,3 +193,37 @@ Evidence:   ci/team-ci.yml; tests/ci/test_team_ci.py, which runs the shell steps
             fixture project; docs/dependencies.md, entries 28 to 32. The run on GitHub itself is
             part of the trial (P4-2)
 ```
+
+```
+D-11 · 2026-11-28 · what deploy.py does where the deployment design leaves it open · class 1 · decided by the maintainer, for the author's review
+Trigger:    building P3-1 and P3-2 against the fourteen cases of the deployment design
+Decision:   (1) The settings file. The script reads it as JSON, changes only its own entries, and
+            writes it back in the order and with the indent it had. A file in the usual form, as
+            Claude Code writes it, comes back byte for byte after `remove`; a file in another
+            form keeps its content and order, and is written in the usual form. The lock's
+            `settings_entries` also lists, under `created`, the file and the lists that the script
+            had to make, so that `remove` takes exactly those away again.
+            (2) A file of the project that has the name of one of the team's files is replaced at
+            `install`. `plan` shows it as "replace" beforehand, and it stays in git.
+            (3) `status` ends with code 2 only for a difference between the lock and the files.
+            Gaps of the project map (fields that say TODO, fields to add, records that do not
+            exist) are listed, and the last line says so; they do not change the code.
+            (4) The draft of the project map. For the plan and the two logs the script keeps the
+            default path if it exists; otherwise it takes the one file of the project whose name
+            fits, writes TODO when several fit, and the default when none does. A decision log it
+            finds makes `decision_log_form` `own`. The author's account comes from the address of
+            the project's remote, the team repository from this repository's. No template is
+            written for a path that says TODO.
+            (5) At `update`, a file of the team that is missing is written again; one that was
+            edited refuses the update. `update` creates none of the project's files.
+            (6) `remove` also takes away a shared file that the script made and that holds nothing
+            else, and the folders it leaves empty.
+            (7) `source_commit` in the lock is the whole commit id.
+Not taken:  (1) editing the settings as text: every form a person can give a JSON file would need
+            its own handling. Keeping the earlier text in the lock: it would bring back settings
+            that the project had changed since. (2) refusing: the design gives the whole file to
+            the team, and `plan` exists to show it first. (3) code 2 for a gap: a fresh
+            installation would then never report "no difference".
+Evidence:   tools/deploy.py; tests/deploy/test_deploy.py: the cases 1 to 14 by their numbers. The
+            tests were also run against the script broken in six ways, and failed each time
+```

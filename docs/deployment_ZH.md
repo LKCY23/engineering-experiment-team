@@ -155,7 +155,7 @@ VERSION        CHANGELOG.md
 | `source_commit` | 该标签所指向的提交 |
 | `deployed_on` | 日期 |
 | `files` | 团队的每个文件的路径和 SHA-256 校验和 |
-| `settings_entries` | 脚本添加到 `.claude/settings.json` 中的钩子条目、权限规则和设置，逐字记录 |
+| `settings_entries` | 脚本添加到 `.claude/settings.json` 中的钩子条目、权限规则和设置，逐字记录。在 `created` 之下，记录它为此不得不新建的东西：这个文件本身，或文件里的某个列表，这样移除时正好把这些拿掉 |
 | `claude_md_block` | 带标记文本块的校验和 |
 
 ```json
@@ -168,7 +168,7 @@ VERSION        CHANGELOG.md
     ".claude/agents/developer.md": "sha256:9b1d...",
     ".claude/hooks/team/write_guard.py": "sha256:53aa..."
   },
-  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}},
+  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}, "created": ["hooks"]},
   "claude_md_block": "sha256:c07e..."
 }
 ```
@@ -236,8 +236,8 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 | 命令 | 做什么 | 何时拒绝 |
 |---|---|---|
 | `plan` | 列出它将触及的每个路径及其动作：创建、替换、合并、保留或跳过。不写入任何内容 | 从不 |
-| `install` | 复制团队的文件。合并设置片段。插入文本块。创建项目的文件中缺少的那些，并起草项目映射。写出锁文件 | 锁文件已经存在 |
-| `status` | 重新计算每个校验和并与锁文件比较。报告已部署版本与本仓库版本的对比、团队的文件中被手工改动或缺失的、共享文件中已经不在的团队条目，以及项目映射中的缺口 | 从不。发现差异时以代码 2 结束 |
+| `install` | 复制团队的文件；项目中与其中某个文件同名的文件会被替换，`plan` 会事先显示这一点。合并设置片段。插入文本块。创建项目的文件中缺少的那些，并起草项目映射。写出锁文件 | 锁文件已经存在 |
+| `status` | 重新计算每个校验和并与锁文件比较。报告已部署版本与本仓库版本的对比、团队的文件中被手工改动或缺失的、共享文件中已经不在的团队条目，以及项目映射中的缺口 | 从不。发现差异时以代码 2 结束。项目映射中的缺口会被列出，但不改变退出代码 |
 | `update` | 替换团队的文件中每一个校验和仍与锁文件一致的。删除新版本不再包含的那些。更换共享文件中团队的条目和文本块。重写锁文件 | 团队的某个文件被手工改动过。它列出这些文件，不作任何改动。或者该发布版本跨越了主版本而没有给出 `--migrate`：此时它显示迁移说明 |
 | `remove` | 删除团队的文件、共享文件中团队的条目和文本块，以及锁文件。保留项目的所有文件和每一份记录 | 团队的某个文件被手工改动过 |
 

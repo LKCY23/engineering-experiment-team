@@ -155,7 +155,7 @@ Every role may also write the files of its own task folder; that rule is built i
 | `source_commit` | The commit that the tag points to |
 | `deployed_on` | The date |
 | `files` | For each of the team's files, its path and a SHA-256 checksum |
-| `settings_entries` | The hook entries, permission rules and settings the script added to `.claude/settings.json`, word for word |
+| `settings_entries` | The hook entries, permission rules and settings the script added to `.claude/settings.json`, word for word. Under `created`, what it had to make for them: the file itself, or a list inside it, so that a removal takes exactly those away again |
 | `claude_md_block` | A checksum of the marked block |
 
 ```json
@@ -168,7 +168,7 @@ Every role may also write the files of its own task folder; that rule is built i
     ".claude/agents/developer.md": "sha256:9b1d...",
     ".claude/hooks/team/write_guard.py": "sha256:53aa..."
   },
-  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}},
+  "settings_entries": {"hooks": ["..."], "deny": ["..."], "settings": {"autoMemoryEnabled": false}, "created": ["hooks"]},
   "claude_md_block": "sha256:c07e..."
 }
 ```
@@ -236,8 +236,8 @@ The commands:
 | Command | What it does | When it refuses |
 |---|---|---|
 | `plan` | Lists every path it would touch, with the action: create, replace, merge, keep or skip. Writes nothing | Never |
-| `install` | Copies the team's files. Merges the settings fragment. Inserts the block. Creates those of the project's files that are missing, and drafts the project map. Writes the lock | A lock already exists |
-| `status` | Recomputes every checksum and compares it with the lock. Reports the deployed version against this repository's version, any of the team's files that was edited by hand or is missing, any of the team's entries that is gone from a shared file, and gaps in the project map | Never. It ends with code 2 if it found a difference |
+| `install` | Copies the team's files; a file of the project that has the name of one of them is replaced, and `plan` shows that beforehand. Merges the settings fragment. Inserts the block. Creates those of the project's files that are missing, and drafts the project map. Writes the lock | A lock already exists |
+| `status` | Recomputes every checksum and compares it with the lock. Reports the deployed version against this repository's version, any of the team's files that was edited by hand or is missing, any of the team's entries that is gone from a shared file, and gaps in the project map | Never. It ends with code 2 if it found a difference. Gaps in the project map are listed and do not change the code |
 | `update` | Replaces each of the team's files whose checksum still equals the lock. Deletes those that the new version no longer has. Swaps the team's entries and block in the shared files. Rewrites the lock | One of the team's files was edited by hand. It names the files and changes nothing. Or the release crosses a major version and `--migrate` is not given: it then shows the migration note |
 | `remove` | Deletes the team's files, the team's entries and block in the shared files, and the lock. Leaves all of the project's files and every record | One of the team's files was edited by hand |
 
