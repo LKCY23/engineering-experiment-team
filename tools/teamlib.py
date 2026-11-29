@@ -104,10 +104,11 @@ def team_differences(root):
     """
     root = Path(root).resolve()
     main = main_folder(root).resolve()
-    if main == root or not (root / LOCK_FILE).is_file():
+    if main == root:
         return []
-    if not (main / LOCK_FILE).is_file():
-        return [LOCK_FILE]
+    locked = [(place / LOCK_FILE).is_file() for place in (root, main)]
+    if not all(locked):
+        return [LOCK_FILE] if any(locked) else []
 
     def lock_of(place):
         try:

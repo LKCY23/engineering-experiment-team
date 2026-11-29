@@ -132,6 +132,15 @@ def test_no_role_is_set_while_the_main_folder_holds_another_team(deployed, path,
     assert teamlib.read_marker(deployed.root, "session-1") is None
 
 
+def test_no_role_is_set_where_only_the_worktree_lacks_the_lock(deployed):
+    """Issue 43: a lock in one of the two and not in the other is a difference; neither having one is none."""
+    (deployed.own / teamlib.LOCK_FILE).unlink()
+    done = set_role(deployed, "developer", "S1-T3")
+    assert done.returncode == 2 and teamlib.LOCK_FILE in done.stderr and "team none here" in done.stderr
+    (deployed.root / teamlib.LOCK_FILE).unlink()
+    assert set_role(deployed, "developer", "S1-T3").returncode == 0
+
+
 def test_role_py_says_so_where_the_main_folder_s_older_guard_recorded_the_role(deployed):
     """The guard that runs is then the main folder's copy, which may not compare the two."""
     assert set_role(deployed, "developer", "S1-T3").returncode == 0

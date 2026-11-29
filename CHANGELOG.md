@@ -2,6 +2,12 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.4.1, 29 Nov 2026
+
+A correction to 0.4.0 (issue 43), from the automated review of its pull request.
+
+- Fix: a lock that only one of the two holds, the main folder or the worktree, is a difference. 0.4.0 saw none where the worktree's was missing.
+
 ## 0.4.0, 29 Nov 2026
 
 A main folder that is behind (issue 38; D-32), and two small points from the first sessions under the sandbox (issue 41).
