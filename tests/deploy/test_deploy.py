@@ -666,12 +666,33 @@ def with_sealed(team, tmp_path, sealed, **sandbox):
     return new_project(tmp_path, files={"team/project.json": json.dumps(data, indent=2) + "\n"})
 
 
+def everywhere(project, path, rule=False):
+    """Where a sealed path is closed: the session's worktree, the main folder, the other worktrees."""
+    main = ("/" if rule else "") + project.resolve().as_posix()
+    return ["./" + path, main + "/" + path, main + "/.claude/worktrees/*/" + path]
+
+
 def test_case_16_the_sealed_paths_of_the_map_are_closed_to_reading(team, tmp_path):
     project = with_sealed(team, tmp_path, ["data/test/**", "data/heldout.csv", "results/final/*/raw/**"])
     installed(team, project)
-    assert sandbox_of(project)["filesystem"]["denyRead"] == ["./data/test", "./data/heldout.csv", "./results/final"]
+    assert sandbox_of(project)["filesystem"]["denyRead"] == \
+        everywhere(project, "data/test") + everywhere(project, "data/heldout.csv") + everywhere(project, "results/final")
     rules = rules_of(project)
-    assert rules[:3] == ["Read(./data/test/**)", "Read(./data/heldout.csv)", "Read(./results/final/*/raw/**)"]
+    assert rules[:9] == ["Read(%s)" % place for pattern in ("data/test/**", "data/heldout.csv", "results/final/*/raw/**")
+                         for place in everywhere(project, pattern, rule=True)]
+
+
+def test_case_16_a_sealed_path_is_closed_in_the_main_folder_also_when_update_runs_on_a_worktree(team, tmp_path):
+    """`./` means the session's own worktree, and a file that git ignores lies in the main folder (issue 39)."""
+    project = with_sealed(team, tmp_path, ["data/test/**"])
+    installed(team, project)
+    other = tmp_path / "other"
+    git(project, "worktree", "add", "-q", str(other), "-b", "other")
+    set_map(other, sealed=["data/held/**"])
+    commit(other, "another sealed path")
+    ok(team.deploy("update", other))
+    assert sandbox_of(other)["filesystem"]["denyRead"] == everywhere(project, "data/held"), \
+        "the main folder is the project's, and not the worktree that the script was run on"
 
 
 def test_case_16_a_sealed_pattern_that_names_no_folder_is_refused(team, tmp_path):
@@ -725,7 +746,7 @@ def test_case_17_a_change_of_what_is_sealed_is_reported_and_then_written(team, p
     assert done.returncode == 2
     assert "the sandbox settings no longer match `sandbox` and `sealed` in team/project.json: run `update`" in done.stdout
     ok(team.deploy("update", project))
-    assert sandbox_of(project)["filesystem"]["denyRead"] == ["./data/test"]
+    assert sandbox_of(project)["filesystem"]["denyRead"] == everywhere(project, "data/test")
     assert "Read(./data/test/**)" in rules_of(project)
     commit(project, "Team: the sandbox follows the map")
     assert team.deploy("status", project).returncode == 0

@@ -448,6 +448,13 @@ def outside(pattern):
     return pattern.startswith(("/", "~/"))
 
 
+def everywhere(root, path):
+    """The places of a sealed path of the project: in the session's own worktree, in the main folder, and in the
+    other worktrees. `./` means the session's own worktree, and a file that git ignores lies in the main folder."""
+    main = main_folder(root).as_posix()
+    return ["./" + path, main + "/" + path, main + "/.claude/worktrees/*/" + path]
+
+
 def unignored_sealed(project, pmap):
     """The sealed patterns inside the project whose folder git does not ignore (docs/protection.md, Section 5)."""
     found = []
@@ -493,9 +500,9 @@ def sandbox_settings(pmap, files, root):
             raise Refused("the sealed pattern %r of %s begins with a wildcard, or names a folder as wide as the home "
                           "folder or the computer, so the sandbox cannot be told which folder to close. Name the "
                           "folder first, as in data/test/**. Nothing is changed" % (pattern, MAP))
-        folder = start if outside(start) else "./" + start
-        if folder not in deny_read:
-            deny_read.append(folder)
+        for folder in [start] if outside(start) else everywhere(root, start):
+            if folder not in deny_read:
+                deny_read.append(folder)
     protected = protected_paths(files)
     filesystem = {"denyWrite": ["./" + path for path, _ in protected
                                 if not path.startswith(CLOSED_BY_THE_SANDBOX) and path != SETTINGS]}
@@ -520,7 +527,8 @@ def sandbox_settings(pmap, files, root):
         """A permission rule takes `//` for a full path, `~/` for the home folder, `./` for the project."""
         return "%s(%s)" % (tool, "/" + pattern if pattern.startswith("/") else pattern if outside(pattern) else "./" + pattern)
 
-    rules = [file_rule("Read", pattern) for pattern in sealed]
+    rules = [file_rule("Read", place) for pattern in sealed
+             for place in ([pattern] if outside(pattern) else [pattern] + everywhere(root, pattern)[1:])]
     rules += [file_rule("Edit", path + ("/**" if folder else "")) for path, folder in protected]
     return setting, rules
 
