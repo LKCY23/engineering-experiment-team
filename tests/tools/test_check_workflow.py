@@ -102,6 +102,76 @@ def test_leave_2_work_added_after_the_merge_is_not_merged(project):
     only(output, 2)
 
 
+def squashed(project, branch, title, tree=None):
+    """What GitHub does with a pull request that names no task: one commit on the default branch, the branch deleted."""
+    project.git("fetch", "-q", "origin")
+    project.git("merge", "-q", "--squash", "origin/" + branch)
+    project.git("commit", "-q", "-m", title)
+    project.git("push", "-q", "origin", "main")
+    project.git("push", "-q", "origin", "--delete", branch)
+    project.git("fetch", "-q", "--prune", "origin", cwd=tree)
+
+
+def test_leave_2_a_reviewer_s_detached_checkout_of_a_merged_task_holds_nothing(project):
+    """Issue 54: the checkout has no branch, and after the merge no remote branch names its task."""
+    tree = pushed(project)
+    review = project.worktree("review", start="origin/s1/t2-work", detach=True)
+    project.review("S1-T2", 1, review)
+    project.git("push", "-q", "origin", "HEAD:s1/t2-work", cwd=review)
+    project.git("fetch", "-q", "origin", cwd=tree)
+    project.git("merge", "-q", "--ff-only", "origin/s1/t2-work", cwd=tree)
+    project.merge("S1-T2", tree)
+    project.git("push", "-q", "origin", "--delete", "s1/t2-work")
+    project.git("fetch", "-q", "--prune", "origin", cwd=review)
+    assert teamlib.git(review, "rev-list", "--count", "HEAD", "--not", "--remotes=origin") != "0"
+    code, output, _ = leave(project, review, "--lessons-sent")
+    assert code == 0, output
+
+
+def test_leave_4_a_merged_branch_that_names_no_task_holds_nothing(project):
+    """Issue 54: the branch of a deployment or of a change of the map, squash-merged, its remote branch deleted."""
+    tree = pushed(project)
+    other = project.worktree("map-change", "team-update")
+    project.write("docs/note.md", "a note\n", other)
+    project.commit("Team: a note", other)
+    project.git("push", "-q", "origin", "team-update", cwd=other)
+    project.git("worktree", "remove", str(other))
+    squashed(project, "team-update", "Team: a note (#9)", tree)
+    assert teamlib.git(tree, "rev-list", "--count", "team-update", "--not", "--remotes=origin") != "0"
+    code, output, _ = leave(project, tree, "--lessons-sent")
+    assert code == 0, output
+
+
+def test_leave_4_a_merged_branch_stays_merged_when_its_files_change_again(project):
+    tree = pushed(project)
+    other = project.worktree("map-change", "team-update")
+    project.write("docs/note.md", "a note\n", other)
+    project.commit("Team: a note", other)
+    project.git("push", "-q", "origin", "team-update", cwd=other)
+    project.git("worktree", "remove", str(other))
+    squashed(project, "team-update", "Team: a note (#9)", tree)
+    project.write("docs/note.md", "a note, changed later\n")
+    project.commit("Team: the note again")
+    project.git("push", "-q", "origin", "main")
+    project.git("fetch", "-q", "origin", cwd=tree)
+    assert leave(project, tree, "--lessons-sent")[0] == 0
+
+
+def test_leave_4_a_branch_that_names_no_task_and_was_merged_only_in_part_is_not_merged(project):
+    tree = pushed(project)
+    other = project.worktree("map-change", "team-update")
+    project.write("docs/note.md", "a note\n", other)
+    project.commit("Team: a note", other)
+    project.git("push", "-q", "origin", "team-update", cwd=other)
+    project.write("docs/more.md", "more, never pushed\n", other)
+    project.commit("Team: more", other)
+    project.git("worktree", "remove", str(other))
+    squashed(project, "team-update", "Team: a note (#9)", tree)
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 4)
+    assert "the branch team-update holds" in output
+
+
 def test_leave_3_a_stash(project):
     tree = pushed(project)
     project.write("src/model.py", "VALUE = 5\n", tree)

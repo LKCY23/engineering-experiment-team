@@ -1201,9 +1201,35 @@ def merged_by_squash(project, branch, commit):
     return True
 
 
+def merged_by_content(project, commit):
+    """Whether the default branch took in the work of a history, whatever its branch is called.
+
+    The branch of a deployment or of a change of the map names no task, and a Reviewer's checkout has no
+    branch at all; after the squash merge GitHub deletes the remote branch, and nothing links the two.
+    The work counts as merged when a commit that the default branch gained after the history left it
+    holds every file the history changed, exactly as the history left it.
+    """
+    default = project.pmap.default_ref()
+    base = teamlib.git(project.root, "merge-base", commit, default, check=False)
+    if not base:
+        return False
+    names = [name for name in teamlib.git(project.root, "diff", "--name-only", "-z", base, commit).split("\0") if name]
+    if not names:
+        return True
+
+    def blobs(ref):
+        listed = teamlib.git(project.root, "ls-tree", "-r", "-z", ref, "--", *names, check=False) or ""
+        return {entry.split("\t", 1)[1]: entry.split()[2] for entry in listed.split("\0") if "\t" in entry}
+
+    ours = blobs(commit)
+    later = teamlib.git(project.root, "rev-list", "--first-parent", base + ".." + default, "--", *names, check=False) or ""
+    return any(blobs(candidate) == ours for candidate in later.split("\n") if candidate)
+
+
 def saved(project, branch, commit):
     """Whether nothing of a branch would be lost with it: all on the remote, merged, or held by its task's branch."""
-    if not_on_remote(project, commit) == 0 or merged_by_squash(project, branch, commit):
+    if not_on_remote(project, commit) == 0 or merged_by_squash(project, branch, commit) \
+            or merged_by_content(project, commit):
         return True
     worker = _WORKER.match(branch or "")
     return bool(worker) and teamlib.git_ok(project.root, "merge-base", "--is-ancestor", commit, "refs/heads/" + worker.group(1))
