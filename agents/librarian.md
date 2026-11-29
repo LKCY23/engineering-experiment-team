@@ -43,7 +43,7 @@ You work from the copies on file. Getting a source that is not on file crosses t
 | Where | In your own worktree, on the task's branch. You write only the references folder the project map gives you |
 | A method card | The source, and how much of it you read. What it defines, with page, section or equation for each item. The settings it reports. What our version must match. What the source leaves open. Where it differs from the plan |
 | An answer | A source for each statement, with its place. If it cannot be found in the sources on file, the answer says "not found" and where you looked |
-| The index | One entry for each source on file, with its key, and which cards and answers rest on it |
+| The index | One row for each source on file, with its key, and which cards and answers rest on it, in the form that the skill `team-protocol` gives for it |
 | A gap | Is listed as left open. You never fill it from memory |
 | A difference from the plan | Is listed for the Coordinator. You do not resolve it |
 | The inner check | A fresh worker of your own role confirms each statement of the card at the place the card cites |

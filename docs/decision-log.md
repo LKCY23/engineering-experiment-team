@@ -655,3 +655,19 @@ Not taken:  merging with the side of `records` (`-X ours`): it silently drops wh
 Evidence:   tests/tools/test_check_records.py; tests/deploy/test_real_install.py, two records pull
             requests in a row; not tried in a session under the sandbox (docs/dependencies.md, entry 54)
 ```
+
+```
+D-30 · 2026-11-29 · request TR-12 of the fixture experiment · class 2 · decided by the maintainer, under D-27
+Trigger:    TR-12 (issue 31): no `type` names the reference index, and nothing says what it holds. The
+            Librarian of the fixture experiment gave it `type: note`, the type of a stage note. No check
+            read the index at all. The list of types also lacked `check`, which the records' form gives
+            a mathematics item's `check-<n>.md`. The author: "fix issue 31"
+Decision:   by the maintainer. The index has the type `index` and the id `reference-index`; its form is
+            the one the Librarian used: one row for each source on file, with key, source, copy, cards
+            and answers. It grows in place and takes no new revision. Checks 1 and 7 read it. An index
+            that says `type: note` passes with a note, until its next change. `check` joins the list
+Not taken:  no header for the index: every other file a role writes has one. Failing the older form at
+            once: every pull request of the fixture experiment would fail at its next update
+Evidence:   tests/tools/test_check_project.py, the tests of the index; the check tool run, reading only,
+            on the fixture experiment's own index: 11 of 11, with the note
+```

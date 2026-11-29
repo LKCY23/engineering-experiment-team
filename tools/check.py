@@ -196,8 +196,14 @@ def record_files(project, only_task=None):
     add("math", "*/statement.md", "math", lambda path: None)
     add("references", "cards/*.md", "card", lambda path: None)
     add("references", "answers/*.md", "answer", lambda path: path.stem)
+    add("references", "index.md", "index", lambda path: "reference-index")
     add("lessons", "*.md", "lessons", lambda path: None)
     return found
+
+
+def older_index(kind, header):
+    """Whether this is the reference index as a project had to write it before a type named it (issue 31)."""
+    return kind == "index" and header.get("type") == "note"
 
 
 def header_problems(project, path, kind, name_id):
@@ -213,7 +219,7 @@ def header_problems(project, path, kind, name_id):
     for field in required:
         if field not in header:
             problems.append("%s: the header has no `%s`" % (relative, field))
-    if header.get("type") != kind:
+    if header.get("type") != kind and not older_index(kind, header):
         problems.append("%s: the type is %r, and its place calls for %r" % (relative, header.get("type"), kind))
     if name_id and header.get("id") and header["id"] != name_id:
         problems.append("%s: the id is %r, and its place calls for %r" % (relative, header["id"], name_id))
@@ -253,6 +259,9 @@ def check_headers(project, report, number, only_task=None, unique=True):
         problems, header = header_problems(project, path, kind, name_id)
         for problem in problems:
             report.fail(number, problem)
+        if older_index(kind, header):
+            report.note("check %d: %s says `type: note`, the form before the index had a type. At its next change "
+                        "the Librarian makes it `type: index`" % (number, teamlib.relative(path, project.root)))
         if kind == "request" and header.get("status") in ("approved", "filed", "released", "declined"):
             # the author's approval is a log entry that names the request
             if not re.search(r"\b%s\b" % re.escape(str(header.get("id"))), log_text):

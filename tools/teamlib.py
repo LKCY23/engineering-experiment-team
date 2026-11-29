@@ -23,8 +23,8 @@ ROLES = ("coordinator", "developer", "experimenter", "reviewer", "mathematician"
 KINDS = ("code", "runs", "results", "mathematics", "card")
 OWNER_OF_KIND = {"code": "developer", "runs": "experimenter", "results": "analyst",
                  "mathematics": "mathematician", "card": "librarian"}
-RECORD_TYPES = ("brief", "inner", "report", "review", "audit", "note", "math", "card",
-                "answer", "change", "request", "lessons")
+RECORD_TYPES = ("brief", "inner", "report", "review", "audit", "note", "math", "check", "card",
+                "answer", "index", "change", "request", "lessons")
 STATUSES = ("draft", "submitted", "checked", "accepted", "superseded")
 VERDICTS = ("pass", "changes requested", "blocked")
 WEIGHTS = ("blocks", "to fix", "note", "question")

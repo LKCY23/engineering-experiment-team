@@ -33,7 +33,7 @@ ai-drafted: true
 
 | Field | Values |
 |---|---|
-| `type` | `brief`, `inner`, `report`, `review`, `audit`, `note`, `math`, `card`, `answer`, `change`, `request` or `lessons` |
+| `type` | `brief`, `inner`, `report`, `review`, `audit`, `note`, `math`, `check`, `card`, `answer`, `index`, `change`, `request` or `lessons` |
 | `id` | The id of the task, the stage or the item the file belongs to |
 | `role` | The role that wrote it |
 | `status` | `draft`, `submitted`, `checked`, `accepted` or `superseded` |
@@ -87,6 +87,18 @@ The status section states what the item claims, and is written before the hand-o
 | Must match | What our version must match |
 | Left open | What the source leaves open |
 | Differences | Where the source differs from the plan |
+
+**Reference index**, `<references>/index.md`, header `type: index`, `id: reference-index`: one row for each source on file.
+
+| Column | Contains |
+|---|---|
+| Key | The source's key, the one its card is named by |
+| Source | The full reference |
+| Copy | Where the copy lies in the project. A copy that may not be in git: its file name and its sha256 |
+| Cards | The cards that rest on it |
+| Answers | The answers that rest on it |
+
+The index grows: a row is added for each new source, and its Cards and Answers are filled in as they come. It is edited in place and takes no new revision. A source that is cited and not on file is named below the table.
 
 **Literature answer**, `<references>/answers/Q-<number>.md`, header `type: answer`: the question, and the answer with a source for each statement, or the words "not found" and where it was looked for.
 
