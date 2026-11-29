@@ -31,9 +31,9 @@ migrations/                 空                                                 
 .github/workflows/          ci.yml，本仓库的检查                                  P1-1
 pyproject.toml  uv.lock     开发环境：Python 3.12 和 pytest，由 uv 构建
 .python-version             3.12
-VERSION                     0.3.2
-CHANGELOG.md                0.1.0 之下每个工作包一行，即首次发布；试运行的更正在 0.1.1 至 0.3.2 之下
-docs/decision-log.md        D-1 至 D-31
+VERSION                     0.4.0
+CHANGELOG.md                0.1.0 之下每个工作包一行，即首次发布；试运行的更正在 0.1.1 至 0.4.0 之下
+docs/decision-log.md        D-1 至 D-32
 docs/dependencies.md        团队在 Claude Code 和 GitHub 上依赖什么，以及哪些已确认
 ```
 

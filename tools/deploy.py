@@ -455,6 +455,33 @@ def everywhere(root, path):
     return ["./" + path, main + "/" + path, main + "/.claude/worktrees/*/" + path]
 
 
+def main_folder_notes(project, pmap):
+    """What `status` says of the main folder, from which a session whose worktree the app makes takes its settings
+    (docs/protection.md, Section 7): whether its lock is this worktree's and the default branch's."""
+    def version(data):
+        try:
+            return str(json.loads(data)["team_version"])
+        except (ValueError, KeyError, TypeError):
+            return "none"
+
+    main = main_folder(project.root)
+    there = (main / LOCK).read_bytes() if (main / LOCK).is_file() else b""
+    found = []
+    here = (project.root / LOCK).read_bytes()
+    if there != here:
+        found.append("this worktree (team %s)" % version(here))
+    if isinstance(pmap, dict) and pmap.get("remote") and pmap.get("default_branch"):
+        branch = "%s/%s" % (pmap["remote"], pmap["default_branch"])
+        tip = git(project.root, "show", "%s:%s" % (branch, LOCK), check=False)
+        if tip is not None and tip != there:
+            found.append("%s as last fetched (team %s)" % (branch, version(tip)))
+    if not found:
+        return []
+    return ["note: the main folder %s holds the team %s and differs from %s. A session whose worktree the app makes "
+            "takes its settings, skills and hooks from there: bring it up to date before any session starts"
+            % (main, version(there), " and from ".join(found))]
+
+
 def unignored_sealed(project, pmap):
     """The sealed patterns inside the project whose folder git does not ignore (docs/protection.md, Section 5)."""
     found = []
@@ -1053,6 +1080,7 @@ def command_status(project, options):
     lines.append("Project map:     %s" % ("; ".join(gaps) or "complete"))
     if git(project.root, "check-ignore", "-q", ".scratch/x", check=False) is None:
         lines.append("note: `.scratch/` is not ignored by git here. Add it to .gitignore: the roles keep trial outputs there")
+    lines += main_folder_notes(project, pmap)
     for pattern in unignored_sealed(project, pmap):
         lines.append("note: the sealed path %s is not ignored by git. Add it to .gitignore: held-out data stays "
                      "out of git, where the sandbox cannot close it" % pattern)

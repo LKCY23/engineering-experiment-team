@@ -57,6 +57,11 @@ def main(arguments):
             "the team's hooks are not active in this session, or it refused the command. "
             "Without a role the guards treat this session as one outside the team.\n")
         return 2
+    # The guard that saw this command may be the main folder's older copy, which does not compare the two.
+    unlike = teamlib.unlike_the_main_folder(root)
+    if unlike:
+        sys.stderr.write("Do no work as %s: %s.\n" % (role, unlike))
+        return 2
     print("Role set: %s · task %s" % (role, task))
     lessons = teamlib.lessons_in_effect(root, pmap, role)
     print()

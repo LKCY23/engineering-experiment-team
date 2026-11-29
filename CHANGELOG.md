@@ -2,6 +2,16 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.4.0, 29 Nov 2026
+
+A main folder that is behind (issue 38; D-32), and two small points from the first sessions under the sandbox (issue 41).
+
+- A session whose worktree the app makes takes its settings, skills and hooks from the project's main folder. No role is set while that folder and the worktree hold the team differently: the command guard refuses `role.py set`, and `role.py` says the same where the guard that ran is the main folder's older copy. What the project itself adds to its settings does not count.
+- After every update, and when the sandbox is turned on, the author brings the main folder up to date before any session starts, each existing worktree merges the default branch, and the app is restarted or fresh sessions are started. The deployment design named only the worktrees.
+- `deploy.py status` notes a main folder whose lock differs from the worktree's, or from the default branch's as last fetched.
+- The protocol says that `team-check` stays red on a task's pull request until a review passes. The documents name `~/.cache/gh` beside `~/.cache/uv` as a folder for `sandbox.write`: without it, `gh` cannot keep a run's log.
+- At this update the main folder must be brought up to date, or no role can be set.
+
 ## 0.3.2, 29 Nov 2026
 
 A sealed file in the main folder (issue 39; D-31).
