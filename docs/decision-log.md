@@ -604,7 +604,7 @@ Evidence:   skills/team-protocol/reference/stage-close.md, item 11; docs/task-wo
 D-28 · 2026-11-29 · what was tried of docs/protection.md, and the tag of 0.2.0 · class 3 · decided by the author
 Trigger:    issue 32. After 0.2.0 was merged and before it was tagged, the maintainer found that the
             settings `deploy.py` generates are not those that were tried, against what pull request 29
-            and the maintainer's reports had said: `.git` against `runs` writable, the folder
+            and the maintainer's reports had said: `.git` against `runs` in `allowWrite`, the folder
             `.github/workflows` against one file closed, `ssh *` outside, and one deny rule against 21.
             The session that had made the first tries then reported that its hand-over called "tested"
             what was partly design: the retry was permitted by the settings, every remote was local, and
