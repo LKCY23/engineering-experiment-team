@@ -1,7 +1,7 @@
 # 工程实验团队（Engineering Experiment Team）：设计
 
-> **版本 1.3，2026 年 11 月 29 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.2 的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
+> **版本 1.4，2026 年 11 月 29 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.3 的变化：`check.py --records`（`docs/decision-log.md`，D-29）。1.3 中的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
 > 本文描述的内容尚未构建：仓库中只有设计文件和一份 README。
 > 第 12 节列出各项决定，均于 2026 年 11 月 28 日做出。
 > 第 13 节列出仅依据文档、尚未实际验证的内容。
@@ -594,6 +594,7 @@ VERSION  CHANGELOG.md  README.md
 | `check.py --ci` | CI 的 team-check 作业 | 任务流程第 13.3 节 |
 | `check.py --leave` | 关闭工作树之前的离场检查 | 任务流程第 12.6 节 |
 | `check.py --launch <task id>` | 找到固定的提交，并确认它与启动前审查相符 | 任务流程第 10 节 |
+| `check.py --records` | 说明 `records` 分支是否从默认分支重新开始，并打印出命令 | 任务流程第 8 节 |
 | `check.py --reserved-merges <stage>` | 列出本阶段触及保留路径的合并 | 任务流程第 13.5 节 |
 | `check.py --lessons <role>` | 输出生效的经验，从默认分支读取 | 学习设计第 9 节 |
 | `check.py --learning-report` | 阶段关闭时的学习度量；也给出模型设计第 7 节的那张表 | 学习设计第 8 节 |

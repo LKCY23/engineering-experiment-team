@@ -90,6 +90,19 @@ def is_main_folder(folder):
     return Path(done.stdout.strip()).resolve() == common_dir(folder).resolve()
 
 
+def unfinished(folder):
+    """What git has begun in this worktree and not finished: "merge", "cherry-pick", "revert" or "rebase"; or None."""
+    done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--absolute-git-dir"], capture_output=True, text=True)
+    if done.returncode != 0:
+        return None
+    place = Path(done.stdout.strip())
+    for name, what in (("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert"),
+                       ("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("sequencer", "cherry-pick")):
+        if (place / name).exists():
+            return what
+    return None
+
+
 def show(folder, ref, path):
     """The content of a file at a commit or branch, or None if it is not there."""
     done = subprocess.run(["git", "-C", str(folder), "show", ref + ":" + path], capture_output=True, text=True)

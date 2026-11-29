@@ -2,6 +2,16 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.3.0, 29 Nov 2026
+
+The branch `records` (issue 25; D-29, decided by the author).
+
+- `records` starts again from the default branch after each records pull request, and the commits that are newer are replayed on it. `check.py --records` compares by content what the merge carried, prints the commands, and refuses when someone else changed a record. Nothing is force-pushed. The protocol's `git pull --ff-only origin records` is gone: GitHub deletes the branch at the merge.
+- A records pull request is opened at a gate, or when a lesson or a delegation must take effect. Every other record is committed and pushed to `records` and goes with the next one, so that the default branch moves less under the tasks in work.
+- Fix: the check tool fails, and the command guard refuses a role's push, while a merge, a replay, a revert or a rebase is unfinished in the worktree.
+- A worktree that exists when a project turns the sandbox on merges the default branch before its next session starts; otherwise that session runs with the sandbox off.
+- Not tried: the replay in a session under the sandbox.
+
 ## 0.2.0, 29 Nov 2026
 
 Protection as `docs/protection.md` designs it (issue 26; D-24, decided by the author; D-26), and request TR-14 of the fixture experiment (issue 30; D-27).

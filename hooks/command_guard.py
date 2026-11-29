@@ -361,6 +361,10 @@ def git_subcommand(call, words):
 
 
 def check_push(call, arguments, folder):
+    begun = teamlib.unfinished(folder) if call.role else None
+    if begun:
+        raise Refusal("a %s is unfinished in this worktree: finish it, or go back with `git %s --abort`, and run the "
+                      "check tool, before anything is pushed" % (begun, begun))
     options = [word for word in arguments if word.startswith("-")]
     names = [word for word in arguments if not word.startswith("-")]
     for option in options:

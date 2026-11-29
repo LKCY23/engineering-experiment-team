@@ -285,3 +285,46 @@ def test_every_push_and_pull_of_the_protocol_names_its_remote_and_its_branch(tea
         if words[1] == "branch" and ("-m" in words or "-u" in words or "--set-upstream-to" in " ".join(words)):
             wrong.append((source, command))
     assert wrong == []
+
+
+# --- issue 25: the branch `records` starts again once its pull request has merged ---
+
+def test_two_records_pull_requests_in_a_row_with_the_installed_tools(team, tmp_path):
+    project = Installed(tmp_path / "p", team)
+    tree = project.worktree("records", "records")
+    coordinator = {"tool_name": "Bash", "session_id": "session-C"}
+    done = project.hook("command_guard.py", dict(coordinator, tool_input={
+        "command": "python3 .claude/team/role.py set coordinator records"}), cwd=tree)
+    assert done.returncode == 0, done.stderr
+
+    def record(number, state):
+        log = "plan/decision-log.md"
+        project.write(log, project.read(log, tree) + (
+            "\n### D-%d · 2026-12-01 · a choice · class 1 · decided\nTrigger:    the work\nDecision:   as it was\n"
+            "Not taken:  none\nEvidence:   plan/research-plan.md\n" % number), tree)
+        project.set_state("S1-T5", state, cwd=tree)
+        project.commit("Records: D-%d" % number, tree)
+
+    project.add_task("S1-T5", cwd=tree)
+    project.commit("Records: S1-T5 added", tree)
+    for round_number, (sent, newer) in enumerate((("in progress", "handed over"), ("in review", "changes requested"))):
+        record(10 + 2 * round_number, sent)
+        project.git("push", "-q", "origin", "records", cwd=tree)
+        title = "Records: stage 1, round %d" % round_number
+        code, output = project.ci("records", title, cwd=tree)
+        assert code == 0, output
+        project.git("fetch", "-q", "origin")
+        project.squash("origin/records", title + " (#%d)" % round_number)
+        project.git("push", "-q", "origin", "--delete", "records")
+        record(11 + 2 * round_number, newer)
+        project.git("fetch", "-q", "--prune", "origin", cwd=tree)
+        done = project.tool("check.py", "--records", cwd=tree)
+        assert done.returncode == 0, done.stderr
+        steps = [line[2:] for line in done.stdout.split("\n") if line.startswith(("  git ", "  python3 "))]
+        assert [step.split()[1] for step in steps] == ["switch", "cherry-pick", ".claude/team/check.py", "push"]
+        for step in steps:
+            guard = project.hook("command_guard.py", dict(coordinator, tool_input={"command": step}), cwd=tree)
+            assert guard.returncode == 0, guard.stderr
+            run(step.split() if step.startswith("git") else [sys.executable] + step.split()[1:], tree, env=project.env())
+    log = project.read("plan/decision-log.md", tree)
+    assert [log.count("### D-%d ·" % number) for number in (10, 11, 12, 13)] == [1, 1, 1, 1]
