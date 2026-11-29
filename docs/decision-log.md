@@ -715,7 +715,8 @@ Trigger:    the launch of counted runs in the fixture experiment. The author gav
             filing both points: "Yes, file both"
 Decision:   proposed. For a hard limit the Coordinator asks and prepares, and the author gives the word in the
             session that takes the step. A word passed on by another session is a report. An entry, a board
-            state and a report say that something was done only after its result was read
+            state and a report say that something was done only after its result was read. The entry of a
+            choice is still written before anything is done about it, and says what is to be done
 Not taken:  a word given in the Coordinator's session and passed on: the acting session cannot tell it from
             one that was made up, and the permission mode refuses it. A check by a hook: a hook sees no word
             of the author

@@ -1,6 +1,6 @@
 # Decision log
 
-Written only by the Coordinator. An entry is written at the moment of a choice, before anything is done about it. Entries are added at the end; nothing is rewritten, and a correction is a new entry.
+Written only by the Coordinator. An entry is written at the moment of a choice, before anything is done about it, and says what is to be done; that it was done is said only after its result was read. Entries are added at the end; nothing is rewritten, and a correction is a new entry.
 
 | Class | The choice changes | Who decides |
 |---|---|---|
