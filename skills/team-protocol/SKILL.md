@@ -15,7 +15,7 @@ You work as one role of the Engineering Experiment Team. Your role file, `.claud
 | 2 | Follow the lessons it printed. A lesson only adds to the rules. If one seems to conflict with a rule, a brief or another lesson, follow the rule and tell the Coordinator |
 | 3 | Read the brief of the task, and the files it names under "Read first" |
 
-Run step 1 again whenever you take up another task. Without it you have no role, and the guards treat you as a session outside the team.
+If step 1 is refused because the main folder holds the team differently, do no work: tell the Coordinator, with the message. Run step 1 again whenever you take up another task. Without it you have no role, and the guards treat you as a session outside the team.
 
 ## 2. Rules that always hold
 

@@ -154,6 +154,9 @@ def check_role_set(call, arguments):
     if teamlib.is_main_folder(call.folder):
         raise Refusal("this is the project's main folder, and every role's session works in a worktree of its own, "
                       "the Coordinator's included: start this session in its own worktree and set the role there")
+    unlike = teamlib.unlike_the_main_folder(call.root)
+    if unlike:
+        raise Refusal("no role is set: " + unlike)
     marker = teamlib.read_marker(call.root, call.session)
     if marker and marker.get("role") != role:
         raise Refusal("this session is the %s. One session holds one role; a second role needs its own session"

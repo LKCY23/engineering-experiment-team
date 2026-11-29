@@ -687,3 +687,20 @@ Not taken:  a pattern for the whole main folder: it would close folders of that 
 Evidence:   tests/deploy/test_deploy.py, case 16; docs/protection.md, Section 8, the last two rows: the
             read worked under the old settings, and was refused under the new in two sessions
 ```
+
+```
+D-32 · 2026-11-29 · issues 38 and 41 · class 2 · decided by the maintainer, under D-27; the author: "Yes, fix both"
+Trigger:    issue 38. A session whose worktree the app makes takes its settings, skills and hooks from the
+            main folder. Three roles of the fixture experiment started outside any sandbox, because that
+            folder was at 0.1.5, and nothing said so. 0.2.0 had ended the maintainer's duty to keep it
+            current (D-20) and put nothing in its place
+Decision:   by the maintainer. After every update and before any session starts, the author brings the main
+            folder up to date and the app is restarted. The command guard refuses `role.py set` where the
+            lock, the team's files or the team's entries in the settings differ between the main folder
+            and the worktree, whichever is behind, and `role.py` says the same, since the guard that runs
+            may be the main folder's older copy. `status` notes the difference and does not change its code
+Not taken:  comparing the whole settings: what the project itself adds there would stop every role. A role
+            that updates the main folder: its commands cannot write there, and the settings are the
+            author's. A failure in `status`: while an update is being prepared the two always differ
+Evidence:   tests/hooks/test_role_set.py; tests/deploy/test_deploy.py, case 17; docs/protection.md, Section 7
+```

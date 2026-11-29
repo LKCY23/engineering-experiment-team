@@ -90,6 +90,82 @@ def is_main_folder(folder):
     return Path(done.stdout.strip()).resolve() == common_dir(folder).resolve()
 
 
+def main_folder(folder):
+    """The main folder of the repository that holds this folder."""
+    return common_dir(folder).parent
+
+
+def team_differences(root):
+    """What the project's main folder holds differently from this worktree, of what the team put there: the lock,
+    the team's files, and the team's entries in the settings. An empty list where the two agree.
+
+    A session whose worktree the app makes takes its settings, its skills and its hooks from the main folder
+    (docs/protection.md, Section 7; docs/dependencies.md, entry 56).
+    """
+    root = Path(root).resolve()
+    main = main_folder(root).resolve()
+    if main == root or not (root / LOCK_FILE).is_file():
+        return []
+    if not (main / LOCK_FILE).is_file():
+        return [LOCK_FILE]
+
+    def lock_of(place):
+        try:
+            found = json.loads((place / LOCK_FILE).read_text(encoding="utf-8"))
+            return found if isinstance(found, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def content(path):
+        return path.read_bytes() if path.is_file() else None
+
+    here = lock_of(root)
+    names = sorted(set(here.get("files", {})) | set(lock_of(main).get("files", {})))
+    found = [name for name in [LOCK_FILE] + names if content(root / name) != content(main / name)]
+    # What the project itself adds to its settings does not count: only the team's entries, which the lock records.
+    entries = here.get("settings_entries") or {}
+    if holds_entries(root, entries) and not holds_entries(main, entries):
+        found.append(SETTINGS_FILES[0])
+    return found
+
+
+def holds_entries(place, entries):
+    """Whether the settings in a folder hold the team's entries that a lock records."""
+    try:
+        settings = json.loads((Path(place) / SETTINGS_FILES[0]).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(settings, dict):
+        return False
+    hooks, permissions = [value if isinstance(value, dict) else {}
+                          for value in (settings.get("hooks"), settings.get("permissions"))]
+    return (all(entry["entry"] in (hooks.get(entry["event"]) or []) for entry in entries.get("hooks", []))
+            and all(rule in (permissions.get("deny") or []) for rule in entries.get("deny", []))
+            and all(settings.get(key) == value for key, value in entries.get("settings", {}).items()))
+
+
+def team_version(place):
+    """The team version that a folder's lock names, or "none"."""
+    try:
+        return str(json.loads((Path(place) / LOCK_FILE).read_text(encoding="utf-8"))["team_version"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return "none"
+
+
+def unlike_the_main_folder(root):
+    """Why no role works in this worktree while the main folder differs from it, or None where the two agree."""
+    found = team_differences(root)
+    if not found:
+        return None
+    return ("the project's main folder and this worktree hold the team differently: team %s there, team %s here; %s. "
+            "A session whose worktree the app makes takes its settings, skills and hooks from the main folder, so it "
+            "may run with older rules, or without the sandbox. The author brings the main folder up to date with the "
+            "default branch (`git pull --ff-only` there); this worktree merges the default branch if it is the one "
+            "behind. Then the app is restarted, or a fresh session is started, so that the settings are read again"
+            % (team_version(main_folder(root)), team_version(root),
+               ", ".join(found[:3]) + (" and %d more" % (len(found) - 3) if len(found) > 3 else "")))
+
+
 def unfinished(folder):
     """What git has begun in this worktree and not finished: "merge", "cherry-pick", "revert" or "rebase"; or None."""
     done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--absolute-git-dir"], capture_output=True, text=True)

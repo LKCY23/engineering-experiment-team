@@ -738,6 +738,27 @@ def test_case_17_status_names_a_sealed_path_that_git_does_not_ignore(team, tmp_p
     assert said not in team.deploy("status", project).stdout
 
 
+def test_case_17_status_names_a_main_folder_that_is_not_the_worktree_s_or_the_default_branch_s(team, project):
+    """Issue 38: a session whose worktree the app makes takes its settings from the main folder."""
+    installed(team, project)
+    said = "note: the main folder %s holds the team " % project.resolve()
+    assert said not in team.deploy("status", project).stdout
+    pmap = json.loads(read(project, "team/project.json"))
+    git(project, "update-ref", "refs/remotes/%s/%s" % (pmap["remote"], pmap["default_branch"]), "HEAD")
+    assert said not in team.deploy("status", project).stdout
+    other = project.parent / "other"
+    git(project, "worktree", "add", "-q", str(other), "-b", "other")
+    lock = json.loads(read(other, LOCK))
+    lock["team_version"] = "9.9.9"
+    write(other, LOCK, json.dumps(lock))
+    done = team.deploy("status", other)
+    assert said in done.stdout and "differs from this worktree (team 9.9.9)" in done.stdout
+    commit(other, "a newer team")
+    git(project, "update-ref", "refs/remotes/%s/%s" % (pmap["remote"], pmap["default_branch"]), "other")
+    done = team.deploy("status", project)
+    assert "as last fetched (team 9.9.9)" in done.stdout and done.returncode == 0, "a note, and not a difference"
+
+
 def test_case_17_a_change_of_what_is_sealed_is_reported_and_then_written(team, project):
     installed(team, project)
     set_map(project, sealed=["data/test/**"], ci_tests="make test", project_label="p1", author_account="a", team_repository="a/t")

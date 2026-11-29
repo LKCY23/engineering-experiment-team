@@ -79,6 +79,69 @@ def test_no_role_is_set_in_the_main_folder(listed):
     assert teamlib.read_marker(listed.root, "session-1") is None
 
 
+LOCKED = ".claude/agents/developer.md"
+
+
+@pytest.fixture
+def deployed(listed):
+    """The project with a lock and the team's entries in its settings, the same in the main folder and the worktree."""
+    for place in (listed.root, listed.own):
+        (place / LOCKED).parent.mkdir(parents=True, exist_ok=True)
+        (place / LOCKED).write_text("the developer\n")
+        (place / ".claude/settings.json").write_text(json.dumps(SETTINGS))
+        (place / teamlib.LOCK_FILE).write_text(json.dumps(LOCK))
+    return listed
+
+
+HOOK = {"matcher": "Bash", "hooks": [{"type": "command", "command": "guard"}]}
+SETTINGS = {"sandbox": {"enabled": True}, "permissions": {"deny": ["Edit(./x)"]}, "hooks": {"PreToolUse": [HOOK]}}
+LOCK = {"team_version": "0.4.0", "files": {LOCKED: "sha256:x"},
+        "settings_entries": {"hooks": [{"event": "PreToolUse", "entry": HOOK}], "deny": ["Edit(./x)"],
+                             "settings": {"sandbox": {"enabled": True}}, "created": []}}
+
+
+def test_a_role_is_set_where_the_main_folder_holds_the_same_team(deployed):
+    done = set_role(deployed, "developer", "S1-T3")
+    assert done.returncode == 0, done.stderr
+    assert deployed.tool("role.py", "set", "developer", "S1-T3", cwd=deployed.own).returncode == 0
+
+
+def test_what_the_project_itself_adds_to_the_main_folder_s_settings_does_not_matter(deployed):
+    own = dict(SETTINGS, env={"X": "1"}, permissions={"deny": ["Edit(./x)", "Read(./y)"], "allow": ["Bash(make *)"]})
+    (deployed.root / ".claude/settings.json").write_text(json.dumps(own))
+    assert set_role(deployed, "developer", "S1-T3").returncode == 0
+
+
+@pytest.mark.parametrize("path, content", [
+    (teamlib.LOCK_FILE, json.dumps(dict(LOCK, team_version="0.1.5"))),
+    (teamlib.LOCK_FILE, None),
+    (LOCKED, "an older developer\n"),
+    (".claude/settings.json", json.dumps(dict(SETTINGS, sandbox={"enabled": False}))),
+    (".claude/settings.json", json.dumps(dict(SETTINGS, hooks={}))),
+    (".claude/settings.json", json.dumps(dict(SETTINGS, permissions={}))),
+    (".claude/settings.json", "{"),
+    (".claude/settings.json", None),
+])
+def test_no_role_is_set_while_the_main_folder_holds_another_team(deployed, path, content):
+    """Issue 38: a session whose worktree the app makes takes its settings, skills and hooks from the main folder."""
+    target = deployed.root / path
+    target.unlink() if content is None else target.write_text(content)
+    done = set_role(deployed, "developer", "S1-T3")
+    assert done.returncode == 2
+    assert "no role is set" in done.stderr and path in done.stderr and "git pull --ff-only" in done.stderr
+    assert teamlib.read_marker(deployed.root, "session-1") is None
+
+
+def test_role_py_says_so_where_the_main_folder_s_older_guard_recorded_the_role(deployed):
+    """The guard that runs is then the main folder's copy, which may not compare the two."""
+    assert set_role(deployed, "developer", "S1-T3").returncode == 0
+    (deployed.root / teamlib.LOCK_FILE).write_text(json.dumps(dict(LOCK, team_version="0.1.5")))
+    done = deployed.tool("role.py", "set", "developer", "S1-T3", cwd=deployed.own)
+    assert done.returncode == 2
+    assert "Do no work as developer" in done.stderr and "team 0.1.5 there, team 0.4.0 here" in done.stderr
+    assert "Role set" not in done.stdout
+
+
 def test_two_sessions_in_one_folder_hold_two_roles(listed):
     assert set_role(listed, "experimenter", "S1-T5", session="session-E").returncode == 0
     assert set_role(listed, "developer", "S1-T3", session="session-D").returncode == 0
