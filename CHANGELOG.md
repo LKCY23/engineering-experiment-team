@@ -2,6 +2,13 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.3.1, 29 Nov 2026
+
+Request TR-12 of the fixture experiment (issue 31; D-30).
+
+- Fix: the reference index has a type of its own, `index`, with the id `reference-index`, and the records' form says what it holds. Checks 1 and 7 read it, which no check did before. An index that says `type: note` passes with a note; at its next change the Librarian makes it `type: index`.
+- Fix: the list of types names `check`, the type that the records' form gives a mathematics item's `check-<n>.md`.
+
 ## 0.3.0, 29 Nov 2026
 
 The branch `records` (issue 25; D-29, decided by the author).

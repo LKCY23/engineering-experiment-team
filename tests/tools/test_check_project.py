@@ -123,6 +123,74 @@ def test_1_a_record_without_any_header(sound):
     assert "references/cards/jones2020.md: no header" in output
 
 
+INDEX = """---
+type: index
+id: reference-index
+role: librarian
+date: 2026-12-03
+status: submitted
+inputs: [plan/research-plan.md]
+supersedes:
+ai-drafted: true
+---
+
+# Reference index
+
+| Key | Source | Copy | Cards | Answers |
+|---|---|---|---|---|
+| smith2021 | Smith (2021) | smith2021.pdf, sha256 807d007f | [card](cards/smith2021.md) | none |
+"""
+
+
+def index(sound, *changes):
+    text = INDEX if (sound.root / "references/cards/smith2021.md").is_file() else INDEX.replace("[card](cards/smith2021.md)", "none")
+    for old, new in changes:
+        assert old in text
+        text = text.replace(old, new)
+    sound.write("references/index.md", text)
+    return check(sound)
+
+
+def test_1_the_reference_index_has_a_type_of_its_own(sound):
+    code, output, _ = index(sound)
+    assert code == 0 and "the form before the index had a type" not in output, output
+
+
+def test_1_the_index_as_it_was_written_before_it_had_a_type_passes_with_a_note(sound):
+    """The fixture experiment's index says `type: note`; an update of the team may not fail its pull requests."""
+    code, output, _ = index(sound, ("type: index", "type: note"))
+    assert code == 0, output
+    assert "note: check 1: references/index.md says `type: note`" in output
+
+
+@pytest.mark.parametrize("old, new, said", [
+    ("type: index", "type: card", "the type is 'card', and its place calls for 'index'"),
+    ("id: reference-index", "id: stage-1", "the id is 'stage-1', and its place calls for 'reference-index'"),
+    ("id: reference-index", "id:", "its place calls for 'reference-index'"),
+    ("role: librarian\n", "", "the header has no `role`"),
+    ("ai-drafted: true", "ai-drafted: false", "`ai-drafted` is not true"),
+    (INDEX.split("# Reference")[0], "", "references/index.md: no header"),
+])
+def test_1_an_index_with_another_header(sound, old, new, said):
+    _, output, _ = index(sound, (old, new))
+    only(output, 1)
+    assert said in output
+
+
+def test_1_a_note_of_a_stage_is_still_a_note_and_no_other_place_takes_the_older_form(sound):
+    path = "results/stage-1/NOTE.md"
+    text = sound.read(path)
+    sound.write(path, text.replace("type: note", "type: index"))
+    _, output, _ = check(sound)
+    assert 1 in failed(output) and "its place calls for 'note'" in output
+
+
+def test_7_an_input_and_a_link_of_the_index(sound):
+    _, output, _ = index(sound, ("plan/research-plan.md", "references/cards/gone.md"), ("| Smith (2021) |", "| [Smith](gone.pdf) |"))
+    only(output, 7)
+    assert "its input references/cards/gone.md does not exist" in output and "the link to gone.pdf leads nowhere" in output
+
+
 def test_1_two_records_of_one_kind_with_one_id(sound):
     sound.write("references/cards/smith2021b.md", _sound.CARD)
     _, output, _ = check(sound)
