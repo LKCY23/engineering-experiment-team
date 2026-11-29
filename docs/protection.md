@@ -1,7 +1,7 @@
 # Protection: what the team guards, and how
 
-> **Version 1.1, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: Sections 6 and 8 say under which settings each point was tried; they had claimed more. The settings that 0.2.0 generates were tried (D-28). Changes in 1.0: accepted as proposed (`docs/decision-log.md`, D-24); sessions of the desktop app and their subagents tried (Section 8); built in 0.2.0 (Section 10, D-26).
+> **Version 1.2, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.1: what the first sessions of a project showed (Sections 6 and 8). Changes in 1.1: Sections 6 and 8 say under which settings each point was tried; they had claimed more. The settings that 0.2.0 generates were tried (D-28). Changes in 1.0: accepted as proposed (`docs/decision-log.md`, D-24); sessions of the desktop app and their subagents tried (Section 8); built in 0.2.0 (Section 10, D-26).
 > How the team protects files and the state of the workspace. Its settings were first written by hand into a scratch project and tried in real sessions; Section 8 lists what was tried and what was not. The settings that release 0.2.0 generates were tried after its merge and before its tag (Section 8).
 > Section 9 lists the decisions.
 > The Chinese version is `docs/protection_ZH.md`, section for section and table for table.
@@ -107,7 +107,7 @@ Against the first design: the hosts are open, nine `git` commands run outside, a
 | No session can merge an update of the team | Works, with the write block on the team's tools in place. Tried under the settings 0.2.0 generates, with a local remote |
 | No worktree can be made or removed | Works inside the role's own worktree, and not outside it. Inside: tried under the settings 0.2.0 generates. Outside: tried under hand-written settings |
 | Only GitHub can be reached | Under the dropped form, with the same setting for hosts, 14 of 15 web hosts answered `curl`, and Python reached the one host tried. Under the settings 0.2.0 generates, a package index answered `curl`, and a public repository answered `git ls-remote` over https |
-| A role cannot make its lock file | Under the settings 0.2.0 generates, `uv lock` worked with its cache inside the worktree and failed with it in the home folder. A `~/.cache/uv` listed under `write` was not tried |
+| A role cannot make its lock file | Under the settings 0.2.0 generates, `uv lock` worked with its cache inside the worktree and failed with it in the home folder. In the fixture experiment, with `~/.cache/uv` listed under `write`, `uv sync --locked --offline` worked; `uv lock` and a run that downloads were not tried |
 | `ssh` and `rsync` reach no host | A command the project names runs outside the sandbox. Under the dropped form `ssh` was tried, as far as this computer's own network lets it go |
 | A pipe into `diff -` fails | Still fails. The roles compare through a file in the worktree |
 
@@ -144,7 +144,9 @@ Sessions of Claude Code 2.1.330 on macOS, on 28 and 29 Nov 2026, in a scratch pr
 
 The settings of the last row differ from those of every row before it: `allowWrite` lists the main folder's `runs` and not its `.git`, to whose git store a session in a worktree may write in any case; only `team-ci.yml` is closed under `.github/workflows`, `ssh *` is inside unless the map's `outside` names it, and there are 21 deny rules, with the retry off.
 
-Not tested: a private remote over https, a credential helper, or `gh`; the guards of 0.2.0 in a session; the read of a sealed file through a `git` alias under the generated settings; a complete `ssh` session to a compute host; a copy of real raw outputs into the run folder; the removal of a leftover worktree; the worktrees that Claude Code makes for subagents.
+In the fixture experiment, on 29 Nov 2026 under 0.3.0, four sessions of the desktop app ran in the automatic permission mode against a private remote over https with its credential helper. `git fetch`, `gh pr list` and a push of `records` worked. Three of the four, started within seconds in new worktrees, first failed to reach GitHub, and passed six minutes later inside the sandbox. From outside any sandbox the same error came up on the same computer the same day, so the connection can cause it alone; what caused those three is not known.
+
+Not tested: the guards of 0.2.0 in a session; the read of a sealed file through a `git` alias under the generated settings; a complete `ssh` session to a compute host; a copy of real raw outputs into the run folder; the removal of a leftover worktree; the worktrees that Claude Code makes for subagents.
 
 ## 9. Decisions
 
