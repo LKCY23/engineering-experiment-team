@@ -599,3 +599,25 @@ Not taken:  a command of `role.py`, carried out by the command guard, that remov
             do. D-17 for the earlier session only: every correction would wait for the author twice
 Evidence:   skills/team-protocol/reference/stage-close.md, item 11; docs/task-workflow.md, Section 12
 ```
+
+```
+D-28 · 2026-11-29 · what was tried of docs/protection.md, and the tag of 0.2.0 · class 3 · decided by the author
+Trigger:    issue 32. After 0.2.0 was merged and before it was tagged, the maintainer found that the
+            settings `deploy.py` generates are not those that were tried, against what pull request 29
+            and the maintainer's reports had said: `.git` against `runs` writable, the folder
+            `.github/workflows` against one file closed, `ssh *` outside, and one deny rule against 21.
+            The session that had made the first tries then reported that its hand-over called "tested"
+            what was partly design: the retry was permitted by the settings, every remote was local, and
+            the hosts and `ssh` were tried under the dropped form. The author had accepted the design
+            (D-24) with the older text, and the condition of D-24, to try it first, was met only for
+            hand-written settings
+Decision:   by the author, 29 Nov 2026, to "What should happen to the v0.2.0 tag?": "Try it first, then
+            tag (Recommended)": the generated settings run in a session of the desktop app, with `git
+            fetch` and a write to the run folder, before 0.2.0 is tagged. By the maintainer: Sections 6
+            and 8 of the document say under which settings each point was tried, and what was not. This
+            corrects the evidence named in D-24 and D-26; the four decisions P1 to P4 stand as taken
+            unless the author reopens them
+Not taken:  tagging at once with the gap in the release notes; tagging with the sandbox left off in the
+            fixture experiment
+Evidence:   docs/protection.md, version 1.1, Section 8; the settings of the scratch worktrees
+```

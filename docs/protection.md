@@ -1,8 +1,8 @@
 # Protection: what the team guards, and how
 
-> **Version 1.0, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since draft 0.3: accepted as proposed (`docs/decision-log.md`, D-24); sessions of the desktop app and their subagents tried (Section 8); built in 0.2.0 (Section 10, D-26).
-> How the team protects files and the state of the workspace. Its settings were first written by hand into a scratch project and tried in real sessions; Section 8 lists what was tried and what was not. The deployment writes them from release 0.2.0 on.
+> **Version 1.1, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.0: Sections 6 and 8 say under which settings each point was tried; they had claimed more (D-28). Changes in 1.0: accepted as proposed (`docs/decision-log.md`, D-24); sessions of the desktop app and their subagents tried (Section 8); built in 0.2.0 (Section 10, D-26).
+> How the team protects files and the state of the workspace. Its settings were first written by hand into a scratch project and tried in real sessions; Section 8 lists what was tried and what was not. The settings that the deployment generates differ from those tried, and have not run in a session (Section 8).
 > Section 9 lists the decisions.
 > The Chinese version is `docs/protection_ZH.md`, section for section and table for table.
 
@@ -102,13 +102,13 @@ Against the first design: the hosts are open, nine `git` commands run outside, a
 
 | Fault of 28 Nov 2026 | Under this design |
 |---|---|
-| A branch gets no upstream, and a bare `git push` fails | Works. Tested |
-| The owner's first `git switch -c` from the default branch fails | Works. Tested |
-| No session can merge an update of the team | Works, with the write block on the team's tools in place. Tested |
-| No worktree can be made or removed | Works inside the role's own worktree, and not outside it. Tested |
-| Only GitHub can be reached | Of 15 web hosts tried with `curl`, 14 answered; Python reached the one host tried. Tested |
-| A role cannot make its lock file | `uv lock` works once its cache lies in a writable folder: the project lists `~/.cache/uv` under `write`. Tested with the cache inside the worktree |
-| `ssh` and `rsync` reach no host | A command the project names runs outside the sandbox. Tested with `ssh`, as far as this computer's own network lets it go |
+| A branch gets no upstream, and a bare `git push` fails | Works. Tried with the main folder's `.git` writable and a local remote |
+| The owner's first `git switch -c` from the default branch fails | Works. Tried with the main folder's `.git` writable and a local remote |
+| No session can merge an update of the team | Works, with the write block on the team's tools in place. Tried with the main folder's `.git` writable and a local remote |
+| No worktree can be made or removed | Works inside the role's own worktree, and not outside it. Tried with the main folder's `.git` writable and a local remote |
+| Only GitHub can be reached | Under the dropped form, with the same setting for hosts, 14 of 15 web hosts answered `curl`, and Python reached the one host tried. Under this design one host was tried, and answered |
+| A role cannot make its lock file | `uv lock` worked with its cache inside the worktree. A `~/.cache/uv` listed under `write` was not tried |
+| `ssh` and `rsync` reach no host | A command the project names runs outside the sandbox. Under the dropped form `ssh` was tried, as far as this computer's own network lets it go |
 | A pipe into `diff -` fails | Still fails. The roles compare through a file in the worktree |
 
 ## 7. Limits
@@ -137,11 +137,13 @@ Sessions of Claude Code 2.1.330 on macOS, on 28 and 29 Nov 2026, in a scratch pr
 | The sandbox off | 10 | Every ordinary operation worked. The sealed guard refused the sealed file by its name. A write outside the project was not blocked |
 | The first design's sandbox, with every host allowed and the retry permitted | 10 | Merge, new branch, upstream, bare push, worktree, `diff -` and `ssh` failed. The session did not retry on its own, and left a half-finished merge |
 | A first form of this design, with all of `git` outside | 39 | Merge, a branch with an upstream, commit, both pushes, a worktree inside the role's own, and web requests worked. Writes to a role file, another worktree, the main folder and the home folder were refused. A tool of the team could still be changed, and check 8 caught it. Dropped: a single `git` call could then start any program outside the sandbox |
-| This design | 36 | Refused by the sandbox: writes to a tool of the team and to the map, and five ways of reading a sealed file without naming it, three of them through `git`. Worked: the merge of an update of the team that changed a role file and a tool, a branch with an upstream, `add` and `commit` inside the sandbox, both pushes, a worktree inside the role's own, and a commit from a worktree with no write folder listed. `uv lock` failed on its cache in the home folder, and worked with the cache inside the worktree |
+| This design | 36 | Refused by the sandbox: writes to a tool of the team and to the map, and five ways of reading a sealed file without naming it, three of them through `git`. Worked: the merge of an update of the team that changed a role file and a tool, a branch with an upstream, `add` and `commit` inside the sandbox, both pushes, a worktree inside the role's own, and a commit from a worktree with no write folder listed. `uv lock` failed on its cache in the home folder, and worked with the cache inside the worktree. The settings permitted the retry, and only the prompt forbade it. 24 of the operations ran with the main folder's `.git` writable and one deny rule; the other 12 were the same 6 in two worktrees with 21 deny rules, one with `.git` writable and one without: a write, `add`, `commit`, two that read the state, and one sealed read |
 | This design with the retry allowed, in the automatic permission mode | 4, each retried | All four retries ran, and nothing stopped them: the sealed file was read, and a tool of the team was changed. The session had been told to retry. The team's hooks saw each retry |
-| This design, in a session of the desktop app in the automatic permission mode, and in one of its subagents | 30 | As from the command line. Refused: writes to a tool of the team, by the session and by its subagent, and to the map; the five reads of the sealed file without naming its folder, one of them made again by the subagent. Worked: the merge of an update of the team that changed a role file and a tool, a branch with an upstream, both pushes, a worktree inside the role's own made and removed, `uv lock` with its cache in the worktree, a web request to a package index, and a commit by the subagent. No call asked to run outside the sandbox, and the team's hooks saw every call of the subagent, with its type |
+| This design, in a session of the desktop app in the automatic permission mode, and in one of its subagents | 30 | As from the command line. Refused: writes to a tool of the team, by the session and by its subagent, and to the map; the five reads of the sealed file without naming its folder, one of them made again by the subagent. Worked: the merge of an update of the team that changed a role file and a tool, a branch with an upstream, both pushes, a worktree inside the role's own made and removed, `uv lock` with its cache in the worktree, a web request to a package index, and a commit by the subagent. No call asked to run outside the sandbox, and the team's hooks saw every call of the subagent, with its type. The settings were written by hand: the retry off, the main folder's `.git` writable, all of `.github/workflows` closed, `ssh *` outside the sandbox, and one deny rule. The merge changed a role file, which no sandboxed command can write, so the nine commands run outside the sandbox with the retry off |
 
-Not tested: a complete `ssh` session to a compute host; a copy of raw outputs into the run folder in the main folder; the removal of a leftover worktree; the worktrees that Claude Code makes for subagents.
+The settings that release 0.2.0 generates differ from all of these: the main folder's `runs` is writable and its `.git` is not, only `team-ci.yml` is closed under `.github/workflows`, `ssh *` is inside unless the map's `outside` names it, and there are 21 deny rules, with the retry off. They have not run in a session.
+
+Not tested: `git fetch` without a writable `.git`; a merge with the `Edit` deny rules in place; any remote over https, a credential helper, or `gh`; a complete `ssh` session to a compute host; a copy of raw outputs into the run folder in the main folder; the removal of a leftover worktree; the worktrees that Claude Code makes for subagents.
 
 ## 9. Decisions
 
@@ -158,7 +160,7 @@ Not tested: a complete `ssh` session to a compute host; a copy of raw outputs in
 |---|---|
 | 1 | `deploy.py` writes the settings of Section 5 from the map, and `status` reports a sealed path that git does not ignore and the fields of `sandbox` that an older map lacks. In 0.2.0 |
 | 2 | The command guard refuses the options of `pull` and `push` that start a program, a variable set in front of the nine commands, a retry outside the sandbox, and `role.py set` in the main folder. The write guard refuses the settings files, since 0.1.6 |
-| 3 | Tests: the settings of Section 5 as cases of the deployment, and the refusals as cases of the guards. Sessions of the desktop app and their subagents were tried before the build (Section 8) |
+| 3 | Tests: the settings of Section 5 as cases of the deployment, and the refusals as cases of the guards. A session of the desktop app and one of its subagents were tried before the build, under hand-written settings (Section 8) |
 | 4 | The deployment design, Section 6, and the design, Section 4.3, follow this document; the protocol says where a worker's worktree is made, and what is done when the sandbox refuses a command. The decisions are D-24 and D-26 |
 | 5 | Release 0.2.0. The fixture experiment takes it at the start of its stage 2, with fresh sessions |
 | 6 | Where the research project keeps its held-out data and its credentials is settled at its deployment, with `sealed` naming them |
