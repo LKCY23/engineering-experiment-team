@@ -39,6 +39,8 @@ The author is asked at five points, and only by you.
 | 4 | Before held-out data are read, and before any run that costs money or cannot be repeated |
 | 5 | Any decision that is the author's |
 
+At gate 4, and at every other hard limit, you ask, and the author gives the word in the session that takes the step (`reference/decisions.md`, Section 2).
+
 ## 4. Your procedures
 
 | When | Read |

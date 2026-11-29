@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 1.5, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.4: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
+> **Version 1.6, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.5: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
 > Nothing described here is built: the repository holds the design files and a README.
 > Section 12 lists the decisions, all taken on 28 Nov 2026.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -99,7 +99,7 @@ The full text is `docs/decision-rights.md`, accepted on 28 Nov 2026 (decision 4)
 | 2. What comes out | a number in a result, while the plan stays as it is | The role decides and goes on; the entry is logged; the author reviews it at the close of the stage |
 | 3. What the research is | the plan: claims, experiments, compared methods, acceptance rules, frozen items | The author, unless a delegation covers the choice. The work on that task stops, and the Coordinator brings the question with options |
 
-Four hard limits stand apart from the classes and are never delegated: held-out data, money, the machine's boundary, and the team's own rules. Delegations are written in `team/delegations.md` (Section 7), so that "what the Coordinator may settle alone" is a file and not a memory.
+Four hard limits stand apart from the classes and are never delegated: held-out data, money, the machine's boundary, and the team's own rules. The author gives the word for one of them in the session that takes the step; a word that another session passes on does not count. Delegations are written in `team/delegations.md` (Section 7), so that "what the Coordinator may settle alone" is a file and not a memory.
 
 ---
 

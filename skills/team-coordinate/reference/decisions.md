@@ -17,6 +17,7 @@ Evidence:   a file, a test or a run that a reader can open
 | Every entry names its class | 1, 2 or 3. A class 1 choice needs no entry |
 | A class 3 entry cites its authority | The field `Author`, with the author's words, or the field `Delegation`, with the number of a delegation in force |
 | Nothing is rewritten | A correction is a new entry that names the old one |
+| An action is logged after its result | An entry says that something was sent, launched or merged only after you have read the result of the call. A call that was refused was not done |
 | An event that the learning report counts | The entry that records a defect found after a pass, a blocked task, or a raise of your diagnosis by rule E3 carries the field `Event`: `defect after pass, S1-T3`, `blocked, S1-T3` or `escalation E3, S1-T3`. Write the line in the same way where the project keeps its own form of log |
 | The author's marks | At the close of a stage the author marks each class 2 entry and each delegated choice as confirmed or overridden. Record the marks in a new entry with the field `Marks`, and open a task for each override |
 
@@ -27,8 +28,9 @@ Evidence:   a file, a test or a run that a reader can open
 | 1 | The task that met it stops. Other tasks go on |
 | 2 | Look in the delegations file. If a delegation in force covers the choice and its bounds hold, take the choice, log it with the delegation's number, and tell the author when the entry says. A hard limit is never covered |
 | 3 | Otherwise write a decision request, in the form of `reference/plan-change.md` of the skill `team-protocol`, and bring it to the author as a choice between options |
-| 4 | Log the answer in the author's own words |
-| 5 | If the plan must change, write the change request. The plan changes first, with a new version; briefs written against the old version are checked and reissued |
+| 4 | For a hard limit, the request names the session that will take the step, and the author gives the word there. You do not pass it on: a word passed on is a report, and no role acts on it. The role of that session tells you the author's words |
+| 5 | Log the answer in the author's own words |
+| 6 | If the plan must change, write the change request. The plan changes first, with a new version; briefs written against the old version are checked and reissued |
 
 ## 3. Delegations
 
