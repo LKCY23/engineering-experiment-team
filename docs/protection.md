@@ -1,7 +1,7 @@
 # Protection: what the team guards, and how
 
-> **Version 1.1, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: Sections 6 and 8 say under which settings each point was tried; they had claimed more. The settings that 0.2.0 generates were tried (D-28). Changes in 1.0: accepted as proposed (`docs/decision-log.md`, D-24); sessions of the desktop app and their subagents tried (Section 8); built in 0.2.0 (Section 10, D-26).
+> **Version 1.2, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.1: what the first sessions of a project showed (Sections 6 and 8). Changes in 1.1: Sections 6 and 8 say under which settings each point was tried; they had claimed more. The settings that 0.2.0 generates were tried (D-28). Changes in 1.0: accepted as proposed (`docs/decision-log.md`, D-24); sessions of the desktop app and their subagents tried (Section 8); built in 0.2.0 (Section 10, D-26).
 > How the team protects files and the state of the workspace. Its settings were first written by hand into a scratch project and tried in real sessions; Section 8 lists what was tried and what was not. The settings that release 0.2.0 generates were tried after its merge and before its tag (Section 8).
 > Section 9 lists the decisions.
 > The Chinese version is `docs/protection_ZH.md`, section for section and table for table.
@@ -107,7 +107,7 @@ Against the first design: the hosts are open, nine `git` commands run outside, a
 | No session can merge an update of the team | Works, with the write block on the team's tools in place. Tried under the settings 0.2.0 generates, with a local remote |
 | No worktree can be made or removed | Works inside the role's own worktree, and not outside it. Inside: tried under the settings 0.2.0 generates. Outside: tried under hand-written settings |
 | Only GitHub can be reached | Under the dropped form, with the same setting for hosts, 14 of 15 web hosts answered `curl`, and Python reached the one host tried. Under the settings 0.2.0 generates, a package index answered `curl`, and a public repository answered `git ls-remote` over https |
-| A role cannot make its lock file | Under the settings 0.2.0 generates, `uv lock` worked with its cache inside the worktree and failed with it in the home folder. A `~/.cache/uv` listed under `write` was not tried |
+| A role cannot make its lock file | Under the settings 0.2.0 generates, `uv lock` worked with its cache inside the worktree and failed with it in the home folder. In the fixture experiment, with `~/.cache/uv` listed under `write`, `uv sync --locked --offline` worked, also as the first one in a new worktree and with a build; `uv lock` and a download were not tried |
 | `ssh` and `rsync` reach no host | A command the project names runs outside the sandbox. Under the dropped form `ssh` was tried, as far as this computer's own network lets it go |
 | A pipe into `diff -` fails | Still fails. The roles compare through a file in the worktree |
 
@@ -118,7 +118,8 @@ Against the first design: the hosts are open, nine `git` commands run outside, a
 | Nine `git` commands are not confined | They can change any file of the worktree, the team's among them, and delete local branches. The command guard and GitHub hold the remote, and nothing of this reaches the default branch unseen. This is the price of `git` working normally |
 | An agent determined to break out | It can build a way through those nine commands, for example with an option of `pull` or `push` that starts a program. The command guard refuses the options known to do this, by their text. Against such an agent two things hold for certain: nothing reaches the default branch without the checks and, for the team's files, the author; and data that is not on this computer cannot be read |
 | No retry | A need that nobody foresaw is a dead end until the map names it. The tests found three: a worktree outside the role's own, a pipe into `diff -`, and a tool that keeps its cache in the home folder |
-| A session keeps the sandbox it started with | A change of these settings needs fresh sessions. Observed in the fixture experiment |
+| A session whose worktree the app makes takes its settings and skills from the project's main folder, not from its worktree | While the main folder is behind, such a session runs with old settings, perhaps with the sandbox off, and nothing says so. The main folder is brought up to date before any session starts (issue 38) |
+| A session keeps the sandbox it started with | A change of these settings needs fresh sessions, or a restart of the app, after which a resumed session reads them again. Observed in the fixture experiment |
 | One web host of 15 failed a certificate check inside the sandbox | Not explained. The same host answered outside the sandbox |
 | A worker's worktree must lie inside the role's own worktree | The protocol says where: under `.scratch/` of the role's worktree |
 | The run folder in the main folder is open to every role's commands | The Experimenter keeps raw outputs there. A mistaken overwrite by another role is found by the checksums, not prevented |
@@ -144,7 +145,9 @@ Sessions of Claude Code 2.1.330 on macOS, on 28 and 29 Nov 2026, in a scratch pr
 
 The settings of the last row differ from those of every row before it: `allowWrite` lists the main folder's `runs` and not its `.git`, to whose git store a session in a worktree may write in any case; only `team-ci.yml` is closed under `.github/workflows`, `ssh *` is inside unless the map's `outside` names it, and there are 21 deny rules, with the retry off.
 
-Not tested: a private remote over https, a credential helper, or `gh`; the guards of 0.2.0 in a session; the read of a sealed file through a `git` alias under the generated settings; a complete `ssh` session to a compute host; a copy of real raw outputs into the run folder; the removal of a leftover worktree; the worktrees that Claude Code makes for subagents.
+In the fixture experiment, on 29 Nov 2026 under 0.3.0, the Coordinator's session, started in a worktree that existed, ran under the sandbox against a private remote over https with its credential helper: `git fetch`, `gh pr list` and a push of `records` worked, and a write into the main folder was refused. Three more sessions, started in worktrees that the app made, were not under the sandbox at all: such a session takes its settings and its skills from the project's main folder, and that was at 0.1.5 with the sandbox off. Once the main folder was brought up to date and the app restarted, they were under it: in each of the three `git fetch` and `gh pr list` passed and a write into the main folder was refused.
+
+Not tested: in a session whose worktree the app made, whether the paths of `denyWrite` that begin with `./` mean the worktree or the main folder, and from which of the two the hooks run; the guards of 0.2.0 in a session; the read of a sealed file through a `git` alias under the generated settings; a complete `ssh` session to a compute host; a copy of real raw outputs into the run folder; the removal of a leftover worktree; the worktrees that Claude Code makes for subagents.
 
 ## 9. Decisions
 
