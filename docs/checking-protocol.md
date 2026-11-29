@@ -1,7 +1,7 @@
 # Checking protocol
 
-> **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
+> **Version 1.2, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.1: the inner check lists the commands its worker ran (Section 3, D-35). Changes in 1.1: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
 > This file is the full text of the protocol. `docs/DESIGN.md` summarises it in its Section 5.8 and points here. It replaces decision 14 of the design.
 > Section 9 lists what was settled. Section 10 gives the sources it rests on.
 > The Chinese version is `docs/checking-protocol_ZH.md`, section for section and table for table.
@@ -55,7 +55,7 @@ It has one use in this protocol: the inner check.
 | What is it given? | The brief, the work, and the evidence: each command as run, with its output |
 | What may it do? | Read the whole repository and run things. It does not edit the work |
 | How does it get what it lacks? | It asks. Its questions come back with its findings; the session answers once, in writing |
-| What does it hand back? | Findings, each with evidence, and its questions. They are filed as `inner-<n>.md` |
+| What does it hand back? | The commands it ran and the calls that were refused to it; findings, each with evidence; and its questions. They are filed as `inner-<n>.md` |
 | What happens to its findings? | The session fixes each one, or lists it as open in its report. None is dropped: the Reviewer reads the file |
 
 A role's session may still start workers for parallel pieces of its work, as the design allows. That is outside this protocol.

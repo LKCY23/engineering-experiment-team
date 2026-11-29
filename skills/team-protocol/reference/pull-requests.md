@@ -81,7 +81,7 @@ Requests:        TR-3, drafted, for your approval
 Asked of you:    approve the task list of stage 1
 ```
 
-A records pull request merges by itself, unless it changes the delegations file; then it is reserved, and the author merges it.
+A records pull request merges by itself, unless it changes the delegations file or sets a stage note to accepted; then it is reserved, and the author merges it.
 
 ## 3. The body of a deployment pull request
 
@@ -97,3 +97,18 @@ status:          no difference
 ```
 
 A deployment is always reserved: the author merges it.
+
+## 4. What is reserved
+
+A pull request that changes a path of one of six classes is reserved: CI gives it the label `needs-author`, and only the author merges it.
+
+| Class | The pull request changes... |
+|---|---|
+| R1. The team's rules and guards | Role files, skills, hooks and settings; the CI workflows; the project map; the delegations file; the model policy; `CLAUDE.md`; any other guard the project names. Every deployment |
+| R2. The plan and the claims | The research plan, and the documents that state the claims |
+| R3. Frozen items | Frozen configurations and seeds. While the plan's frozen period lasts, also all code and configurations |
+| R4. Held-out data | The sealed data, the code that guards it, and results computed on it |
+| R5. What comes in from outside | Data files and their checksums; new packages in the environment lock |
+| R6. What enters the paper | The manuscript |
+
+The project map lists the paths of each class under `reserved`. A class whose list is empty covers nothing in this project yet. If your task will produce what a class is for, and the map has no path for it, tell the Coordinator before you start: the author adds the path, and until then the pull request would merge by itself.

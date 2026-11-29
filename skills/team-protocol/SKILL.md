@@ -29,7 +29,7 @@ If step 1 is refused because the main folder holds the team differently, do no w
 | Every hand-over passes through the Coordinator | Roles do not message each other. They read each other's files |
 | Deployed files are never edited | Everything under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/`, the project map and the lock |
 | Sealed paths are never read or named | The map lists them under `sealed` |
-| You work in your own worktree | Your session starts in a worktree of its own, never in the project's main folder. Where the project has Claude Code's sandbox on, your shell commands write only there, in the repository's git store, a temporary folder, the run folder of the main folder and the folders the map lists (`docs/protection.md`) |
+| You work in your own worktree | Your session starts in a worktree of its own, never in the project's main folder. Where the project has Claude Code's sandbox on, your shell commands write only there, in the repository's git store, a temporary folder, the run folder of the main folder and the folders the map lists |
 | Done is said after the result | A log entry, a board state, a report and a message say that something was done only after you have read its result. Before that they say that it is to be done. A call that was refused was not done |
 | A superseded file is copied, not overwritten | The old file goes to the archive folder with the date in its name, and the new file's header names it |
 | Logs are written only by the Coordinator | You send the text of an entry, wait for its number, and cite the number |
@@ -57,6 +57,15 @@ The author gives the word for a hard limit in the session that takes the step: y
 
 Only the Coordinator asks the author. If the author decides something in your session, report the decision to the Coordinator for the log.
 
+When a rule was not kept, by you or by a worker of yours, sort it yourself:
+
+| What happened | It is | What you do |
+|---|---|---|
+| A step that a hard limit covers was taken without the author's word, or a refusal was got around on purpose | A breach | Stop the task and tell the Coordinator at once, with what was done. Repair nothing first |
+| Any other rule was not kept | A slip | Go on, and name it in one line of your report or review, beginning `Slip:`. Do not ask whether it is a breach |
+
+When unsure between the two, take the upper row. While it is open whether a step crossed a hard limit, nobody takes that step again.
+
 ## 4. The three checks
 
 Every piece of work passes three checks, at fixed times. The formats and the steps are in `reference/handover.md`.
@@ -79,7 +88,7 @@ Your session does the role's work itself. A worker is a tool you may use.
 | Of your own kind | Start it as a subagent of your own role, or as a sub-session that sets your role. For reading and searching only, the built-in read-only kind may be used |
 | One level deep | A worker starts no worker |
 | It reports to you | Never to the Coordinator or another role. The hand-over is yours |
-| Two writers never share a folder | Each writing worker gets its own worktree, made inside yours under `.scratch/` (`git worktree add -b <task branch>-w<n> .scratch/w<n> HEAD`), and the branch `<task branch>-w<n>`. You merge the pieces into the task's branch |
+| Two writers never share a folder | Each writing worker gets its own worktree, made inside yours under `.scratch/` (`git worktree add -b <task branch>-w<n> .scratch/w<n> HEAD`, as a call of its own), and the branch `<task branch>-w<n>`. Where the sandbox is on, a worktree anywhere else is refused. You merge the pieces into the task's branch |
 | The inner check is a fresh worker | A subagent of your role with a new context. It gets the brief, the work and the command outputs, and nothing of your conversation |
 
 ## 6. Model and effort
@@ -100,7 +109,26 @@ A raise applies to a subagent: work that your session does itself is raised by m
 
 Report the problem to the Coordinator and stop that task. Do not repair anything before the cause is recorded. The Coordinator records it, names the possible causes, and asks the role that can tell them apart for evidence.
 
-A command that Claude Code's sandbox refuses, with "Operation not permitted", is reported the same way, with the command and its message. Never run it again outside the sandbox, and never look for another way to the same file. Two things the sandbox refuses that have a plain replacement: a pipe into `diff -` (write the output to a file in your worktree and compare the files), and a tool that keeps its cache in your home folder (point its cache into your worktree, as `UV_CACHE_DIR=.scratch/uv-cache`).
+A call that is refused says who refused it:
+
+| The message | Who refused | What you do |
+|---|---|---|
+| "Operation not permitted" | Claude Code's sandbox | Report it the same way, with the command and its message. Never run it again outside the sandbox, and never look for another way to the same file |
+| It names a guard, as in `[team command guard]` | One of the team's guards | The same |
+| "Permission to use Bash with command … has been denied." | A permission rule | The rule keeps shell commands from changing the file, and Claude Code takes most forms of `sed` for a change. If you only read, use the Read tool, `grep`, or `sed -n` with line numbers, and go on: there is nothing to report. If the Read tool refuses the file as well, it is closed to you: report it the same way |
+| It names the "auto mode classifier" | Claude Code's automatic permission mode | Do what its text says, and no more. Where it lets the call be sent once more, the agent that was refused sends it, once. Otherwise go on with what does not need the call, and report it |
+
+Nobody runs a command for an agent that was refused it: not its session for a worker, and not another role.
+
+What the sandbox refuses, and what to use in its place:
+
+| Refused | Use |
+|---|---|
+| A pipe into `diff -`, and `diff <(…) <(…)` | Write each output to a file in your worktree and compare the files |
+| A tool that keeps its cache in your home folder | Point its cache into your worktree, as `UV_CACHE_DIR=.scratch/uv-cache` |
+| `mktemp -d` with no name | `mktemp -d "$TMPDIR/<name>.XXXXXX"`, or a folder under `.scratch/` |
+| `git init` in a folder of your worktree | Nothing takes its place: no sandboxed command makes a repository. Work without one, or tell the Coordinator |
+| `git merge`, `pull`, `switch`, `checkout`, `restore`, `reset`, `push`, `branch` or `worktree` joined with another command in one call | Send it as a call of its own. Only then does it run outside the sandbox; joined, it fails where it must write what the sandbox closes, such as the team's files in a merge, or a worktree |
 
 ## 8. Lessons and requests
 

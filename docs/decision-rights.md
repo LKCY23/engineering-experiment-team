@@ -1,7 +1,7 @@
 # Decision rights
 
-> **Version 1.2, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.1: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
+> **Version 1.3, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.2: what a breach is, and what a slip (Section 4, D-34). Changes in 1.2: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
 > This file is the full text. `docs/DESIGN.md` summarises it in its Section 3.3 and points here.
 > Section 9 lists what was settled.
 > The Chinese version is `docs/decision-rights_ZH.md`, section for section and table for table.
@@ -63,6 +63,8 @@ The author gives this word in the session that takes the step: typed there, or c
 | 2 | Money | Anything that is paid for, and compute beyond what the plan allots | It cannot be unspent |
 | 3 | The machine's boundary | Anything that leaves the machine or comes into it: a download, an upload, an outside service, a publication. Not covered: pushing to the project's own remote, named in the project map, and opening pull requests there, which are part of the task workflow | It cannot be recalled |
 | 4 | The team's own rules | This document, the delegations file, and the guards and settings that enforce them | Otherwise a delegation could widen itself |
+
+When a rule was not kept, the role sorts it itself. A breach is a step that one of these limits covers, taken without the author's word, or a refusal that was got around on purpose: the task stops, and the Coordinator brings it to the author at once. Anything else is a slip: the role names it in one line of its report or review and goes on, and no question goes to the author. When unsure, it is a breach. While it is open whether a step crossed a limit, nobody takes that step again.
 
 ## 5. Bringing a decision to the author
 

@@ -53,7 +53,7 @@ A role finds a fault in a team file, or a lesson would help every project. The t
 | 3 | Approve | Author | At the stage review. A fault that blocks work is brought to the author at once, as a decision request |
 | 4 | File | You | Open the issue from the approved request, and record its number |
 | 5 | Settle | The team repository | Takes it up as a change, or closes it with a reason |
-| 6 | Close in the project | You | At the next update of the team, from the release notes |
+| 6 | Close in the project | You | At the next update of the team, from the release notes. You read them with `gh release view <tag> --repo <team repository>`, and an issue that was closed without a change with `gh issue view <number> --repo <team repository>`. Nothing else is run on the team repository |
 
 Filing, for a request whose status is `approved`:
 

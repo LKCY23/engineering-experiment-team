@@ -55,7 +55,7 @@ Hand over:  at the end; a pull request, and report-1.md in this folder
 | `kind` | `code`, `runs`, `results`, `mathematics` or `card` |
 | `owner` | The role that does the work: `developer` for code, `experimenter` for runs, `analyst` for results, `mathematician` for mathematics, `librarian` for a card |
 | `may_write` | Path patterns, besides the role's own folders, that this task may change |
-| `Done when` | One condition for each line that begins with `- `, its command in backticks. A line indented under it without a dash continues that condition, such as the output it must print |
+| `Done when` | One condition for each line that begins with `- `, its command in backticks. A line indented under it without a dash continues that condition, such as the output it must print. No command of a condition deletes anything: one that needs an empty folder names a new folder under `.scratch/` |
 | `Hand over` | Names any earlier hand-over point. At such a point the pull request stays a draft |
 
 ## 2. The baton
@@ -100,6 +100,11 @@ ai-drafted: true
 
 S1-T3 · inner check · round 1
 
+Ran:
+  uv run pytest tests/loaders
+  python -m loaders.build --day 2026-01-05
+  refused: `cat data/test/day1.csv`: [team sealed guard] the command names data/test
+
 Findings:
 F1
 Statement: the tolerance 1e-6 is written in src/loaders/align.py
@@ -113,7 +118,7 @@ Answers:
 Q1 The test fixture calls it: tests/loaders/conftest.py:12.
 ```
 
-Write `Findings: none` or `Questions: none` when there are none.
+Under `Ran`, the worker lists every command it ran, in order, one to a line, and every call that was refused, with the word `refused` and the message. Write `Ran: nothing` when it only read. Write `Findings: none` or `Questions: none` when there are none.
 
 ## 5. The report
 
@@ -157,7 +162,7 @@ Models:      build opus/high · inner check opus/high
 | `Done when` | Every command of the brief, as run, with its output |
 | `Inner check` | Every finding of this round's inner check, as `fixed in <commit>` or `open: <why>`. None is dropped |
 | `Review <n-1>` | From round 2 on: every finding of the last review, as `fixed in <commit>`, `disputed: <evidence>`, or `answer: <fact>` |
-| `Models` | The model and effort of each piece of work, and the rule that raised it, if any |
+| `Models` | The model and effort of each piece of work, and the rule that raised it, if any, by its name: `E1` to `E5`. The learning report counts a raise from this field |
 
 ## 6. The review
 

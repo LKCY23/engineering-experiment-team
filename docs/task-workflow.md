@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.8, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.7: no role is set while the main folder and the worktree hold the team differently (Section 3, D-32). Changes in 1.7: `records` starts again from the default branch after each merge, and records pull requests are opened at the gates (D-29). Changes in 1.6: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24); the role markers are no longer removed at the close of a stage (D-27). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> **Version 1.9, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.8: merged work is recognized by its content (Section 12.6); a stage note is set to accepted by the Coordinator's command, and that pull request is reserved (Section 13.2); the Coordinator reads the team's releases and issues (Section 13.4); D-35. Changes in 1.8: no role is set while the main folder and the worktree hold the team differently (Section 3, D-32). Changes in 1.7: `records` starts again from the default branch after each merge, and records pull requests are opened at the gates (D-29). Changes in 1.6: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24); the role markers are no longer removed at the close of a stage (D-27). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -266,7 +266,7 @@ Two tests decide "ready":
 | 1 | **Find.** List the worktrees and mark each one as in use, merged or useless | A role, for its own workers, right after it merges a piece. The Coordinator, for all, after every task's merge and at the close of a stage | `git worktree list` in the main folder, and the app's storage view |
 | 2 | **Look inside.** See what the worktree holds that is not yet saved | The role whose worktree it is; the Coordinator for a leftover | The leave check of Section 12.6 |
 | 3 | **Save or discard.** Sort every leftover. What belongs to the four groups of Section 12.4 is committed and pushed, or copied to its place. The rest is disposable | The same | A worker's attempt that its role has given up is deleted by the role, which says so in its next report. A task's own commits are never lost: its pull request keeps them after the branch is deleted |
-| 4 | **Remove the worktree.** | For a subagent's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force. git refuses while anything is unsaved, which leads back to step 2. The environment, the caches and the scratch folder go with the worktree |
+| 4 | **Remove the worktree.** | For a subagent's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force, and as a call of its own where the sandbox is on. git refuses while anything is unsaved, which leads back to step 2. The environment, the caches and the scratch folder go with the worktree |
 | 5 | **Delete the branch.** | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. For a task merged by squash, git cannot see the merge, so the branch is deleted with `-D` only after the pull request's state is confirmed as "merged". The remote branch is deleted by the hosting service at the merge |
 | 6 | **Confirm.** | The Coordinator | `git worktree prune`, then `git worktree list` shows only worktrees in use |
 
@@ -313,6 +313,8 @@ Four groups, each with one place.
 | 6 | No open task of which this role is the holder |
 | 7 | The role's proposals for lessons have been sent to the Coordinator |
 
+After a squash merge git sees no merge, and the remote branch is gone. A branch, or a checkout with no branch such as the Reviewer's, then counts as merged when a commit that the default branch gained later holds every file it changed, exactly as it left it, whatever the branch is called.
+
 ### 12.7 When the procedure runs
 
 | Moment | Whose worktrees | Who starts it |
@@ -349,6 +351,8 @@ A pull request is reserved when merging it would put into the default branch a c
 | R6. What enters the paper | The manuscript | The checking protocol |
 
 R3 is kept as a list of paths too: the freeze is itself an R1 pull request that adds the code and configuration folders to `reserved`, and the end of the freeze removes them.
+
+A records pull request that sets a stage note to accepted is reserved as well, whatever the map lists. The Coordinator sets that one line with `check.py --accept-note`, which the check allows on `records` and nowhere else, and the author's merge is the acceptance.
 
 Not reserved, and so merged automatically: code and tests outside these paths, configurations before the freeze, run records and results of the development stages, mathematics items, method cards, the board and the logs. The author reads mathematics items and method cards when the manuscript uses them, which is R6.
 
@@ -387,7 +391,7 @@ In both modes the command guard refuses the following:
 | `gh api` calls and `gh repo edit` that change settings, protection, rulesets or collaborators | None |
 | `gh auth` commands | None |
 | Setting any of Claude Code's model or effort environment variables in a command | None |
-| Any `gh` command on the team repository | The Coordinator's `gh issue create` for an approved request (maintenance design, Section 3.5) |
+| Any `gh` command on the team repository | The Coordinator's `gh issue create` for an approved request, and its reading with `gh release view`, `gh release list` and `gh issue view` (maintenance design, Section 3.5) |
 | Pushes to the default branch, and force pushes | None |
 
 Switching from single to machine: an R1 pull request that changes `github_identity`, then `update`, which installs the CODEOWNERS block. The author adds the machine account as a collaborator and changes the protection (Section 13.6).

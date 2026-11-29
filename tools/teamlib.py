@@ -413,6 +413,15 @@ def checksum(path):
     return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def is_stage_note(pmap, path):
+    """Whether a path is the note of a stage: `<results>/<stage>/NOTE.md`."""
+    try:
+        results = pmap.path("results")
+    except TeamError:
+        return False
+    return path.startswith(results + "/") and path.endswith("/NOTE.md") and path.count("/") == results.count("/") + 2
+
+
 def is_the_plan(pmap, path):
     """Whether a path is the plan the map names, or a translation of it beside it (`<plan>_<language>.md`).
 

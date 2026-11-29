@@ -1,7 +1,7 @@
 # Maintaining the team repository
 
-> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since draft 0.2: T1 is decided as designed in Section 3, and T2 as recorded. No decision is open. Draft 0.2 had designed requests from projects in full.
+> **Version 1.1, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.0: the Coordinator reads the team's releases and issues (Section 3, D-35). Changes in 1.0, since draft 0.2: T1 is decided as designed in Section 3, and T2 as recorded. No decision is open. Draft 0.2 had designed requests from projects in full.
 > The complete design for decision 13 of `docs/DESIGN.md`: how the team repository itself is changed, tested, versioned and kept current. Nothing here is built yet.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/maintenance_ZH.md`, section for section and table for table.
@@ -108,7 +108,7 @@ It then writes the issue's number into the request file, sets its status to `fil
 
 | Held by | Rule |
 |---|---|
-| The command guard | Allows `gh issue create` on the team repository only for the Coordinator, only with `--request` naming a request whose status is `approved`, and only once per request. Refuses every other command on the team repository: comments, edits, closing, pushes and pull requests |
+| The command guard | Allows `gh issue create` on the team repository only for the Coordinator, only with `--request` naming a request whose status is `approved`, and only once per request. Lets the Coordinator read there, with `gh release view`, `gh release list` and `gh issue view`. Refuses every other command on the team repository: comments, edits, closing, pushes and pull requests |
 | `check.py --issue-body` | Prints only the issue part. As a simple screen, it refuses an issue part that names a path outside the team's files, or holds anything that looks like data: tables of numbers, run ids, file contents |
 | `team check` | Every request is in a valid status; every `filed` request has an issue number and an approval in the log; no two requests share an issue |
 
@@ -124,7 +124,7 @@ At each release the maintainer reviews every open issue: taken up, kept, or clos
 
 ### 3.7 How the project learns the outcome
 
-The project never reads the team repository. The outcome arrives with the next update of the team: the release notes list the issues that each release closed, with their outcome. At that update the Coordinator sets the status of each request to `released` or `declined`. A request that is still `filed` after an update is still open in the team repository.
+In the project only the Coordinator reads the team repository, and only its releases and issues. The outcome arrives with the next update of the team: the release notes list the issues that each release closed, with their outcome. At that update the Coordinator sets the status of each request to `released` or `declined`. A request that is still `filed` after an update is still open in the team repository.
 
 ### 3.8 Machine-account mode
 

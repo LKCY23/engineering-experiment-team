@@ -240,9 +240,19 @@ def requests_in_line(call):
     return found
 
 
+# What the Coordinator reads in the team repository, to close a request from the release that holds its change or
+# from the issue that was closed without one (docs/maintenance.md, Section 3.7). These commands change nothing.
+READS_OF_THE_TEAM = (("release", "view"), ("release", "list"), ("issue", "view"))
+
+
 def check_team_repository(call, words):
     refusal = ("the only thing done in the team repository is one issue for one approved request, opened by the "
-               "Coordinator with `check.py --request <id> --issue-body | gh issue create --repo <team repository> ...`")
+               "Coordinator with `check.py --request <id> --issue-body | gh issue create --repo <team repository> ...`; "
+               "the Coordinator also reads there, with `gh release view`, `gh release list` and `gh issue view`")
+    if os.path.basename(words[0]) == "gh" and tuple(words[1:3]) in READS_OF_THE_TEAM:
+        if call.role != "coordinator":
+            raise Refusal("only the Coordinator reads the team repository; " + refusal)
+        return
     if os.path.basename(words[0]) != "gh" or words[1:3] != ["issue", "create"]:
         raise Refusal("this command acts on the team repository; " + refusal)
     if call.role != "coordinator":
@@ -308,6 +318,18 @@ def check_merge(call, words):
     if touched:
         raise Refusal("this pull request is reserved: it changes %s. The author merges it. Put it on the author's "
                       "list with its classes and the log entries it rests on" % "; ".join(touched[:8]))
+    notes = [name for name in files if teamlib.is_stage_note(reserved, name)]
+    if notes:
+        head = ask_gh(call, "pr", "view", *(named[:1] + ["--json", "headRefName", "--jq", ".headRefName"])).strip()
+        if head == "records":
+            raise Refusal("this pull request is reserved: it sets a stage note to accepted (%s), and the author's "
+                          "merge is the acceptance. Put it on the author's list" % ", ".join(notes[:3]))
+
+
+def check_accept_note(call):
+    if call.role != "coordinator":
+        raise Refusal("only the Coordinator sets a stage note to accepted: at the close of a stage, on the branch "
+                      "`records`, once the log holds the author's acceptance")
 
 
 def check_gh(call, words):
@@ -493,6 +515,9 @@ def check(call, words, assignments):
     if arguments is not None:
         check_role_set(call, arguments)
         return
+    if any(os.path.basename(word) == "check.py" for word in words) and \
+            any(word == "--accept-note" or word.startswith("--accept-note=") for word in words):
+        check_accept_note(call)
     program = os.path.basename(words[0])
     if program == "gh":
         check_gh(call, words)

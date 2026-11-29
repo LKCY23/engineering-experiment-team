@@ -32,6 +32,8 @@ Evidence:   a file, a test or a run that a reader can open
 | 5 | Log the answer in the author's own words |
 | 6 | If the plan must change, write the change request. The plan changes first, with a new version; briefs written against the old version are checked and reissued |
 
+A role sorts a rule that was not kept by Section 3 of the skill `team-protocol`. A breach is a blocked task: record it as one, and bring it to the author at once, as a decision request that says what was done and what it may have touched. A slip is a line of a report or review that begins `Slip:`. It needs no entry and no question to the author. If the same slip comes a second time, propose a lesson for that role.
+
 ## 3. Delegations
 
 A delegation hands one kind of class 3 choice to you, or to a named role, inside stated bounds.
