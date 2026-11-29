@@ -296,6 +296,35 @@ def test_every_other_command_on_the_team_repository_is_refused(project, command)
     assert refused(bash(project, command), "team repository")
 
 
+READS = ["gh release view v0.6.0 --repo owner/team", "gh release list --repo owner/team --limit 5",
+         "gh issue view 31 --repo owner/team --json state,stateReason,comments", "gh issue view 31 -R owner/team"]
+
+
+@pytest.mark.parametrize("command", READS)
+def test_the_coordinator_reads_the_team_s_releases_and_issues(project, command):
+    """Issue 53: a request is closed in the project from the release notes, which the Coordinator has to read."""
+    request(project)
+    assert allowed(bash(project, command))
+
+
+@pytest.mark.parametrize("command", READS)
+def test_no_other_session_reads_the_team_repository(project, command):
+    request(project)
+    assert refused(bash(project, command, session="session-R"), "only the Coordinator reads the team repository")
+    assert refused(bash(project, command, session="the-authors-session"), "only the Coordinator reads")
+
+
+@pytest.mark.parametrize("command", [
+    "gh release create v9.9.9 --repo owner/team", "gh release delete v0.6.0 --repo owner/team --yes",
+    "gh release edit v0.6.0 --repo owner/team --notes x", "gh release download v0.6.0 --repo owner/team",
+    "gh issue view 31 --repo owner/team && gh issue close 31 --repo owner/team",
+    "gh issue reopen 31 --repo owner/team", "gh api repos/owner/team/releases",
+])
+def test_reading_is_all_the_coordinator_gains_on_the_team_repository(project, command):
+    request(project)
+    assert refused(bash(project, command), "team repository")
+
+
 def test_without_a_team_repository_in_the_map_the_rule_is_silent(project):
     project.set_map(team_repository="TODO")
     assert allowed(bash(project, "gh issue list --repo owner/team"))

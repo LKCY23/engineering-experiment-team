@@ -240,9 +240,19 @@ def requests_in_line(call):
     return found
 
 
+# What the Coordinator reads in the team repository, to close a request from the release that holds its change or
+# from the issue that was closed without one (docs/maintenance.md, Section 3.7). These commands change nothing.
+READS_OF_THE_TEAM = (("release", "view"), ("release", "list"), ("issue", "view"))
+
+
 def check_team_repository(call, words):
     refusal = ("the only thing done in the team repository is one issue for one approved request, opened by the "
-               "Coordinator with `check.py --request <id> --issue-body | gh issue create --repo <team repository> ...`")
+               "Coordinator with `check.py --request <id> --issue-body | gh issue create --repo <team repository> ...`; "
+               "the Coordinator also reads there, with `gh release view`, `gh release list` and `gh issue view`")
+    if os.path.basename(words[0]) == "gh" and tuple(words[1:3]) in READS_OF_THE_TEAM:
+        if call.role != "coordinator":
+            raise Refusal("only the Coordinator reads the team repository; " + refusal)
+        return
     if os.path.basename(words[0]) != "gh" or words[1:3] != ["issue", "create"]:
         raise Refusal("this command acts on the team repository; " + refusal)
     if call.role != "coordinator":
