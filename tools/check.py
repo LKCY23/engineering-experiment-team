@@ -1187,8 +1187,8 @@ def command_accept_note(project, stage):
 
     The note is the Analyst's, and its task is closed when the author accepts it, so no role could change the
     line. The Coordinator runs this once the log holds the author's acceptance. The tool cannot read that; it
-    confirms what it can: the branch, that the note and its audit are those of the default branch, and that the
-    audit has passed. The pull request that carries the change is reserved, so the author's merge is the acceptance.
+    confirms what it can: the branch, that the note and its audit are those of the default branch, that the
+    audit has passed, and that the note has not changed since. The pull request that carries the change is reserved, so the author's merge is the acceptance.
     """
     pmap = project.pmap
     name = "%s/%s/NOTE.md" % (pmap.path("results"), stage.strip("/"))
@@ -1218,6 +1218,14 @@ def command_accept_note(project, stage):
     changed = accepted_text(now)
     if changed is None:
         raise teamlib.TeamError("%s has the status %r: only a note that is `submitted` is set to accepted" % (name, status))
+
+    def last_change(path):
+        return teamlib.git(project.root, "log", "-1", "--format=%H", default, "--", path, check=False)
+
+    if not last_change(audit_name) or not teamlib.git_ok(project.root, "merge-base", "--is-ancestor",
+                                                         last_change(name), last_change(audit_name)):
+        raise teamlib.TeamError("%s changed on %s after its audit, so the audit has not seen this note. "
+                                "The Reviewer audits it again first" % (name, default))
     path.write_bytes(changed.encode("utf-8"))
     sys.stdout.write("%s: status accepted. Nothing else is changed.\n"
                      "Commit it on `records`, with the log entry that holds the author's acceptance in the author's words.\n"
@@ -1288,7 +1296,7 @@ def merged_by_content(project, commit):
     The branch of a deployment or of a change of the map names no task, and a Reviewer's checkout has no
     branch at all; after the squash merge GitHub deletes the remote branch, and nothing links the two.
     The work counts as merged when a commit that the default branch gained after the history left it
-    holds every file the history changed, exactly as the history left it.
+    holds every file the history changed, exactly as the history left it: its content, and its mode.
     """
     default = project.pmap.default_ref()
     base = teamlib.git(project.root, "merge-base", commit, default, check=False)
@@ -1300,7 +1308,7 @@ def merged_by_content(project, commit):
 
     def blobs(ref):
         listed = teamlib.git(project.root, "ls-tree", "-r", "-z", ref, "--", *names, check=False) or ""
-        return {entry.split("\t", 1)[1]: entry.split()[2] for entry in listed.split("\0") if "\t" in entry}
+        return {entry.split("\t", 1)[1]: entry.split("\t", 1)[0] for entry in listed.split("\0") if "\t" in entry}
 
     ours = blobs(commit)
     later = teamlib.git(project.root, "rev-list", "--first-parent", base + ".." + default, "--", *names, check=False) or ""

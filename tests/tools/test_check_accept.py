@@ -10,8 +10,11 @@ NOTE = "results/stage-1/NOTE.md"
 AUDIT = "results/stage-1/AUDIT.md"
 
 
-def on_main(project, path, old, new):
+def on_main(project, path, old, new, audited=False):
+    """Change a file on the default branch; with `audited`, the audit is written again in the same commit."""
     project.write(path, project.read(path).replace(old, new))
+    if audited:
+        project.write(AUDIT, project.read(AUDIT) + "\nAudited again.\n")
     project.commit("the default branch: %s" % path)
     project.git("push", "-q", "origin", "main")
 
@@ -20,7 +23,7 @@ def on_main(project, path, old, new):
 def closing(tmp_path):
     """A sound project whose note of stage 1 is `submitted`, its audit passed, and the Coordinator's worktree."""
     project = _sound.build(Project(tmp_path))
-    on_main(project, NOTE, "status: accepted", "status: submitted")
+    on_main(project, NOTE, "status: accepted", "status: submitted", audited=True)
     project.tree = project.worktree("records", "records")
     return project
 
@@ -42,7 +45,8 @@ def test_the_note_is_set_to_accepted_and_nothing_else_changes(closing):
 def test_a_note_with_other_line_ends_keeps_them(closing):
     path = closing.root / NOTE
     path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
-    closing.git("-c", "core.autocrlf=false", "commit", "-q", "-am", "the note with other line ends")
+    closing.write(AUDIT, closing.read(AUDIT) + "\nAudited once more.\n")
+    closing.git("-c", "core.autocrlf=false", "commit", "-q", "-am", "the note with other line ends, and its audit")
     closing.git("push", "-q", "origin", "main")
     closing.git("merge", "-q", "origin/main", cwd=closing.tree)
     before = (closing.tree / NOTE).read_bytes()
@@ -99,6 +103,15 @@ def test_it_is_refused_where_the_default_branch_has_a_newer_note(closing):
     on_main(closing, NOTE, "it does, on this instance", "it does, on these instances")
     code, _, error = accept(closing)
     assert code == 2 and "merge the default branch first" in error
+
+
+def test_it_is_refused_where_the_note_changed_after_its_audit(closing):
+    """From the automated review of pull request 59: a passed audit says nothing of a note that changed after it."""
+    on_main(closing, NOTE, "it does, on this instance", "it does, on every instance")
+    closing.git("merge", "-q", "origin/main", cwd=closing.tree)
+    code, _, error = accept(closing)
+    assert code == 2 and "changed on origin/main after its audit" in error
+    assert closing.git("status", "--porcelain", cwd=closing.tree) == ""
 
 
 @pytest.mark.parametrize("status", ["draft", "checked", "superseded"])

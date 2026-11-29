@@ -157,6 +157,22 @@ def test_leave_4_a_merged_branch_stays_merged_when_its_files_change_again(projec
     assert leave(project, tree, "--lessons-sent")[0] == 0
 
 
+def test_leave_4_the_same_content_with_another_mode_is_not_the_same_work(project):
+    """From the automated review of pull request 59: a mode that only this branch holds would be lost."""
+    tree = pushed(project)
+    other = project.worktree("map-change", "team-update")
+    project.write("docs/run.sh", "echo run\n", other)
+    (other / "docs/run.sh").chmod(0o755)
+    project.commit("Team: a script that runs", other)
+    project.git("worktree", "remove", str(other))
+    project.write("docs/run.sh", "echo run\n")
+    project.commit("Team: the script, not executable")
+    project.git("push", "-q", "origin", "main")
+    project.git("fetch", "-q", "origin", cwd=tree)
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 4)
+
+
 def test_leave_4_a_branch_that_names_no_task_and_was_merged_only_in_part_is_not_merged(project):
     tree = pushed(project)
     other = project.worktree("map-change", "team-update")
