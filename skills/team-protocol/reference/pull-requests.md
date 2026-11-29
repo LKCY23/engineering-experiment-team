@@ -53,7 +53,15 @@ git push origin HEAD:s1/t3-loaders
 
 The owner, at the start of the next round: `git pull --ff-only origin s1/t3-loaders`.
 
-The Coordinator, once, in its own worktree: `git fetch origin`, then `git switch -c records --no-track origin/records` where the remote has the branch `records`, and `git switch -c records --no-track origin/main` where it has not yet. It pushes with `git push origin records`, and starts each later session with `git pull --ff-only origin records`.
+The Coordinator, once, in its own worktree: `git fetch origin`, then `git switch -c records --no-track origin/records` where the remote has the branch `records`, and `git switch -c records --no-track origin/main` where it has not yet. It pushes with `git push origin records`.
+
+GitHub deletes `records` when a records pull request merges, and the squash leaves no link that git could see. So `records` starts again from the default branch after each merge. The Coordinator runs this at the start of each session, before it opens a records pull request, and before a push:
+
+```
+git fetch --prune origin && python3 .claude/team/check.py --records
+```
+
+It changes nothing. It says that the branch goes on as it is, or prints the commands that start it again: run them one at a time, as they are printed, and stop at the first that fails. It refuses when someone else changed a record; then change nothing, and tell the author. Never merge the default branch into `records` once a records pull request has merged, and never force a push. While a merge or a replay is unfinished, the check tool fails and the guard refuses a push; join a check and what depends on it with `&&`, never with `;`.
 
 The default branch and the tasks folder in these lines are examples; take the real ones from the project map.
 
@@ -62,7 +70,7 @@ The default branch and the tasks folder in these lines are examples; take the re
 ```
 ## Records · stage 1 · task list for approval
 
-Occasion:        task list for approval | plan change | close of the stage
+Occasion:        task list for approval | plan change | close of the stage | a lesson or a delegation takes effect
 Log entries:     D-301 to D-309
 Board:           tasks added S1-T1 to S1-T6
 Change requests: none

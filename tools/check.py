@@ -8,6 +8,7 @@
     check.py --reserved-gate                 the reserved-gate job of CI
     check.py --leave [--lessons-sent]        the leave check before a worktree is closed
     check.py --launch <task id>              find and confirm the commit a run is launched at
+    check.py --records                       how the branch `records` starts again once its pull request has merged
     check.py --reserved-merges <stage>       the stage's merges that touched a reserved path
     check.py --lessons <role>                print the lessons in effect for a role
     check.py --learning-report [--stage N]   the measures of learning, and the stage by role and kind of work
@@ -1301,6 +1302,108 @@ def command_launch(project, task_id):
 
 
 # ---------------------------------------------------------------------------
+# the branch `records`, which starts again from the default branch once its pull request has merged
+
+
+def merged_records(project, base):
+    """The newest commit on the default branch, since `records` left it, that a records pull request made; or None."""
+    listed = teamlib.git(project.root, "log", "--first-parent", "--format=%H %s", base + ".." + project.pmap.default_ref())
+    for line in listed.split("\n"):
+        commit, _, subject = line.partition(" ")
+        if subject.startswith("Records: "):
+            return commit
+    return None
+
+
+def carried_by(project, base, merged):
+    """The commit of `records` whose records the merged pull request carried, and the files in which the nearest differs.
+
+    A squash merge leaves no link between the two, so they are compared by content: the files that `records`
+    has changed since it left the default branch, and those that the merge changed.
+    """
+    names = set(teamlib.git(project.root, "diff", "--name-only", base, "HEAD").split("\n"))
+    names |= set(teamlib.git(project.root, "diff", "--name-only", merged + "^", merged).split("\n"))
+    names = sorted(name for name in names if name)
+    nearest = None
+    for commit in teamlib.git(project.root, "rev-list", "--first-parent", base + "..HEAD").split("\n"):
+        if not commit:
+            continue
+        differ = [name for name in teamlib.git(project.root, "diff", "--name-only", commit, merged, "--", *names).split("\n") if name]
+        if not differ:
+            return commit, []
+        if nearest is None or len(differ) < len(nearest):
+            nearest = differ
+    return None, nearest or names
+
+
+def to_replay(project, carried):
+    """The commits of `records` after the one that was carried, oldest first, without its merges of the default branch."""
+    replay = []
+    for commit in teamlib.git(project.root, "rev-list", "--reverse", "--first-parent", carried + "..HEAD").split("\n"):
+        if not commit:
+            continue
+        if len(teamlib.git(project.root, "rev-list", "--parents", "-n", "1", commit).split()) > 2:
+            if teamlib.git(project.root, "diff-tree", "--cc", "--no-commit-id", "--name-only", commit):
+                raise teamlib.TeamError("the merge %s on `records` holds changes of its own, which a replay would lose. "
+                                        "Change nothing, and tell the author" % commit[:12])
+            continue
+        replay.append(commit)
+    return replay
+
+
+def command_records(project):
+    """Say whether `records` starts again from the default branch, and print the commands. It changes nothing itself.
+
+    Records pull requests merge by squash, so git cannot see that the default branch holds what `records`
+    sent, and a merge of the default branch conflicts as soon as `records` has a newer commit (issue 25).
+    """
+    remote, default = project.pmap.remote, project.pmap.default_ref()
+    if teamlib.git(project.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False) != "records":
+        raise teamlib.TeamError("--records is run on the branch `records`, in the Coordinator's own worktree")
+    if teamlib.git(project.root, "status", "--porcelain", "--untracked-files=no"):
+        raise teamlib.TeamError("this worktree holds changes that are not committed. Commit them first")
+    base = branch_point(project)
+    if not base:
+        raise teamlib.TeamError("`records` and %s share no commit" % default)
+    merged = merged_records(project, base)
+    old = teamlib.git(project.root, "rev-parse", "HEAD")
+    if merged is None:
+        lines = ["No records pull request has merged since `records` left %s, so it goes on as it is." % default]
+        if base != teamlib.git(project.root, "rev-parse", default):
+            lines += ["The default branch has moved. To bring it in:", "  git merge --no-edit %s" % default]
+        sys.stdout.write("\n".join(lines) + "\n")
+        return 0
+    carried, differ = carried_by(project, base, merged)
+    if carried is None:
+        raise teamlib.TeamError("%s changed %s and no commit of `records` holds the same. Someone else changed a record, or a "
+                                "pull request came from elsewhere. Change nothing, and tell the author"
+                                % (merged[:12], ", ".join(differ[:8])))
+    replay = to_replay(project, carried)
+    there = remote + "/records"
+    lines = ["`records` starts again from %s." % default,
+             "Merged:    %s  %s" % (merged[:12], teamlib.git(project.root, "log", "-1", "--format=%s", merged)),
+             "It holds:  %s, the same records, file by file" % carried[:12],
+             "Replayed:  %s" % (", ".join(commit[:12] for commit in replay) or "nothing; no commit is newer"),
+             "Way back:  git switch -C records %s" % old[:12],
+             "Run one at a time, and stop at the first that fails. If the replay conflicts: `git cherry-pick --abort`, then",
+             "the way back, and tell the author.",
+             "  git switch -C records --no-track %s" % default]
+    if replay:
+        lines.append("  git cherry-pick " + " ".join(commit[:12] for commit in replay))
+    lines.append("  python3 .claude/team/check.py")
+    if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/remotes/" + there):
+        if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", there, old):
+            raise teamlib.TeamError("%s holds commits that this worktree does not have. Bring them in first: "
+                                    "git pull --ff-only %s records" % (there, remote))
+        lines.append("  git push %s --delete records    # %s still has the old branch, whose commits are all here. Only when no"
+                     % (remote, remote))
+        lines.append("                                  # records pull request is open: deleting the branch closes it")
+    lines.append("  git push %s records" % remote)
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # the stages, as the default branch shows them
 
 
@@ -1661,6 +1764,8 @@ def parser():
     parse.add_argument("--leave", action="store_true", help="the leave check before a worktree is closed")
     parse.add_argument("--lessons-sent", action="store_true", help="with --leave: the proposals for lessons are sent")
     parse.add_argument("--launch", metavar="ID", help="find and confirm the commit a run is launched at")
+    parse.add_argument("--records", action="store_true",
+                       help="on the branch `records`: how it starts again once a records pull request has merged")
     parse.add_argument("--reserved-merges", metavar="STAGE", type=int, help="the stage's merges that touched a reserved path")
     parse.add_argument("--lessons", metavar="ROLE", help="print the lessons in effect for a role")
     parse.add_argument("--learning-report", action="store_true", help="the measures of learning")
@@ -1691,6 +1796,12 @@ def main(arguments):
             return command_lessons(project, options.lessons)
         if options.request:
             return command_issue_body(project, options.request)
+        begun = teamlib.unfinished(project.root)
+        if begun:
+            raise teamlib.TeamError("a %s is unfinished in this worktree, so nothing is checked and nothing is pushed. "
+                                    "Finish it, or go back with `git %s --abort`" % (begun, begun))
+        if options.records:
+            return command_records(project)
         if options.reserved_gate:
             return command_reserved_gate(project)
         if options.ci:

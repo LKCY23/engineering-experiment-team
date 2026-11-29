@@ -627,3 +627,31 @@ Not taken:  tagging at once with the gap in the release notes; tagging with the 
             fixture experiment
 Evidence:   docs/protection.md, version 1.1, Section 8; the settings of the scratch worktrees
 ```
+
+```
+D-29 · 2026-11-29 · the branch `records`: started again after each merge, and merged at the gates · class 3 · decided by the author
+Trigger:    issue 25. W4 made `records` permanent and merged it whenever there were new records; W2 lets
+            only squash merges in, so git cannot see that the default branch holds what `records` sent,
+            and W8 deletes the branch on GitHub at each merge. A merge of the default branch into
+            `records` conflicted as soon as one commit was newer, `git pull --ff-only origin records`
+            failed, and once a check-and-push ran against a half-done merge. In the fixture experiment
+            19 of 32 merged pull requests were records, four of them for the states of one task, and each
+            moved the default branch under the tasks in work (issue 27; issue 20 is the same race with
+            any merge). The maintainer
+            reproduced the conflict and tried the ways out in throwaway repositories
+Decision:   by the author, to "Should I build step 1 for issue 25, or only option A?": "Build step 1".
+            `records` starts again from the default branch after each merge, and what is newer is
+            replayed; `check.py --records` verifies and prints the commands. A records pull request is
+            opened at a gate, or when a lesson or a delegation must take effect; a plan change is a
+            gate. No check runs and no role pushes while a merge or a replay is unfinished. A worktree
+            that exists when a project turns the sandbox on merges the default branch before its next
+            session starts. This changes W4
+Not taken:  merging with the side of `records` (`-X ours`): it silently drops what someone else changed.
+            Merge commits for records: the setting is for the whole repository (W2). A branch for each
+            pull request: the same replay, with the name `records` built into the guards, the checks and
+            CI. One file for each entry and no hand-written board, without a restart: it merged cleanly,
+            and it changes the form of the records. Generating the board is left for after the fixture's
+            stage 2, and is not decided
+Evidence:   tests/tools/test_check_records.py; tests/deploy/test_real_install.py, two records pull
+            requests in a row; not tried in a session under the sandbox (docs/dependencies.md, entry 54)
+```
