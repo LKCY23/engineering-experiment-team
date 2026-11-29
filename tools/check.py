@@ -489,6 +489,29 @@ def check_logs_and_archive(project, report):
             report.fail(4, "%s was changed in the archive" % name)
 
 
+def accepted_text(text):
+    """A record's text with the status `submitted` of its header set to `accepted`, and nothing else changed.
+
+    None where the header does not hold the line `status: submitted` exactly once.
+    """
+    if not text.startswith("---\n") or "\n---\n" not in text[4:]:
+        return None
+    end = text.index("\n---\n", 4)
+    lines = text[:end].split("\n")
+    places = [index for index, line in enumerate(lines) if re.fullmatch(r"status:[ \t]*submitted[ \t]*", line)]
+    if len(places) != 1:
+        return None
+    lines[places[0]] = "status: accepted"
+    return "\n".join(lines) + text[end:]
+
+
+def only_accepted(project, name):
+    """Whether a stage note differs from the one the default branch holds in one word: its status, now `accepted`."""
+    before = teamlib.show(project.root, branch_point(project) or project.pmap.default_ref(), name)
+    path = project.root / name
+    return before is not None and path.is_file() and read(path) == accepted_text(before)
+
+
 def allowed_for_task(project, this):
     brief = this.brief()
     owner = brief.get("owner")
@@ -522,6 +545,8 @@ def check_changed_files(project, report):
                 continue  # the plan: a change the author decided, applied by the Coordinator; its pull request is reserved
             if archive and name.startswith(archive) and name not in archived:
                 continue  # a new copy of what the change supersedes; check 4 holds what the archive already has
+            if teamlib.is_stage_note(pmap, name) and only_accepted(project, name):
+                continue  # the author accepted the note: its status alone, set by `--accept-note`; the pull request is reserved
             report.fail(5, "%s is not one of the Coordinator's records, and this is the branch `records`" % name)
     else:
         report.note("check 5: this checkout is neither a task's branch nor `records`, so no brief limits its files")
@@ -1127,6 +1152,10 @@ def command_reserved_gate(project):
     for name in changed_files(project):
         for group in reserved.reserved_classes(name):
             found.setdefault(group, []).append(name)
+        # On `records` a stage note changes in one way only: `--accept-note` sets it to accepted (check 5).
+        # The author's merge of that pull request is the acceptance.
+        if current_branch(project) == "records" and teamlib.is_stage_note(reserved, name):
+            found.setdefault("The acceptance of a stage note", []).append(name)
     if found:
         lines = ["**Reserved: the author merges this pull request.**", "",
                  "It changes paths that are the author's to decide (task workflow, Section 13.2):", ""]
@@ -1141,6 +1170,52 @@ def command_reserved_gate(project):
     if output:
         with open(output, "a", encoding="utf-8") as handle:
             handle.write("reserved=%s\n" % ("true" if found else "false"))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# --accept-note: the one word that the close of a stage changes in a stage note
+# (skills/team-protocol/reference/stage-close.md, Section 3)
+
+
+def command_accept_note(project, stage):
+    """Set the status of a stage's note to `accepted`: that one line, on the branch `records`.
+
+    The note is the Analyst's, and its task is closed when the author accepts it, so no role could change the
+    line. The Coordinator runs this once the log holds the author's acceptance. The tool cannot read that; it
+    confirms what it can: the branch, that the note and its audit are those of the default branch, and that the
+    audit has passed. The pull request that carries the change is reserved, so the author's merge is the acceptance.
+    """
+    pmap = project.pmap
+    name = "%s/%s/NOTE.md" % (pmap.path("results"), stage.strip("/"))
+    audit_name = name[:-len("NOTE.md")] + "AUDIT.md"
+    default = pmap.default_ref()
+    branch = teamlib.git(project.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    if branch != "records":
+        raise teamlib.TeamError("a stage note is set to accepted on the branch `records`, in the Coordinator's worktree; "
+                                "this checkout is on %s" % (branch or "no branch"))
+    path = project.root / name
+    if not teamlib.is_stage_note(pmap, name) or not path.is_file():
+        raise teamlib.TeamError("there is no %s: name the stage by its folder under %s, as in `--accept-note stage-1`"
+                                % (name, pmap.path("results")))
+    now = read(path)
+    status = teamlib.split_record(now)[0].get("status")
+    if status == "accepted":
+        raise teamlib.TeamError("%s is accepted already" % name)
+    if teamlib.show(project.root, default, name) != now:
+        raise teamlib.TeamError("%s is not as %s holds it. The note is accepted as the default branch has it: merge "
+                                "the default branch first, and change nothing in the note" % (name, default))
+    audit = teamlib.show(project.root, default, audit_name)
+    if audit is None or teamlib.split_record(audit)[0].get("verdict") != "pass":
+        raise teamlib.TeamError("%s holds no %s with the verdict \"pass\": a note is accepted only after its audit "
+                                "has passed" % (default, audit_name))
+    changed = accepted_text(now)
+    if changed is None:
+        raise teamlib.TeamError("%s has the status %r: only a note that is `submitted` is set to accepted" % (name, status))
+    path.write_text(changed, encoding="utf-8")
+    sys.stdout.write("%s: status accepted. Nothing else is changed.\n"
+                     "Commit it on `records`, with the log entry that holds the author's acceptance in the author's words.\n"
+                     "The pull request that carries it is reserved: the author merges it.\n" % name)
     return 0
 
 
@@ -1821,6 +1896,8 @@ def parser():
     parse.add_argument("--launch", metavar="ID", help="find and confirm the commit a run is launched at")
     parse.add_argument("--records", action="store_true",
                        help="on the branch `records`: how it starts again once a records pull request has merged")
+    parse.add_argument("--accept-note", metavar="STAGE",
+                       help="on the branch `records`: set the note of a stage folder, such as stage-1, to accepted")
     parse.add_argument("--reserved-merges", metavar="STAGE", type=int, help="the stage's merges that touched a reserved path")
     parse.add_argument("--lessons", metavar="ROLE", help="print the lessons in effect for a role")
     parse.add_argument("--learning-report", action="store_true", help="the measures of learning")
@@ -1857,6 +1934,8 @@ def main(arguments):
                                     "Finish it, or go back with `git %s --abort`" % (begun, begun))
         if options.records:
             return command_records(project)
+        if options.accept_note:
+            return command_accept_note(project, options.accept_note)
         if options.reserved_gate:
             return command_reserved_gate(project)
         if options.ci:

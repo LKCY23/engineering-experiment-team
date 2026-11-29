@@ -169,6 +169,35 @@ def test_the_reserved_paths_are_read_from_the_default_branch_not_from_the_pull_r
     assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "R2")
 
 
+def test_a_records_pull_request_that_accepts_a_stage_note_is_reserved(project):
+    """Issue 55: the author's merge of that pull request is the acceptance of the note."""
+    project.fake_gh({"pr view 12 --json headRefName": "records\n",
+                     "pr view": "plan/decision-log.md\nresults/stage-1/NOTE.md\n"})
+    as_role(project, "coordinator", "records", session="session-C")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
+                   "reserved", "sets a stage note to accepted", "results/stage-1/NOTE.md", "the author's merge is the acceptance")
+
+
+def test_a_task_s_pull_request_that_changes_its_note_is_merged_as_before(project):
+    project.fake_gh({"pr view 12 --json headRefName": "s1/t4-results\n",
+                     "pr view": "results/stage-1/NOTE.md\nresults/stage-1/tables/a.csv\n"})
+    as_role(project, "coordinator", "records", session="session-C")
+    assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C"))
+
+
+ACCEPT = "python3 .claude/team/check.py --accept-note stage-1"
+
+
+def test_only_the_coordinator_sets_a_stage_note_to_accepted(project):
+    as_role(project, "coordinator", "records", session="session-C")
+    assert allowed(bash(project, ACCEPT, session="session-C"))
+    assert allowed(bash(project, ACCEPT.replace("--accept-note ", "--accept-note="), session="session-C"))
+    as_role(project, "analyst", "S1-T3", session="session-A")
+    for command in (ACCEPT, ACCEPT.replace("--accept-note ", "--accept-note="), "cd x && " + ACCEPT):
+        assert refused(bash(project, command, session="session-A"), "only the Coordinator sets a stage note to accepted")
+    assert refused(bash(project, ACCEPT, session="a-session-with-no-role"), "only the Coordinator")
+
+
 @pytest.mark.parametrize("command", ["gh pr merge 12", "gh pr merge 12 --squash", "gh pr merge 12 --auto",
                                      "gh pr merge 12 --auto --squash --admin", "gh pr merge 12 --auto --merge --squash",
                                      "gh pr merge 12 --auto --rebase"])
