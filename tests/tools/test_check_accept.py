@@ -39,6 +39,18 @@ def test_the_note_is_set_to_accepted_and_nothing_else_changes(closing):
     assert closing.git("status", "--porcelain", cwd=closing.tree).split() == ["M", NOTE]
 
 
+def test_a_note_with_other_line_ends_keeps_them(closing):
+    path = closing.root / NOTE
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    closing.git("-c", "core.autocrlf=false", "commit", "-q", "-am", "the note with other line ends")
+    closing.git("push", "-q", "origin", "main")
+    closing.git("merge", "-q", "origin/main", cwd=closing.tree)
+    before = (closing.tree / NOTE).read_bytes()
+    assert b"\r\n" in before and accept(closing)[0] == 0
+    after = (closing.tree / NOTE).read_bytes()
+    assert after == before.replace(b"status: submitted\r\n", b"status: accepted\r\n") and after != before
+
+
 def test_on_records_the_accepted_note_passes_the_checks_of_the_project(closing):
     accept(closing)
     closing.commit("Records: the note of stage 1 accepted", closing.tree)

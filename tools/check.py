@@ -494,15 +494,14 @@ def accepted_text(text):
 
     None where the header does not hold the line `status: submitted` exactly once.
     """
-    if not text.startswith("---\n") or "\n---\n" not in text[4:]:
+    header = re.match(r"---\r?\n(.*?\n)---\r?\n", text, re.S)
+    if not header:
         return None
-    end = text.index("\n---\n", 4)
-    lines = text[:end].split("\n")
-    places = [index for index, line in enumerate(lines) if re.fullmatch(r"status:[ \t]*submitted[ \t]*", line)]
+    places = list(re.finditer(r"^status:[ \t]*submitted[ \t]*(?=\r?$)", header.group(1), re.M))
     if len(places) != 1:
         return None
-    lines[places[0]] = "status: accepted"
-    return "\n".join(lines) + text[end:]
+    start, end = header.start(1) + places[0].start(), header.start(1) + places[0].end()
+    return text[:start] + "status: accepted" + text[end:]
 
 
 def only_accepted(project, name):
@@ -1153,12 +1152,13 @@ def command_reserved_gate(project):
         note = ("\nThe default branch has no project map yet, so the map of this pull request was read. "
                 "That is right only for the first deployment.\n")
     found = {}
+    # On `records` a stage note changes in one way only: `--accept-note` sets it to accepted (check 5).
+    # The author's merge of that pull request is the acceptance.
+    on_records = current_branch(project) == "records"
     for name in changed_files(project):
         for group in reserved.reserved_classes(name):
             found.setdefault(group, []).append(name)
-        # On `records` a stage note changes in one way only: `--accept-note` sets it to accepted (check 5).
-        # The author's merge of that pull request is the acceptance.
-        if current_branch(project) == "records" and teamlib.is_stage_note(reserved, name):
+        if on_records and teamlib.is_stage_note(reserved, name):
             found.setdefault("The acceptance of a stage note", []).append(name)
     if found:
         lines = ["**Reserved: the author merges this pull request.**", "",
@@ -1202,11 +1202,13 @@ def command_accept_note(project, stage):
     if not teamlib.is_stage_note(pmap, name) or not path.is_file():
         raise teamlib.TeamError("there is no %s: name the stage by its folder under %s, as in `--accept-note stage-1`"
                                 % (name, pmap.path("results")))
-    now = read(path)
+    raw = path.read_bytes()  # bytes, so that the line ends of the file stay as they are
+    now = raw.decode("utf-8")
     status = teamlib.split_record(now)[0].get("status")
     if status == "accepted":
         raise teamlib.TeamError("%s is accepted already" % name)
-    if teamlib.show(project.root, default, name) != now:
+    held = subprocess.run(["git", "-C", str(project.root), "show", default + ":" + name], capture_output=True)
+    if held.returncode != 0 or held.stdout != raw:
         raise teamlib.TeamError("%s is not as %s holds it. The note is accepted as the default branch has it: merge "
                                 "the default branch first, and change nothing in the note" % (name, default))
     audit = teamlib.show(project.root, default, audit_name)
@@ -1216,7 +1218,7 @@ def command_accept_note(project, stage):
     changed = accepted_text(now)
     if changed is None:
         raise teamlib.TeamError("%s has the status %r: only a note that is `submitted` is set to accepted" % (name, status))
-    path.write_text(changed, encoding="utf-8")
+    path.write_bytes(changed.encode("utf-8"))
     sys.stdout.write("%s: status accepted. Nothing else is changed.\n"
                      "Commit it on `records`, with the log entry that holds the author's acceptance in the author's words.\n"
                      "The pull request that carries it is reserved: the author merges it.\n" % name)
@@ -1294,7 +1296,7 @@ def merged_by_content(project, commit):
         return False
     names = [name for name in teamlib.git(project.root, "diff", "--name-only", "-z", base, commit).split("\0") if name]
     if not names:
-        return True
+        return False  # commits that change nothing in the end are still commits that nobody else holds
 
     def blobs(ref):
         listed = teamlib.git(project.root, "ls-tree", "-r", "-z", ref, "--", *names, check=False) or ""

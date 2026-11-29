@@ -172,6 +172,15 @@ def test_leave_4_a_branch_that_names_no_task_and_was_merged_only_in_part_is_not_
     assert "the branch team-update holds" in output
 
 
+def test_leave_2_commits_that_change_nothing_in_the_end_are_still_not_on_the_remote(project):
+    tree = pushed(project)
+    project.work("S1-T2", tree, text="VALUE = 6\n")
+    project.work("S1-T2", tree, text="VALUE = 2\n")
+    assert teamlib.git(tree, "diff", "--stat", "origin/s1/t2-work", "HEAD") == ""
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 2)
+
+
 def test_leave_3_a_stash(project):
     tree = pushed(project)
     project.write("src/model.py", "VALUE = 5\n", tree)
