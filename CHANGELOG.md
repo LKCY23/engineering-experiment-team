@@ -2,6 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.3.2, 29 Nov 2026
+
+A sealed file in the main folder (issue 39; D-31).
+
+- Fix: a sealed path inside the project is closed to reading in the main folder and in the other worktrees under `.claude/worktrees`, and not only in the session's own worktree. Until 0.3.1 a shell command in a worktree could read a sealed file that lay in the main folder, if it did not name the file in plain words, although `docs/protection.md` said otherwise. A project that seals nothing is not affected.
+- A project that seals something runs `update`, brings its main folder up to date, and starts fresh sessions: a session keeps the sandbox it started with.
+- The documents say what a try showed: a session whose worktree the app makes takes its settings and its hooks from the main folder, and the paths that begin with `./` mean its worktree (issue 38 stays open for what follows from it). The replay of `check.py --records` works inside the sandbox.
+
 ## 0.3.1, 29 Nov 2026
 
 Request TR-12 of the fixture experiment (issue 31; D-30).

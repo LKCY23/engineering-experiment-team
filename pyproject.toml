@@ -4,7 +4,7 @@
 #   uv run pytest    run the tests
 [project]
 name = "engineering-experiment-team"
-version = "0.3.1"  # equals the file VERSION; a test of tests/repo/ compares them (P1-1)
+version = "0.3.2"  # equals the file VERSION; a test of tests/repo/ compares them (P1-1)
 description = "A team of Claude Code agents for planning, building, running and checking engineering experiments"
 requires-python = ">=3.12"
 dependencies = []

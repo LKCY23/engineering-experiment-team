@@ -671,3 +671,19 @@ Not taken:  no header for the index: every other file a role writes has one. Fai
 Evidence:   tests/tools/test_check_project.py, the tests of the index; the check tool run, reading only,
             on the fixture experiment's own index: 11 of 11, with the note
 ```
+
+```
+D-31 · 2026-11-29 · issue 39 · class 2 · decided by the maintainer, under D-27; the author: "Yes, fix both"
+Trigger:    the try for issue 38. A session whose worktree the app made read the dummy secret of the main
+            folder: the settings closed `./secrets`, which means the session's own worktree. A file that
+            git ignores normally lies in the main folder. docs/protection.md claimed that the sandbox
+            refuses such reads; every earlier try had the file in the session's own worktree
+Decision:   by the maintainer. A sealed path inside the project is written three times, for the sandbox and
+            as a deny rule: as `./`, by its full path in the main folder, and by a pattern for the
+            worktrees under `.claude/worktrees`
+Not taken:  a pattern for the whole main folder: it would close folders of that name that are not sealed.
+            Closing reads of the whole main folder but for the worktree: roles read the raw outputs under
+            `runs` there. Listing each worktree: the app makes them after the settings are written
+Evidence:   tests/deploy/test_deploy.py, case 16; docs/protection.md, Section 8, the last two rows: the
+            read worked under the old settings, and was refused under the new in two sessions
+```
