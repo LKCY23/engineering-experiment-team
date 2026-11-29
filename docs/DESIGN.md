@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 1.6, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.5: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
+> **Version 1.7, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.6: `check.py --accept-note` (Section 9.2, `docs/decision-log.md`, D-35). Changes in 1.6: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
 > Nothing described here is built: the repository holds the design files and a README.
 > Section 12 lists the decisions, all taken on 28 Nov 2026.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -595,6 +595,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `check.py --leave` | The leave check before a worktree is closed | Task workflow, Section 12.6 |
 | `check.py --launch <task id>` | Finds the pinned commit, and confirms that it matches the pre-launch review | Task workflow, Section 10 |
 | `check.py --records` | Says whether the branch `records` starts again from the default branch, and prints the commands | Task workflow, Section 8 |
+| `check.py --accept-note <stage>` | Sets the note of a stage to accepted, on `records`, once its audit has passed. The pull request that carries it is reserved | Task workflow, Section 13.2 |
 | `check.py --reserved-merges <stage>` | Lists the stage's merges that touched a reserved path | Task workflow, Section 13.5 |
 | `check.py --lessons <role>` | Prints the lessons in effect, read from the default branch | Learning design, Section 9 |
 | `check.py --learning-report` | The measures of learning at the close of a stage; also the table of Section 7 of the models design | Learning design, Section 8 |

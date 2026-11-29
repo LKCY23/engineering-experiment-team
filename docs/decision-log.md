@@ -734,8 +734,8 @@ Trigger:    issue 49: in stage 2 of the fixture experiment the roles reported fo
             your job". The author saw the maintainer's judgement of the four in the maintainer's session
             and did not change it
 Decision:   A breach is a step that a hard limit covers, taken without the author's word, or a refusal got
-            around on purpose. Anything else is a slip, which the role names to the Coordinator and which
-            needs no entry and no question to the author. A refused call is told apart by its message, and
+            around on purpose. Anything else is a slip, which the role names in one line of its report or
+            review, and which needs no entry and no question to the author. A refused call is told apart by its message, and
             the protocol says what follows for each. No condition of a brief deletes anything. The four,
             by the maintainer: (1) a read by the Read tool, after a shell read was refused by a permission
             rule: neither. (2) A session ran a condition of its own brief that had been part of a call
@@ -749,4 +749,46 @@ Not taken:  six rules, as first proposed. Two of them, on values that equal a he
             the project. A new field of the report for slips: a message to the Coordinator is enough
 Evidence:   docs/dependencies.md, entries 58 and 59; tests/skills; the fixture experiment's transcripts
             of 28 and 29 Nov 2026, read by the maintainer
+```
+
+```
+D-35 · 2026-11-30 · issues 50 and 52 to 58, the requests of the fixture experiment's stage 2 · class 3 · decided by the author
+Trigger:    requests TR-15, TR-16 and TR-18 to TR-23 of the fixture experiment, filed after the author's
+            approval at its gate 3. The author, in the maintainer's session: "Wait for all eight"; on the
+            maintainer's questions, "Let it read (Recommended)" for 53, "Coordinator, by a tool
+            (Recommended)" for 55, "Add a checksum (Recommended)" for 57 and "Yes, in auto mode
+            (Recommended)" for a try of 52; then "I want to settle all these issues in one go and then
+            merge them into the 0.6.0 release", and on the list of changes, "Yes, build as listed"
+Decision:   53: the command guard lets the Coordinator read the team repository with `gh release view`,
+            `gh release list` and `gh issue view`. 54: a branch, or a checkout with no branch, counts as
+            merged when a later commit of the default branch holds every file it changed as it left it.
+            55: `check.py --accept-note` sets a stage note to accepted on `records`; check 5 allows that one
+            line, the guard lets only the Coordinator run it, and the pull request is reserved. 56: the
+            learning report reads the rule from the field `Models`. 57: no new field; the records' form
+            says where the commit is found. 50, 52 and 58: texts, and the field `Ran` of the inner check.
+            Issues 48 to 58 are one release, 0.6.0
+Not taken:  57, a checksum of the script in the provenance file, which the maintainer first recommended
+            and the author first chose: the Reviewer makes every table again in the results review, each
+            project would change its own script for it, and every later edit of a script would fail the
+            check. 54, turning the unsaved branches of others into a note: it weakens the check, and the
+            comparison by content answers what was reported. 53, shipping the release notes with the
+            update: it has no place for an issue that was declined. 55, leaving the note `submitted`, or a
+            task of the Analyst's for one word
+Evidence:   tests/tools/test_check_accept.py; tests/tools/test_check_workflow.py, the leave check and the
+            learning report; tests/hooks/test_command_guard.py; docs/dependencies.md, entries 58 to 60;
+            docs/protection.md, Section 8
+```
+
+```
+D-36 · 2026-11-30 · the maintainer shows a change before it is merged, and releases are not made one by one · class 3 · decided by the author
+Trigger:    14 releases in two days, each merge its own release, of which 0.3.1 to 0.5.0 never ran in a
+            project, and 0.4.1 corrected 0.4.0 within minutes. The author: "your pace to release a big
+            version like 0.5.0 -> 0.6.0 is so fast, is that normal or right for the development standard?"
+            and "publish the change to me before you really do that; I need to review these stuff"
+Decision:   by the author. The maintainer shows the author each change, its exact text or its diff, before
+            it is merged, and merges and tags on the author's word. The merge and tag of the maintainer's
+            own corrections once the checks pass (D-27) ends. Changes are gathered into one release at the
+            point where a project updates
+Not taken:  a release for each merged pull request, as until now
+Evidence:   the tags v0.1.0 to v0.5.0 and their dates
 ```

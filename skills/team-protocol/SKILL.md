@@ -88,7 +88,7 @@ Your session does the role's work itself. A worker is a tool you may use.
 | Of your own kind | Start it as a subagent of your own role, or as a sub-session that sets your role. For reading and searching only, the built-in read-only kind may be used |
 | One level deep | A worker starts no worker |
 | It reports to you | Never to the Coordinator or another role. The hand-over is yours |
-| Two writers never share a folder | Each writing worker gets its own worktree, made inside yours under `.scratch/` (`git worktree add -b <task branch>-w<n> .scratch/w<n> HEAD`), and the branch `<task branch>-w<n>`. You merge the pieces into the task's branch |
+| Two writers never share a folder | Each writing worker gets its own worktree, made inside yours under `.scratch/` (`git worktree add -b <task branch>-w<n> .scratch/w<n> HEAD`, as a call of its own), and the branch `<task branch>-w<n>`. Where the sandbox is on, a worktree anywhere else is refused. You merge the pieces into the task's branch |
 | The inner check is a fresh worker | A subagent of your role with a new context. It gets the brief, the work and the command outputs, and nothing of your conversation |
 
 ## 6. Model and effort
@@ -120,7 +120,15 @@ A call that is refused says who refused it:
 
 Nobody runs a command for an agent that was refused it: not its session for a worker, and not another role.
 
-Two things the sandbox refuses that have a plain replacement: a pipe into `diff -` (write the output to a file in your worktree and compare the files), and a tool that keeps its cache in your home folder (point its cache into your worktree, as `UV_CACHE_DIR=.scratch/uv-cache`).
+What the sandbox refuses, and what to use in its place:
+
+| Refused | Use |
+|---|---|
+| A pipe into `diff -`, and `diff <(…) <(…)` | Write each output to a file in your worktree and compare the files |
+| A tool that keeps its cache in your home folder | Point its cache into your worktree, as `UV_CACHE_DIR=.scratch/uv-cache` |
+| `mktemp -d` with no name | `mktemp -d "$TMPDIR/<name>.XXXXXX"`, or a folder under `.scratch/` |
+| `git init` in a folder of your worktree | Nothing takes its place: no sandboxed command makes a repository. Work without one, or tell the Coordinator |
+| `git merge`, `pull`, `switch`, `checkout`, `restore`, `reset`, `push`, `branch` or `worktree` joined with another command in one call | Send it as a call of its own. Only then does it run outside the sandbox; joined, it fails where it must write what the sandbox closes, such as the team's files in a merge, or a worktree |
 
 ## 8. Lessons and requests
 

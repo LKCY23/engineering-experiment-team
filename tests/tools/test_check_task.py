@@ -645,3 +645,15 @@ def test_the_tests_do_not_see_the_variables_of_the_machine_that_runs_them(projec
     assert code == 0, output
     assert "note: check 5" not in check(project, cwd=tree)[1]
 
+
+def test_an_inner_check_that_lists_no_command_gets_a_note_and_no_failure(project):
+    """Issue 58: the form names what the worker ran; a record written before that is noted, not failed."""
+    tree = handed_over(project)
+    github(project, tree)
+    before = task_check(project, tree)[1]
+    assert "note: inner-1.md lists no command under `Ran:`" in before
+    path = "team/tasks/S1-T2/inner-1.md"
+    project.write(path, project.read(path, tree).replace("Findings: none", "Ran: nothing\n\nFindings: none"), tree)
+    after = task_check(project, tree)[1]
+    assert "lists no command under" not in after and failed(after) == failed(before)
+

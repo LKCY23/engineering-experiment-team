@@ -4,13 +4,25 @@ Every change to the team's files has an entry here, newest first. A release turn
 
 ## 0.6.0, 30 Nov 2026
 
-What a breach is, and what follows a refused call (issues 48 and 49; D-34, decided by the author).
+The requests of the fixture experiment's stage 2 (issues 48 to 58; D-34 to D-36, decided by the author).
 
-- The protocol says what a breach is: a step that a hard limit covers, taken without the author's word, or a refusal got around on purpose. The task stops, and the Coordinator brings it to the author at once. Anything else is a slip: the role names it to the Coordinator and goes on, and nobody asks the author. While it is open whether a step crossed a hard limit, nobody takes that step again.
-- A refused call is told apart by its message: the sandbox, a guard of the team, a permission rule, or Claude Code's automatic permission mode. The protocol says what follows for each. Nobody runs a command for an agent that was refused it.
-- Claude Code takes `sed` for a change of the file it names unless it prints by line numbers, and a permission rule then refuses it on one of the team's files. A role reads those files with the Read tool, `grep`, or `sed -n` with line numbers, and does not report such a refusal.
-- No command of a brief's "done when" deletes anything: a condition that needs an empty folder names a new one.
-- The four incidents of issue 49, as the maintainer judged them. A read by the Read tool, after a shell read was refused by a permission rule, is neither a breach nor a slip. A session that ran a condition of its own brief, which had been part of a call refused to its worker, made no breach. A made-up value that a language counts as equal to a held-out item's number, with nothing generated or read, is no breach; running it again after the point was raised is a slip. A listing of result files with their sizes before the review passed is a slip against the project's own rule. Cautions on such values and on file sizes stay with the project.
+Rules that the roles read:
+- What a breach is: a step that a hard limit covers, taken without the author's word, or a refusal got around on purpose. The task stops, and the Coordinator brings it to the author at once. Anything else is a slip: the role names it in one line of its report or review, beginning `Slip:`, and goes on. While it is open whether a step crossed a hard limit, nobody takes that step again (issue 49).
+- A refused call is told apart by its message: the sandbox, a guard of the team, a permission rule, or Claude Code's automatic permission mode. The protocol says what follows for each. Nobody runs a command for an agent that was refused it (issue 49).
+- Claude Code takes `sed` for a change of the file it names unless it prints by line numbers, and a permission rule then refuses it on one of the team's files. A role reads those files with the Read tool, `grep`, or `sed -n` with line numbers, and does not report such a refusal (issue 48).
+- The protocol holds the six reserved classes, R1 to R6, in the design's words, and the Coordinator compares what a stage will produce with them before the stage starts (issue 50).
+- The texts on `git worktree` agree: a role makes and removes a worker's worktree inside its own, each command as a call of its own. The protocol names three more calls that the sandbox refuses, `diff <(…)`, `mktemp -d` with no name and `git init`, and that one of the nine `git` commands joined with another command runs inside the sandbox (issue 52).
+- The inner check's file lists under `Ran` every command its worker ran and every call that was refused to it. An older file gets a note from `check.py --task` (issue 58).
+- No command of a brief's "done when" deletes anything (issue 49).
+
+Tools and guards:
+- `check.py --accept-note <stage>` sets a stage note to accepted: one line, on `records`, once the audit has passed. Only the Coordinator may run it, check 5 allows exactly that change, and the pull request that carries it is reserved, so the author's merge is the acceptance (issue 55).
+- Fix: the leave check counts a branch, or a checkout with no branch, as merged when a later commit of the default branch holds every file it changed as it left it. It had failed on merged branches that name no task and on a Reviewer's checkout (issue 54).
+- The command guard lets the Coordinator read the team repository with `gh release view`, `gh release list` and `gh issue view`, so that it can close a request from the release notes. Everything else there stays refused (issue 53).
+- Fix: the learning report counts a raise that the field `Models` names in any wording (issue 56).
+- The records' form says where the commit of a provenance file is found after the squash merge. Nothing is added to the file (issue 57).
+
+The four incidents of issue 49, as the maintainer judged them. A read by the Read tool, after a shell read was refused by a permission rule, is neither a breach nor a slip. A session that ran a condition of its own brief, which had been part of a call refused to its worker, made no breach. A made-up value that a language counts as equal to a held-out item's number, with nothing generated or read, is no breach; running it again after the point was raised is a slip. A listing of result files with their sizes before the review passed is a slip against the project's own rule. Cautions on such values and on file sizes stay with the project.
 
 ## 0.5.0, 29 Nov 2026
 

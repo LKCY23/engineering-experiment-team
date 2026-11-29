@@ -197,6 +197,13 @@ def test_the_decision_request_and_the_change_request_have_the_forms_of_their_des
         assert part in row[1] and label in _skills.labels(body), label
 
 
+def test_the_reserved_classes_are_those_of_the_task_workflow():
+    """Issue 50: a role reads what each class covers in a file that is deployed, in the design's words."""
+    design = spec.table(spec.section(spec.document("task-workflow.md"), "13.2 The reserved paths"), "Class")
+    built = spec.table(_skills.text("team-protocol", "reference/pull-requests.md"), "Class")
+    assert len(built) == 6 and [row[:2] for row in built] == [row[:2] for row in design]
+
+
 def test_the_causes_of_a_block_are_those_of_the_design():
     design = spec.table(spec.section(DESIGN, "5.5 When work is blocked"), "Possible cause")
     built = spec.table(_skills.text("team-protocol", "reference/plan-change.md"), "Possible cause")

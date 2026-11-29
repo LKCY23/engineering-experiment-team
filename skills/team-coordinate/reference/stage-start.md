@@ -7,7 +7,7 @@
 | 1 | Read the stage in the published plan: what is built, what is run, and its "done when" |
 | 2 | Split it into tasks. Each task has one owner, one kind of work and one branch. A change that several tasks need, such as a shared interface, is a task of its own and merges first |
 | 3 | Give each task an id `S<stage>-T<number>`, never reused, and a branch `s<stage>/t<number>-<short-name>`. A check task of the Reviewer's own is `S<stage>-V<number>` |
-| 4 | Check that no two open tasks share a folder in their `may_write` lists |
+| 4 | Check that no two open tasks share a folder in their `may_write` lists. Compare what each task will produce with the six reserved classes (`reference/pull-requests.md` of the skill `team-protocol`, Section 4) and with the map's `reserved`: where a class has no path for it, such as results on held-out data, name the path to the author with the task list |
 | 5 | Add the tasks to the board, in the state `proposed` |
 | 6 | Open the experiment-log section of each experiment the stage runs, before its first run |
 | 7 | Name the sessions the stage needs: one for each role that has a task |

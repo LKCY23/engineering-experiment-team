@@ -159,7 +159,7 @@ Findings: none
 Not checked: none
 ```
 
-A stage note takes the status `accepted` only when its audit has the verdict `pass`.
+A stage note takes the status `accepted` only when its audit has the verdict `pass`. The Coordinator sets it at the close of the stage, with `check.py --accept-note`, once the author has accepted the note.
 
 ## 7. Change request
 

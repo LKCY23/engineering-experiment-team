@@ -37,6 +37,6 @@ Run by the Coordinator, with every role doing its part. A stage is not closed wh
 | # | Step |
 |---|---|
 | 1 | The Coordinator writes the log entry with the author's marks and decisions, in the author's words. `python3 .claude/team/check.py --closing` then confirms that no class 2 entry and no delegated choice is left unmarked |
-| 2 | The statuses change: lessons to active or rejected, requests to approved or withheld, the note to accepted |
+| 2 | The statuses change: lessons to active or rejected, requests to approved or withheld. Where the author accepted the stage note, the Coordinator sets it to accepted with `python3 .claude/team/check.py --accept-note <stage folder>`, on `records`: the tool changes that one line, and only once the audit has passed. Nobody edits the line by hand |
 | 3 | Approved requests are filed in the team repository, one issue each |
-| 4 | The records pull request merges. The stage is closed on the board |
+| 4 | The records pull request merges: by itself, or by the author where it is reserved, as it is when it carries an accepted note. The stage is closed on the board |

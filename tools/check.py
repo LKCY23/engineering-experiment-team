@@ -907,6 +907,10 @@ def task_checks(project, task_id, github=True):
     brief = this.brief()
     branch = current_branch(project)
     request = None
+    for number in this.rounds("inner"):
+        if not re.search(r"^Ran:", this.record("inner-%d.md" % number)[1], re.M):
+            report.note("inner-%d.md lists no command under `Ran:`. An inner check written from now on names what its "
+                        "worker ran and what was refused to it" % number)
     if not branch:
         report.fail(1, "this checkout is on no branch that can be named")
     else:

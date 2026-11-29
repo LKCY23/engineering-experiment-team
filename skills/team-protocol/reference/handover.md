@@ -100,6 +100,11 @@ ai-drafted: true
 
 S1-T3 · inner check · round 1
 
+Ran:
+  uv run pytest tests/loaders
+  python -m loaders.build --day 2026-01-05
+  refused: `cat data/test/day1.csv`: [team sealed guard] the command names data/test
+
 Findings:
 F1
 Statement: the tolerance 1e-6 is written in src/loaders/align.py
@@ -113,7 +118,7 @@ Answers:
 Q1 The test fixture calls it: tests/loaders/conftest.py:12.
 ```
 
-Write `Findings: none` or `Questions: none` when there are none.
+Under `Ran`, the worker lists every command it ran, in order, one to a line, and every call that was refused, with the word `refused` and the message. Write `Ran: nothing` when it only read. Write `Findings: none` or `Questions: none` when there are none.
 
 ## 5. The report
 
