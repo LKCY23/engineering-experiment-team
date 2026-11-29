@@ -617,7 +617,12 @@ Decision:   by the author, 29 Nov 2026, to "What should happen to the v0.2.0 tag
             and 8 of the document say under which settings each point was tried, and what was not. This
             corrects the evidence named in D-24 and D-26. By the author, to "Do your four protection
             decisions still stand on the corrected evidence, or do you want to decide after the try?":
-            "Decide after the try". P1 to P4 are open until then
+            "Decide after the try". The try ran on 29 Nov 2026; auto mode itself refused three of its
+            items, and the author had those and five more run in the mode that asks ("Run them, I
+            approve each (Recommended)"). All eight were refused by the sandbox. Then, to "Do your four
+            decisions stand": "They stand: merge 33 and tag (Recommended)". The author asked to be
+            reminded of P4, and, told what a retry is, what it did in the try and what its absence
+            costs, answered: "Keep no retry, merge and tag (Recommended)"
 Not taken:  tagging at once with the gap in the release notes; tagging with the sandbox left off in the
             fixture experiment
 Evidence:   docs/protection.md, version 1.1, Section 8; the settings of the scratch worktrees
