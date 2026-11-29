@@ -221,7 +221,7 @@ def header_problems(project, path, kind, name_id):
             problems.append("%s: the header has no `%s`" % (relative, field))
     if header.get("type") != kind and not older_index(kind, header):
         problems.append("%s: the type is %r, and its place calls for %r" % (relative, header.get("type"), kind))
-    if name_id and header.get("id") and header["id"] != name_id:
+    if name_id and (header.get("id") or kind == "index") and header.get("id") != name_id:
         problems.append("%s: the id is %r, and its place calls for %r" % (relative, header["id"], name_id))
     if kind not in OWN_HEADER and "status" in header and header["status"] not in teamlib.STATUSES:
         problems.append("%s: the status %r is not one of %s" % (relative, header["status"], ", ".join(teamlib.STATUSES)))

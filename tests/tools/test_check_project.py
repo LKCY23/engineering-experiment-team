@@ -166,6 +166,7 @@ def test_1_the_index_as_it_was_written_before_it_had_a_type_passes_with_a_note(s
 @pytest.mark.parametrize("old, new, said", [
     ("type: index", "type: card", "the type is 'card', and its place calls for 'index'"),
     ("id: reference-index", "id: stage-1", "the id is 'stage-1', and its place calls for 'reference-index'"),
+    ("id: reference-index", "id:", "its place calls for 'reference-index'"),
     ("role: librarian\n", "", "the header has no `role`"),
     ("ai-drafted: true", "ai-drafted: false", "`ai-drafted` is not true"),
     (INDEX.split("# Reference")[0], "", "references/index.md: no header"),
