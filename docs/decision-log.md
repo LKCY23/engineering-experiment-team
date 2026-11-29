@@ -580,3 +580,22 @@ Not taken:  the whole of `.github/workflows` closed, as tried: it would close a 
 Evidence:   tests/deploy/test_deploy.py, cases 15 to 18; tests/hooks/test_command_guard.py, the tests of
             the nine commands and of the retry; tests/hooks/test_role_set.py, the test of the main folder
 ```
+
+```
+D-27 · 2026-11-29 · the maintainer of the team repository from 29 Nov, and request TR-14 · class 3 · decided by the author
+Trigger:    on 29 Nov 2026 the author made the session "Repository management" the maintainer of the
+            team repository, in place of the session that drives the trial. D-17 lets "the maintainer"
+            merge and tag its own corrections during the trial; the new session asked whether that
+            holds for it. TR-14 (issue 30): item 11 of the close of a stage asks the Coordinator to
+            remove the role markers, but `role.py` has only `set`, no tool removes a marker, and both
+            guards refuse any command or edit that names them
+Decision:   by the author, 29 Nov 2026, to three questions. "Does that hold for this session too?":
+            "Yes, merge and tag (Recommended)": D-17 holds for this session, for the rest of the trial.
+            "How should it be fixed?": "Drop it from item 11, in 0.2.0 (Recommended)": the markers
+            stay. They lie in git's own folder, outside every worktree, and each names only its own
+            session, so a marker of an ended session gives no role to any later one
+Not taken:  a command of `role.py`, carried out by the command guard, that removes the markers of
+            ended sessions: a new way to change what the guards protect, for no harm that the markers
+            do. D-17 for the earlier session only: every correction would wait for the author twice
+Evidence:   skills/team-protocol/reference/stage-close.md, item 11; docs/task-workflow.md, Section 12
+```

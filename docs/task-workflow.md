@@ -1,7 +1,7 @@
 # Task workflow
 
 > **Version 1.6, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.5: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> Changes since 1.5: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24); the role markers are no longer removed at the close of a stage (D-27). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -295,7 +295,7 @@ Four groups, each with one place.
 | The Python environment, caches, build outputs | The worktree, ignored by git | Stay while the worktree lives. Deleted with it. Rebuilt in a fresh worktree by the project's set-up command |
 | Scratch outputs of trial runs and quick checks | One ignored folder in the worktree, `.scratch/` | Emptied by the role after each merge. If a report needs one, it is evidence and belongs to group 1 |
 | Temporary files of the tools | The system's temporary folder, never the repository | Deleted by the tool |
-| The role markers | The repository's shared git folder, one per session | Replaced at each new task. All removed at the close of a stage |
+| The role markers | The repository's shared git folder, one per session | Replaced at each new task. They stay: they lie outside every worktree and name only their own session, and no tool or session removes them (D-27) |
 | Copies of runs on a compute host | The host | Removed only under the project's own compute rules, and never before the pulled copy has been verified by checksum |
 
 ### 12.6 The leave check

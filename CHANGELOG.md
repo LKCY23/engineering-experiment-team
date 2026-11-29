@@ -4,7 +4,7 @@ Every change to the team's files has an entry here, newest first. A release turn
 
 ## 0.2.0, 29 Nov 2026
 
-Protection as `docs/protection.md` designs it (issue 26; D-24, decided by the author; D-26).
+Protection as `docs/protection.md` designs it (issue 26; D-24, decided by the author; D-26), and request TR-14 of the fixture experiment (issue 30; D-27).
 
 - Claude Code's sandbox is on by default, and its boundary is the session's own worktree. A shell command writes only there, in the repository's git store, in a temporary folder, in the folders the map lists under `sandbox.write`, and in the run folder of the main folder. It reads every path but the sealed ones, and reaches every host unless `sandbox.domains` narrows them. The team's tools, the map, the lock and the CI workflow are closed to writing by name.
 - Nine `git` commands run outside the sandbox: `merge`, `pull`, `switch`, `checkout`, `restore`, `reset`, `push`, `branch` and `worktree`. A session merges an update of the team itself, gives a branch an upstream, and makes a worker's worktree inside its own; the maintainer no longer brings updates into open worktrees (D-20 ends). The map's `sandbox.outside` adds a project's own commands, such as one for a compute host.
@@ -12,6 +12,7 @@ Protection as `docs/protection.md` designs it (issue 26; D-24, decided by the au
 - `sealed` may name a folder outside the project, by its full path or under the home folder. `status` names a sealed path inside the project that git does not ignore, and the fields of `sandbox` that an older map lacks.
 - `role.py set` is refused in the project's main folder: every role's session, the Coordinator's included, works in its own worktree.
 - The protocol: a worker's worktree is made inside the role's own, under `.scratch/`; a command the sandbox refuses is reported to the Coordinator with its message; a comparison goes through a file, since a pipe into `diff -` fails in the sandbox; the Experimenter copies raw outputs to the run folder of the main folder.
+- Fix: the close of a stage no longer asks the Coordinator to remove the role markers, which no tool could remove and both guards protect. They lie in git's own folder, outside every worktree, and name only their own session.
 - A project that is already deployed keeps its own map at the update. Its author adds `sandbox.outside` and `sandbox.retry`, which `status` names, checks `domains` and `write`, sets `sandbox.mode` to `on` when the project is ready, and starts fresh sessions, each in its own worktree.
 
 ## 0.1.6, 29 Nov 2026
