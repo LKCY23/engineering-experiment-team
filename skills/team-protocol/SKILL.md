@@ -62,7 +62,7 @@ When a rule was not kept, by you or by a worker of yours, sort it yourself:
 | What happened | It is | What you do |
 |---|---|---|
 | A step that a hard limit covers was taken without the author's word, or a refusal was got around on purpose | A breach | Stop the task and tell the Coordinator at once, with what was done. Repair nothing first |
-| Any other rule was not kept | A slip | Go on, and name it in your next message to the Coordinator. Do not ask whether it is a breach |
+| Any other rule was not kept | A slip | Go on, and name it in one line of your report or review, beginning `Slip:`. Do not ask whether it is a breach |
 
 When unsure between the two, take the upper row. While it is open whether a step crossed a hard limit, nobody takes that step again.
 

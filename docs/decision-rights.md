@@ -64,7 +64,7 @@ The author gives this word in the session that takes the step: typed there, or c
 | 3 | The machine's boundary | Anything that leaves the machine or comes into it: a download, an upload, an outside service, a publication. Not covered: pushing to the project's own remote, named in the project map, and opening pull requests there, which are part of the task workflow | It cannot be recalled |
 | 4 | The team's own rules | This document, the delegations file, and the guards and settings that enforce them | Otherwise a delegation could widen itself |
 
-When a rule was not kept, the role sorts it itself. A breach is a step that one of these limits covers, taken without the author's word, or a refusal that was got around on purpose: the task stops, and the Coordinator brings it to the author at once. Anything else is a slip: the role names it to the Coordinator and goes on, and no question goes to the author. When unsure, it is a breach. While it is open whether a step crossed a limit, nobody takes that step again.
+When a rule was not kept, the role sorts it itself. A breach is a step that one of these limits covers, taken without the author's word, or a refusal that was got around on purpose: the task stops, and the Coordinator brings it to the author at once. Anything else is a slip: the role names it in one line of its report or review and goes on, and no question goes to the author. When unsure, it is a breach. While it is open whether a step crossed a limit, nobody takes that step again.
 
 ## 5. Bringing a decision to the author
 

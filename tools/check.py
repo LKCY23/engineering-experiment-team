@@ -1516,6 +1516,26 @@ def without_fences(text):
     return "\n".join(kept)
 
 
+_RULE = re.compile(r"\bE\d\b")
+
+
+def raises_named(body):
+    """The escalation rules that a report or a review names as the cause of a raise.
+
+    The field `Models` names the rule in whatever words the role chose: "raised by E4", "raised from high by E4".
+    Outside that field only the words "raised by E<n>" count, so that a rule which is merely discussed is not one.
+    """
+    found, inside = set(re.findall(r"raised by (E\d)", body)), False
+    for line in body.split("\n"):
+        if line.startswith("Models:"):
+            inside = True
+        elif inside and not line.startswith((" ", "\t")):
+            inside = False
+        if inside:
+            found.update(_RULE.findall(line))
+    return found
+
+
 def stage_tasks(project, stage):
     """What the folders of a stage's tasks show, one mapping for each task."""
     found = []
@@ -1528,7 +1548,7 @@ def stage_tasks(project, stage):
         raised = set()
         for kind in ("report", "review"):
             for number in this.rounds(kind):
-                raised.update(re.findall(r"raised by (E\d)", this.record("%s-%d.md" % (kind, number))[1]))
+                raised.update(raises_named(this.record("%s-%d.md" % (kind, number))[1]))
         found.append({"id": task_id, "kind": brief.get("kind", "?"), "owner": brief.get("owner", "?"),
                       "rounds": this.last_round(), "reviewed": bool(verdicts),
                       "sent_back": "changes requested" in verdicts, "blocked": "blocked" in verdicts,

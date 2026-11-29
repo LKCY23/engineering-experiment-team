@@ -131,6 +131,8 @@ Tables are under `<results>/<stage>/tables/` and figures under `<results>/<stage
 
 `team check` confirms that every table and figure has this file, and that each run it names has its record.
 
+The commit is the one of the task's branch at which the script made the table. After the squash merge it is no longer on the default branch: the task's pull request keeps it (`git fetch <remote> pull/<number>/head`), and the merge commit holds the script as the Reviewer ran it again in the results review.
+
 ## 6. The audit
 
 `<results>/<stage>/AUDIT.md`, written by the Reviewer in its results configuration, before any number of the stage is used.

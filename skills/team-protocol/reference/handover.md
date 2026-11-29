@@ -157,7 +157,7 @@ Models:      build opus/high · inner check opus/high
 | `Done when` | Every command of the brief, as run, with its output |
 | `Inner check` | Every finding of this round's inner check, as `fixed in <commit>` or `open: <why>`. None is dropped |
 | `Review <n-1>` | From round 2 on: every finding of the last review, as `fixed in <commit>`, `disputed: <evidence>`, or `answer: <fact>` |
-| `Models` | The model and effort of each piece of work, and the rule that raised it, if any |
+| `Models` | The model and effort of each piece of work, and the rule that raised it, if any, by its name: `E1` to `E5`. The learning report counts a raise from this field |
 
 ## 6. The review
 

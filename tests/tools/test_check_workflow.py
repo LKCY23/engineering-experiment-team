@@ -670,6 +670,23 @@ def test_the_stage_by_role_and_kind_and_no_raise_for_a_single_escalation(stage_o
     assert "None: no rule raised the same kind of work more than once." in models
 
 
+def test_a_raise_is_counted_however_the_field_models_words_it(stage_one):
+    """Issue 56: one task wrote "raised from high by E4", another "raised by E4", and the report counted one."""
+    folder_of_a_task(stage_one, "S1-T6", kind="results", owner="analyst",
+                     models="             inner check opus/xhigh, raised from high by E4\n")
+    folder_of_a_task(stage_one, "S1-T7", kind="results", owner="analyst",
+                     models="             inner check opus/xhigh, raised by E4\n")
+    output = report(stage_one)[1]
+    assert "| E4 | 2 | S1-T6, S1-T7 |" in part(output, "Escalations")
+    assert "| analyst | results | 2 | 1.0 | 0 | 0 | E4 × 2 |" in part(output, "Models: the stage by role and kind of work")
+
+
+def test_a_rule_that_is_only_spoken_of_outside_the_field_models_is_no_raise(stage_one):
+    path = "team/tasks/S1-T3/report-1.md"
+    stage_one.write(path, stage_one.read(path).replace("Not done:    none", "Not done:    none; E2 did not apply"))
+    assert "E2" not in part(report(stage_one)[1], "Escalations")
+
+
 def test_a_rule_that_raised_the_same_kind_of_work_twice_gives_a_proposal(stage_one):
     folder_of_a_task(stage_one, "S1-T4", verdicts=("changes requested", "changes requested", "pass"),
                      models="             round 3: build opus/xhigh, raised by E1\n")
