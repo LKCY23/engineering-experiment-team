@@ -723,3 +723,30 @@ Not taken:  a word given in the Coordinator's session and passed on: the acting 
 Evidence:   the Coordinator's transcript, 29 Nov 2026, 13:52:16 UTC: the message and its refusal. The entry
             logged too early is as reported by the session that drives the trial
 ```
+
+```
+D-34 · 2026-11-30 · issues 48 and 49 · class 3 · decided by the author, on the text of the change: "Yes, build it"
+Trigger:    issue 49: in stage 2 of the fixture experiment the roles reported four incidents and asked
+            whether each was a breach, and no file of the team says what a breach is. Issue 48: Claude Code
+            refuses a `sed` on one of the team's files unless it prints by line numbers, and gives no
+            reason, so two roles took it for a fault. The session that drives the trial reports the
+            author's answer to it: "open a issue, let the agent develop team repo to decide; keep doing
+            your job". The author saw the maintainer's judgement of the four in the maintainer's session
+            and did not change it
+Decision:   A breach is a step that a hard limit covers, taken without the author's word, or a refusal got
+            around on purpose. Anything else is a slip, which the role names to the Coordinator and which
+            needs no entry and no question to the author. A refused call is told apart by its message, and
+            the protocol says what follows for each. No condition of a brief deletes anything. The four,
+            by the maintainer: (1) a read by the Read tool, after a shell read was refused by a permission
+            rule: neither. (2) A session ran a condition of its own brief that had been part of a call
+            refused to its worker: no breach; the condition should not have deleted a folder. (3) A
+            made-up value that a language counts as equal to a held-out item's number, with nothing
+            generated or read: no breach; running it again after the point was raised: a slip. (4) A
+            listing of result files with their sizes before the review passed: a slip against the
+            project's own rule
+Not taken:  six rules, as first proposed. Two of them, on values that equal a held-out item and on file
+            sizes, would have made cautions of one project into rules of every project; they stay with
+            the project. A new field of the report for slips: a message to the Coordinator is enough
+Evidence:   docs/dependencies.md, entries 58 and 59; tests/skills; the fixture experiment's transcripts
+            of 28 and 29 Nov 2026, read by the maintainer
+```

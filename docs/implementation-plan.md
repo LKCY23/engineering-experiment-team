@@ -31,9 +31,9 @@ migrations/                 empty                                               
 .github/workflows/          ci.yml, the checks of this repository                 P1-1
 pyproject.toml  uv.lock     the development environment: Python 3.12 and pytest, built by uv
 .python-version             3.12
-VERSION                     0.5.0
-CHANGELOG.md                one line for each package under 0.1.0, the first release; the corrections of the trial under 0.1.1 to 0.5.0
-docs/decision-log.md        D-1 to D-33
+VERSION                     0.6.0
+CHANGELOG.md                one line for each package under 0.1.0, the first release; the corrections of the trial under 0.1.1 to 0.6.0
+docs/decision-log.md        D-1 to D-34
 docs/dependencies.md        what the team relies on in Claude Code and GitHub, and what is confirmed
 ```
 

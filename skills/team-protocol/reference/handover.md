@@ -55,7 +55,7 @@ Hand over:  at the end; a pull request, and report-1.md in this folder
 | `kind` | `code`, `runs`, `results`, `mathematics` or `card` |
 | `owner` | The role that does the work: `developer` for code, `experimenter` for runs, `analyst` for results, `mathematician` for mathematics, `librarian` for a card |
 | `may_write` | Path patterns, besides the role's own folders, that this task may change |
-| `Done when` | One condition for each line that begins with `- `, its command in backticks. A line indented under it without a dash continues that condition, such as the output it must print |
+| `Done when` | One condition for each line that begins with `- `, its command in backticks. A line indented under it without a dash continues that condition, such as the output it must print. No command of a condition deletes anything: one that needs an empty folder names a new folder under `.scratch/` |
 | `Hand over` | Names any earlier hand-over point. At such a point the pull request stays a draft |
 
 ## 2. The baton

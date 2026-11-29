@@ -2,6 +2,16 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.6.0, 30 Nov 2026
+
+What a breach is, and what follows a refused call (issues 48 and 49; D-34, decided by the author).
+
+- The protocol says what a breach is: a step that a hard limit covers, taken without the author's word, or a refusal got around on purpose. The task stops, and the Coordinator brings it to the author at once. Anything else is a slip: the role names it to the Coordinator and goes on, and nobody asks the author. While it is open whether a step crossed a hard limit, nobody takes that step again.
+- A refused call is told apart by its message: the sandbox, a guard of the team, a permission rule, or Claude Code's automatic permission mode. The protocol says what follows for each. Nobody runs a command for an agent that was refused it.
+- Claude Code takes `sed` for a change of the file it names unless it prints by line numbers, and a permission rule then refuses it on one of the team's files. A role reads those files with the Read tool, `grep`, or `sed -n` with line numbers, and does not report such a refusal.
+- No command of a brief's "done when" deletes anything: a condition that needs an empty folder names a new one.
+- The four incidents of issue 49, as the maintainer judged them. A read by the Read tool, after a shell read was refused by a permission rule, is neither a breach nor a slip. A session that ran a condition of its own brief, which had been part of a call refused to its worker, made no breach. A made-up value that a language counts as equal to a held-out item's number, with nothing generated or read, is no breach; running it again after the point was raised is a slip. A listing of result files with their sizes before the review passed is a slip against the project's own rule. Cautions on such values and on file sizes stay with the project.
+
 ## 0.5.0, 29 Nov 2026
 
 The author's word, and what is said to be done (issues 45 and 46; D-33). Two points of the fixture experiment's first launch.
