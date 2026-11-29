@@ -427,41 +427,101 @@ def protected_paths(files):
     return sorted(found.items())
 
 
-def sandbox_settings(pmap, files):
+# The `git` commands that run outside the sandbox, as `excludedCommands` patterns: the nine of
+# teamlib.GIT_OUTSIDE, which the command guard reads (docs/protection.md, Section 4). A test compares the two.
+GIT_OUTSIDE = ("git merge *", "git pull *", "git switch *", "git checkout *", "git restore *", "git reset *",
+               "git push", "git push *", "git branch *", "git worktree *")
+
+# What the sandbox closes to every shell command by itself, whatever its settings say (docs/dependencies.md):
+# the team's role files, skills and hooks, and the settings. The rest of the team's files are closed by name.
+CLOSED_BY_THE_SANDBOX = (".claude/agents/", ".claude/skills/", ".claude/hooks/")
+
+
+def main_folder(root):
+    """The main folder of the repository, also when the script is run on a linked worktree."""
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
+    return Path(common.decode().strip()).parent if common else Path(root)
+
+
+def outside(pattern):
+    """Whether a sealed pattern names a place outside the project: a full path, or one under the home folder."""
+    return pattern.startswith(("/", "~/"))
+
+
+def unignored_sealed(project, pmap):
+    """The sealed patterns inside the project whose folder git does not ignore (docs/protection.md, Section 5)."""
+    found = []
+    for pattern in (pmap or {}).get("sealed", []) if isinstance(pmap, dict) else []:
+        pattern = str(pattern).strip().rstrip("/")
+        if not pattern or outside(pattern):
+            continue
+        cut = min([pattern.index(char) for char in "*?[" if char in pattern] or [len(pattern)])
+        start = pattern if cut == len(pattern) else pattern[:cut].rsplit("/", 1)[0] if "/" in pattern[:cut] else ""
+        if start and git(project.root, "check-ignore", "-q", "--no-index", start.lstrip("/") + "/x", check=False) is None:
+            found.append(pattern)
+    return found
+
+
+def sandbox_settings(pmap, files, root):
     """The settings that let Claude Code itself hold what the hooks only watch: (the `sandbox` setting, deny rules).
 
-    The sandbox is enforced by the operating system on every shell command, whatever its text: no read
-    of a sealed path, no write to the team's files. The deny rules do the same for Claude's own file
-    tools, which run outside the sandbox. Both come from the project map (docs/deployment.md, Section 6).
-    Nothing is generated unless the map's `sandbox.mode` is `on`.
+    The sandbox is enforced by the operating system on every shell command, whatever its text. Its boundary
+    is the session's own worktree: a command writes there, in the repository's git store, in a temporary
+    folder, in the folders the map lists under `write`, and in the run folder of the main folder, and
+    nowhere else. It reads every path but the sealed ones, and reaches every host unless `domains` narrows
+    it. Nine `git` commands run outside it. The deny rules hold the sealed paths and the team's files
+    against Claude's own file tools, which run outside the sandbox. All of it comes from the project map
+    (docs/protection.md, Section 5; docs/deployment.md, Section 6). Nothing is generated unless the map's
+    `sandbox.mode` is `on`.
     """
     box = pmap.get("sandbox")
     if not isinstance(box, dict) or box.get("mode") != "on":
         return None, []
-    sealed = [str(pattern).strip("/") for pattern in pmap.get("sealed", []) if str(pattern).strip("/")]
+    sealed = []
+    for given in pmap.get("sealed", []):
+        pattern = str(given).rstrip("/")
+        pattern = pattern if outside(pattern) else pattern.lstrip("/")
+        if str(given).strip() and not pattern:
+            pattern = "/"
+        if pattern and pattern not in sealed:
+            sealed.append(pattern)
     deny_read = []
     for pattern in sealed:
         cut = min([pattern.index(char) for char in "*?[" if char in pattern] or [len(pattern)])
-        start = pattern[:cut] if cut == len(pattern) else pattern[:cut].rsplit("/", 1)[0] if "/" in pattern[:cut] else ""
-        if not start:
-            raise Refused("the sealed pattern %r of %s begins with a wildcard, so the sandbox cannot be told which "
-                          "folder to close. Name the folder first, as in data/test/**. Nothing is changed" % (pattern, MAP))
-        if "./" + start not in deny_read:
-            deny_read.append("./" + start)
+        start = pattern if cut == len(pattern) else pattern[:cut].rsplit("/", 1)[0] if "/" in pattern[:cut] else ""
+        if start in ("", "~", "/"):
+            raise Refused("the sealed pattern %r of %s begins with a wildcard, or names a folder as wide as the home "
+                          "folder or the computer, so the sandbox cannot be told which folder to close. Name the "
+                          "folder first, as in data/test/**. Nothing is changed" % (pattern, MAP))
+        folder = start if outside(start) else "./" + start
+        if folder not in deny_read:
+            deny_read.append(folder)
     protected = protected_paths(files)
-    filesystem = {"denyWrite": ["./" + path for path, _ in protected]}
+    filesystem = {"denyWrite": ["./" + path for path, _ in protected
+                                if not path.startswith(CLOSED_BY_THE_SANDBOX) and path != SETTINGS]}
     if deny_read:
         filesystem["denyRead"] = deny_read
-    if box.get("write"):
-        filesystem["allowWrite"] = [str(path) for path in box["write"]]
-    setting = {"enabled": True, "allowUnsandboxedCommands": False, "autoAllowBashIfSandboxed": False,
-               "filesystem": filesystem}
-    if box.get("domains"):
-        setting["network"] = {"allowedDomains": [str(domain) for domain in box["domains"]]}
-    if box.get("weaker_network_for_gh"):
+    write = [str(path) for path in box.get("write") or []]
+    runs = (pmap.get("paths") or {}).get("runs")
+    if runs:
+        run_folder = str(main_folder(root) / runs.strip("/"))
+        if run_folder not in write:
+            write.append(run_folder)
+    if write:
+        filesystem["allowWrite"] = write
+    setting = {"enabled": True, "allowUnsandboxedCommands": box.get("retry") is True, "autoAllowBashIfSandboxed": False,
+               "excludedCommands": list(GIT_OUTSIDE) + [str(command) for command in box.get("outside") or []],
+               "filesystem": filesystem,
+               "network": {"allowedDomains": [str(domain) for domain in box.get("domains") or ["*"]]}}
+    if box.get("weaker_network_for_gh", True) is not False:
         setting["enableWeakerNetworkIsolation"] = True
-    rules = ["Read(./%s)" % pattern for pattern in sealed]
-    rules += ["Edit(./%s%s)" % (path, "/**" if folder else "") for path, folder in protected]
+
+    def file_rule(tool, pattern):
+        """A permission rule takes `//` for a full path, `~/` for the home folder, `./` for the project."""
+        return "%s(%s)" % (tool, "/" + pattern if pattern.startswith("/") else pattern if outside(pattern) else "./" + pattern)
+
+    rules = [file_rule("Read", pattern) for pattern in sealed]
+    rules += [file_rule("Edit", path + ("/**" if folder else "")) for path, folder in protected]
     return setting, rules
 
 
@@ -567,7 +627,8 @@ def map_gaps(release, project, pmap):
     for key, value in template.items():
         if key not in pmap:
             absent.append(key)
-        elif isinstance(value, dict) and key in ("paths", "writes", "reserved", "commands") and isinstance(pmap[key], dict):
+        elif isinstance(value, dict) and key in ("paths", "writes", "reserved", "commands", "sandbox") \
+                and isinstance(pmap[key], dict):
             absent.extend("%s.%s" % (key, inner) for inner in value if inner not in pmap[key])
     paths = pmap.get("paths", {}) if isinstance(pmap.get("paths"), dict) else {}
     for key in NEEDED:
@@ -630,7 +691,7 @@ def shared_files(plan, project, release, pmap, lock, files):
     settings = Settings(project.text(SETTINGS))
     settings.take_out(old)
     fragment = json.loads(release.text("hooks/settings-fragment.json"))
-    sandbox, rules = sandbox_settings(pmap, files)
+    sandbox, rules = sandbox_settings(pmap, files, project.root)
     if sandbox is not None:
         fragment["sandbox"] = sandbox
         fragment.setdefault("permissions", {}).setdefault("deny", []).extend(rules)
@@ -968,9 +1029,9 @@ def command_status(project, options):
             elif owners is not None:
                 shared.append("%s holds the team's block, and the mode is `single`: run `update`" % CODEOWNERS)
             recorded = lock.get("settings_entries") or no_entries()
-            sandbox, rules = sandbox_settings(pmap, lock.get("files", {}))
+            sandbox, rules = sandbox_settings(pmap, lock.get("files", {}), project.root)
             if recorded.get("settings", {}).get("sandbox") != sandbox or \
-                    [rule for rule in recorded.get("deny", []) if rule.startswith(("Read(./", "Edit(./"))] != rules:
+                    [rule for rule in recorded.get("deny", []) if rule.startswith(("Read(", "Edit("))] != rules:
                 shared.append("the sandbox settings no longer match `sandbox` and `sealed` in %s: run `update`" % MAP)
             if release is not None:
                 todo, absent, lacking = map_gaps(release, project, pmap)
@@ -984,6 +1045,9 @@ def command_status(project, options):
     lines.append("Project map:     %s" % ("; ".join(gaps) or "complete"))
     if git(project.root, "check-ignore", "-q", ".scratch/x", check=False) is None:
         lines.append("note: `.scratch/` is not ignored by git here. Add it to .gitignore: the roles keep trial outputs there")
+    for pattern in unignored_sealed(project, pmap):
+        lines.append("note: the sealed path %s is not ignored by git. Add it to .gitignore: held-out data stays "
+                     "out of git, where the sandbox cannot close it" % pattern)
     for difference in differences:
         lines.append("  difference: " + difference)
     said = "no difference" if not differences else "%d differences" % len(differences)

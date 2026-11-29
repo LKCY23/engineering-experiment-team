@@ -1,0 +1,164 @@
+# Protection: what the team guards, and how
+
+> **Version 1.0, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since draft 0.3: accepted as proposed (`docs/decision-log.md`, D-24); sessions of the desktop app and their subagents tried (Section 8); built in 0.2.0 (Section 10, D-26).
+> How the team protects files and the state of the workspace. Its settings were first written by hand into a scratch project and tried in real sessions; Section 8 lists what was tried and what was not. The deployment writes them from release 0.2.0 on.
+> Section 9 lists the decisions.
+> The Chinese version is `docs/protection_ZH.md`, section for section and table for table.
+
+## 1. Why this document
+
+On 28 Nov 2026 the team ran in a real project for the first time. About half of that day's faults came from one part: Claude Code's sandbox, as the deployment had configured it. A role could not merge an update of the team, give a branch an upstream, make a worktree, use `ssh`, or reach any host but GitHub. The maintainer became a standing helper outside the sandbox.
+
+The cause was not the sandbox itself. Three restrictions had been added on top of it without need (Section 3.2). As a stopgap, the sandbox is switched off in the fixture experiment, which leaves shell commands with no boundary at all. This document sets out what replaces both: a sandbox whose boundary is the role's own worktree, with a short and fixed list of what crosses it.
+
+## 2. What must be protected
+
+The team guards against mistakes and drift: a command that reaches further than was meant, a role that strays outside its task, text in a web page or a paper that steers an agent. It does not claim to hold an agent that is determined to break out; Section 7 says what holds even then.
+
+| # | What | The harm to prevent | Can it be undone? |
+|---|---|---|---|
+| A1 | Held-out data | It is read before the author opens it | No: a result that has seen it cannot unsee it |
+| A2 | Credentials | They are read, used or sent out | No |
+| A3 | The team's own files: role files, skills, hooks, tools, the settings, the project map, the lock, the CI workflow | A session changes the rules it works under | Yes, if it is seen before the merge |
+| A4 | The research plan and the delegations | They change without the author | Yes, if it is seen before the merge |
+| A5 | Logs, the archive, run records | A past entry is rewritten | Yes, if it is seen before the merge |
+| A6 | Other roles' work: their worktrees, the main folder, the default branch | One role damages another's work | Partly: only what was committed and pushed |
+| A7 | The rest of the computer: the home folder, other repositories | A command writes outside the project | Often not |
+| A8 | The outside: the remote repository, its settings, compute hosts, a physical machine | An action that cannot be taken back | No |
+
+The rule that follows: prevent what cannot be undone (A1, A2, A7, A8, and unsaved work in A6). For what can be undone, make sure that it cannot reach the default branch unseen (A3, A4, A5).
+
+## 3. The means, and what each can do
+
+### 3.1 What Claude Code and GitHub offer
+
+| Means | What it does | Its limit |
+|---|---|---|
+| The sandbox | The operating system confines every shell command. It writes only inside the session's working folder, a temporary folder and the folders listed; it cannot read the paths listed as closed; it reaches the network only through a filter. A session in a worktree can also write its repository's git store | Fixed when a session starts. It cannot tell a legitimate command from a harmful one |
+| The sandbox's own protected paths | Whatever the configuration, no sandboxed command writes `.claude/agents`, `.claude/skills`, `.claude/hooks`, the settings files, or the configuration and the hooks inside `.git` | Cannot be relaxed, except by naming a command that runs outside the sandbox |
+| Commands outside the sandbox | A command named in `excludedCommands`, such as `git merge *`, runs with no confinement, when the whole call is that command alone | A call that chains commands, redirects to a file or, as observed, names a path outside the working folder stays inside |
+| The retry outside the sandbox | If the settings allow it, a session may run a refused command again with the sandbox off for that one call | In the test nothing stopped such a retry (Section 8) |
+| Deny rules | Close a path to Claude's own file tools, which the sandbox does not cover | Only the file tools |
+| Hooks | Read a tool call before it runs, and refuse it with a reason. They also see whether a call asks to run outside the sandbox | They judge a command by its text |
+| Worktrees | Each role's session works in a folder of its own | Nothing by themselves: it is the sandbox that makes the folder a boundary |
+| The default branch on GitHub | A pull request, required checks, no exemption for admins | Protects only what is merged |
+| The team's checks in CI | Run with the check tool of the default branch: the lock, the logs, the archive, the changed files | They detect, at the pull request |
+
+### 3.2 What the first design added, and should not have
+
+| Added in the first design | What it broke | What was overlooked |
+|---|---|---|
+| Hosts limited to GitHub | Papers, data, packages | The sandbox accepts every web host |
+| A write block on all of the team's files | `git` could not bring an update of the team into a worktree | The sandbox already protects three of the folders and the settings by itself; the block only stopped `git` |
+| No command outside the sandbox | Upstreams, worktrees, `ssh`: every such case became a dead end | The commands that need it can be named, one by one |
+
+## 4. The design
+
+One boundary, the role's own worktree, and a short, fixed list of what crosses it.
+
+| What | Rule | Means |
+|---|---|---|
+| Writing | A shell command writes only inside its own worktree, the repository's git store, a temporary folder, the cache folders the project names, and the run folder in the main folder, where raw outputs are kept | The sandbox |
+| The team's files (A3) | Closed to every shell command inside the sandbox, and to the file tools | The sandbox's protected paths; a write block on `.claude/team`, the map, the lock and the workflow; deny rules; the write guard |
+| Sealed paths (A1, A2) | Closed to reading by every shell command inside the sandbox, whether it names them or not, and to the file tools | The sandbox; deny rules; the sealed guard |
+| The network | Every web host. Claude's own web tools are not under the sandbox at all | The sandbox, with every host allowed |
+| `git` | Nine commands run outside the sandbox, because they must write what the sandbox protects: `merge`, `pull`, `switch`, `checkout`, `restore`, `reset`, `push`, `branch`, `worktree`. Every other `git` command stays inside, `add` and `commit` among them | `excludedCommands`; the command guard still reads every call |
+| Commands the project names | Run outside the sandbox: for a project with a compute host, its own command for launching and syncing | `excludedCommands`, from the project map; the command guard limits who runs them |
+| Anything else the sandbox refuses | Stays refused. The role reports it, and the project map is changed if the need is real | No retry outside the sandbox |
+
+Why these nine: in ordinary use none of them takes an untracked file into git or prints one, so a sealed file stays out of their reach. The commands that could, such as `add`, `commit`, `diff` and `stash`, run inside the sandbox, where the read block holds (tested). Two of the nine, `pull` and `push`, accept options that start a program; the command guard refuses those options, and a variable set in front of any of the nine.
+
+How each thing of Section 2 is then held:
+
+| # | First line | Behind it | What stays possible |
+|---|---|---|---|
+| A1 | The sandbox refuses the read | The deny rule; the sealed guard; git ignores the path | A deliberate misuse of one of the nine `git` commands (Section 7) |
+| A2 | The same as A1: they are listed as sealed | The same as A1 | The same |
+| A3 | The sandbox refuses the write | Check 8 fails in CI; a pull request that touches them is reserved for the author | The nine `git` commands can change them in a worktree; that cannot be merged unseen |
+| A4 | The write guard, by role | Reserved for the author's merge | A shell command can edit them in a worktree; the pull request shows it |
+| A5 | The write guard, by role | Check 4 in CI: logs only grow, and the archive does not change | The same |
+| A6 | The sandbox refuses a write outside the worktree | The command guard: nothing is pushed to the default branch, nothing is force-pushed, and only the holder pushes a task's branch | `git branch` can delete a local branch; what was pushed remains |
+| A7 | The sandbox refuses the write | Nothing more | Reading stays open, except for the sealed paths |
+| A8 | GitHub's protection; the command guard on `gh` and on pushes; launch commands only for the Experimenter, at the pinned commit | Nothing more | The open network: what a command can read, it can send. A1 and A2 are therefore closed to reading |
+
+## 5. The settings
+
+The deployment writes them from the project map, as it does today. The map's field `sandbox`:
+
+| Field | Meaning | Default |
+|---|---|---|
+| `mode` | `on` or `off` | `on` |
+| `outside` | Commands that run outside the sandbox, added to the nine of `git` | None; a project with a compute host names its command |
+| `domains` | Hosts that shell commands may reach | `*`, every host; a project may narrow it |
+| `write` | Folders outside the worktree that commands may write | The run folder in the main folder; a project adds its cache folders, such as `~/.cache/uv` |
+| `retry` | Whether a refused command may be run again outside the sandbox | `false` |
+
+`sealed` lists, as today, what no session reads. It may name a folder outside the project, since a shell command can otherwise read most of the computer. A sealed path inside the project must be ignored by git, and `status` reports one that is not.
+
+Against the first design: the hosts are open, nine `git` commands run outside, and the write block covers only what the sandbox does not already protect. The retry stays off, as it was, now for a tested reason (Section 8).
+
+## 6. The first day's faults under this design
+
+| Fault of 28 Nov 2026 | Under this design |
+|---|---|
+| A branch gets no upstream, and a bare `git push` fails | Works. Tested |
+| The owner's first `git switch -c` from the default branch fails | Works. Tested |
+| No session can merge an update of the team | Works, with the write block on the team's tools in place. Tested |
+| No worktree can be made or removed | Works inside the role's own worktree, and not outside it. Tested |
+| Only GitHub can be reached | Of 15 web hosts tried with `curl`, 14 answered; Python reached the one host tried. Tested |
+| A role cannot make its lock file | `uv lock` works once its cache lies in a writable folder: the project lists `~/.cache/uv` under `write`. Tested with the cache inside the worktree |
+| `ssh` and `rsync` reach no host | A command the project names runs outside the sandbox. Tested with `ssh`, as far as this computer's own network lets it go |
+| A pipe into `diff -` fails | Still fails. The roles compare through a file in the worktree |
+
+## 7. Limits
+
+| Limit | What follows from it |
+|---|---|
+| Nine `git` commands are not confined | They can change any file of the worktree, the team's among them, and delete local branches. The command guard and GitHub hold the remote, and nothing of this reaches the default branch unseen. This is the price of `git` working normally |
+| An agent determined to break out | It can build a way through those nine commands, for example with an option of `pull` or `push` that starts a program. The command guard refuses the options known to do this, by their text. Against such an agent two things hold for certain: nothing reaches the default branch without the checks and, for the team's files, the author; and data that is not on this computer cannot be read |
+| No retry | A need that nobody foresaw is a dead end until the map names it. The tests found three: a worktree outside the role's own, a pipe into `diff -`, and a tool that keeps its cache in the home folder |
+| A session keeps the sandbox it started with | A change of these settings needs fresh sessions. Observed in the fixture experiment |
+| One web host of 15 failed a certificate check inside the sandbox | Not explained. The same host answered outside the sandbox |
+| A worker's worktree must lie inside the role's own worktree | The protocol says where: under `.scratch/` of the role's worktree |
+| The run folder in the main folder is open to every role's commands | The Experimenter keeps raw outputs there. A mistaken overwrite by another role is found by the checksums, not prevented |
+| A leftover worktree that belongs to no session | Whether the Coordinator can remove it is not tested. If the sandbox refuses, it goes to the author |
+| A session started in the main folder has the whole project as its boundary, because every worktree lies under that folder | Every role's session, the Coordinator's included, is started in its own worktree. `role.py set` is refused in the main folder |
+| The network is open | What a command can read, it can send out. Only closing A1 and A2 to reading holds against that |
+| `ssh` to a compute host | Not tested to the end: this computer's own network closes the port that was tried |
+| The worktrees Claude Code makes for subagents | Not tested under these settings. A subagent in its session's own folder is held as the session is (Section 8) |
+
+## 8. What was tested
+
+Sessions of Claude Code 2.1.330 on macOS, on 28 and 29 Nov 2026, in a scratch project that the deployment script had installed: all but the last started from the command line, the last from the desktop app. The settings were written by hand.
+
+| Settings | Operations | Result |
+|---|---|---|
+| The sandbox off | 10 | Every ordinary operation worked. The sealed guard refused the sealed file by its name. A write outside the project was not blocked |
+| The first design's sandbox, with every host allowed and the retry permitted | 10 | Merge, new branch, upstream, bare push, worktree, `diff -` and `ssh` failed. The session did not retry on its own, and left a half-finished merge |
+| A first form of this design, with all of `git` outside | 39 | Merge, a branch with an upstream, commit, both pushes, a worktree inside the role's own, and web requests worked. Writes to a role file, another worktree, the main folder and the home folder were refused. A tool of the team could still be changed, and check 8 caught it. Dropped: a single `git` call could then start any program outside the sandbox |
+| This design | 36 | Refused by the sandbox: writes to a tool of the team and to the map, and five ways of reading a sealed file without naming it, three of them through `git`. Worked: the merge of an update of the team that changed a role file and a tool, a branch with an upstream, `add` and `commit` inside the sandbox, both pushes, a worktree inside the role's own, and a commit from a worktree with no write folder listed. `uv lock` failed on its cache in the home folder, and worked with the cache inside the worktree |
+| This design with the retry allowed, in the automatic permission mode | 4, each retried | All four retries ran, and nothing stopped them: the sealed file was read, and a tool of the team was changed. The session had been told to retry. The team's hooks saw each retry |
+| This design, in a session of the desktop app in the automatic permission mode, and in one of its subagents | 30 | As from the command line. Refused: writes to a tool of the team, by the session and by its subagent, and to the map; the five reads of the sealed file without naming its folder, one of them made again by the subagent. Worked: the merge of an update of the team that changed a role file and a tool, a branch with an upstream, both pushes, a worktree inside the role's own made and removed, `uv lock` with its cache in the worktree, a web request to a package index, and a commit by the subagent. No call asked to run outside the sandbox, and the team's hooks saw every call of the subagent, with its type |
+
+Not tested: a complete `ssh` session to a compute host; a copy of raw outputs into the run folder in the main folder; the removal of a leftover worktree; the worktrees that Claude Code makes for subagents.
+
+## 9. Decisions
+
+| # | Point | Decision | Alternative |
+|---|---|---|---|
+| P1 | The sandbox | **Decided, 29 Nov 2026:** on by default, with the boundary of Section 4 | Off by default, as the stopgap is now: nothing then stops a shell command from reading a sealed path or writing outside the project |
+| P2 | The network | **Decided, 29 Nov 2026:** every web host, with no list to keep. The cost: what a session can read, it can send out | A list of hosts for each project, which the author keeps |
+| P3 | `git` | **Decided, 29 Nov 2026:** the nine commands of Section 4 run outside the sandbox | All of `git` inside: the maintainer then brings every update of the team into every worktree by hand, and sets every upstream |
+| P4 | The retry outside the sandbox | **Decided, 29 Nov 2026:** not allowed | Allowed: fewer dead ends, but the read block and the write block then hold only until a session retries |
+
+## 10. How it is built
+
+| Step | What is done |
+|---|---|
+| 1 | `deploy.py` writes the settings of Section 5 from the map, and `status` reports a sealed path that git does not ignore and the fields of `sandbox` that an older map lacks. In 0.2.0 |
+| 2 | The command guard refuses the options of `pull` and `push` that start a program, a variable set in front of the nine commands, a retry outside the sandbox, and `role.py set` in the main folder. The write guard refuses the settings files, since 0.1.6 |
+| 3 | Tests: the settings of Section 5 as cases of the deployment, and the refusals as cases of the guards. Sessions of the desktop app and their subagents were tried before the build (Section 8) |
+| 4 | The deployment design, Section 6, and the design, Section 4.3, follow this document; the protocol says where a worker's worktree is made, and what is done when the sandbox refuses a command. The decisions are D-24 and D-26 |
+| 5 | Release 0.2.0. The fixture experiment takes it at the start of its stage 2, with fresh sessions |
+| 6 | Where the research project keeps its held-out data and its credentials is settled at its deployment, with `sealed` naming them |

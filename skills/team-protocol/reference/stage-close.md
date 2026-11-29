@@ -16,7 +16,7 @@ Run by the Coordinator, with every role doing its part. A stage is not closed wh
 | 8 | The learning report is made | Coordinator | `python3 .claude/team/check.py --learning-report` |
 | 9 | Raises of the model policy are proposed, where the same rule raised the same kind of work more than once | Coordinator | A change to the policy file, for the author |
 | 10 | Superseded files are in the archive folder | Every role | `team check`: nothing under the archive changed |
-| 11 | Every worktree is closed or still needed; the role markers are removed | Coordinator | `git worktree list` |
+| 11 | Every worktree is closed or still needed. The role markers stay: they lie in git's own folder and name only their sessions | Coordinator | `git worktree list` |
 | 12 | The records pull request for the close of the stage is open | Coordinator | Its body names the log entries, lessons and requests |
 
 ## 2. What the author reviews

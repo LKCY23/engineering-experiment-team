@@ -557,3 +557,45 @@ Evidence:   tests/tools/test_check_task.py and tests/tools/test_check_workflow.p
             change on `records`, and of a log, a delegation and a lesson that the default branch
             gained during a review, locally and under `--ci` (each fails on v0.1.5)
 ```
+
+```
+D-26 · 2026-11-29 · building the protection of D-24 · class 2 · decided by the maintainer, under D-17
+Trigger:    D-24 accepted docs/protection.md, to be tried before it is built. A session of the desktop
+            app and one of its subagents were held as the sessions of the command line had been
+            (docs/dependencies.md, entry 52). The build left choices that the document does not settle
+Decision:   by the maintainer. The write block names the team's CI workflow file, not the whole folder
+            `.github/workflows`, so that a project's own workflows stay open to its commands; the role
+            files, skills, hooks and settings are left to the sandbox, which closes them by itself, and
+            the deny rules still name every file of the team. The run folder of the main folder goes
+            into `allowWrite` as a full path, found from the repository's shared git folder. The command
+            guard refuses any variable set in front of the nine `git` commands, beside the options of
+            `pull` and `push` that start a program, and a call with `dangerouslyDisableSandbox` while
+            `retry` is false; it judges these only where the map has the sandbox on. `role.py set` is
+            refused in the main folder whatever the sandbox's mode. A map of the first design keeps its
+            values; `status` names the fields of `sandbox` that it lacks
+Not taken:  the whole of `.github/workflows` closed, as tried: it would close a project's own CI to the
+            Developer's commands. A list of dangerous variables: any variable may change what git runs,
+            and the protocol sets none. Refusing the main folder only with the sandbox on: each role
+            works in its own worktree either way
+Evidence:   tests/deploy/test_deploy.py, cases 15 to 18; tests/hooks/test_command_guard.py, the tests of
+            the nine commands and of the retry; tests/hooks/test_role_set.py, the test of the main folder
+```
+
+```
+D-27 · 2026-11-29 · the maintainer of the team repository from 29 Nov, and request TR-14 · class 3 · decided by the author
+Trigger:    on 29 Nov 2026 the author made the session "Repository management" the maintainer of the
+            team repository, in place of the session that drives the trial. D-17 lets "the maintainer"
+            merge and tag its own corrections during the trial; the new session asked whether that
+            holds for it. TR-14 (issue 30): item 11 of the close of a stage asks the Coordinator to
+            remove the role markers, but `role.py` has only `set`, no tool removes a marker, and both
+            guards refuse any command or edit that names them
+Decision:   by the author, 29 Nov 2026, to three questions. "Does that hold for this session too?":
+            "Yes, merge and tag (Recommended)": D-17 holds for this session, for the rest of the trial.
+            "How should it be fixed?": "Drop it from item 11, in 0.2.0 (Recommended)": the markers
+            stay. They lie in git's own folder, outside every worktree, and each names only its own
+            session, so a marker of an ended session gives no role to any later one
+Not taken:  a command of `role.py`, carried out by the command guard, that removes the markers of
+            ended sessions: a new way to change what the guards protect, for no harm that the markers
+            do. D-17 for the earlier session only: every correction would wait for the author twice
+Evidence:   skills/team-protocol/reference/stage-close.md, item 11; docs/task-workflow.md, Section 12
+```

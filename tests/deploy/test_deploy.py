@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 import pytest
+from pathlib import Path
 
 import spec
 from _team import ROLES, Team, clean_environment, commit, git, new_project, snapshot
@@ -619,27 +620,43 @@ def rules_of(project):
     return json.loads(read(project, SETTINGS)).get("permissions", {}).get("deny", [])
 
 
-def test_case_15_install_closes_the_team_s_files_to_every_shell_command_and_every_edit(team, project):
+NINE = ["git merge *", "git pull *", "git switch *", "git checkout *", "git restore *", "git reset *",
+        "git push", "git push *", "git branch *", "git worktree *"]
+
+
+def test_case_15_install_writes_the_sandbox_whose_boundary_is_the_role_s_own_worktree(team, project):
+    """docs/protection.md, Sections 4 and 5, as tried in sessions of the command line and of the desktop app."""
     lock = installed(team, project)
     box = sandbox_of(project)
     assert box["enabled"] is True
-    assert box["allowUnsandboxedCommands"] is False, "a blocked command is not run again outside the sandbox"
+    assert box["allowUnsandboxedCommands"] is False, "a refused command is not run again outside the sandbox"
     assert box["autoAllowBashIfSandboxed"] is False, "the sandbox does not widen what runs without a question"
+    assert box["excludedCommands"] == NINE, "nine git commands run outside, and nothing else in a fresh map"
     closed = box["filesystem"]["denyWrite"]
-    for path in ("./team/project.json", "./team/deploy-lock.json", "./.claude/settings.json", "./.claude/hooks/team",
-                 "./.claude/team", "./.claude/skills/team-protocol", "./.claude/agents/developer.md",
-                 "./.github/workflows/team-ci.yml"):
-        assert path in closed, path
-    assert "./.claude/agents" not in closed and "./team" not in closed, "the project's own agents and records stay open"
+    assert closed == ["./.claude/team", "./.github/workflows/team-ci.yml", "./team/deploy-lock.json", "./team/project.json"], \
+        "only what the sandbox does not close by itself: role files, skills, hooks and the settings it closes always"
     assert "denyRead" not in box["filesystem"], "nothing is sealed in a fresh map"
-    assert box["network"] == {"allowedDomains": ["github.com", "api.github.com"]}
+    assert [Path(path) for path in box["filesystem"]["allowWrite"]] == [project.resolve() / "runs"], \
+        "the run folder of the main folder, where the Experimenter keeps raw outputs"
+    assert box["network"] == {"allowedDomains": ["*"]}
     assert box["enableWeakerNetworkIsolation"] is True
     rules = rules_of(project)
     assert "Edit(./team/project.json)" in rules and "Edit(./.claude/hooks/team/**)" in rules
-    assert "Edit(./.claude/agents/developer.md)" in rules and not [rule for rule in rules if rule.startswith("Read(")]
+    assert "Edit(./.claude/agents/developer.md)" in rules and "Edit(./.claude/settings.json)" in rules, \
+        "Claude's file tools run outside the sandbox, so the deny rules still name every file of the team"
+    assert not [rule for rule in rules if rule.startswith("Read(")]
     for path in lock["files"]:
-        assert any(path == entry[2:] or path.startswith(entry[2:] + "/") for entry in closed), path
+        assert any(path == entry[2:] or path.startswith(entry[2:] + "/") for entry in closed) or \
+            path.startswith((".claude/agents/", ".claude/skills/", ".claude/hooks/")), path
     assert lock["settings_entries"]["settings"]["sandbox"] == box and lock["settings_entries"]["deny"] == rules
+
+
+def test_case_15_the_nine_commands_are_those_the_command_guard_reads():
+    sys.path.insert(0, str(spec.ROOT / "tools"))
+    import deploy
+    import teamlib
+    assert list(deploy.GIT_OUTSIDE) == NINE
+    assert sorted({pattern.split()[1] for pattern in NINE}) == sorted(teamlib.GIT_OUTSIDE)
 
 
 def with_sealed(team, tmp_path, sealed, **sandbox):
@@ -665,13 +682,39 @@ def test_case_16_a_sealed_pattern_that_names_no_folder_is_refused(team, tmp_path
 
 
 def test_case_16_what_the_map_lists_for_the_project_s_tools_is_let_through(team, tmp_path):
-    project = with_sealed(team, tmp_path, [], write=["~/.cache/uv", "../worktrees"], domains=["github.com", "pypi.org"],
-                          weaker_network_for_gh=False)
+    project = with_sealed(team, tmp_path, [], write=["~/.cache/uv"], domains=["github.com", "pypi.org"],
+                          outside=["rsync *"], retry=True, weaker_network_for_gh=False)
     installed(team, project)
     box = sandbox_of(project)
-    assert box["filesystem"]["allowWrite"] == ["~/.cache/uv", "../worktrees"]
+    assert box["filesystem"]["allowWrite"][0] == "~/.cache/uv" and len(box["filesystem"]["allowWrite"]) == 2
     assert box["network"] == {"allowedDomains": ["github.com", "pypi.org"]}
+    assert box["excludedCommands"] == NINE + ["rsync *"]
+    assert box["allowUnsandboxedCommands"] is True
     assert "enableWeakerNetworkIsolation" not in box
+
+
+def test_case_16_a_sealed_folder_outside_the_project_is_closed_by_its_full_path(team, tmp_path):
+    project = with_sealed(team, tmp_path, ["~/heldout/p1/**", "/Volumes/vault/p1"])
+    installed(team, project)
+    assert sandbox_of(project)["filesystem"]["denyRead"] == ["~/heldout/p1", "/Volumes/vault/p1"]
+    assert rules_of(project)[:2] == ["Read(~/heldout/p1/**)", "Read(//Volumes/vault/p1)"], \
+        "a permission rule names a full path with //, the sandbox with /"
+
+
+@pytest.mark.parametrize("pattern", ["~/**", "/**", "~"])
+def test_case_16_a_sealed_pattern_as_wide_as_the_home_folder_or_the_computer_is_refused(team, tmp_path, pattern):
+    project = with_sealed(team, tmp_path, [pattern])
+    refused(team.deploy("install", project), "begins with a wildcard, or names a folder as wide as", "Nothing is changed")
+
+
+def test_case_17_status_names_a_sealed_path_that_git_does_not_ignore(team, tmp_path):
+    project = with_sealed(team, tmp_path, ["data/test/**"])
+    installed(team, project)
+    said = "note: the sealed path data/test/** is not ignored by git"
+    assert said in team.deploy("status", project).stdout
+    write(project, ".gitignore", read(project, ".gitignore") + "data/test/\n")
+    commit(project, "the test data is ignored")
+    assert said not in team.deploy("status", project).stdout
 
 
 def test_case_17_a_change_of_what_is_sealed_is_reported_and_then_written(team, project):
@@ -727,6 +770,20 @@ def test_case_18_a_map_without_the_field_gets_no_sandbox_and_the_field_is_report
     output = ok(team.deploy("install", project))
     assert sandbox_of(project) is None and rules_of(project) == []
     assert "fields to add by hand: sandbox" in output
+
+
+def test_case_18_a_map_of_the_first_design_keeps_its_values_and_is_told_the_new_fields(team, tmp_path):
+    """The fixture experiment's map, as 0.1.x drafted it: GitHub's hosts only, a full path to write, no `outside`."""
+    data = json.loads(team.read("templates/project.json"))
+    data["sandbox"] = {"mode": "on", "write": ["/opt/cache"], "domains": ["github.com", "api.github.com"],
+                       "weaker_network_for_gh": True}
+    project = new_project(tmp_path, files={"team/project.json": json.dumps(data, indent=2) + "\n"})
+    installed(team, project)
+    box = sandbox_of(project)
+    assert box["network"] == {"allowedDomains": ["github.com", "api.github.com"]}
+    assert box["filesystem"]["allowWrite"][0] == "/opt/cache" and box["excludedCommands"] == NINE
+    assert box["allowUnsandboxedCommands"] is False
+    assert "fields to add by hand: sandbox.outside, sandbox.retry" in team.deploy("status", project).stdout
 
 
 def test_case_19_a_sandbox_setting_of_the_project_s_own_stops_the_install(team, tmp_path):

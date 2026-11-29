@@ -18,9 +18,9 @@ There are three kinds. Each has its own title and its own body.
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
 | Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one. No role merges, except that the Coordinator switches on auto-merge |
 
-Every push and every pull names the remote and the branch. Under Claude Code's sandbox a session cannot write `.git/config`, so no branch gets an upstream: never `-u`, never a bare `git push` or `git pull`, and a branch made from `origin/...` takes `--no-track`. Without it, `git switch -c` creates the branch, fails, and leaves you on the branch you were on.
+Every push and every pull names the remote and the branch, as in the commands below: never `-u`, never a bare `git push` or `git pull`, and a branch made from `origin/...` takes `--no-track`. The form is right with the sandbox on or off.
 
-After every `git switch` and every `git merge`, run `python3 .claude/team/check.py`. If check 8 fails right after it, your worktree predates an update of the team: Claude Code's sandbox refuses every write under `.claude/agents`, `.claude/hooks` and `.claude/skills`, so git left the old files in place. Stop, commit nothing, and tell the Coordinator; the update is brought into the worktree from outside the sandbox.
+You bring your own worktree up to date yourself: you merge the default branch into your branch, an update of the team included. After every `git switch` and every `git merge`, run `python3 .claude/team/check.py`. If check 8 fails right after it, git could not write the team's files: stop, commit nothing, and tell the Coordinator.
 
 The owner, at the start and at the hand-over:
 

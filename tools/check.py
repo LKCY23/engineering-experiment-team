@@ -1289,7 +1289,8 @@ def command_launch(project, task_id):
              "Pinned commit:  %s  (the merge commit of %s on %s)" % (pinned, task_id, project.pmap.default_ref()),
              "Passed commit:  %s  (the Reviewer's pass; code and configurations are identical)" % passed,
              "Launch only from a worktree at the pinned commit, detached, that nobody edits. In the launch session,",
-             "which starts in a worktree that Claude Code made for it (never `git worktree add`: under the sandbox it fails):",
+             "which starts in a worktree that Claude Code made for it (never `git worktree add`: the sandbox refuses a "
+             "worktree outside your own):",
              "  git fetch %s" % project.pmap.remote,
              "  git switch --detach %s" % pinned]
     setup = project.pmap.data.get("setup")
