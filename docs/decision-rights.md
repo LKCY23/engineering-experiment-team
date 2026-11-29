@@ -1,7 +1,7 @@
 # Decision rights
 
-> **Version 1.1, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
+> **Version 1.2, 29 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.1: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
 > This file is the full text. `docs/DESIGN.md` summarises it in its Section 3.3 and points here.
 > Section 9 lists what was settled.
 > The Chinese version is `docs/decision-rights_ZH.md`, section for section and table for table.
@@ -55,6 +55,8 @@ A choice is class 3 when it changes one of the parts of the plan.
 
 These are not a class of choice. They are actions that no role takes without the author's word each time, whatever the class of the work around them. No delegation can cover them.
 
+The author gives this word in the session that takes the step: typed there, or chosen there from the options that session puts. What another session passes on, the Coordinator's included, is that session's report and not the author's word, and no role takes the step on it. A session cannot tell a word that was passed on from one that was made up.
+
 | # | Limit | What it covers | Why it is fixed |
 |---|---|---|---|
 | 1 | Held-out data | Reading it before the stage the plan sets for it, and anything that touches it afterwards | It cannot be unread, and the results would no longer be clean |
@@ -65,6 +67,8 @@ These are not a class of choice. They are actions that no role takes without the
 ## 5. Bringing a decision to the author
 
 Only the Coordinator asks (decided 28 Nov 2026). Another role that meets a class 3 choice or a hard limit stops that task and reports it to the Coordinator. The author may still open any session and decide there; that role then reports the decision to the Coordinator for the log.
+
+For a hard limit the Coordinator asks and prepares in the same way, and its request names the session that will take the step, for example the launch session. The author gives the word there. The Coordinator does not pass it on; that session's role reports the author's words to the Coordinator for the log.
 
 The request, one per decision:
 

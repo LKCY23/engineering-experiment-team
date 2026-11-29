@@ -41,7 +41,7 @@ import shlex  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
-WHY = "It is sealed by the project map: held-out data is not read or named before the author's word, which the Coordinator brings."
+WHY = "It is sealed by the project map: held-out data is not read or named before the author opens it."
 
 
 def absolute(path, folder):

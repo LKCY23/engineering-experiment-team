@@ -704,3 +704,22 @@ Not taken:  comparing the whole settings: what the project itself adds there wou
             author's. A failure in `status`: while an update is being prepared the two always differ
 Evidence:   tests/hooks/test_role_set.py; tests/deploy/test_deploy.py, case 17; docs/protection.md, Section 7
 ```
+
+```
+D-33 · 2026-11-29 · issues 45 and 46 · class 3 · proposed by the maintainer; it is decided when the author merges it
+Trigger:    the launch of counted runs in the fixture experiment. The author gave the word for gate 4 in the
+            session that drives the trial; it was passed to the Coordinator, and the Coordinator tried to pass
+            it on to the launch session. Claude Code's automatic permission mode refused that message. The
+            rules said that the Coordinator brings the author's word, and not in which session it is given.
+            The Coordinator had also logged the message as sent before it had the result. The author, on
+            filing both points: "Yes, file both"
+Decision:   proposed. For a hard limit the Coordinator asks and prepares, and the author gives the word in the
+            session that takes the step. A word passed on by another session is a report. An entry, a board
+            state and a report say that something was done only after its result was read. The entry of a
+            choice is still written before anything is done about it, and says what is to be done
+Not taken:  a word given in the Coordinator's session and passed on: the acting session cannot tell it from
+            one that was made up, and the permission mode refuses it. A check by a hook: a hook sees no word
+            of the author
+Evidence:   the Coordinator's transcript, 29 Nov 2026, 13:52:16 UTC: the message and its refusal. The entry
+            logged too early is as reported by the session that drives the trial
+```

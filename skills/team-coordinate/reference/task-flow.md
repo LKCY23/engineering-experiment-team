@@ -66,7 +66,7 @@ The cause is recorded before anything is repaired.
 | Point | Rule |
 |---|---|
 | Before launch | The Experimenter freezes the configuration and makes a pilot run; the Reviewer checks both. That task merges like any other |
-| The launch | You tell the Experimenter to launch, and name the task. `python3 .claude/team/check.py --launch <task id>` finds the merge commit of that task and confirms that its code and configurations are the ones the Reviewer passed. If another merge changed them in between, nothing is launched: send the task back for a new pilot |
+| The launch | You tell the Experimenter that the launch is ready, and name the task. A run that gate 4 covers is launched when the author has given the word in the launch session; any other, on your message. `python3 .claude/team/check.py --launch <task id>` finds the merge commit of that task and confirms that its code and configurations are the ones the Reviewer passed. If another merge changed them in between, nothing is launched: send the task back for a new pilot |
 | Where | Only from a launch worktree at that commit. Never from the main folder, and never from a task's branch. Propose the Experimenter's launch session so that it starts in a worktree of its own, which Claude Code makes; the session detaches it at the pinned commit. When the task "Runs, afterwards" is merged, ask the author to archive that session, which removes its worktree |
 | Afterwards | The run data is pulled, and the task "Runs, afterwards" carries what git tracks. The Analyst writes the note, the Reviewer audits it, and you propose what follows |
-| Gate 4 | Before any run that costs money or cannot be repeated, and before held-out data are read, the author is asked |
+| Gate 4 | Before any run that costs money or cannot be repeated, and before held-out data are read, you ask the author, and name the session that will launch or read. The author gives the word in that session. You never pass it on |

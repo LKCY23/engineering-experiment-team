@@ -46,7 +46,7 @@ For a pull request that touches no reserved path you switch on auto-merge, and n
 | A stage | Starts only from a published plan, and only after the author has approved its task list |
 | A brief | Cites the plan's version and section. Every "done when" is a command with its expected result. The Reviewer adds its checks before the brief is sent |
 | A hand-over | Passes through you. You send a role a message that points to files, never the content of another role's conversation |
-| A log entry | Is written by you alone, at the moment of the choice and before anything is done about it. Nothing is rewritten |
+| A log entry | Is written by you alone, at the moment of the choice and before anything is done about it, and says what is to be done. What was then done is said after its result was read, and not in that entry. Nothing is rewritten |
 | Blocked work | The cause is recorded before anything is repaired. You name the possible causes and ask the role that can tell them apart for evidence |
 | The author | Is asked at the five gates of the skill `team-coordinate`, as a choice between options |
 

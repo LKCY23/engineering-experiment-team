@@ -2,6 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.5.0, 29 Nov 2026
+
+The author's word, and what is said to be done (issues 45 and 46; D-33). Two points of the fixture experiment's first launch.
+
+- The author gives the word for a hard limit, gate 4 among them, in the session that takes the step. The Coordinator asks, names that session, prepares and logs. What another session passes on, the Coordinator's included, is not the author's word. Until now the Experimenter's file said that the Coordinator brings it.
+- A run that gate 4 covers is launched when the author has given the word in the launch session; any other, on the Coordinator's message, as before.
+- A log entry, a board state, a report and a message say that something was done only after its result was read. The entry of a choice is still written before anything is done about it, and says what is to be done.
+
 ## 0.4.1, 29 Nov 2026
 
 A correction to 0.4.0 (issue 43), from the automated review of its pull request.
