@@ -29,7 +29,7 @@ Texts:
 
 At this update the settings gain two hook entries and a wider write block, and a project gains the skill `team-worker-parallel`. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set.
 
-Not tried in a session of the desktop app: the worker-life hook, the scheduling rule at a worker's start, and the command. Each part was tried once from the command line.
+Tried in a fresh project on 30 Nov 2026, from the command line and in two sessions of the desktop app: the guards' refusals, a writing worker's whole path, the send-back, a worker taken up again, the listing and the leave check. The first app session found that a worker's run ends there with a hand-back call, and the hook was moved to it. Not tried in a session: the limit above 2, the command `/team-worker-parallel`, and the new command line of `math-proof`.
 
 ## 0.7.0, 30 Nov 2026
 
