@@ -541,7 +541,7 @@ def decide(hook_input):
     root = teamlib.project_root(folder)
     if root is None:
         return  # not a project of the team
-    pmap = teamlib.ProjectMap.load(root)
+    pmap = teamlib.map_for(root, hook_input)
     teamlib.check_kind(root, hook_input)
     call = Call(hook_input, root, pmap, folder)
     check_retry(call)

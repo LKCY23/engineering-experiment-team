@@ -6,11 +6,12 @@ A worker is a subagent that a role's session starts for a piece of its own task
 check; this hook gives a worker the same three things at the two moments the team
 can see it.
 
-At its start it records the worker (which session, role and task, and its worktree if
-Claude Code made it one) and puts the worker's rules into its context, with the real
-names filled in. At its end it saves the worker's last message, records the state of
-its worktree, and, once, sends a worker back that would leave work uncommitted there
-or on the branch Claude Code gave it.
+At its start it records the worker: which session, role and task, and its worktree if
+Claude Code made it one. It puts such a worktree on the worker's branch, cut from the
+task's branch, so that the worker's first step already stands on it, and it puts the
+worker's rules into its context, with the real names. At its end it saves the worker's
+last message, records what git shows of its worktree, and, once, sends a worker back
+that would leave work uncommitted there.
 
 It never stands in the way for a reason of its own: whatever goes wrong inside it is
 written to standard error, and the worker goes on.
@@ -49,15 +50,17 @@ def rules(record):
              % (record["role"], "the records" if record["task"] == "records" else "task " + str(record["task"])),
              "- You have that session's role and task. Do not run `role.py`: a worker sets no role."]
     if record.get("worktree"):
-        lines += ["- You work in a worktree of your own. Your first command, as a call of its own: "
+        lines += ["- You work in a worktree of your own, on the branch `%s`, cut from `%s`. It is ready: make no "
+                  "other branch." % (record["branch"], record["from"]) if record.get("on_branch") else
+                  "- You work in a worktree of your own. Your first command, as a call of its own: "
                   "`git switch -c %s %s`." % (record["branch"], record["from"]),
                   "- Commit your work on that branch before you end. Push nothing.",
                   "- Your last message is your whole report: what you did, the branch and its last commit, and "
                   "every call that was refused to you."]
     else:
-        lines += ["- You work in your session's folder. Change only what your session asked you to change.",
-                  "- Your last message is your whole report: what you did or found, every file you changed, and "
-                  "every call that was refused to you."]
+        lines += ["- You work in your session's folder, where you read, search and check. You change no file of "
+                  "the project there, only what lies under `.scratch/`.",
+                  "- Your last message is your whole report: what you found, and every call that was refused to you."]
     lines += ["- A refused call is not sent again and not got around. Say it in your report.",
               "- You start no worker, and you report to nobody but your session."]
     return "\n".join(lines)
@@ -75,6 +78,8 @@ def at_start(hook_input, root, marker):
         if own:
             taken = [other.get("branch") for other in teamlib.workers_of(session_folder) if other.get("branch")]
             record["branch"], record["from"] = teamlib.worker_branch(session_folder, record["role"], record["task"], taken)
+            # The worktree Claude Code made starts from the default branch. The worker's work starts from its task.
+            record["on_branch"] = teamlib.git_ok(root, "switch", "-q", "-c", record["branch"], record["from"])
             record["start"] = teamlib.git(root, "rev-parse", "HEAD", check=False)
     record["runs"] = int(record.get("runs") or 0) + 1
     record["started"] = record.get("started") or int(time.time())
@@ -121,8 +126,11 @@ def at_end(hook_input, root):
     reason = None
     if record.get("worktree"):
         record["state"] = state_of(record)
-        if not record["state"].get("gone") and not hook_input.get("stop_hook_active"):
+        sent_back = record.get("sent_back") == record.get("runs")  # once for each run, whatever else says so
+        if not record["state"].get("gone") and not hook_input.get("stop_hook_active") and not sent_back:
             reason = to_put_right(record, record["state"])
+            if reason:
+                record["sent_back"] = record.get("runs")
     if reason is None:
         record["ended"] = int(time.time())
     teamlib.write_worker(root, record)

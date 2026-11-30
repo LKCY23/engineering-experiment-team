@@ -38,6 +38,7 @@ import argparse  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
 import subprocess  # noqa: E402
+import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import teamlib  # noqa: E402
@@ -1375,6 +1376,18 @@ def locked_worktrees(project):
     return found
 
 
+def all_worker_records(project):
+    """Every worker on record in this repository, whatever session started it."""
+    folder = teamlib.worker_dir(project.root)
+    found = []
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            found.append(json.loads(read(path)))
+        except ValueError:
+            continue
+    return found
+
+
 def workers_here(project):
     """The workers that sessions of this worktree started, from their records, each with what git shows of it now.
 
@@ -1404,7 +1417,10 @@ def workers_here(project):
 def command_workers(project):
     """List the workers of this worktree's sessions: what each left, and where its report is kept."""
     workers = workers_here(project)
-    lines = ["team check: the workers that sessions of %s started: %d" % (project.root, len(workers))]
+    limit, source = teamlib.worker_limit(project.root, project.pmap)
+    lines = ["team check: the workers that sessions of %s started: %d" % (project.root, len(workers)),
+             "The limit of writing workers for one task: %d (%s). A task uses them only where its brief says so."
+             % (limit, "delegation " + source if source else "the team's own; no delegation sets another")]
     for worker in workers:
         record = worker["record"]
         ended = record.get("ended")
@@ -1429,6 +1445,20 @@ def command_workers(project):
         report = teamlib.worker_report(project.root, record["agent"])
         if report.is_file():
             lines.append("      report    %s" % report)
+        if worker["there"] and not ended:
+            lines.append("      It has not ended. Wait for its report.")
+        elif worker["there"] and worker["unsaved"]:
+            lines.append("      It left uncommitted files. Take it up again to commit them, or look at them yourself.")
+        elif worker["there"] or worker["unmerged"]:
+            branches = sorted(worker["unmerged"]) or [worker["branch"]]
+            lines.append("      To merge and close it, each as a call of its own, and never with force:")
+            lines += ["        git merge --no-edit %s" % name for name in branches if name in worker["unmerged"]]
+            if worker["there"]:
+                lines.append("        git worktree remove %s" % record["worktree"])
+            lines += ["        git branch -d %s" % name for name in branches if name]
+            first = AGENT_BRANCH + record["agent"]
+            if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/heads/" + first) and first not in branches:
+                lines.append("        git branch -D %s" % first)
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
@@ -1477,6 +1507,17 @@ def leave_check(project, lessons_sent):
         for name, count in sorted(worker["unmerged"].items()):
             told.add(name)
             report.fail(5, "%s left %d commits on the branch %s that are not merged into this checkout" % (who, count, name))
+    # A worktree that Claude Code made for a worker of which nothing is on record, in any session: the hook that
+    # writes the record did not run. Whose worker it was cannot be told, so every leave check names it.
+    recorded = {os.path.realpath(record["worktree"]) for record in all_worker_records(project) if record.get("worktree")}
+    here = os.path.realpath(str(project.root))
+    for folder, name in worktrees(project):
+        tree = os.path.realpath(folder)
+        if os.path.basename(tree).startswith("agent-") and tree != here and tree not in recorded:
+            unsaved = [line for line in teamlib.git(tree, "status", "--porcelain", check=False).split("\n") if line]
+            report.fail(5, "the worktree %s, which Claude Code made for a worker, is on no record; it is on the branch "
+                        "%s, with %s" % (folder, name or "none",
+                                         "%d uncommitted files" % len(unsaved) if unsaved else "no uncommitted file"))
     # A worker branch by its name: one with no record, such as a sub-session's.
     task_branch = named if teamlib.task_of_branch(named or "") and not _WORKER.match(named or "") else None
     for name in sorted(local):

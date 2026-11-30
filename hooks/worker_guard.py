@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Worker guard of the Engineering Experiment Team: a hook that runs before a worker is started.
 
-A role's session starts workers of its own kind only, and a worker starts none
-(docs/DESIGN.md, Section 5.7). A worker of another role's kind would follow another
+A role's session starts workers of its own kind only, a worker starts none, and a
+worker that writes is started only where the task's brief allows it (docs/DESIGN.md,
+Section 5.7). A worker of another role's kind would follow another
 role's file inside this session, and the work of two roles would be done by one.
 
 The guards give such a worker no rights of that role in any case: they judge every
@@ -40,14 +41,37 @@ def decide(hook_input):
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
     if root is None:
         return  # not a project of the team
-    role, _ = teamlib.role_of(root, hook_input)
+    role, task = teamlib.role_of(root, hook_input)
     if role and hook_input.get("agent_id"):
         raise Refusal("a worker starts no workers. Say in your report what is still to be done; your role's "
                       "session decides whether it starts another worker")
-    kind = (hook_input.get("tool_input") or {}).get("subagent_type")
-    why = teamlib.not_its_kind(role, kind)
+    tool_input = hook_input.get("tool_input") or {}
+    why = teamlib.not_its_kind(role, tool_input.get("subagent_type"))
     if why:
         raise Refusal("this would start " + why)
+    if role and tool_input.get("isolation") == "worktree":
+        a_writing_worker(root, hook_input, role, task)
+
+
+def a_writing_worker(root, hook_input, role, task):
+    """The scheduling rule: work runs in parallel only where the task's brief turns it on (docs/DESIGN.md, Section 5.7)."""
+    pmap = teamlib.ProjectMap.load(root)
+    allowed, why = teamlib.writers_allowed(root, pmap, role, task)
+    if not allowed:
+        raise Refusal("a worker in a worktree of its own is a writing worker, and %s. Do the piece in your session. "
+                      "If the task needs parallel pieces, tell the Coordinator: it is turned on in the brief, under "
+                      "`workers`. A worker that only reads or checks is started without `isolation`" % why)
+    running = [record for record in teamlib.workers_of(root)
+               if record.get("worktree") and record.get("task") == task and not record.get("ended")]
+    if len(running) >= allowed:
+        raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended (`python3 .claude/team/check.py "
+                      "--workers` lists them). Wait for one to end, or do the piece in your session"
+                      % (task, allowed, "" if allowed == 1 else "s", len(running), "is" if len(running) == 1 else "are"))
+    changed = [line for line in teamlib.git(root, "status", "--porcelain", "--untracked-files=no", check=False).split("\n") if line]
+    if changed:
+        raise Refusal("this worktree holds uncommitted changes, which a worker in a worktree of its own would not "
+                      "see: it starts from your branch's last commit. Commit your work first:\n"
+                      + "\n".join("  " + line for line in changed[:10]))
 
 
 if __name__ == "__main__":

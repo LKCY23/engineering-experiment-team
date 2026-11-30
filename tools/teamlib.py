@@ -1008,6 +1008,76 @@ def worker_branch(session_folder, role, task, taken=()):
 
 
 # ---------------------------------------------------------------------------
+# the scheduling rule: how many writing workers one task may use (docs/DESIGN.md, Section 5.7)
+
+WORKER_LIMIT = 2  # the team's own limit, where the project's delegations hold none
+WORKER_DELEGATION = "Parallel writing workers"
+
+
+def worker_limit(root, pmap):
+    """The limit of writing workers for one task, and where it comes from: a delegation in force, or the team's own.
+
+    The delegations file is read as the default branch has it, so that no branch widens its own limit.
+    """
+    text = show(root, pmap.default_ref(), pmap.path("delegations")) or ""
+    for number, entry in sorted(delegations(text).items(), reverse=True):
+        fields = {key.lower(): value for key, value in entry["fields"].items()}
+        if entry["title"].strip() == WORKER_DELEGATION and fields.get("status", "").strip() == "in force":
+            match = re.fullmatch(r"\d+", fields.get("limit", "").strip())
+            if match:
+                return int(match.group()), number
+    return WORKER_LIMIT, None
+
+
+def writers_allowed(root, pmap, role, task_id):
+    """How many writing workers the brief of a task allows its owner, with the reason when it allows none."""
+    if not TASK_ID.fullmatch(task_id or ""):
+        return 0, "the %s holds no task with a brief" % role
+    brief = Task.in_worktree(root, pmap, task_id).brief()
+    if brief.get("owner") != role:
+        return 0, "only the owner of %s, the %s, may use writing workers for it" % (task_id, brief.get("owner") or "role its brief names")
+    try:
+        wanted = int(brief.get("workers") or 0)
+    except (TypeError, ValueError):
+        return 0, "the brief of %s has no number under `workers`" % task_id
+    if wanted <= 0:
+        return 0, "the brief of %s allows no writing worker" % task_id
+    limit, source = worker_limit(root, pmap)
+    if wanted > limit:
+        decision = str(brief.get("workers_decision") or "")
+        log = show(root, "HEAD", pmap.path("decision_log")) or ""
+        if not re.fullmatch(r"D-\d+", decision) or not re.search(r"^" + re.escape(decision) + r"\b", log, re.M):
+            return 0, ("the brief of %s asks for %d writing workers, above the limit of %d (%s). Above the limit the "
+                       "author decides: the brief names the log entry of that decision under `workers_decision`"
+                       % (task_id, wanted, limit, "delegation " + source if source else "the team's own"))
+    return wanted, None
+
+
+def session_of(root, hook_input):
+    """For a call that comes from a worker: the folder of its session, and whether the worker has a worktree of its own."""
+    if not hook_input.get("agent_id"):
+        return None, False
+    marker = read_marker(root, hook_input.get("session_id", ""))
+    folder = (marker or {}).get("folder")
+    if not folder or not os.path.isdir(folder):
+        return None, False
+    here = project_root(hook_input.get("cwd") or os.getcwd())
+    return Path(folder), bool(here) and os.path.realpath(str(here)) != os.path.realpath(folder)
+
+
+def map_for(root, hook_input):
+    """The project map a call is judged by: its own worktree's, and for a worker the map of its session's folder.
+
+    A worker in a worktree of its own holds a copy of the map there. What the guards allow it is read
+    from its session's folder, so that its own copy decides nothing (docs/protection.md, Section 7).
+    """
+    folder, _ = session_of(root, hook_input)
+    if folder is not None and (folder / MAP_FILE).is_file() and common_dir(folder) == common_dir(root):
+        return ProjectMap.load(folder)
+    return ProjectMap.load(root)
+
+
+# ---------------------------------------------------------------------------
 # hooks: input, refusal, and what a guard does when it cannot decide
 
 
