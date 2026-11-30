@@ -29,7 +29,7 @@ Each design has a Chinese version beside it, with `_ZH` in its name. The decisio
 | `hooks/` | The three guards, the lessons hook, and the settings fragment |
 | `tools/` | `teamlib.py`, `role.py` and `check.py`, which a project receives, and `deploy.py`, which is run from here |
 | `status/` | The status tool: a small server and a web page, run from here and deployed nowhere |
-| `author/` | The author's own commands: `/team-deploy`, which installs or updates the team in a project. No project receives them |
+| `author/` | The author's own commands: `/team-deploy`, which installs or updates the team in a project, and `/team-dashboard`, which starts the status page. No project receives them |
 | `templates/` | The files a project receives once |
 | `ci/` | The CI workflow that a project receives |
 | `tests/` | The tests of all of the above; they build small git repositories in a temporary folder and never call GitHub |

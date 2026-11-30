@@ -103,6 +103,6 @@ Add `.scratch/` and `.claude/worktrees/` to the project's `.gitignore` where `st
 2. Remove the worktree of Section 3 and its local branch. Name the branches that this command made on the remote, and ask before you delete them.
 3. Compare the repository's settings with Section 13.6 of `docs/task-workflow.md`, show the differences as a table, and ask before you set any. Only the author's yes in this session counts, and only for the settings you showed.
 4. Where data is to move out of the project's folder, give the author the one command that does it, and run nothing yourself.
-5. Say what comes next: restart the app or start fresh sessions; a new session in `PROJECT` with a worktree of its own, where the author types `/team-coordinate`; and the status page, `uv run python -m status.server serve` in `TEAM`. Sessions that already run are not recorded.
+5. Say what comes next: restart the app or start fresh sessions; a new session in `PROJECT` with a worktree of its own, where the author types `/team-coordinate`; and the status page, which the author starts with `/team-dashboard`. Sessions that already run are not recorded.
 
 Nothing is done behind the author's back: what was skipped, refused or not tried is in the last message.

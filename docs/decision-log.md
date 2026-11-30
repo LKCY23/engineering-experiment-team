@@ -1255,3 +1255,18 @@ Evidence:   the try on a copy of that repository, 1 Dec 2026: the edit tool was 
             that host to curl and Python, and two others answered. Not tried: whether a changed copy reaches the
             physical machine
 ```
+
+```
+D-58 · 2026-12-01 · the author starts the status page with a command of their own, /team-dashboard · class 3 · decided by the author: "Yes, build it"
+Trigger:    the author, on the terminal commands of the status tool: "Why is it like this?" and "aren't I starting the
+            agent team in IEEE TIA?????"
+Decision:   by the author: the command. By the maintainer, within it: the server also starts in the background, as a
+            process of its own that a later call finds again; a project is connected only where the author names
+            it, so that it stays off until then (D-49); the reach is as before, `lan` unless the author says
+            otherwise (D-50); the command stops inside a project of the team, whose sandbox would refuse it
+Not taken:  a start with the computer, or with a session of the team: the author starts the page when they want it;
+            an exception of the sandbox for the page
+Evidence:   tests/status, the page in the background; tests/author/test_team_dashboard.py; a try from the command
+            line: started, found alive after its session had ended, refused from inside a project, stopped. Not
+            tried: the desktop app
+```
