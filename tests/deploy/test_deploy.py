@@ -178,6 +178,7 @@ def test_case_2_a_second_install_is_refused_and_changes_nothing(team, project):
 
 
 CLAUDE_BEFORE = "# Project rules\n\nKeep the logs.\n"
+TEAMS = "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"
 SETTINGS_BEFORE = json.dumps({
     "permissions": {"allow": ["Bash(uv run pytest:*)"], "deny": ["Read(./secrets/**)"]},
     "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "tools/own-guard.sh"}]}]},
@@ -197,7 +198,8 @@ def test_case_3_what_the_project_wrote_in_the_shared_files_is_unchanged(team, li
     assert text[len(CLAUDE_BEFORE):].lstrip("\n").startswith(BEGIN) and text.endswith(END + "\n")
     before, after = json.loads(SETTINGS_BEFORE), json.loads(read(lived_in, SETTINGS))
     assert list(after)[:3] == list(before), "the file is never reordered"
-    assert after["permissions"]["allow"] == before["permissions"]["allow"] and after["env"] == before["env"]
+    assert after["permissions"]["allow"] == before["permissions"]["allow"]
+    assert after["env"] == dict(before["env"], CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS="0"), "the team's variable beside the project's"
     assert after["permissions"]["deny"][0] == "Read(./secrets/**)", "the project's own rule stays, and stays first"
     assert after["hooks"]["PreToolUse"][0] == before["hooks"]["PreToolUse"][0], "the project's own hook stays first"
     assert len(after["hooks"]["PreToolUse"]) == 6 and after["autoMemoryEnabled"] is False
@@ -214,6 +216,39 @@ def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_clai
     assert len(lock["settings_entries"]["hooks"]) == 8
     ok(team.deploy("remove", project))
     assert read(project, SETTINGS) == json.dumps(mine, indent=2) + "\n"
+
+
+def test_case_3_the_team_s_variable_is_one_among_the_project_s_own_and_is_taken_out_alone(team, lived_in):
+    lock = installed(team, lived_in)
+    assert lock["settings_entries"]["env"] == {TEAMS: "0"} and "env" not in lock["settings_entries"]["created"]
+    settings = json.loads(read(lived_in, SETTINGS))
+    settings["env"][TEAMS] = "1"
+    write(lived_in, SETTINGS, json.dumps(settings, indent=2) + "\n")
+    done = team.deploy("status", lived_in)
+    assert done.returncode == 2 and "no longer holds the variable %s under `env`" % TEAMS in done.stdout
+    settings["env"][TEAMS] = "0"
+    write(lived_in, SETTINGS, json.dumps(settings, indent=2) + "\n")
+    ok(team.deploy("remove", lived_in))
+    assert json.loads(read(lived_in, SETTINGS))["env"] == {"PROJECT": "p1"}
+
+
+def test_case_3_a_project_without_variables_gets_the_list_and_loses_it_again(team, project):
+    lock = installed(team, project)
+    assert json.loads(read(project, SETTINGS))["env"] == {TEAMS: "0"} and "env" in lock["settings_entries"]["created"]
+    write(project, ".claude/settings.local.json", json.dumps({"env": {TEAMS: "1"}}) + "\n")
+    done = team.deploy("status", project)
+    assert "note: .claude/settings.local.json sets %s to \"1\" in this folder" % TEAMS in done.stdout
+    (project / ".claude/settings.local.json").unlink()
+    ok(team.deploy("remove", project))
+    assert not (project / SETTINGS).exists() or "env" not in json.loads(read(project, SETTINGS))
+
+
+def test_case_14_install_is_refused_where_the_project_turned_agent_teams_on(team, tmp_path):
+    project = new_project(tmp_path, files={SETTINGS: json.dumps({"env": {TEAMS: "1"}}, indent=2) + "\n"})
+    before = snapshot(project)
+    refused(team.deploy("install", project), "already sets the variable `%s` to \"1\" under `env`" % TEAMS,
+            "the team needs \"0\"", "Nothing is changed")
+    assert snapshot(project) == before
 
 
 # ---------------------------------------------------------------------------

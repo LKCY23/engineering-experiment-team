@@ -1,7 +1,7 @@
 # 工程实验团队（Engineering Experiment Team）：设计
 
 > **版本 1.9，2026 年 11 月 30 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.8 的变化：工作单元从启动到关闭的生命周期，以及只在必要时才并行工作的调度规则（第 5.7 节；`docs/decision-log.md`，D-42 和 D-43）。1.8 中的变化：工作单元拥有其会话的角色，工作单元守卫拒绝启动属于其他角色类型的工作单元，也拒绝由工作单元发起的启动（第 4.1、4.3、5.7 和 11.4 节；`docs/decision-log.md`，D-37）；负责写入的工作单元在 Claude Code 为它建立的工作树中工作（第 5.7 节，D-38）；试运行已检验第 13 节的各项（D-40）。1.7 中的变化：`check.py --accept-note`（第 9.2 节，`docs/decision-log.md`，D-35）。1.6 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 3.3 节，`docs/decision-log.md`，D-33）。1.5 中的变化：第 7.2 节的类型 `index` 和 `check`（`docs/decision-log.md`，D-30）。1.4 中的变化：`check.py --records`（`docs/decision-log.md`，D-29）。1.3 中的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
+> 相对 1.8 的变化：工作单元从启动到关闭的生命周期，以及只在必要时才并行工作的调度规则（第 5.7 节；`docs/decision-log.md`，D-42 和 D-43）；Claude Code 的代理团队在项目中被关闭（第 4.1 节；D-44）。1.8 中的变化：工作单元拥有其会话的角色，工作单元守卫拒绝启动属于其他角色类型的工作单元，也拒绝由工作单元发起的启动（第 4.1、4.3、5.7 和 11.4 节；`docs/decision-log.md`，D-37）；负责写入的工作单元在 Claude Code 为它建立的工作树中工作（第 5.7 节，D-38）；试运行已检验第 13 节的各项（D-40）。1.7 中的变化：`check.py --accept-note`（第 9.2 节，`docs/decision-log.md`，D-35）。1.6 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 3.3 节，`docs/decision-log.md`，D-33）。1.5 中的变化：第 7.2 节的类型 `index` 和 `check`（`docs/decision-log.md`，D-30）。1.4 中的变化：`check.py --records`（`docs/decision-log.md`，D-29）。1.3 中的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
 > 本文描述的内容尚未构建：仓库中只有设计文件和一份 README。
 > 第 12 节列出各项决定，均于 2026 年 11 月 28 日做出。
 > 第 13 节列出仅依据文档、尚未实际验证的内容。
@@ -113,7 +113,7 @@
 |---|---|---|
 | 角色的会话，以及它启动的子会话 | 任务书指明角色；会话读取该文件。在终端里，`claude --agent <role>` 可直接绑定 | 钩子（第 4.3 节） |
 | 角色的会话启动的子代理 | 直接生效：该文件就是子代理的定义 | 文件的 `tools` 字段，以及钩子：子代理拥有其会话的角色 |
-| 代理团队中的队友（起步阶段不用） | 负责人创建队友时指明该角色文件 | `tools` 字段 |
+| 代理团队中的队友（不用：部署的设置在项目中关闭代理团队，因为队友得不到其角色文件预加载的技能；D-44） | 负责人创建队友时指明该角色文件 | `tools` 字段 |
 
 ### 4.2 各角色如何运行（已决定，2026 年 11 月 28 日，决定 5）
 
@@ -523,7 +523,7 @@ ai-drafted: true
 | 项 | 处理方式 |
 |---|---|
 | `.claude/agents/<role>.md`、`.claude/skills/team-*/`、`.claude/hooks/team/`、`.claude/team/`、`.github/workflows/team-ci.yml` | 团队的：复制，更新时替换 |
-| `.claude/settings.json` | 共享：只会触碰脚本自己添加的钩子条目、权限规则和设置 `autoMemoryEnabled`；它们列在锁文件中 |
+| `.claude/settings.json` | 共享：只会触碰脚本自己添加的钩子条目、权限规则、设置 `autoMemoryEnabled` 和变量 `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`；它们列在锁文件中 |
 | `CLAUDE.md` | 共享：两行标记之间的一个文本块；标记之外的文字绝不触碰 |
 | `.github/CODEOWNERS` | 共享，仅在机器账号模式下：一个带标记的文本块，根据保留路径生成 |
 | `team/project.json`、`team/board.md`、`team/delegations.md`、`team/models.json`、`team/lessons/`、计划和日志模板 | 项目的：仅在不存在时创建；绝不覆盖 |

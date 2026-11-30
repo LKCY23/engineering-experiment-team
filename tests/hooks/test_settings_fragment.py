@@ -58,10 +58,15 @@ def test_the_lessons_hook_runs_after_compaction_and_resume_and_for_every_worker(
 
 
 def test_the_fragment_holds_no_permission_rule_and_sets_no_model_or_effort():
-    assert set(FRAGMENT) == {"autoMemoryEnabled", "hooks"}
+    assert set(FRAGMENT) == {"autoMemoryEnabled", "env", "hooks"}
     text = json.dumps(FRAGMENT)
-    for word in ("model", "effort", "CLAUDE_CODE_"):
+    for word in ("model", "effort"):
         assert word not in text
+
+
+def test_the_fragment_turns_agent_teams_off_and_sets_no_other_variable():
+    """With agent teams on, a worker started by name in a terminal session would be a teammate, with no role file's skills."""
+    assert FRAGMENT["env"] == {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "0"}
 
 
 def test_the_worker_life_hook_runs_at_the_start_and_at_the_end_of_every_worker():

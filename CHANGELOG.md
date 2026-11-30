@@ -4,7 +4,7 @@ Every change to the team's files has an entry here, newest first. A release turn
 
 ## 0.8.0, 30 Nov 2026
 
-The life of a worker, and the scheduling rule (issues 70 to 73 and 75; D-41 to D-43, decided by the author).
+The life of a worker, and the scheduling rule (issues 70 to 73, 75 and 77; D-41 to D-44, decided by the author).
 
 The scheduling rule: no parallel work unless it is necessary.
 - A role does its work in its own session. A task uses writing workers only where its brief turns them on, under `workers`, with the pieces named under `Parallel`. Up to a limit the Coordinator decides that in the brief; above it the author does, with the stage's task list, and the brief names the log entry of that decision.
@@ -29,8 +29,9 @@ Texts:
 
 Deployment:
 - `status` notes a `.claude/worktrees/` that git does not ignore, as it does for `.scratch/`. Claude Code makes a worker's worktree there, and `git add -A` in the main folder would put it into a commit as a link.
+- The settings turn Claude Code's experimental agent teams off in a project, with the variable `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` set to "0" (issue 77; D-44). With them on, a worker that a terminal session starts by name would be a teammate and not a subagent, without the skills its role file preloads; no worker of the trial was one. The script adds the variable among a project's own, and refuses where the project sets it otherwise.
 
-At this update the settings gain three hook entries and a wider write block, and a project gains the skill `team-worker-parallel`. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set.
+At this update the settings gain three hook entries, one variable and a wider write block, and a project gains the skill `team-worker-parallel`. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set.
 
 Tried in a fresh project on 30 Nov 2026, from the command line and in two sessions of the desktop app: the guards' refusals, a writing worker's whole path, the send-back, a worker taken up again, the listing and the leave check. The first app session found that a worker's run ends there with a hand-back call, and the hook was moved to it. Not tried in a session: the limit above 2, the command `/team-worker-parallel`, and the new command line of `math-proof`.
 

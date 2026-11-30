@@ -963,3 +963,23 @@ Open:       whether a scheduled prompt can set off the command: not stated in th
             reading workers alone: put to the author, who approved the design text that says so
 Evidence:   Claude Code's documentation of skills and hooks, read 30 Nov 2026, in part through a summary
 ```
+
+```
+D-44 · 2026-11-30 · agent teams are turned off in a project of the team · class 3 · decided by the author: "Into 0.8.0"
+Trigger:    issue 77, filed by the trial session on the author's word. The author's user settings turn Claude
+            Code's experimental agent teams on, and the team set nothing. By the documentation, a worker that
+            an interactive terminal session starts by name, without `isolation` on the call, is then a
+            teammate and not a subagent: it gets none of the skills its role file preloads, and the
+            documentation does not say that the events of a worker's life fire for it
+Decision:   by the author, from three options. The deployed settings set
+            `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` to "0" under `env`. The deployment script adds that one
+            variable among a project's own, records it in the lock, and refuses where the project sets it
+            otherwise; `status` notes a local settings file that sets it otherwise
+Not taken:  a later release. The documents alone, which would have kept agent teams for the author inside a
+            project of the team, and left the gap for terminal sessions
+Cost:       the author uses no agent teams inside a project of the team, unless a local settings file turns
+            them on again
+Evidence:   docs/dependencies.md, entries 70 and 71. Not tried: a teammate itself; no start in the trial was
+            one. Seen: the project's value wins over the user's; a value exported in the shell that starts a
+            session reached that session's shell commands in spite of the setting
+```
