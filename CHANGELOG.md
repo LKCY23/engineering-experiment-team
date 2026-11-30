@@ -16,8 +16,8 @@ Rules that the roles read:
 - No command of a brief's "done when" deletes anything (issue 49).
 
 Tools and guards:
-- `check.py --accept-note <stage>` sets a stage note to accepted: one line, on `records`, once the audit has passed. Only the Coordinator may run it, check 5 allows exactly that change, and the pull request that carries it is reserved, so the author's merge is the acceptance (issue 55).
-- Fix: the leave check counts a branch, or a checkout with no branch, as merged when a later commit of the default branch holds every file it changed as it left it. It had failed on merged branches that name no task and on a Reviewer's checkout (issue 54).
+- `check.py --accept-note <stage>` sets a stage note to accepted: one line, on `records`, once the audit has passed and the note has not changed since. Only the Coordinator may run it, check 5 allows exactly that change, and the pull request that carries it is reserved, so the author's merge is the acceptance (issue 55).
+- Fix: the leave check counts a branch, or a checkout with no branch, as merged when a later commit of the default branch holds every file it changed as it left it, content and mode; a task's squash merge is compared the same way. It had failed on merged branches that name no task and on a Reviewer's checkout (issue 54).
 - The command guard lets the Coordinator read the team repository with `gh release view`, `gh release list` and `gh issue view`, so that it can close a request from the release notes. Everything else there stays refused (issue 53).
 - Fix: the learning report counts a raise that the field `Models` names in any wording (issue 56).
 - The records' form says where the commit of a provenance file is found after the squash merge. Nothing is added to the file (issue 57).

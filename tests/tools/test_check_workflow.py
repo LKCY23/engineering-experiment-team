@@ -102,6 +102,15 @@ def test_leave_2_work_added_after_the_merge_is_not_merged(project):
     only(output, 2)
 
 
+def test_leave_2_a_mode_set_after_the_merge_is_not_merged(project):
+    """From the automated review of pull request 60: the merge commit holds the content, and not the mode."""
+    tree = merged_and_deleted(project)
+    (tree / "src/model.py").chmod(0o755)
+    project.commit("S1-T2: the model runs", tree)
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 2)
+
+
 def squashed(project, branch, title, tree=None):
     """What GitHub does with a pull request that names no task: one commit on the default branch, the branch deleted."""
     project.git("fetch", "-q", "origin")
@@ -155,6 +164,22 @@ def test_leave_4_a_merged_branch_stays_merged_when_its_files_change_again(projec
     project.git("push", "-q", "origin", "main")
     project.git("fetch", "-q", "origin", cwd=tree)
     assert leave(project, tree, "--lessons-sent")[0] == 0
+
+
+def test_leave_4_the_same_content_with_another_mode_is_not_the_same_work(project):
+    """From the automated review of pull request 59: a mode that only this branch holds would be lost."""
+    tree = pushed(project)
+    other = project.worktree("map-change", "team-update")
+    project.write("docs/run.sh", "echo run\n", other)
+    (other / "docs/run.sh").chmod(0o755)
+    project.commit("Team: a script that runs", other)
+    project.git("worktree", "remove", str(other))
+    project.write("docs/run.sh", "echo run\n")
+    project.commit("Team: the script, not executable")
+    project.git("push", "-q", "origin", "main")
+    project.git("fetch", "-q", "origin", cwd=tree)
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 4)
 
 
 def test_leave_4_a_branch_that_names_no_task_and_was_merged_only_in_part_is_not_merged(project):
