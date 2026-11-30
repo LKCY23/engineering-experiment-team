@@ -883,27 +883,28 @@ Evidence:   the trial session's notes of 30 Nov 2026, read by the maintainer; is
 ```
 
 ```
-D-41 · 2026-11-30 · issues 70 to 73, from the trial of 0.7.0 · class 3 · decided by the author, as the trial session reports: "File four, fix in 0.7.1 (Recommended)"
+D-41 · 2026-11-30 · issues 70 to 73 and 75, from the trial of 0.7.0 · class 3 · decided by the author, as the trial session reports: "File four, fix in 0.7.1 (Recommended)" and, for 75, "File it"
 Trigger:    the trial of 0.7.0 in the fixture experiment and in a throwaway project, 30 Nov 2026 (P4-5).
             Everything 0.7.0 changed worked: the worker guard, the writing worker's whole path, the leave
-            check's two failures, the sealed stand-in from a worker's worktree, CI with two jobs. Four
-            issues followed
-Decision:   70: check 5 of the leave check also fails on a worktree that is still on the branch Claude Code
-            gave it, `worktree-agent-<id>`, and says whether it holds uncommitted files; the closing
-            procedure names such a worktree as the role's to remove when its own worker left it. The check
-            cannot tell whose worker it was, and fails for every role that runs it. 71: a worker skips
-            `role.py set`, as the role files and the protocol now say; the guard's refusal says that nothing
-            is wrong; a worker reports a refusal to its session. 72: the check before a push is for the push
+            check's two failures, the sealed stand-in from a worker's worktree, CI with two jobs. Five
+            issues followed. They were first drafted as 0.7.1; the author then asked for the essence behind
+            70 and 71, and they are released with the life of a worker, as 0.8.0
+Decision:   70 and 71 are settled by D-42: the leave check reads the records of a session's workers, a
+            worker that would leave work uncommitted is sent back at its end, and a worker is given its own
+            rules at its start, among them that it sets no role. 72: the check before a push is for the push
             of a hand-over, not for the first push, which comes before the pull request exists. 73: four
-            places in the texts. Of them one is a rule: the Coordinator names its own slip in a line of the
-            decision log
-Not taken:  70: listing only the worktrees of this session's workers, which nothing in a worktree shows. 71:
-            letting the guard pass a worker's `role.py set` as a call that does nothing. 72: letting check 1
-            pass over a missing pull request
-Evidence:   tests/tools/test_check_workflow.py, the cases of check 5; the trial session's notes of 30 Nov
-            2026, read in its message. A worker's worktree that stays locked while its session runs was not
-            seen again (one case in P4-4; cause not shown)
+            places in the texts; one of them is a rule: the Coordinator names its own slip in a line of the
+            decision log. 75: the command line of `math-proof` names a run folder under `.scratch/`, and the
+            review quotes what it rests on. Tests now hold the rules that two texts state to the same words
+Not taken:  70: a check that fails on every worker's worktree whoever started it, as first drafted; the
+            records tell whose it is. 71: letting the guard pass a worker's `role.py set` as a call that
+            does nothing. 72: letting check 1 pass over a missing pull request
+Evidence:   tests/skills/test_one_rule_in_two_places.py; tests/hooks/test_worker_life.py; the trial
+            session's notes of 30 Nov 2026, read in its messages. The `DIR=` form of 75 is read in the
+            plugin's own file and was not run
+```
 
+```
 D-42 · 2026-11-30 · the life of a worker · class 3 · decided by the author: "I approve of this design of yours"
 Trigger:    issues 61 to 64, 70 and 71 are one fault seen from six sides: the team has a complete, enforced
             path for a session and for a task, and none for a worker. A worker had no record, no rules
@@ -954,8 +955,9 @@ Changed:    from what the maintainer first said: the limit lives in the delegati
             project map, because no session can change the map and the Coordinator may write a delegation
 Not taken:  the limit alone, or the author's approval alone; a command that changes the limit with no pull
             request, which would keep the limit out of the repository's history
-Open:       whether anything but the author's keyboard can set off the command, such as a message from
-            another session: not stated in the documentation, not tried. That the maintainer reads the
-            principle as leaving the inner check and reading workers alone: put to the author, not answered
+Open:       whether a scheduled prompt can set off the command: not stated in the documentation, not tried.
+            A message from another session cannot, by what was seen for another command (docs/checking-
+            protocol.md, Section 7). That the maintainer reads the principle as leaving the inner check and
+            reading workers alone: put to the author, who approved the design text that says so
 Evidence:   Claude Code's documentation of skills and hooks, read 30 Nov 2026, in part through a summary
 ```

@@ -2,14 +2,34 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.7.1, 30 Nov 2026
+## 0.8.0, 30 Nov 2026
 
-Four points from the trial of 0.7.0 (issues 70 to 73; D-41).
+The life of a worker, and the scheduling rule (issues 70 to 73 and 75; D-41 to D-43, decided by the author).
 
-- Fix: the leave check also fails, in check 5, on a worker's worktree that is still on the branch Claude Code gave it, and says whether it holds uncommitted files. Until now a worker that made no named branch and committed nothing was seen by no check. The closing procedure names such a worktree as the role's to remove when its own worker left it (issue 70).
-- A worker does not run `role.py set`: the role files and the protocol say so, and the guard's refusal says that nothing is wrong. A worker reports a refused call to its session, which reports to the Coordinator (issue 71).
-- The check before a push is for the push of a hand-over. The first push of a task carries the brief alone, before the pull request exists (issue 72).
-- Four places where the texts of 0.7.0 did not agree: the plan among the reasons a records pull request is reserved; where a slip is named, the Coordinator's own in the decision log; the one line of a stage note that a tool sets; the plan's translation and archive copy on `records` (issue 73).
+The scheduling rule: no parallel work unless it is necessary.
+- A role does its work in its own session. A task uses writing workers only where its brief turns them on, under `workers`, with the pieces named under `Parallel`. Up to a limit the Coordinator decides that in the brief; above it the author does, with the stage's task list, and the brief names the log entry of that decision.
+- The limit is a delegation, "Parallel writing workers", with a number. Where a project has none in force, it is 2. The author sets it by typing `/team-worker-parallel <number>` in the Coordinator's session, and the merge of that reserved pull request puts it in force.
+- The worker guard enforces it at the start of every writing worker: the brief's number, the limit as the default branch has it, how many are running, and that the session's work is committed. The inner check and a reading worker are not parallel work and are not counted.
+- The learning report shows where parallel work was turned on. The block in `CLAUDE.md` no longer calls parallel pieces the author's standing instruction. A role's worker takes no second task.
+
+The life of a worker:
+- Where a worker works decides what it may do. In its session's folder it changes no file of the project: the write guard refuses it. In a worktree of its own it writes.
+- At a worker's start a new hook records it, puts a writing worker's worktree on its branch, `<task branch>-w<n>`, before its first step, and gives the worker its own rules, among them that it sets no role (issue 71). At its end the hook saves its last message and what git shows of its worktree, and sends a worker that would leave work uncommitted back once.
+- `check.py --workers` lists the workers of a session with what each left, and prints the commands to merge and close it. The leave check reads those records, whatever a worker called its branch (issue 70).
+
+Protection:
+- Fix: the team's files are closed for writing in every worktree under the main folder. Until 0.7.0 only the session's own was closed: a worker in a worktree of its own could change the check tool, the map, the lock and the CI workflow there by a shell command. Nothing of it could reach the default branch unseen. For a worker the guards now read the map from its session's folder.
+- Fix: only the Coordinator pushes the branch `records`. The holder's rule passed every role there, because the branch names no task.
+- Fix: in a task folder the Coordinator writes none of the files that the owner or the Reviewer writes. Until now it could write a review.
+
+Texts:
+- The check before a push is for the push of a hand-over; the first push of a task comes before its pull request exists (issue 72).
+- Four places where the texts of 0.7.0 did not agree (issue 73), and tests that now hold a rule stated in two texts to the same words.
+- The command line of `math-proof` names a run folder under `.scratch/`; without it the run left an untracked folder in the Reviewer's worktree (issue 75).
+
+At this update the settings gain two hook entries and a wider write block, and a project gains the skill `team-worker-parallel`. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set.
+
+Not tried in a session of the desktop app: the worker-life hook, the scheduling rule at a worker's start, and the command. Each part was tried once from the command line.
 
 ## 0.7.0, 30 Nov 2026
 

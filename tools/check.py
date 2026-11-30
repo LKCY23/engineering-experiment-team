@@ -1894,6 +1894,19 @@ def learning_report(project, stage):
         rows.append((rule, len(found), ", ".join(found)))
     lines += table_lines(("Rule", "Tasks", "In"), rows)
 
+    # The scheduling rule (docs/DESIGN.md, Section 5.7): where parallel work was turned on, beside what became of the task.
+    lines += ["## Parallel work", ""]
+    rows = []
+    for item in tasks:
+        brief = teamlib.Task.at(project.root, project.pmap, item["id"], ref).brief()
+        if str(brief.get("workers") or "0").strip() not in ("0", ""):
+            rows.append((item["id"], brief.get("workers"), "yes" if item["sent_back"] else "no",
+                         list(events["defect"]).count(item["id"])))
+    if rows:
+        lines += table_lines(("Task", "Writing workers allowed", "Sent back", "Defects after a pass"), rows)
+    else:
+        lines += ["None: every task of the stage was done in its owner's session.", ""]
+
     now = lessons_at(project, None)
     start = before_stage(project, stage)
     then = lessons_at(project, start) if start else {}

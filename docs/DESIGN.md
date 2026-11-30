@@ -625,6 +625,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `check.py --task <id>` | The eight checks of a task | Task workflow, Section 14 |
 | `check.py --task <id> --pr-body` | Writes the body of the task's pull request | Task workflow, Section 6 |
 | `check.py --ci` | The team-check job of CI | Task workflow, Section 13.3 |
+| `check.py --workers` | Lists the workers that sessions of a worktree started, what each left, and the commands to merge and close it | Section 5.7 |
 | `check.py --leave` | The leave check before a worktree is closed | Task workflow, Section 12.6 |
 | `check.py --launch <task id>` | Finds the pinned commit, and confirms that it matches the pre-launch review | Task workflow, Section 10 |
 | `check.py --records` | Says whether the branch `records` starts again from the default branch, and prints the commands | Task workflow, Section 8 |
@@ -643,7 +644,8 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `write_guard.py` | PreToolUse, `Edit\|Write` | A role writes only its folders, the brief's `may_write` and its task folder; each file of a task folder only by its writer; lessons and requests only by the Coordinator. As the managed-file guard: no edit to a deployed file, the project map, the lock or the role markers | Section 4.3; task workflow, Section 14; learning design, Section 9 |
 | `sealed_guard.py` | PreToolUse, `Read\|Grep\|Glob\|Bash` | No role reads or names a sealed path | Section 4.3 |
 | `command_guard.py` | PreToolUse, `Bash` | Records a session's role at `role.py set`. Launch commands only in a launch worktree at the pinned commit. Pushes only by the holder, never to the default branch, never forced. The refusals of Section 13.4 of the task workflow. On the team repository, only the issue of an approved request. The project's `never` list | Task workflow, Sections 3, 10 and 13.4; maintenance design, Section 3.5 |
-| `worker_guard.py` | PreToolUse, `Agent\|Task` | A session starts no worker of another role's kind, and a worker starts none | Section 5.7 |
+| `worker_guard.py` | PreToolUse, `Agent\|Task` | A session starts no worker of another role's kind, and a worker starts none. A writing worker is started only where the brief allows it, within the number it names, and from committed work | Section 5.7 |
+| `worker_life.py` | SubagentStart; SubagentStop | Records a worker at its start, puts a writing worker's worktree on its branch, and gives the worker its rules. At its end it saves the last message and what git shows, and sends a worker with uncommitted work back once | Section 5.7 |
 | `lessons.py` | SessionStart (`resume`, `compact`); SubagentStart | Puts the role's lessons into the context | Learning design, Section 9 |
 
 ### 11.5 The fixture experiment *(decided, decision 15)*
@@ -714,3 +716,5 @@ Each item rests on documentation or on reasoning. Phase 4 tries each one.
 | 13 | A session keeps its id after compaction and resume, and the hooks inside a subagent are told the id of the session that started it. The hooks documentation says neither | A session whose id changed sets its role again: the SessionStart hook tells it so when it finds no role. A subagent's write outside the role's folders is still caught by the check of changed files at review |
 
 The trial tried these on 30 Nov 2026; its results, item by item, are in `docs/decision-log.md`, D-40. Two of them changed the team's files. Item 5: a hook can refuse both, and the team now has it, the worker guard (D-37). Item 6: it holds for the worktree that Claude Code makes for a subagent, and not for one the session makes itself (D-38). Item 10 is corrected: a session starts only in a turn that the author began. Item 12 was not tried: the fixture has no mathematics tool.
+
+The life of a worker (Section 5.7) rests on what Claude Code gives a hook at a worker's start and end (`docs/dependencies.md`, entries 66 to 68). Each part was tried once from the command line on 30 Nov 2026. Not tried: the same in the desktop app; a worker that is taken up again after its worktree was removed; Linux.

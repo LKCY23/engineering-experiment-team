@@ -1,7 +1,7 @@
 # Checking protocol
 
-> **Version 1.2, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.1: the inner check lists the commands its worker ran (Section 3, D-35). Changes in 1.1: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
+> **Version 1.3, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.2: the command line of `math-proof` names a run folder that git ignores (Section 7, D-41). Changes in 1.2: the inner check lists the commands its worker ran (Section 3, D-35). Changes in 1.1: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
 > This file is the full text of the protocol. `docs/DESIGN.md` summarises it in its Section 5.8 and points here. It replaces decision 14 of the design.
 > Section 9 lists what was settled. Section 10 gives the sources it rests on.
 > The Chinese version is `docs/checking-protocol_ZH.md`, section for section and table for table.
@@ -148,7 +148,7 @@ Its two commands start only when the command is the first thing in a prompt that
 | The command is a subagent's whole prompt | Does not start. The subagent's attempt is refused |
 | The command stands inside a sentence, or after a label line | Does not start |
 
-So the hand-over of a mathematics item carries the command line, and the Reviewer runs it as a separate process. Only the short form, `solo`, was tried, on a trivial problem. The long form, `siege`, was not: it runs for hours, needs settings that turn off background workers, and its shell steps need the author's approval of a permission mode, so it is run from a folder of its own.
+So the hand-over of a mathematics item carries the command line, and the Reviewer runs it as a separate process. Only the short form, `solo`, was tried, on a trivial problem. The long form, `siege`, was not: it runs for hours, needs settings that turn off background workers, and its shell steps need the author's approval of a permission mode, so it is run from a folder of its own. The command names a run folder that git ignores, `DIR=.scratch/math-proof-<task id>`, in front of the statement file. The plugin's own text gives that form; without it the run leaves a folder `math-proof-solo` at the top of the Reviewer's worktree, which the leave check then finds.
 
 ## 8. Records, enforcement and one example
 
