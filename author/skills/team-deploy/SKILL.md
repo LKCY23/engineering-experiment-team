@@ -60,8 +60,8 @@ Where `<TEAM>/.scratch/maps/<project's name>.json` exists, begin from it and che
 | `guarded` | What no role may change; also every script that `sandbox.outside` or `commands` names |
 | `reserved` | What only the author merges: the plan, the settings of the experiments, data, the locked environment |
 | `ci_tests` | A command that passes in a fresh clone without licences and data. Run it there before you propose it |
-| `commands`, `sandbox.outside` | Read every script that reaches a compute host before you allow it: one that mirrors with deletion, started from a worktree, deletes what the worktree does not hold. Where in doubt, put it under `never` |
-| `setup` | What a fresh worktree needs; try it in the worktree |
+| `commands`, `sandbox.outside` | Read every script that reaches a compute host before you allow it: one that mirrors with deletion, started from a worktree, deletes what the worktree does not hold. Where in doubt, put it under `never`, with the plain commands that reach the host, such as `ssh`, `scp` and `rsync` |
+| `setup` | What a fresh worktree needs; try it in the worktree, twice: it leaves no broken link, and a second run does no harm |
 | `author_account`, `team_repository`, `project_label`, `code_skill` | As found; confirm them |
 
 Then, with AskUserQuestion: show the map as a short table with the reason for each choice, and name which of the project's auto-memory notes bind the work and so move into `CLAUDE.md`, since the team turns auto memory off. Go on only with the author's yes. Keep the approved map at `<TEAM>/.scratch/maps/<project's name>.json`.

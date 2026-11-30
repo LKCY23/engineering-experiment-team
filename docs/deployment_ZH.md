@@ -326,6 +326,18 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 已有计划和日志的项目保留它们。脚本只在项目映射所写路径尚不存在的地方创建模板。
 
+**作者的命令。** 以上各步是一条命令，作者可以在任何一个 Claude Code 会话中输入它，只要该会话不在已经有团队的项目里：
+
+```
+/team-deploy "<project folder>" [release]
+```
+
+它检查项目，在主文件夹之外的工作树中工作，起草项目映射并请作者同意，安装或更新，运行检查，并打开拉取请求。作者合并之后，它自动把主文件夹更新到最新，列出落后的工作树，并把项目接入状态页面。它在改动 GitHub 的每一项设置之前都先询问，自己不合并，也不移动任何东西。它的文件在 `author/skills/team-deploy/`；这些文件属于作者，任何项目都不会得到它们。作者只需安装一次，在个人技能文件夹中建一个链接：
+
+```
+ln -s <team repository>/author/skills/team-deploy ~/.claude/skills/team-deploy
+```
+
 ## 10. 脚本如何测试
 
 测试在一个小型样例项目上运行，每个用例都重新构建该项目。用例 20 至 27 从 `install` 自己写出的项目出发，并运行该项目中的钩子和工具副本。

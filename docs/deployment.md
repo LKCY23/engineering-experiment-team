@@ -326,6 +326,18 @@ What it never does:
 
 A project that already has a plan and logs keeps them. The script creates a template only where the project map's path does not exist yet.
 
+**The author's command.** The steps above are one command, which the author types in any session of Claude Code outside a project that already has the team:
+
+```
+/team-deploy "<project folder>" [release]
+```
+
+It checks the project, works in a worktree beside the main folder, drafts the project map and asks for the author's yes, installs or updates, runs the checks, and opens the pull request. After the author's merge it brings the main folder up to date by itself, names the worktrees that are behind, and connects the project to the status page. It asks before every setting on GitHub, and it merges and moves nothing. Its files are in `author/skills/team-deploy/`; they are the author's own and no project receives them. The author installs it once, with a link in the personal skills folder:
+
+```
+ln -s <team repository>/author/skills/team-deploy ~/.claude/skills/team-deploy
+```
+
 ## 10. How the script is tested
 
 The tests run on a small fixture project, built fresh for each case. Cases 20 to 27 start from a project that `install` itself wrote, and run the hooks and tools from the copies in it.

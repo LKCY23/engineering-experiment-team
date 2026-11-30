@@ -1175,3 +1175,22 @@ Evidence:   tests/tools/test_check_project.py, the tests of check 4; tests/deplo
             check run on that project's deployment branch, where check 4 passes. The branch was not merged:
             the author stopped the deployment to give the project a new plan first
 ```
+
+```
+D-54 · 2026-12-01 · the author deploys the team with a command of their own, /team-deploy · class 3 · decided by the author
+Trigger:    the author, on the steps of a deployment written out as a message to a new session: "why I need to
+            do like this, can't I deploy agent team using slash command???"; then "yes, build it"; and, on the
+            update of the main folder after the merge, "can [it] be done automatically? like build into the
+            team-deploy"
+Decision:   by the author: the command, with the update of the main folder built in. By the maintainer, within
+            it: a personal skill that only the author starts, kept in this repository under `author/` and
+            linked into the personal skills folder; it stops for the project map and for the merge, and asks
+            before each setting on GitHub. What follows the merge is a script with tests, which moves the main
+            folder only where it is simply behind, and otherwise changes nothing and says why
+Not taken:  a skill under `skills/`, since everything there is copied into projects; a plugin; a merge by the
+            command; a pull that resets, stashes or switches the author's folder
+Not tried:  the command with GitHub itself, in the desktop app, and for an update
+Evidence:   author/skills/team-deploy; tests/author; a try from beginning to end on a copy of the experiment
+            repository, with a stand-in for `gh` and for the author's merge: the folder was brought up to
+            date, the status page connected and the worktree removed
+```
