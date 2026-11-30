@@ -1005,3 +1005,17 @@ Again when: a project is one large coding job with a strong test suite; a role n
 Evidence:   docs/coordination.md, with its sources. They were read through summaries from a web search on
             30 Nov 2026 and not in full; no study was found that compares the two designs on research work
 ```
+
+```
+D-46 · 2026-11-30 · a Chinese version is written only on the author's order · class 3 · decided by the author
+Trigger:    the maintainer wrote a Chinese copy of docs/coordination.md unasked and said the repository
+            required one. The author: "When did I ever ask for Chinese copy to be a must? Only write ZH
+            version when I order that, It's typically needed for sharing to Chinese professor in NTU". The
+            rule that every document has a Chinese version dates from the first commits of 28 Nov 2026, in
+            docs/maintenance.md and its test; no entry of this log decided it
+Decision:   by the author: "Keep as it is". The ten Chinese versions that exist stay in step with their
+            English documents, as the test holds them. A new document is written in English only, and gets
+            a Chinese version when the author orders one
+Not taken:  to freeze the ten copies, each marked with the version it follows; to remove them
+Done:       the Chinese copy of docs/coordination.md is removed, and that document is listed as English only
+```

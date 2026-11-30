@@ -29,6 +29,7 @@ Texts:
 
 Documents:
 - A new document, `docs/coordination.md`, kept on the author's word: why the team is coordinated by one role, and has no shared pool of work and no framework for dependencies between tasks (D-45). It changes nothing in a project.
+- A new document is written in English only, and gets a Chinese version when the author orders one. The ten Chinese versions that exist stay in step (D-46).
 
 Deployment:
 - `status` notes a `.claude/worktrees/` that git does not ignore, as it does for `.scratch/`. Claude Code makes a worker's worktree there, and `git add -A` in the main folder would put it into a commit as a link.
