@@ -2,6 +2,10 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.9.2, 1 Dec 2026
+
+x
+
 ## 0.9.1, 1 Dec 2026
 
 Corrections from preparing the first deployment into a project (D-53). No new ability for a project. For the author there is a new command (D-54).
