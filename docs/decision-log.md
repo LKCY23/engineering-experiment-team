@@ -929,8 +929,10 @@ Not taken:  checking whether a worker's report is true: the Reviewer's check sta
 Found:      on the way, by a try: until 0.7.0 a worker in its own worktree could change the check tool, the
             map, the lock and the CI workflow there by a shell command, because the sandbox closed them only
             in the session's own folder. Nothing of it could reach the default branch unseen
-Evidence:   docs/protection.md, Section 8, the tries of 30 Nov 2026, one run each from the command line. Not
-            tried: the desktop app; Linux
+Evidence:   docs/protection.md, Section 8, the tries of 30 Nov 2026: from the command line, and two sessions
+            of the desktop app. The first app session found that a worker's run ends there with a hand-back
+            call, before the hook at its stop runs; the hook now acts at the hand-back, and the second app
+            session passed. Not tried: the limit above 2 and the command in a session; Linux
 ```
 
 ```
