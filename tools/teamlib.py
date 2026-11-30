@@ -886,7 +886,6 @@ def write_marker(folder, session_id, role, task):
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {"session": session_id, "role": role, "task": task, "folder": str(folder), "set": int(time.time())}
     path.write_text(json.dumps(data), encoding="utf-8")
-    (path.parent / "last.json").write_text(json.dumps(data), encoding="utf-8")
     return data
 
 
@@ -899,11 +898,28 @@ def read_marker(folder, session_id):
         return None
 
 
-def last_marker(folder):
-    try:
-        return json.loads((marker_dir(folder) / "last.json").read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):
-        return None
+SHARED_MARKER = "last.json"  # written until 0.8.0 beside the sessions' markers, and read by nothing any more
+
+
+def marker_just_set(folder, role, task, within):
+    """The marker that a session of this worktree wrote for this role and task in the last `within` seconds, or None.
+
+    `role.py` runs in a session's shell, where it does not learn the session's id. What it shares with the
+    marker that the guard wrote a moment before is the worktree, the role and the task. Sessions that set
+    a role at the same moment each have a worktree of their own, so none is told of another's marker.
+    """
+    here, now = os.path.realpath(str(folder)), time.time()
+    for path in sorted(marker_dir(folder).glob("*.json")) if marker_dir(folder).is_dir() else []:
+        if path.name == SHARED_MARKER:
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (isinstance(data, dict) and data.get("role") == role and data.get("task") == task
+                and os.path.realpath(str(data.get("folder") or "")) == here and now - (data.get("set") or 0) <= within):
+            return data
+    return None
 
 
 def role_of(folder, hook_input):

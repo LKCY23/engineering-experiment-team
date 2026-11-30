@@ -334,7 +334,10 @@ def test_a_role_is_kept_under_the_sessions_id_and_shared_by_all_worktrees(projec
     assert teamlib.read_marker(tree, "session-B")["task"] == "S1-T5"
     assert teamlib.read_marker(tree, "session-C") is None and teamlib.read_marker(tree, "") is None
     assert teamlib.marker_dir(tree) == teamlib.marker_dir(project.root)
-    assert teamlib.last_marker(tree)["session"] == "session-B"
+    assert teamlib.marker_just_set(tree, "developer", "S1-T3", 120)["session"] == "session-A"
+    assert teamlib.marker_just_set(project.root, "developer", "S1-T3", 120) is None, "another worktree's session"
+    assert teamlib.marker_just_set(tree, "developer", "S1-T5", 120) is None
+    assert not (teamlib.marker_dir(tree) / teamlib.SHARED_MARKER).exists(), "no record is shared by the sessions"
     assert project.git("status", "--porcelain") == "", "a marker is never a change to the repository"
 
 

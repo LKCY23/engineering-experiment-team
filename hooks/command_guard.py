@@ -204,7 +204,9 @@ def check_for_everyone(call, words, assignments):
                           "Claude Code's own settings, which only the author changes" % name)
     for word in words:
         if teamlib.MARKER_FOLDER in word:
-            raise Refusal("the command names the folder of the role markers. A role is set with `role.py set`")
+            raise Refusal("the command names the folder of the role markers, which no command reads or writes. A role is "
+                          "set with `role.py set`. The report that the team kept of a worker is printed by "
+                          "`python3 .claude/team/check.py --workers <worker id>`")
     for entry in call.pmap.commands("never"):
         if words_in(words, entry):
             raise Refusal("`%s` is on the project's list of commands that are never run" % entry)
@@ -528,14 +530,68 @@ def check_a_worker_s_place(call, subcommand, rest, folder, words):
         raise Refusal("`git %s` runs outside Claude Code's sandbox, and a worker runs it only in the folder it works in, "
                       "%s, not %s. Say in your report what is to be done elsewhere"
                       % (subcommand, home, "with `%s`" % named[0].split("=", 1)[0] if named else "in " + str(here or folder)))
+
+
+# The options with which `git switch` and `git checkout` make a branch, and those among them that move one that exists.
+MAKES_A_BRANCH = {"switch": ("c", "C", "--create", "--force-create", "--orphan"), "checkout": ("b", "B", "--orphan")}
+MOVES_A_BRANCH = ("C", "B", "--force-create", "--orphan")
+
+
+def branch_made(subcommand, rest):
+    """The branch that `git switch` or `git checkout` would make, and the option that makes it; (None, None) if none."""
+    makes = MAKES_A_BRANCH.get(subcommand, ())
+    for index, word in enumerate(rest):
+        if word == "--":
+            break
+        following = rest[index + 1] if index + 1 < len(rest) else ""
+        if word.startswith("--"):
+            option, _, value = word.partition("=")
+            if option in makes:
+                return value or following, option
+        elif word.startswith("-"):
+            for place, letter in enumerate(word[1:], start=1):
+                if letter in makes:
+                    return word[place + 1:] or following, letter
+    return None, None
+
+
+def check_a_worker_s_branches(call, subcommand, rest):
+    """A worker works on the one branch it was given: it makes, moves and deletes no branch, and no worktree.
+
+    Branches are shared by all the worktrees of a repository, with the sandbox on or off, and the worker's
+    session looks for its work on the branch that the team's record names.
+    """
+    record = teamlib.read_worker(call.root, call.input.get("agent_id") or "") or {}
+    own = record.get("branch")
     if subcommand == "branch" and not only_lists(rest):
         raise Refusal("`git branch %s`: a worker makes, moves and deletes no branch. Branches are shared by all the "
                       "worktrees, and another worker's work may lie on one. You work on the branch you were given; "
                       "your session deletes a worker's branch after it merged it" % " ".join(rest[:2]))
+    made, option = branch_made(subcommand, rest)
+    if option:
+        there = bool(own) and teamlib.git_ok(call.root, "rev-parse", "--verify", "--quiet", "refs/heads/" + own)
+        if own and made == own and not there and option not in MOVES_A_BRANCH:
+            return  # the one branch the worker was given, where the team could not make it at the worker's start
+        raise Refusal("`git %s %s %s`: a worker makes, moves and deletes no branch. Branches are shared by all the "
+                      "worktrees, and your session looks for your work on one branch only. %s"
+                      % (subcommand, ("-" if len(option) == 1 else "") + option, made,
+                         "That branch is `%s`, and it exists: `git switch %s`, as a call of its own, puts you on it" % (own, own)
+                         if there else "That branch is `%s`" % own if own else "You work on the branch you were given"))
     if subcommand == "worktree" and rest[:1] != ["list"]:
         raise Refusal("`git worktree %s`: a worker adds, moves and removes no worktree. Its session closes the "
                       "worker's own, with the commands that `python3 .claude/team/check.py --workers` prints"
                       % " ".join(rest[:1]))
+
+
+def check_a_kept_report(call, words):
+    """A worker reads no kept report: that of another worker is no part of what its session gave it."""
+    for index, word in enumerate(words):
+        named = word.startswith("--workers=") or (word == "--workers" and index + 1 < len(words)
+                                                  and not words[index + 1].startswith("-"))
+        if named:
+            raise Refusal("`check.py --workers <worker id>` prints the report that the team kept of a worker, for the "
+                          "session that started it. A worker reads none: work from what your session gave you, and say "
+                          "in your report what you lack")
 
 
 def check_retry(call):
@@ -561,15 +617,20 @@ def check(call, words, assignments):
     if any(os.path.basename(word) == "check.py" for word in words) and \
             any(word == "--accept-note" or word.startswith("--accept-note=") for word in words):
         check_accept_note(call)
+    if call.role and call.input.get("agent_id") and any(os.path.basename(word) == "check.py" for word in words):
+        check_a_kept_report(call, words)
     program = os.path.basename(words[0])
     if program == "gh":
         check_gh(call, words)
     elif program == "git":
         subcommand, rest, folder = git_subcommand(call, words)
+        worker = bool(call.role) and bool(call.input.get("agent_id"))
         if call.pmap.sandbox_on and subcommand in teamlib.GIT_OUTSIDE:
             check_outside(call, subcommand, rest, assignments)
-            if call.role and call.input.get("agent_id"):
+            if worker:
                 check_a_worker_s_place(call, subcommand, rest, folder, words)
+        if worker:
+            check_a_worker_s_branches(call, subcommand, rest)
         if on_team_repository(call, words):
             check_team_repository(call, words)
         elif subcommand == "push":

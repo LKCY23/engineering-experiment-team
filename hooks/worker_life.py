@@ -120,13 +120,21 @@ def to_put_right(record, state):
         found.append("Your worktree holds uncommitted files:\n" + "\n".join("  " + line for line in state["unsaved"][:20]))
     worked = bool(state.get("unsaved")) or state.get("head") != record.get("start")
     if worked and state.get("branch") != record.get("branch"):
-        found.append("Your work is on the branch `%s`, and your session looks for it on `%s`. Run, as a call of its "
-                     "own: `git switch -c %s`" % (state.get("branch") or "none", record["branch"], record["branch"]))
+        where = "on the branch `%s`" % state["branch"] if state.get("branch") else "on no branch"
+        if teamlib.git_ok(record["worktree"], "rev-parse", "--verify", "--quiet", "refs/heads/" + record["branch"]):
+            # The branch is there, as the team makes it at a worker's start: `git switch -c` would fail on it.
+            found.append("Your work is %s, and your session looks for it on `%s`, which exists. Commit your work where "
+                         "you are. Then run, each as a call of its own: `git switch %s`, and `git merge %s`, which "
+                         "brings the commits you made over"
+                         % (where, record["branch"], record["branch"], state.get("branch") or (state.get("head") or "")[:12]))
+        else:
+            found.append("Your work is %s, and your session looks for it on `%s`. Run, as a call of its own: "
+                         "`git switch -c %s`" % (where, record["branch"], record["branch"]))
     if not found:
         return None
-    return ("[Engineering Experiment Team] Before you end:\n" + "\n".join(found) + "\nCommit your work on `%s` "
-            "(`git add` and `git commit`, each as a call of its own), then give your whole report again, with the "
-            "branch and its last commit. If you cannot, say in your report what is left uncommitted and why."
+    return ("[Engineering Experiment Team] Before you end:\n" + "\n".join(found) + "\nYour work is to end committed "
+            "on `%s` (`git add` and `git commit`, each as a call of its own). Then give your whole report again, with "
+            "the branch and its last commit. If you cannot, say in your report what is left uncommitted and why."
             % record["branch"])
 
 

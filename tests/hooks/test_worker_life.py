@@ -258,6 +258,42 @@ def test_a_worker_that_would_leave_work_uncommitted_is_sent_back_once(project):
     assert "I wrote the piece." in report and "I could not commit it." in report
 
 
+def test_a_worker_on_another_branch_is_sent_to_its_own_which_exists(project):
+    """The team makes the worker's branch at its start, so `git switch -c` would fail on it."""
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.git("switch", "-q", "-c", "s1/t3-other", cwd=own)
+    project.write("src/piece.py", "P = 1\n", own)
+    project.commit("S1-T3: a piece", own)
+    reason = json.loads(life(project, "SubagentStop", own, last_assistant_message="Done.").stdout)["reason"]
+    assert "Your work is on the branch `s1/t3-other`, and your session looks for it on `%s-w1`, which exists" % BRANCH in reason
+    assert "`git switch %s-w1`, and `git merge s1/t3-other`" % BRANCH in reason and "switch -c" not in reason
+    project.git("switch", "-q", BRANCH + "-w1", cwd=own)  # what it says works
+    project.git("merge", "-q", "--no-edit", "s1/t3-other", cwd=own)
+    assert life(project, "SubagentStop", own, last_assistant_message="Done, on my branch.").stdout == ""
+    assert teamlib.read_worker(tree, "a1")["state"]["branch"] == BRANCH + "-w1"
+
+
+def test_a_worker_on_no_branch_is_sent_to_its_own_with_its_last_commit(project):
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.git("switch", "-q", "--detach", cwd=own)
+    project.write("src/piece.py", "P = 1\n", own)
+    head = project.commit("S1-T3: a piece", own)
+    reason = json.loads(life(project, "SubagentStop", own, last_assistant_message="Done.").stdout)["reason"]
+    assert "Your work is on no branch" in reason and "`git merge %s`" % head[:12] in reason
+
+
+def test_a_worker_whose_branch_was_never_made_is_told_to_make_it(project):
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.git("switch", "-q", "worktree-agent-a1", cwd=own)
+    project.git("branch", "-q", "-D", BRANCH + "-w1", cwd=own)
+    project.write("src/piece.py", "P = 1\n", own)
+    reason = json.loads(life(project, "SubagentStop", own, last_assistant_message="Done.").stdout)["reason"]
+    assert "Run, as a call of its own: `git switch -c %s-w1`" % BRANCH in reason and "which exists" not in reason
+
+
 def test_a_worker_whose_work_is_committed_ends_and_its_state_is_on_record(project):
     tree = working(project, workers=1)
     own, _ = born(project, tree)
@@ -357,7 +393,33 @@ def test_the_list_names_each_worker_what_it_left_and_the_commands_to_close_it(pr
     for command in ("git merge --no-edit %s-w1" % BRANCH, "git worktree remove %s" % own, "git branch -d %s-w1" % BRANCH,
                     "git branch -d worktree-agent-a1"):
         assert command in out, command
-    assert str(teamlib.worker_report(tree, "a1")) in out
+    assert "report    kept by the team: python3 .claude/team/check.py --workers a1" in out
+    assert teamlib.MARKER_FOLDER not in out, "no command of a session may name the folder the report lies in"
+
+
+def test_the_check_tool_prints_the_report_that_the_team_kept_of_a_worker(project):
+    """The file lies beside the role markers, where the command guard lets no command of a session look."""
+    tree = working(project, workers=2)
+    for agent, said in (("a1b2c3", "The first piece is on its branch."), ("a1ffff", "The second piece is done.")):
+        own, _ = born(project, tree, agent)
+        life(project, "SubagentStop", own, agent, last_assistant_message=said)
+    done = project.tool("check.py", "--workers", "a1b2c3", cwd=tree)
+    assert done.returncode == 0 and "The first piece is on its branch." in done.stdout and "second" not in done.stdout
+    assert "--- run 1, the last message, " in done.stdout
+    short = project.tool("check.py", "--workers", "a1f", cwd=tree)
+    assert short.returncode == 0 and "The second piece is done." in short.stdout, "the start of an id is enough"
+    both = project.tool("check.py", "--workers", "a1", cwd=tree)
+    assert both.returncode == 2 and "2 workers have an id that begins with 'a1'" in both.stderr
+    none = project.tool("check.py", "--workers", "zz", cwd=tree)
+    assert none.returncode == 2 and "`check.py --workers` lists the workers" in none.stderr
+    assert project.tool("check.py", "--workers", "a1b2c3", cwd=project.root).returncode == 2, "another worktree's session"
+
+
+def test_a_worker_that_said_nothing_has_no_kept_report(project):
+    tree = working(project, workers=1)
+    born(project, tree)
+    done = project.tool("check.py", "--workers", "a1", cwd=tree)
+    assert done.returncode == 2 and "the team kept no report of the worker a1" in done.stderr
 
 
 def test_the_leave_check_reads_the_records_whatever_a_worker_called_its_branch(project):
