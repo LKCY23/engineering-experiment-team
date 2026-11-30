@@ -522,7 +522,7 @@ One script, `tools/deploy.py`, puts the team into one project. It uses only Pyth
 
 | Item | Treatment |
 |---|---|
-| `.claude/agents/<role>.md`, `.claude/skills/team-*/`, `.claude/hooks/team/`, `.claude/team/`, `.github/workflows/team-ci.yml` | The team's: copied, and replaced at an update |
+| `.claude/agents/<role>.md`, `.claude/skills/team-*/`, `.claude/hooks/team/`, `.claude/team/`, `.github/workflows/team-ci.yml`, `.github/workflows/team-ci-default.yml` | The team's: copied, and replaced at an update |
 | `.claude/settings.json` | Shared: only the hook entries, permission rules, the setting `autoMemoryEnabled` and the variable `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` that the script added are ever touched; they are listed in the lock |
 | `CLAUDE.md` | Shared: one block between two marker lines; text outside it is never touched |
 | `.github/CODEOWNERS` | Shared, in machine-account mode only: one marked block, generated from the reserved paths |
@@ -575,7 +575,7 @@ skills/
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                    lessons.py
                    settings-fragment.json
-ci/                team-ci.yml
+ci/                team-ci.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block

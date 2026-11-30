@@ -1,7 +1,8 @@
-"""P2-9: the CI workflow that a project gets, `ci/team-ci.yml` (docs/task-workflow.md, Section 13.3).
+"""P2-9: the CI workflows that a project gets, `ci/team-ci.yml` for pull requests and
+`ci/team-ci-default.yml` for the default branch (docs/task-workflow.md, Section 13.3).
 
-The file is read as GitHub reads it, and the shell steps of each job are run here, in a
-fixture project, with the variables GitHub would set. Its run on GitHub itself is confirmed
+Each file is read as GitHub reads it, and the shell steps of each job are run here, in a
+fixture project, with the variables GitHub would set. Their run on GitHub itself is confirmed
 in the trial (docs/implementation-plan.md, P4-2).
 """
 from __future__ import annotations
@@ -27,6 +28,12 @@ TEXT = FILE.read_text(encoding="utf-8")
 WORKFLOW = yaml.safe_load(TEXT)
 TRIGGERS = WORKFLOW[True] if True in WORKFLOW else WORKFLOW["on"]  # YAML reads a bare `on` as true
 JOBS = WORKFLOW["jobs"]
+DEFAULT_FILE = spec.ROOT / "ci" / "team-ci-default.yml"
+DEFAULT_TEXT = DEFAULT_FILE.read_text(encoding="utf-8")
+DEFAULT_WORKFLOW = yaml.safe_load(DEFAULT_TEXT)
+DEFAULT_TRIGGERS = DEFAULT_WORKFLOW[True] if True in DEFAULT_WORKFLOW else DEFAULT_WORKFLOW["on"]
+DEFAULT_JOBS = DEFAULT_WORKFLOW["jobs"]
+REQUIRED = {"tests", "team-check"}  # the checks that the default branch requires (task workflow, Section 13.6)
 EXPRESSIONS = {"github.event.repository.default_branch": "main", "github.token": "a-token",
                "github.event.pull_request.number": "7"}
 
@@ -36,25 +43,44 @@ EXPRESSIONS = {"github.event.repository.default_branch": "main", "github.token":
 
 def test_the_jobs_are_the_two_of_the_design_by_their_names():
     rows = spec.table(spec.section(spec.document("task-workflow.md"), "13.3 CI"), "Job")
-    assert [row[0] for row in rows] == list(JOBS)
-    assert all(job["name"] == key for key, job in JOBS.items()), "a required check is found by the job's name"
+    assert [row[0] for row in rows] == list(JOBS) + list(DEFAULT_JOBS)
+    assert [row[0] for row in rows if row[-1] == "Yes"] == list(JOBS) and set(JOBS) == REQUIRED
+    assert all(job["name"] == key for key, job in list(JOBS.items()) + list(DEFAULT_JOBS.items())), \
+        "a required check is found by the job's name"
     settings = spec.section(spec.document("task-workflow.md"), "13.6 Repository settings")
     assert "required checks `tests` and `team-check`" in settings
 
 
-def test_it_runs_on_pull_requests_and_on_pushes_and_never_with_the_target_s_rights():
-    assert set(TRIGGERS) == {"pull_request", "push"}
-    assert "pull_request_target" not in TEXT
+def test_pull_requests_and_pushes_each_start_a_file_of_their_own_and_never_with_the_target_s_rights():
+    assert set(TRIGGERS) == {"pull_request"} and set(DEFAULT_TRIGGERS) == {"push"}
+    assert "pull_request_target" not in TEXT + DEFAULT_TEXT
     assert {"opened", "synchronize", "reopened", "edited"} <= set(TRIGGERS["pull_request"]["types"]), \
         "`edited`: a body typed by hand is checked too"
 
 
+def test_no_job_with_a_required_name_can_be_skipped():
+    """GitHub reports a job that skips itself as passed, under its name. Until 0.8.0 a push to a task's branch
+    left such a result under both required names, and a pull request read as ready before its own run began."""
+    for name in REQUIRED:
+        assert "if" not in JOBS[name], "a required check is reported only by a run that checked"
+    assert "if" not in step("List the reserved paths this pull request changes")
+    for workflow in (WORKFLOW, DEFAULT_WORKFLOW):
+        triggers = workflow[True] if True in workflow else workflow["on"]
+        for key, job in workflow["jobs"].items():
+            if set(triggers) != {"pull_request"} or "if" in job:
+                assert key not in REQUIRED and job["name"] not in REQUIRED, "a push starts it, or it may skip itself"
+
+
 def test_on_a_push_only_the_default_branch_is_checked_and_no_branch_is_named_in_the_file():
-    for name in ("tests", "team-check"):
-        assert JOBS[name]["if"] == ("github.event_name == 'pull_request' || "
-                                    "github.ref_name == github.event.repository.default_branch")
-    assert step("List the reserved paths this pull request changes")["if"] == "github.event_name == 'pull_request'"
-    assert not re.search(r"\b(main|master)\b", TEXT), "the default branch is read, never written into the file"
+    assert list(DEFAULT_JOBS) == ["default-branch"], "one job: GitHub counts each job as at least a minute"
+    assert DEFAULT_JOBS["default-branch"]["if"] == "github.ref_name == github.event.repository.default_branch"
+    assert DEFAULT_TRIGGERS["push"] is None, "a trigger names branches only as written words, and the file names none"
+    for text in (TEXT, DEFAULT_TEXT):
+        assert not re.search(r"\b(main|master)\b", text), "the default branch is read, never written into the file"
+    assert "--reserved-gate" not in DEFAULT_TEXT and "gh " not in DEFAULT_TEXT, "the gate is for pull requests"
+    names = [item.get("name") for item in DEFAULT_JOBS["default-branch"]["steps"] if "run" in item]
+    assert names == ["Run the project's CI tests", "team check"]
+    assert DEFAULT_JOBS["default-branch"]["steps"][-1]["if"] == "${{ !cancelled() }}", "its result is always shown"
 
 
 def test_every_job_checks_out_the_head_of_the_pull_request_with_its_whole_history():
@@ -64,12 +90,16 @@ def test_every_job_checks_out_the_head_of_the_pull_request_with_its_whole_histor
         assert checkout["with"] == {"ref": "${{ github.event.pull_request.head.sha }}", "fetch-depth": 0}, name
         assert [step["uses"] for step in job["steps"] if "uses" in step] == [checkout["uses"]], \
             "the only action the workflow depends on is the checkout"
+    checkout = DEFAULT_JOBS["default-branch"]["steps"][0]
+    assert checkout["uses"] == JOBS["tests"]["steps"][0]["uses"] and checkout["with"] == {"fetch-depth": 0}
+    assert [item["uses"] for item in DEFAULT_JOBS["default-branch"]["steps"] if "uses" in item] == [checkout["uses"]]
 
 
 def test_only_the_job_with_the_gate_may_write_and_only_to_the_pull_request():
     assert WORKFLOW["permissions"] == {"contents": "read"}
     assert "permissions" not in JOBS["tests"], "the job that runs the project's own code only reads"
     assert JOBS["team-check"]["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "write"}
+    assert DEFAULT_WORKFLOW["permissions"] == {"contents": "read"} and "permissions" not in DEFAULT_JOBS["default-branch"]
 
 
 def step(name):
@@ -93,21 +123,25 @@ def test_every_command_of_the_check_tool_in_the_file_is_one_the_tool_has():
     known = {option for action in tool.parser()._actions for option in action.option_strings}
     used = set(re.findall(r"check\.py\" (--[a-z-]+)", TEXT))
     assert used == {"--ci", "--reserved-gate"} and used <= known
+    assert set(re.findall(r"check\.py (--[a-z-]+)", DEFAULT_TEXT)) == {"--ci"}
 
 
-def test_the_workflow_is_one_of_the_team_s_deployed_files():
+def test_the_workflows_are_two_of_the_team_s_deployed_files():
     assert teamlib.is_deployed(".github/workflows/team-ci.yml")
+    assert teamlib.is_deployed(".github/workflows/team-ci-default.yml")
+    assert not teamlib.is_deployed(".github/workflows/ci.yml"), "a project's own workflow is the project's"
 
 
 def test_every_expression_in_a_shell_step_is_one_this_test_knows():
-    for job in JOBS.values():
+    for job in list(JOBS.values()) + list(DEFAULT_JOBS.values()):
         for step in job["steps"]:
             assert "${{" not in step.get("run", ""), "a step reads GitHub's values from its environment, not from its text"
             for value in step.get("env", {}).values():
                 for expression in re.findall(r"\$\{\{ (.*?) \}\}", value):
                     assert expression in EXPRESSIONS, expression
-    for expression in re.findall(r"\$\{\{ (.*?) \}\}", WORKFLOW["env"]["DEFAULT_BRANCH"]):
-        assert expression in EXPRESSIONS
+    for workflow in (WORKFLOW, DEFAULT_WORKFLOW):
+        for expression in re.findall(r"\$\{\{ (.*?) \}\}", workflow["env"]["DEFAULT_BRANCH"]):
+            assert expression in EXPRESSIONS
 
 
 # --- the jobs, run here ---
@@ -117,8 +151,13 @@ def expand(value):
     return re.sub(r"\$\{\{ (.*?) \}\}", lambda match: EXPRESSIONS[match.group(1)], value)
 
 
-def run_job(project, name, tree, branch, title="", body="", event="pull_request"):
-    """Run the shell steps of a job as GitHub's runner would; returns each step's name with its finished process."""
+def run_job(project, name, tree, branch, title="", body="", event=None):
+    """Run the shell steps of a job as GitHub's runner would; returns each step's name with its finished process.
+
+    The event is the one that starts the job's file: a pull request, or a push for the job of the default branch.
+    """
+    assert event is None, "a job runs on the event of its own file"
+    event = "push" if name in DEFAULT_JOBS else "pull_request"
     runner = project.base / "runner"
     runner.mkdir(exist_ok=True)
     output = project.base / "github-output"
@@ -133,7 +172,7 @@ def run_job(project, name, tree, branch, title="", body="", event="pull_request"
                        "GITHUB_EVENT_PATH": str(payload), "GITHUB_HEAD_REF": branch if event == "pull_request" else "",
                        "GITHUB_REPOSITORY": "owner/project", "DEFAULT_BRANCH": expand(WORKFLOW["env"]["DEFAULT_BRANCH"])})
     done, failed = [], False
-    for step in JOBS[name]["steps"]:
+    for step in (DEFAULT_JOBS if name in DEFAULT_JOBS else JOBS)[name]["steps"]:
         if "run" not in step:
             continue
         condition = step.get("if", "success()")
@@ -141,9 +180,6 @@ def run_job(project, name, tree, branch, title="", body="", event="pull_request"
             pass  # it runs after a failed step as well
         elif failed:
             continue
-        elif condition == "github.event_name == 'pull_request'":
-            if event != "pull_request":
-                continue
         elif condition == "steps.gate.outputs.reserved == 'true'":
             if "reserved=true" not in output.read_text():
                 continue
@@ -220,11 +256,14 @@ def test_at_the_first_deployment_the_tool_of_the_pull_request_is_used(project):
     assert "the deployment pull request of the branch team-install" in output
 
 
-def test_team_check_on_a_push_to_the_default_branch(project):
+def test_the_default_branch_is_checked_on_a_push_to_it(project):
     project.fake_gh({})
-    name, code, output = last(run_job(project, "team-check", project.root, "", event="push"))
+    done = run_job(project, "default-branch", project.root, "")
+    assert [name for name, _ in done] == ["Run the project's CI tests", "team check"]
+    name, code, output = last(done)
     assert (name, code) == ("team check", 0), output
     assert "11 of 11 passed" in output
+    assert project.gh_calls() == [], "no pull request, so nothing to label and nothing to comment on"
 
 
 def with_ci_tests(project, command):
@@ -261,8 +300,10 @@ def test_tests_reads_the_command_from_the_default_branch_not_from_the_pull_reque
 @pytest.mark.parametrize("command", ["TODO", ""])
 def test_tests_fails_while_the_map_names_no_command(project, command):
     with_ci_tests(project, command)
-    name, code, output = last(run_job(project, "tests", project.root, "", event="push"))
+    name, code, output = last(run_job(project, "tests", project.root, ""))
     assert code == 1 and "names no CI test command" in output
+    name, process = run_job(project, "default-branch", project.root, "")[0]
+    assert name == "Run the project's CI tests" and process.returncode == 1 and "names no CI test command" in process.stderr
 
 
 def test_the_gate_labels_a_reserved_pull_request_and_names_the_paths(project):
@@ -302,7 +343,9 @@ def test_the_gate_does_nothing_to_a_pull_request_that_changes_no_reserved_path(p
     assert project.gh_calls() == []
 
 
-def test_on_a_push_the_gate_does_not_run(project):
+def test_the_tests_of_the_default_branch_fail_its_job_and_the_team_check_still_runs(project):
+    with_ci_tests(project, "echo one-test-failed && false")
     project.fake_gh({})
-    done = run_job(project, "team-check", project.root, "", event="push")
-    assert [name for name, _ in done] == ["Take the check tool from the default branch", "team check"]
+    done = run_job(project, "default-branch", project.root, "")
+    assert done[0][1].returncode != 0 and "one-test-failed" in done[0][1].stdout
+    assert done[-1][0] == "team check" and done[-1][1].returncode == 0, "its own result is shown as well"

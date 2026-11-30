@@ -358,12 +358,13 @@ Not reserved, and so merged automatically: code and tests outside these paths, c
 
 ### 13.3 CI
 
-One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs on every event of a pull request (opened, pushed to, reopened, its title or body edited, marked ready) and on every push to the default branch. A pull request is judged by what is already merged: the jobs take the check tool, `reserved` and `ci_tests` from the default branch, and from the pull request only while the default branch has none, which is the first deployment.
+Two workflows, both among the team's files. `.github/workflows/team-ci.yml` runs on every event of a pull request (opened, pushed to, reopened, its title or body edited, marked ready), and on nothing else. `.github/workflows/team-ci-default.yml` runs on a push and checks the default branch after each merge; on every other branch its one job skips itself. GitHub reports a job that skips itself as passed, under the job's name. So no job with a required name has a condition, and no push starts one: a required check is reported only by a run that checked the pull request (D-48). A pull request is judged by what is already merged: the jobs take the check tool, `reserved` and `ci_tests` from the default branch, and from the pull request only while the default branch has none, which is the first deployment.
 
 | Job | What it does | Required for the merge |
 |---|---|---|
 | tests | Runs the project's CI test command, `ci_tests` in the project map | Yes |
 | team-check | First the reserved gate, on a pull request: it lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Then it runs `check.py --ci`, whatever the gate did. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind. A deployment may also create the plan and the two logs, where the default branch has none. The job fails when the check fails, and when a reserved pull request could not be labelled or commented on | Yes |
+| default-branch | In `team-ci-default.yml`, on a push to the default branch: runs `ci_tests`, and then `check.py --ci` on the project as merged, whatever the tests did. It shows two pull requests that pass alone and fail together | No |
 
 GitHub's machines have no licences and none of the raw data that git does not hold. So `ci_tests` runs only the tests that need neither. The Reviewer's local check still runs every test and remains the main check; CI is the automatic gate behind it.
 

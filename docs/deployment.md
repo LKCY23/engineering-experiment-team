@@ -23,7 +23,7 @@ skills/        team-protocol/  team-coordinate/  team-worker-parallel/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                lessons.py
                settings-fragment.json
-ci/            team-ci.yml
+ci/            team-ci.yml, team-ci-default.yml
 tools/         deploy.py  check.py  role.py  teamlib.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
@@ -41,6 +41,7 @@ VERSION        CHANGELOG.md
 | `skills/team-*/` | `.claude/skills/team-*/` | The team's |
 | `hooks/*.py` | `.claude/hooks/team/*.py` | The team's |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | The team's |
+| `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | The team's |
 | `tools/check.py`, `tools/role.py`, `tools/teamlib.py`, `VERSION` | `.claude/team/` | The team's |
 | `hooks/settings-fragment.json` | Entries inside `.claude/settings.json` | Shared |
 | `templates/CLAUDE.block.md` | One marked block inside `CLAUDE.md` | Shared |
@@ -280,6 +281,7 @@ What it never does:
 | When a project updates | Only when the author says so. Nothing updates by itself: `update` is run on the author's explicit instruction. The Coordinator may point out, at the close of a stage, that a newer version exists |
 | Who approves | The author. The team's own rules are a hard limit of the decision rights, so an installation or an update happens only on the author's word. Where the default branch is protected, it arrives by a pull request that the author merges |
 | After every update, and when a project turns the sandbox on | A session keeps the settings it finds when it starts: those of the main folder where the app makes its worktree, and those of its worktree where that exists already. So, after the merge and before any session starts, the author brings the main folder up to date with the default branch (`git pull --ff-only` there), and each worktree that exists, the Coordinator's among them, merges the default branch. The app is then restarted, or fresh sessions are started. Otherwise a session runs with the older rules, perhaps with the sandbox off. While the main folder and a worktree hold the team differently, `role.py set` is refused there |
+| Every open task branch, after every update | GitHub runs a push with the workflow files that the pushed branch holds. A task's branch that was cut before the update still holds the older ones, and a push there runs them, whatever the default branch holds by then. So each open task branch takes in the new default branch before its next push (`git fetch origin`, then `git merge origin/<default branch>`); for a branch that has a worktree, the merge of the row above is this step. Until then an older workflow can still report under the name of a required check |
 | An improvement found in a project | It is made in this repository, gets a version, and returns to the project by `update`. A deployed file is never edited in place |
 
 ## 9. The first deployment, step by step

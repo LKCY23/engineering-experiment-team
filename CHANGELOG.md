@@ -4,7 +4,10 @@ Every change to the team's files has an entry here, newest first. A release turn
 
 ## 0.8.1, 1 Dec 2026
 
-Fixes from the trial of 0.8.0 (issues 79 to 82; D-47, decided by the author). No new ability.
+Fixes from the trial of 0.8.0 (issues 78 to 82; D-47 and D-48, decided by the author). No new ability.
+
+CI:
+- Fix: no required check is met by a job that did not run. The one workflow started on every push, and on a task's branch its jobs `tests` and `team-check` skipped themselves; GitHub reports a skipped job as passed, under its name, so a pull request read as ready before its own run began (issue 78). `team-ci.yml` now starts on pull requests only, and its jobs have no condition. A second workflow, `team-ci-default.yml`, checks the default branch after each merge, in a job named `default-branch`, which no rule requires. The required checks keep their names: no setting on GitHub changes.
 
 Tools and guards:
 - Fix: `role.py set` is told of its own session's record. Until now it read a record that all sessions shared, and of two sessions that set a role at the same moment the first was told "The role was NOT set", although the guards held its role (issue 79). The shared record is no longer written; one that an older version left is ignored.
@@ -26,7 +29,9 @@ Texts (issue 82):
 - An attempt that a role has given up is deleted by the role, with `git branch -D`, and named in its report.
 - The Coordinator and the Reviewer each have their own paragraph "Your workers": the Coordinator has no brief, and the Reviewer has one only on a check task of its own.
 
-At this update only the team's files change. A project needs no other step; the main folder is brought up to date and fresh sessions are started, as after every update.
+At this update a project gains the workflow `.github/workflows/team-ci-default.yml`, and the settings close that path for writing beside the first workflow's. One step is new, beside those of every update (the main folder is brought up to date and fresh sessions are started): every open task branch takes in the new default branch before its next push, with `git fetch origin` and then `git merge origin/<default branch>`. A branch that was cut before the update still holds the older `team-ci.yml`, and GitHub runs a push with the workflow that the pushed branch holds: until the branch has the new one, a push there can still report `tests` and `team-check` as passed from jobs that did not run. The deployment document says this as a rule of every update (Section 8).
+
+Not tried on GitHub yet, and to be tried in the fixture before the release: that a push to a task's branch leaves no check named `tests` or `team-check`, and that a new pull request is held until its own run reports.
 
 ## 0.8.0, 30 Nov 2026
 

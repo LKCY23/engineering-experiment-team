@@ -1996,7 +1996,7 @@ def learning_report(project, stage):
 # What an issue may name: the team's own files, as the team repository and a deployment have them.
 TEAM_FILES = ("agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "docs/", "migrations/", "tests/",
               ".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
-              ".github/workflows/team-ci.yml")
+              ".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml")
 _PATH = re.compile(r"[A-Za-z0-9_.~*<>-]*(?:/[A-Za-z0-9_.*<>-]+)+/?")
 
 

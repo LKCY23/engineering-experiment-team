@@ -112,8 +112,8 @@ class Release:
                 target = ".claude/" + name
             elif re.fullmatch(r"hooks/[^/]+\.py", name):
                 target = ".claude/hooks/team/" + base
-            elif name == "ci/team-ci.yml":
-                target = ".github/workflows/team-ci.yml"
+            elif re.fullmatch(r"ci/team-ci[^/]*\.yml", name):
+                target = ".github/workflows/" + base  # the workflow of pull requests, and that of the default branch
             elif name in ("tools/check.py", "tools/role.py", "tools/teamlib.py", "VERSION"):
                 target = ".claude/team/" + base
             else:
