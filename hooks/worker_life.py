@@ -127,10 +127,19 @@ def to_put_right(record, state):
         where = "on the branch `%s`" % state["branch"] if state.get("branch") else "on no branch"
         if teamlib.git_ok(record["worktree"], "rev-parse", "--verify", "--quiet", "refs/heads/" + record["branch"]):
             # The branch is there, as the team makes it at a worker's start: `git switch -c` would fail on it.
-            found.append("Your work is %s, and your session looks for it on `%s`, which exists. Commit your work where "
-                         "you are. Then run, each as a call of its own: `git switch %s`, and `git merge %s`, which "
-                         "brings the commits you made over"
-                         % (where, record["branch"], record["branch"], state.get("branch") or (state.get("head") or "")[:12]))
+            if state.get("branch"):
+                found.append("Your work is %s, and your session looks for it on `%s`, which exists. Commit your work "
+                             "where you are. Then run, each as a call of its own: `git switch %s`, and `git merge %s`, "
+                             "which brings the commits you made over"
+                             % (where, record["branch"], record["branch"], state["branch"]))
+            else:
+                # On no branch, a commit has only its id for a name, and the id of the last one is not known before
+                # the worker has committed: the commit that this hook sees is the one from before it.
+                found.append("Your work is %s, and your session looks for it on `%s`, which exists. Commit your work "
+                             "where you are. Then run, each as a call of its own: `git rev-parse HEAD`, which prints "
+                             "the id of your last commit; `git switch %s`; and `git merge <that id>`, which brings "
+                             "the commits you made over. Take the id after your last commit and before the switch"
+                             % (where, record["branch"], record["branch"]))
         else:
             found.append("Your work is %s, and your session looks for it on `%s`. Run, as a call of its own: "
                          "`git switch -c %s`" % (where, record["branch"], record["branch"]))
