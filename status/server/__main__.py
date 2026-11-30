@@ -34,7 +34,7 @@ def as_text(record, now=None):
     if not record["turned_on"]:
         lines.append("  The tool is not turned on here, so nothing is known of the sessions.")
     for problem in record["problems"]:
-        lines.append("  ! " + problem)
+        lines.append("  ! " + problem["text"])
     lines.append("")
     lines.append("  Needs you: %d" % len(record["waiting"]))
     for item in record["waiting"]:

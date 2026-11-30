@@ -1,5 +1,6 @@
 """The status tool: from the recorder's lines to a session's state, the record of a project, and the server (docs/status.md)."""
 import json
+import re
 import sys
 import threading
 import urllib.error
@@ -42,7 +43,7 @@ def test_a_permission_request_waits_for_the_author_until_the_session_goes_on():
                    line("Notification", 54, notification_type="permission_prompt", message="Claude needs your permission"))
     assert (asking["state"], asking["since"], asking["waiting_for"]) == ("waiting", NOW - 60, "A permission: Bash")
     after = state(line("UserPromptSubmit", 90), line("PermissionRequest", 60, tool_name="Bash"), line("PostToolBatch", 40))
-    assert (after["state"], after["waiting_for"]) == ("working", None)
+    assert (after["state"], after["waiting_for"], after["asks"]) == ("working", None, None)
 
 
 @pytest.mark.parametrize("kind, waits", [("agent_needs_input", True), ("elicitation_dialog", True),
@@ -80,6 +81,7 @@ def test_a_worker_that_asks_for_a_permission_makes_its_session_wait():
     asking = state(line("UserPromptSubmit", 90), line("SubagentStart", 60, agent="a1", agent_type="developer"),
                    line("PermissionRequest", 30, agent="a1", tool_name="Bash"))
     assert (asking["state"], asking["waiting_for"]) == ("waiting", "A permission for its worker: Bash")
+    assert asking["asks"] == {"what": "permission", "tool": "Bash", "worker": True}
     given = state(line("UserPromptSubmit", 90), line("SubagentStart", 60, agent="a1", agent_type="developer"),
                   line("PermissionRequest", 30, agent="a1", tool_name="Bash"), line("PostToolBatch", 10, agent="a1"))
     assert given["state"] == "working"
@@ -293,6 +295,26 @@ def test_the_server_has_no_request_that_changes_anything(served):
     with pytest.raises(urllib.error.HTTPError) as refused:
         urllib.request.urlopen(request, timeout=10)
     assert refused.value.code == 501
+
+
+def test_what_happened_is_sent_in_words_and_as_a_code_the_page_can_put_into_a_language():
+    found = events.happenings([line("SessionStart", 90), line("SessionStart", 80, source="resume"), line("PermissionRequest", 70, tool_name="Bash"),
+                               line("Notification", 60, notification_type="agent_needs_input"), line("Stop", 50, text="Done."),
+                               line("StopFailure", 40), line("SubagentStart", 30, agent="a1", agent_type="developer"), line("SessionEnd", 20)])
+    assert [(item["code"], item["detail"]) for item in found[::-1]] == [
+        ("started", None), ("resumed", None), ("permission", "Bash"), ("question", None), ("said", "Done."), ("error", None), ("worker", None), ("ended", None)]
+    assert all(item["text"] for item in found)
+
+
+def test_the_page_has_a_chinese_word_for_every_role_kind_state_and_happening():
+    words = (spec.ROOT / "status" / "ui" / "src" / "words.ts").read_text(encoding="utf-8")
+
+    def keys(name):
+        return set(re.findall(r"(?:'([^']+)'|\b(\w+)): '", re.search(r"const %s: Named = \{(.*?)\}" % name, words, re.S).group(1)))
+    flat = lambda name: {one or other for one, other in keys(name)}  # noqa: E731
+    assert flat("ZH_ROLE") == set(teamlib.ROLES)
+    assert flat("ZH_KIND") == flat("EN_KIND") == set(teamlib.KINDS)
+    assert flat("ZH_STATE") == set(build.STEP)
 
 
 @pytest.mark.parametrize("address, kind", [

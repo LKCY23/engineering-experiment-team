@@ -8,12 +8,12 @@ const NOW = Date.parse('2026-12-01T10:00:00Z')
 const project: ServerProject = {
   v: 1, label: 'p1', root: '/p1', team: '0.9.0', made_at: '2026-12-01T10:00:00Z', turned_on: true, stage: 1,
   stages: [{ n: 1, title: 'the code', state: 'open' }],
-  waiting: [{ id: 'pr-12', kind: 'merge', title: 'Frozen configurations', where: 'Reserved path', at: '2026-12-01T08:00:00Z', pr: 12, url: 'https://example.invalid/12', task: 'S1-T2', role: null }],
+  waiting: [{ id: 'pr-12', kind: 'merge', title: 'Frozen configurations', where: 'Reserved path', at: '2026-12-01T08:00:00Z', pr: 12, url: 'https://example.invalid/12', task: 'S1-T2', role: null, occasion: null, asks: null, session: null }],
   roles: [{ role: 'developer', task: 'S1-T2', session_id: 's1', session: 'Developer · S1-T2', state: 'waiting', since: '2026-12-01T09:48:00Z', seen: '2026-12-01T09:48:00Z',
-    waiting_for: 'A permission: Bash', last: 'First paragraph.\n\nSecond paragraph.', said_at: '2026-12-01T09:40:00Z', workers: [{ id: 'w1', branch: null, writes: false }] }],
+    waiting_for: 'A permission: Bash', asks: { what: 'permission', tool: 'Bash', worker: false }, last: 'First paragraph.\n\nSecond paragraph.', said_at: '2026-12-01T09:40:00Z', workers: [{ id: 'w1', branch: null, writes: false }] }],
   tasks: [{ id: 'S1-T2', stage: 1, title: 'the loader', kind: 'code', owner: 'Developer', state: 'in progress', step: 2, holder: 'owner', round: 1,
     branch: 's1/t2-work', pr: 12, pr_url: 'https://example.invalid/12', checks: 'running', pushed_at: '2026-12-01T09:30:00Z', blocked: false, dropped: false }],
-  events: [{ at: '2026-12-01T09:48:00Z', role: 'developer', task: 'S1-T2', kind: 'asked', text: 'asked for a permission: Bash' }],
+  events: [{ at: '2026-12-01T09:48:00Z', role: 'developer', task: 'S1-T2', kind: 'asked', text: 'asked for a permission: Bash', code: 'permission', detail: 'Bash' }],
   github: { ok: true, asked: true }, problems: [],
 }
 

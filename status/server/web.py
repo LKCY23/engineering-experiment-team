@@ -175,7 +175,7 @@ class Status:
                         one = build.project_record(root, now=now, pulls=pulls if pulls is not None else {}, ask_github=False)
                         one["github"] = {"ok": pulls is not None, "asked": self.ask_github}
                         if pulls is None and self.ask_github:
-                            one["problems"].append("GitHub did not answer; pull requests and checks are missing")
+                            one["problems"].append(build.NO_GITHUB)
                     except Exception as error:  # noqa: BLE001 - one project that cannot be read does not hide the others
                         one = {"v": build.VERSION, "label": Path(root).name, "root": root, "error": "%s: %s" % (type(error).__name__, error)}
                     found.append(one)

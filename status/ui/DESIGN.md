@@ -36,6 +36,7 @@ Dark, then light.
 - **Side panel**: a role or a task opens beside the list, not on a new page. It holds the whole last message, the task's path through its states, and recent activity. Escape closes it.
 - **Activity**: what happened in a project, newest first.
 - **Keys**: the command menu (Cmd or Ctrl and K) jumps to any project, role or task.
+- **Language**: one quiet button names the other language by its own name, beside the theme button. No word stands in a screen file; all are in `src/words.ts`.
 - The page changes nothing; every action is a link out.
 
 ## 5. Hard Bans for This Project

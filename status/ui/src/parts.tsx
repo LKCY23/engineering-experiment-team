@@ -1,8 +1,10 @@
 import { CircleAlert, CircleCheck, CircleDashed, CirclePause, CircleX, GitPullRequest, Hand, ListChecks, Loader } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { ago, STATE_WORD, STEPS } from './model'
+import { STEPS } from './model'
 import type { Role, SessionState, Task, WaitingKind } from './model'
+import { useWords } from './state'
+import { span } from './words'
 
 /** A task id, a branch or a pull-request number: the only text set in the data face. */
 export function Mono({ children, className }: { children: ReactNode; className?: string }) {
@@ -25,11 +27,12 @@ function StateIcon({ state, className }: { state: SessionState; className?: stri
 
 /** A session's live state: an icon, a word and how long, never a colour alone. */
 export function SessionMark({ role, className }: { role: Pick<Role, 'state' | 'ago'>; className?: string }) {
+  const words = useWords()
   return (
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', STATE_TONE[role.state], className)}>
       <StateIcon state={role.state} />
-      <span className={cn(role.state === 'waiting' && 'font-medium')}>{STATE_WORD[role.state]}</span>
-      {role.state !== 'ended' && <span className="text-muted-foreground">· {ago(role.ago)}</span>}
+      <span className={cn(role.state === 'waiting' && 'font-medium')}>{words.sessionState[role.state]}</span>
+      {role.state !== 'ended' && <span className="text-muted-foreground">· {span(words, role.ago)}</span>}
     </span>
   )
 }
@@ -50,11 +53,12 @@ export function RoleBadge({ role, state, size = 'md' }: { role: string; state?: 
 
 /** Where a task is on its way from proposed to merged. */
 export function TaskPath({ task, labelled = false }: { task: Pick<Task, 'step' | 'blocked' | 'state'>; labelled?: boolean }) {
-  const text = `${task.state}: step ${task.step + 1} of ${STEPS.length}`
+  const words = useWords()
+  const text = words.stepOf(words.taskState(task.state), task.step + 1, STEPS)
   return (
     <div>
       <div className="flex items-center gap-0.5" role="img" aria-label={text}>
-        {STEPS.map((name, index) => (
+        {words.steps.map((name, index) => (
           <span key={name} className={cn('h-1 rounded-full', labelled ? 'flex-1' : 'w-3.5',
             index < task.step && 'bg-muted-foreground/60',
             index === task.step && (task.blocked ? 'bg-danger' : task.step === 4 ? 'bg-positive' : 'bg-primary'),
@@ -63,7 +67,7 @@ export function TaskPath({ task, labelled = false }: { task: Pick<Task, 'step' |
       </div>
       {labelled && (
         <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
-          {STEPS.map((name, index) => <span key={name} className={cn(index === task.step && 'font-medium text-foreground')}>{name}</span>)}
+          {words.steps.map((name, index) => <span key={name} className={cn(index === task.step && 'font-medium text-foreground')}>{name}</span>)}
         </div>
       )}
     </div>
@@ -71,22 +75,24 @@ export function TaskPath({ task, labelled = false }: { task: Pick<Task, 'step' |
 }
 
 export function TaskState({ task }: { task: Pick<Task, 'state' | 'blocked' | 'step'> }) {
+  const words = useWords()
   return (
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', task.blocked ? 'font-medium text-danger' : task.step === 4 ? 'text-positive' : 'text-muted-foreground')}>
       {task.blocked && <CircleAlert className="size-3.5" aria-hidden="true" />}
-      {task.state}
+      {words.taskState(task.state)}
     </span>
   )
 }
 
 export function Checks({ checks }: { checks?: Task['checks'] }) {
+  const words = useWords()
   if (!checks) return null
   return (
     <span className={cn('inline-flex items-center gap-1 whitespace-nowrap', checks === 'passing' && 'text-positive', checks === 'failing' && 'text-danger', checks === 'running' && 'text-muted-foreground')}>
       {checks === 'passing' && <CircleCheck className="size-3.5" aria-hidden="true" />}
       {checks === 'failing' && <CircleX className="size-3.5" aria-hidden="true" />}
       {checks === 'running' && <Loader className="size-3.5 motion-safe:animate-spin motion-safe:[animation-duration:2.4s]" aria-hidden="true" />}
-      Checks {checks}
+      {words.checks[checks]}
     </span>
   )
 }
@@ -98,8 +104,6 @@ export function WaitingIcon({ kind }: { kind: WaitingKind }) {
   if (kind === 'answer') return <Hand className={className} aria-hidden="true" />
   return <CircleAlert className={className} aria-hidden="true" />
 }
-
-export const WAITING_WORD: Record<WaitingKind, string> = { merge: 'Merge', approve: 'Approve', answer: 'Answer', decide: 'Decide' }
 
 export function SectionTitle({ children, count }: { children: ReactNode; count?: number }) {
   return (

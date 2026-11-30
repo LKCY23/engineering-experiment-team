@@ -1070,3 +1070,19 @@ Evidence:   docs/status.md, Section 7; docs/dependencies.md, entry 75; tests/sta
             tried on 1 Dec 2026 on the author's computer from its own two addresses. Not tried: the level
             `public`, since Tailscale is not installed there
 ```
+
+```
+D-49 · 2026-12-01 · the status page switches between Chinese and English · class 3 · decided by the author
+Trigger:    the author: "both the computer and mobile versions also need to support switching between
+            Chinese and English"
+Decision:   by the author: the switch, on both. By the maintainer, within it: the page begins in the
+            browser's language and keeps the choice on each device; the page's own words are translated,
+            and what the team wrote is shown as it was written; the Chinese terms are those of the team's
+            own Chinese documents
+Not taken:  a library for translation, since a typed list of words is enough for two languages and the
+            compiler then finds a missing word; translating the sessions' messages, which would need a
+            model or a service
+Note:       this orders Chinese for the page. Documents stay English only unless the author orders a
+            copy (D-46)
+Evidence:   docs/status.md, Section 8; status/ui/src/words.ts and its tests; tests/status
+```

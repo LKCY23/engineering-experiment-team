@@ -25,6 +25,7 @@ ENDED_SHOWN_FOR = 24 * 3600       # an ended session is shown for a day
 HAPPENINGS = 60                   # lines of the activity list
 STEP = {"proposed": 0, "approved": 1, "in progress": 2, "changes requested": 2, "blocked": 2,
         "handed over": 3, "in review": 3, "passed": 3, "merged": 4, "closed": 4, "dropped": 4}
+NO_GITHUB = {"code": "github", "text": "GitHub did not answer; pull requests and checks are missing"}
 PR_FIELDS = "number,title,headRefName,state,labels,statusCheckRollup,updatedAt,url,body"
 _STAGE_HEADING = re.compile(r"^#{2,4}\s*Stage\s+(\d+)\s*[:.·—-]?\s*(.*?)\s*$", re.M)
 
@@ -144,6 +145,7 @@ def waiting_pulls(pulls):
         task = teamlib.task_of_branch(pull.get("headRefName") or "")
         found.append({"id": "pr-%s" % pull.get("number"), "kind": "approve" if approves else "merge",
                       "title": pull.get("title") or "", "where": (occasion.group(1).strip() if occasion else "Reserved path"),
+                      "occasion": occasion.group(1).strip() if occasion else None, "asks": None, "session": None,
                       "at": pull.get("updatedAt"), "pr": pull.get("number"), "url": pull.get("url"), "task": task, "role": None})
     return found
 
@@ -206,7 +208,7 @@ def roles_of(root, sessions, now):
             "role": role, "task": task, "session_id": session["id"],
             "session": session["title"] or "%s · %s" % (role.capitalize(), task or "records"),
             "state": session["state"], "since": iso(session["since"]), "seen": iso(session["seen"]),
-            "waiting_for": session["waiting_for"], "last": live.last_message(status_folder(root), session["id"]) or session["text"],
+            "waiting_for": session["waiting_for"], "asks": session["asks"], "last": live.last_message(status_folder(root), session["id"]) or session["text"],
             "said_at": iso(session["said_at"]),
             "workers": workers + [{"id": worker["id"], "branch": None, "writes": False} for worker in reading],
         })
@@ -222,7 +224,7 @@ def project_record(root, now=None, pulls=None, ask_github=True):
     if pulls is None and ask_github:
         pulls = pull_requests(root)
         if pulls is None:
-            problems.append("GitHub did not answer; pull requests and checks are missing")
+            problems.append(NO_GITHUB)
     board, board_ref = newest(root, ("records", pmap.remote + "/records", pmap.default_ref(), pmap.default_branch), pmap.path("board"))
     if board is None:
         board = (root / pmap.path("board")).read_text(encoding="utf-8") if (root / pmap.path("board")).is_file() else ""
@@ -244,7 +246,7 @@ def project_record(root, now=None, pulls=None, ask_github=True):
             asked = role["waiting_for"] or "Your answer"
             waiting.append({"id": "session-" + role["session_id"], "kind": "answer",
                             "title": "The %s asks for %s" % (role["role"], asked[0].lower() + asked[1:]),
-                            "where": "Session “%s”" % role["session"], "at": role["since"], "pr": None, "url": None,
+                            "where": "Session “%s”" % role["session"], "occasion": None, "asks": role["asks"], "session": role["session"], "at": role["since"], "pr": None, "url": None,
                             "task": role["task"], "role": role["role"]})
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
@@ -252,7 +254,8 @@ def project_record(root, now=None, pulls=None, ask_github=True):
     for item in live.happenings(lines):
         role = by_session.get(item["session"])
         if role:
-            happenings.append({"at": iso(item["at"]), "role": role["role"], "task": role["task"], "kind": item["kind"], "text": item["text"]})
+            happenings.append({"at": iso(item["at"]), "role": role["role"], "task": role["task"], "kind": item["kind"], "text": item["text"],
+                               "code": item["code"], "detail": item["detail"]})
         if len(happenings) >= HAPPENINGS:
             break
 

@@ -11,7 +11,13 @@ TRIM_ABOVE = 1024 * 1024       # the events file is trimmed when it passes this 
 KEPT_AFTER_TRIM = 2000         # lines
 
 # The kinds of notification that mean "the session waits for the author".
-ASKS = {"permission_prompt": "A permission", "agent_needs_input": "Your answer", "elicitation_dialog": "Your answer"}
+ASKS = {"permission_prompt": ("A permission", "permission"), "agent_needs_input": ("Your answer", "answer"),
+        "elicitation_dialog": ("Your answer", "answer")}
+
+
+def asking(what, tool=None, worker=False):
+    """What a session waits for, in parts, so that the page can put it into the author's language."""
+    return {"what": what, "tool": tool, "worker": worker}
 
 
 def read_events(folder):
@@ -48,7 +54,7 @@ def trim(path, events):
 
 
 def new_session(session_id, at):
-    return {"id": session_id, "state": "idle", "since": at, "seen": at, "title": None, "waiting_for": None,
+    return {"id": session_id, "state": "idle", "since": at, "seen": at, "title": None, "waiting_for": None, "asks": None,
             "text": "", "said_at": None, "workers": {}, "background": 0, "cwd": None}
 
 
@@ -61,10 +67,10 @@ def sessions(events, now):
         session["seen"] = at
         session["cwd"] = event.get("cwd") or session["cwd"]
 
-        def to(state, waiting_for=None):
+        def to(state, waiting_for=None, asks=None):
             if session["state"] != state:
                 session["since"] = at
-            session["state"], session["waiting_for"] = state, waiting_for
+            session["state"], session["waiting_for"], session["asks"] = state, waiting_for, asks
 
         if name == "SubagentStart" and event.get("agent"):
             session["workers"][event["agent"]] = {"id": event["agent"], "kind": event.get("agent_type") or "", "since": at}
@@ -74,7 +80,8 @@ def sessions(events, now):
             # An event from inside a worker shows that the session lives, and says nothing of the session's own turn:
             # only a permission that the worker asks for, and its being given, change what the session shows.
             if name == "PermissionRequest":
-                to("waiting", "A permission for its worker: " + str(event.get("tool_name") or "a tool"))
+                to("waiting", "A permission for its worker: " + str(event.get("tool_name") or "a tool"),
+                   asking("permission", event.get("tool_name"), worker=True))
             elif name == "PostToolBatch" and session["state"] == "waiting":
                 to("working")
         elif name == "SessionStart":
@@ -86,11 +93,12 @@ def sessions(events, now):
         elif name == "PostToolBatch":
             to("working")
         elif name == "PermissionRequest":
-            to("waiting", "A permission: " + str(event.get("tool_name") or "a tool"))
+            to("waiting", "A permission: " + str(event.get("tool_name") or "a tool"), asking("permission", event.get("tool_name")))
         elif name == "Notification":
             kind = event.get("notification_type")
             if kind in ASKS and session["state"] != "waiting":
-                to("waiting", ASKS[kind])
+                words, what = ASKS[kind]
+                to("waiting", words, asking(what))
         elif name == "Stop":
             session["text"], session["said_at"], session["background"] = event.get("text") or "", at, int(event.get("background") or 0)
             to("idle")
@@ -118,26 +126,29 @@ def last_message(folder, session_id):
 
 
 def happenings(events):
-    """What is worth a line in the activity list, newest first: (time, session, kind, words)."""
+    """What is worth a line in the activity list, newest first: in words, and as a code with its one detail."""
     found = []
     for event in events:
-        name, words, kind = event["event"], None, "said"
+        name, words, kind, code, detail = event["event"], None, "said", None, None
         if event.get("agent") and name != "SubagentStart":
             continue
         if name == "SessionStart":
-            words, kind = ("took its session up again" if event.get("source") == "resume" else "started its session"), "started"
+            code = "resumed" if event.get("source") == "resume" else "started"
+            words, kind = ("took its session up again" if code == "resumed" else "started its session"), "started"
         elif name == "PermissionRequest":
-            words, kind = "asked for a permission: " + str(event.get("tool_name") or "a tool"), "asked"
+            code, detail = "permission", event.get("tool_name")
+            words, kind = "asked for a permission: " + str(detail or "a tool"), "asked"
         elif name == "Notification" and event.get("notification_type") in ("agent_needs_input", "elicitation_dialog"):
-            words, kind = "asked you a question", "asked"
+            code, words, kind = "question", "asked you a question", "asked"
         elif name == "Stop" and event.get("text"):
-            words = "said: " + event["text"]
+            code, detail = "said", event["text"]
+            words = "said: " + detail
         elif name == "StopFailure":
-            words, kind = "stopped on an error", "asked"
+            code, words, kind = "error", "stopped on an error", "asked"
         elif name == "SubagentStart" and event.get("agent_type"):
-            words, kind = "started a worker", "worker"
+            code, words, kind = "worker", "started a worker", "worker"
         elif name == "SessionEnd":
-            words, kind = "ended its session", "started"
+            code, words, kind = "ended", "ended its session", "started"
         if words:
-            found.append({"at": event["at"], "session": event["session"], "kind": kind, "text": words})
+            found.append({"at": event["at"], "session": event["session"], "kind": kind, "text": words, "code": code, "detail": detail})
     return found[::-1]

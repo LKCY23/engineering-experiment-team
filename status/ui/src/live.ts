@@ -1,10 +1,24 @@
 // The page asks the server for the status record every few seconds and keeps the last answer it got.
 import { useEffect, useState } from 'react'
-import { fromRecord } from './record'
+import { fromRecord, UnknownForm } from './record'
 import type { ServerStatus, Status } from './record'
 
 const EVERY = 5000        // milliseconds between two questions
 const DOWN_AFTER = 15000  // without an answer for this long, the page says so
+
+/** Why the last answer could not be used. */
+export type LiveProblem = { code: 'refused' } | { code: 'answered'; detail: string } | { code: 'form'; detail: string } | { code: 'silent' }
+
+class Answered extends Error {
+  status: number
+  constructor(status: number) { super(`answered ${status}`); this.status = status }
+}
+
+function problemOf(error: unknown): LiveProblem {
+  if (error instanceof Answered) return error.status === 403 ? { code: 'refused' } : { code: 'answered', detail: String(error.status) }
+  if (error instanceof UnknownForm) return { code: 'form', detail: error.version }
+  return { code: 'silent' }
+}
 
 export interface Live {
   status: Status | null
@@ -12,8 +26,7 @@ export interface Live {
   answered: number | null
   /** The server has not answered for a while: what is shown is from `answered`. */
   down: boolean
-  /** Why the last answer could not be used, in words for the author. */
-  problem: string | null
+  problem: LiveProblem | null
   /** Now, ticking every second, so that "3m ago" keeps moving between two answers. */
   now: number
 }
@@ -21,7 +34,7 @@ export interface Live {
 export function useLive(enabled: boolean): Live {
   const [status, setStatus] = useState<Status | null>(null)
   const [answered, setAnswered] = useState<number | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setProblem] = useState<LiveProblem | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -30,14 +43,14 @@ export function useLive(enabled: boolean): Live {
     const ask = async () => {
       try {
         const answer = await fetch('/status.json', { cache: 'no-store', credentials: 'same-origin' })
-        if (!answer.ok) throw new Error(answer.status === 403 ? 'The server refused this page: open it again with the address the server printed.' : `The server answered ${answer.status}.`)
+        if (!answer.ok) throw new Answered(answer.status)
         const record = (await answer.json()) as ServerStatus
         if (stopped) return
         setStatus(fromRecord(record, Date.now()))
         setAnswered(Date.now())
         setProblem(null)
       } catch (error) {
-        if (!stopped) setProblem(error instanceof Error ? error.message : 'The server did not answer.')
+        if (!stopped) setProblem(problemOf(error))
       }
     }
     void ask()

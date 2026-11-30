@@ -1,5 +1,5 @@
 // The status record as the server sends it (`/status.json`; docs/status.md, Section 6), and its turn into what the page draws.
-import type { Happening, Project, Role, SessionState, Stage, Task, Waiting, WaitingKind } from './model'
+import type { Asks, Happening, HappeningCode, Problem, Project, Role, SessionState, Stage, Task, Waiting, WaitingKind } from './model'
 
 export const RECORD_VERSION = 1
 
@@ -10,19 +10,20 @@ interface ServerTask {
 }
 interface ServerRole {
   role: string; task: string | null; session_id: string; session: string; state: SessionState
-  since: string | null; seen: string | null; waiting_for: string | null; last: string; said_at: string | null
+  since: string | null; seen: string | null; waiting_for: string | null; asks: Asks | null; last: string; said_at: string | null
   workers: { id: string; branch: string | null; writes: boolean }[]
 }
 interface ServerWaiting {
   id: string; kind: WaitingKind; title: string; where: string; at: string | null
   pr: number | null; url: string | null; task: string | null; role: string | null
+  occasion: string | null; asks: Asks | null; session: string | null
 }
-interface ServerHappening { at: string | null; role: string | null; task: string | null; kind: Happening['kind']; text: string }
+interface ServerHappening { at: string | null; role: string | null; task: string | null; kind: Happening['kind']; text: string; code: HappeningCode | null; detail: string | null }
 export interface ServerProject {
   v: number; label: string; root: string; error?: string
   team: string; made_at: string; turned_on: boolean; stage: number; stages: Stage[]
   waiting: ServerWaiting[]; roles: ServerRole[]; tasks: ServerTask[]; events: ServerHappening[]
-  github: { ok: boolean; asked: boolean }; problems: string[]
+  github: { ok: boolean; asked: boolean }; problems: Problem[]
 }
 export interface ServerStatus { v: number; made_at: string; projects: ServerProject[] }
 
@@ -44,7 +45,7 @@ function task(from: ServerTask, now: number): Task {
     holder: from.holder ?? undefined, round: from.round ?? undefined, pr: from.pr ?? undefined, prUrl: from.pr_url ?? undefined,
     checks: from.checks ?? undefined, branch: from.branch ?? undefined,
     pushAgo: from.pushed_at ? minutes(from.pushed_at, now) : undefined,
-    blocked: from.blocked ? 'Marked blocked on the board' : undefined,
+    blocked: from.blocked ? true : undefined,
   }
 }
 
@@ -52,8 +53,8 @@ function role(from: ServerRole, now: number): Role {
   const paragraphs = from.last.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean)
   return {
     role: from.role, state: from.state, ago: minutes(from.since, now), session: from.session, task: from.task ?? undefined,
-    waitingFor: from.waiting_for ?? undefined, last: paragraphs.length ? paragraphs : ['It has said nothing yet.'],
-    workers: from.workers.map((worker) => ({ id: worker.id, branch: worker.branch ?? 'reads and checks, no branch', ended: false })),
+    waitingFor: from.waiting_for ?? undefined, asks: from.asks ?? undefined, last: paragraphs,
+    workers: from.workers.map((worker) => ({ id: worker.id, branch: worker.branch ?? undefined, writes: worker.writes, ended: false })),
   }
 }
 
@@ -61,13 +62,23 @@ function waiting(from: ServerWaiting, now: number): Waiting {
   return {
     id: from.id, kind: from.kind, title: from.title, where: from.where, ago: minutes(from.at, now),
     role: from.role ?? undefined, task: from.task ?? undefined, pr: from.pr ?? undefined, url: from.url ?? undefined,
+    session: from.session ?? undefined, asks: from.asks ?? undefined, occasion: from.occasion,
+  }
+}
+
+/** A record in a form the page does not know. */
+export class UnknownForm extends Error {
+  version: string
+  constructor(version: string) {
+    super(`The status record is in a form this page does not know: ${version}`)
+    this.version = version
   }
 }
 
 /** The server's record as the page draws it. A record in a form the page does not know is refused, not guessed at. */
 export function fromRecord(status: ServerStatus, now: number): Status {
   if (status?.v !== RECORD_VERSION || !Array.isArray(status.projects)) {
-    throw new Error(`The server sent a status record in a form this page does not know (version ${String(status?.v)}).`)
+    throw new UnknownForm(String(status?.v))
   }
   const projects: Project[] = []
   const unreadable: Unreadable[] = []
@@ -79,7 +90,7 @@ export function fromRecord(status: ServerStatus, now: number): Status {
       waiting: from.waiting.map((item) => waiting(item, now)),
       roles: from.roles.map((item) => role(item, now)),
       tasks: from.tasks.map((item) => task(item, now)),
-      events: from.events.map((item) => ({ ago: minutes(item.at, now), role: item.role ?? undefined, task: item.task ?? undefined, kind: item.kind, text: item.text })),
+      events: from.events.map((item) => ({ ago: minutes(item.at, now), role: item.role ?? undefined, task: item.task ?? undefined, kind: item.kind, text: item.text, code: item.code ?? undefined, detail: item.detail ?? undefined })),
     })
   }
   return { projects, unreadable }

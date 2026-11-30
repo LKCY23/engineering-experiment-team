@@ -12,12 +12,13 @@ export const PROJECTS: Project[] = [
       { n: 5, title: 'Tables for the paper', state: 'ahead' },
     ],
     waiting: [
-      { id: 'w1', kind: 'answer', title: 'The developer asks for a permission: Bash', where: 'Session “Developer · S3-T4”', ago: 12, role: 'developer', task: 'S3-T4' },
+      { id: 'w1', kind: 'answer', title: 'The developer asks for a permission: Bash', where: 'Session “Developer · S3-T4”', ago: 12, role: 'developer', task: 'S3-T4',
+        session: 'Developer · S3-T4', asks: { what: 'permission', tool: 'Bash', worker: false } },
       { id: 'w2', kind: 'merge', title: 'Delegation G-4: three writing workers for one task', where: 'Reserved path · checks passing', ago: 125, role: 'coordinator', pr: 55 },
     ],
     roles: [
-      { role: 'developer', state: 'waiting', ago: 12, session: 'Developer · S3-T4', task: 'S3-T4', waitingFor: 'Permission: Bash',
-        workers: [{ id: 'a1b2', branch: 's3/t4-loader-w1', ended: false }],
+      { role: 'developer', state: 'waiting', ago: 12, session: 'Developer · S3-T4', task: 'S3-T4', waitingFor: 'A permission: Bash', asks: { what: 'permission', tool: 'Bash', worker: false },
+        workers: [{ id: 'a1b2', branch: 's3/t4-loader-w1', writes: true, ended: false }],
         last: ['The loader reads the three new instance files and passes its unit tests.',
           'To check it against the full set I need to run the project’s test command, which is outside what I may run without asking. I have stopped here.'] },
       { role: 'experimenter', state: 'working', ago: 4, session: 'Experimenter · S3-T3', task: 'S3-T3', workers: [],
@@ -48,7 +49,7 @@ export const PROJECTS: Project[] = [
     events: [
       { ago: 4, role: 'experimenter', task: 'S3-T3', kind: 'said', text: 'finished run 2 of 3 and started run 3' },
       { ago: 9, role: 'reviewer', task: 'S3-T2', kind: 'review', text: 'started round 2 of the review' },
-      { ago: 12, role: 'developer', task: 'S3-T4', kind: 'asked', text: 'asked for a permission: Bash' },
+      { ago: 12, role: 'developer', task: 'S3-T4', kind: 'asked', text: 'asked for a permission: Bash', code: 'permission', detail: 'Bash' },
       { ago: 18, role: 'developer', task: 'S3-T4', kind: 'worker', text: 'started a writing worker on s3/t4-loader-w1' },
       { ago: 25, role: 'experimenter', task: 'S3-T3', kind: 'pushed', text: 'pushed to pull request 54' },
       { ago: 38, role: 'coordinator', kind: 'said', text: 'opened pull request 55 for the delegation' },
@@ -78,7 +79,7 @@ export const PROJECTS: Project[] = [
     ],
     events: [
       { ago: 300, role: 'coordinator', kind: 'said', text: 'opened pull request 4 with the task list of stage 1' },
-      { ago: 340, role: 'coordinator', kind: 'started', text: 'started the stage' },
+      { ago: 340, role: 'coordinator', kind: 'started', text: 'started its session', code: 'started' },
     ],
   },
 ]

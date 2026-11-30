@@ -1,7 +1,7 @@
 # The status tool
 
 > **Version 0.2, 1 Dec 2026. Built in part, on the author's decisions. AI-drafted by Claude.**
-> One page that shows the author what waits for them, how far each project's plan is, and what each role's session does right now (`docs/decision-log.md`, D-47 and D-48).
+> One page that shows the author what waits for them, how far each project's plan is, and what each role's session does right now (`docs/decision-log.md`, D-47 to D-49).
 > Section 10 says what is built and what is not. Written in English only.
 
 ## 1. What it is for
@@ -23,6 +23,7 @@ It joins two kinds of state. The work state lies in the team's records and on Gi
 | Several projects | One page for every project the author turned the tool on for, each with its own team |
 | The team's sessions only | A session that set no role is not shown |
 | Off until turned on | Nothing is recorded in a project until the author adds it |
+| In English or Chinese | The page switches between the two, on the computer and on the phone |
 | The whole last message | Of each session the newest last message is kept whole, and no earlier one |
 
 ## 2. The parts
@@ -96,6 +97,8 @@ A session is joined to its role and task by the role marker that `role.py set` w
 | `events` | What the recorder saw that is worth a line: a start, a question, the first line of what a role said, a worker |
 | `problems` | What could not be read, such as GitHub not answering. The rest is shown all the same |
 
+What a session asks for (`asks`), what happened (`events[].code`) and what could not be read (`problems[].code`) are sent as codes beside their English words. The page words the codes in its language; the text form in a terminal uses the English words.
+
 A local branch counts before the remote's copy of it: the sessions work in worktrees of the same repository, so the server sees their commits before they are pushed, and it never fetches.
 
 ## 6. The commands
@@ -161,6 +164,14 @@ and the phone opens the address printed after "Over the private network". Tailsc
 
 A role or a task opens in a panel beside the list. The page asks the server every 5 seconds, and says when the server has not answered for 15. With `?sample` in the address it shows invented data and asks no server.
 
+**The language.** A button in the sidebar, or at the top on a phone, switches between English and Chinese, and the search list has the same entry. The page begins in the browser's language, and the choice is kept on each device by itself.
+
+| In the page's language | As it was written |
+|---|---|
+| Every word of the page: screens, buttons, states, times, the names of roles, kinds of work and states of a task, what a session asks for, what happened | Titles of projects, stages, tasks and pull requests, the occasion of a records pull request, a session's name and its messages, branch names |
+
+All words are in `status/ui/src/words.ts`, once per language. A word that one language lacks does not build, and a test holds the Chinese names to the team's roles, kinds of work and task states. The server's few plain refusals and the terminal's text stay in English.
+
 ## 9. Privacy and safety
 
 | Point | |
@@ -177,8 +188,9 @@ A role or a task opens in a panel beside the list. The page asks the server ever
 |---|---|
 | A try of the events in the desktop app | Done: `docs/dependencies.md`, entry 72 |
 | The recorder, the builder, the server, the text form, with their tests | Built |
-| The page | Built, and seen against the fixture and a throwaway project with one real session recorded. It has one test of its record and none of its screens |
+| The page | Built, and seen against the fixture and a throwaway project with one real session recorded. It has tests of its record and of its words in both languages, and none of its screens |
 | The three levels of reach | Built. `local` and `lan` were tried on the author's computer, from its own two addresses; no phone has opened the page yet |
 | The phone, from anywhere | Built up to the private network: the server judges the addresses and prints the phone's address. Not tried: Tailscale is not installed on the author's computer |
 | A trial with a live session | Done in a throwaway project, with one role session of the desktop app: it asked for a permission, worked, started a worker, ended its turn while the worker ran, and asked again. The page followed each within seconds. Not yet done in a project with a whole team at work |
+| English and Chinese | Built, and seen in both languages at computer and phone width, in the app's browser pane |
 | Open change requests in the inbox | Not built: a change request has no state the tool can read yet |
