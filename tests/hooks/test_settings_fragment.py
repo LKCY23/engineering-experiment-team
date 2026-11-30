@@ -30,7 +30,8 @@ def test_every_hook_is_a_script_that_the_team_deploys():
         match = re.fullmatch(r'python3 "\$CLAUDE_PROJECT_DIR"/\.claude/hooks/team/(\w+\.py)', command)
         assert match, command
         used.add(match.group(1))
-    assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "lessons.py"}
+    assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
+                                "lessons.py"}
 
 
 def test_each_guard_sees_the_tools_it_must_judge():
@@ -61,3 +62,8 @@ def test_the_fragment_holds_no_permission_rule_and_sets_no_model_or_effort():
     text = json.dumps(FRAGMENT)
     for word in ("model", "effort", "CLAUDE_CODE_"):
         assert word not in text
+
+
+def test_the_worker_life_hook_runs_at_the_start_and_at_the_end_of_every_worker():
+    life = [(event, matcher) for event, matcher, command in commands() if command.endswith("worker_life.py")]
+    assert life == [("SubagentStart", None), ("SubagentStop", None)]

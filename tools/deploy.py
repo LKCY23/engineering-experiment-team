@@ -531,8 +531,11 @@ def sandbox_settings(pmap, files, root):
             if folder not in deny_read:
                 deny_read.append(folder)
     protected = protected_paths(files)
-    filesystem = {"denyWrite": ["./" + path for path, _ in protected
-                                if not path.startswith(CLOSED_BY_THE_SANDBOX) and path != SETTINGS]}
+    # Closed for writing in the session's own worktree and in every other worktree under the main folder: a
+    # worker's worktree lies there, and `./` does not reach it (docs/protection.md, Section 7).
+    worktrees = main_folder(root).as_posix() + "/.claude/worktrees/*/"
+    closed = [path for path, _ in protected if not path.startswith(CLOSED_BY_THE_SANDBOX) and path != SETTINGS]
+    filesystem = {"denyWrite": ["./" + path for path in closed] + [worktrees + path for path in closed]}
     if deny_read:
         filesystem["denyRead"] = deny_read
     write = [str(path) for path in box.get("write") or []]

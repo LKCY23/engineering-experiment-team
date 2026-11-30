@@ -1,0 +1,278 @@
+"""The life of a worker (design, Section 5.7; D-42 and D-43).
+
+The scheduling rule at the start of a writing worker, the record and the rules at its birth, the
+check at its end, the list of a session's workers, and the leave check that reads the records.
+"""
+import json
+import sys
+
+import pytest
+
+import spec
+
+sys.path.insert(0, str(spec.ROOT / "tools"))
+import teamlib  # noqa: E402
+
+BRANCH = "s1/t3-work"
+
+
+def working(project, workers=None, decision=None, owner="developer"):
+    """A task in work: the owner's worktree on the task's branch, the brief committed, the role set."""
+    project.add_task("S1-T3", owner=owner)
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    tree = project.worktree("wt-s1-t3", project.branch_of("S1-T3"))
+    text = project.brief("S1-T3", owner=owner)
+    for field, value in (("workers", workers), ("workers_decision", decision)):
+        if value is not None:
+            text = text.replace("\nmay_write:", "\n%s: %s\nmay_write:" % (field, value), 1)
+    project.write("team/tasks/S1-T3/brief.md", text, tree)
+    project.commit("S1-T3: brief", tree)
+    teamlib.write_marker(tree, "session-1", "developer", "S1-T3")
+    return tree
+
+
+def start(project, tree, isolation="worktree", kind="developer", **fields):
+    tool_input = {"description": "a piece", "prompt": "do it", "subagent_type": kind}
+    if isolation:
+        tool_input["isolation"] = isolation
+    return project.hook("worker_guard.py", dict({"tool_name": "Agent", "tool_input": tool_input}, **fields), cwd=tree)
+
+
+def life(project, event, folder, agent="a1", kind="developer", **fields):
+    payload = dict({"hook_event_name": event, "agent_id": agent, "agent_type": kind}, **fields)
+    return project.hook("worker_life.py", payload, cwd=folder)
+
+
+def made_by_claude_code(project, agent="a1"):
+    """The worktree Claude Code makes for a worker: beside the session's, on its own branch, from the default branch."""
+    return project.worktree("agent-" + agent, "worktree-agent-" + agent)
+
+
+def born(project, tree, agent="a1"):
+    own = made_by_claude_code(project, agent)
+    done = life(project, "SubagentStart", own, agent)
+    assert done.returncode == 0, done.stderr
+    return own, json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+def allowed(done):
+    assert done.returncode == 0, done.stderr
+    return True
+
+
+def refused(done, *said):
+    assert done.returncode == 2, "allowed, but must be refused"
+    for words in said:
+        assert words in done.stderr, done.stderr
+    return True
+
+
+# --- the scheduling rule: no parallel work unless the brief turns it on ---
+
+def test_a_writing_worker_is_refused_where_the_brief_allows_none(project):
+    tree = working(project)
+    assert refused(start(project, tree), "a writing worker", "the brief of S1-T3 allows no writing worker",
+                   "Do the piece in your session", "tell the Coordinator")
+    assert allowed(start(project, tree, isolation=None)), "a worker that reads or checks is not parallel work"
+    assert allowed(start(project, tree, isolation=None, kind="Explore"))
+
+
+def test_the_brief_turns_writing_workers_on_and_counts_them(project):
+    tree = working(project, workers=1)
+    assert allowed(start(project, tree))
+    own, _ = born(project, tree)
+    assert refused(start(project, tree), "allows 1 writing worker, and 1 is not ended", "check.py --workers")
+    project.write("src/piece.py", "P = 1\n", own)
+    project.commit("S1-T3: a piece", own)
+    assert life(project, "SubagentStop", own, last_assistant_message="done").stdout == ""
+    assert allowed(start(project, tree)), "the first has ended"
+
+
+def test_a_writing_worker_starts_from_committed_work(project):
+    tree = working(project, workers=1)
+    project.write("src/model.py", "VALUE = 9\n", tree)
+    assert refused(start(project, tree), "uncommitted changes", "Commit your work first", "src/model.py")
+    project.write(".scratch/try.txt", "x\n", tree)
+    project.commit("S1-T3: work", tree)
+    assert allowed(start(project, tree)), "what git ignores or does not track is no change of the task"
+
+
+def test_above_the_limit_the_brief_names_the_author_s_decision(project):
+    tree = working(project, workers=3)
+    assert refused(start(project, tree), "asks for 3 writing workers, above the limit of 2 (the team's own)",
+                   "the author decides", "`workers_decision`")
+
+
+def test_above_the_limit_with_the_log_entry_of_the_author_s_decision(project):
+    tree = working(project, workers=3, decision="D-7")
+    assert refused(start(project, tree), "above the limit of 2"), "the log holds no such entry"
+    log = project.read("plan/decision-log.md", tree)
+    project.write("plan/decision-log.md", log + "\n```\nD-7 · 2026-12-02 · three writing workers for S1-T3 · class 3 · decided by the author\n```\n", tree)
+    project.commit("Records: D-7", tree)
+    assert allowed(start(project, tree))
+
+
+def test_the_limit_is_the_delegation_in_force_on_the_default_branch(project):
+    entry = ("\n## G-4 · Parallel writing workers\nKind of decision: how many writing workers one task may use\n"
+             "Who decides:      Coordinator\nBounds:           the brief names the pieces\nLimit:            0\n"
+             "Told:             at the close of the stage\nGiven:            2026-12-01, \"/team-worker-parallel 0\"\n"
+             "Status:           %s\n")
+    project.write("team/delegations.md", project.read("team/delegations.md") + entry % "in force")
+    project.commit("Records: G-4")
+    project.git("push", "-q", "origin", "main")
+    tree = working(project, workers=1)
+    assert teamlib.worker_limit(tree, teamlib.ProjectMap.load(tree)) == (0, "G-4")
+    assert refused(start(project, tree), "above the limit of 0 (delegation G-4)")
+    project.write("team/delegations.md", project.read("team/delegations.md", tree).replace("Limit:            0", "Limit:            5"), tree)
+    project.commit("S1-T3: a wider limit of my own", tree)
+    assert refused(start(project, tree), "above the limit of 0"), "a branch does not widen its own limit"
+
+
+def test_a_delegation_that_is_proposed_or_withdrawn_sets_no_limit(project):
+    for status in ("proposed", "withdrawn on 2026-12-02"):
+        text = "## G-4 · Parallel writing workers\nLimit:            0\nStatus:           %s\n" % status
+        assert [entry["fields"].get("Limit") for entry in teamlib.delegations(text).values()] == ["0"]
+    tree = working(project, workers=2)
+    assert teamlib.worker_limit(tree, teamlib.ProjectMap.load(tree)) == (2, None)
+    assert allowed(start(project, tree))
+
+
+def test_only_the_owner_of_a_task_uses_writing_workers_for_it(project):
+    tree = working(project, workers=2)
+    teamlib.write_marker(tree, "session-R", "reviewer", "S1-T3")
+    assert refused(start(project, tree, kind="reviewer", session_id="session-R"), "only the owner of S1-T3, the developer")
+    teamlib.write_marker(tree, "session-C", "coordinator", "records")
+    assert refused(start(project, tree, kind="coordinator", session_id="session-C"), "holds no task with a brief")
+
+
+# --- the birth: a record, the branch, the rules ---
+
+def test_a_writing_worker_is_put_on_its_branch_and_told_so(project):
+    tree = working(project, workers=2)
+    own, rules = born(project, tree)
+    assert teamlib.git(own, "symbolic-ref", "--short", "HEAD") == BRANCH + "-w1", "the hook made the branch"
+    assert teamlib.git(own, "rev-parse", "HEAD") == teamlib.git(tree, "rev-parse", "HEAD"), "cut from the task's branch"
+    assert "You are a worker of the developer, on task S1-T3" in rules and "Do not run `role.py`" in rules
+    assert "on the branch `%s-w1`, cut from `%s`. It is ready" % (BRANCH, BRANCH) in rules
+    assert "Commit your work on that branch before you end" in rules and "You start no worker" in rules
+    record = teamlib.read_worker(tree, "a1")
+    assert (record["role"], record["task"], record["branch"], record["on_branch"]) == ("developer", "S1-T3", BRANCH + "-w1", True)
+    assert record["worktree"] == str(own) and record["folder"] == str(tree) and record["runs"] == 1
+    second, rules = born(project, tree, "a2")
+    assert teamlib.git(second, "symbolic-ref", "--short", "HEAD") == BRANCH + "-w2" and "-w2`" in rules
+    assert project.git("status", "--porcelain", cwd=tree) == "", "a record is never a change to the repository"
+
+
+def test_a_worker_in_its_session_s_folder_is_told_that_it_changes_nothing(project):
+    tree = working(project)
+    rules = json.loads(life(project, "SubagentStart", tree).stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "You change no file of the project there, only what lies under `.scratch/`" in rules
+    assert "git switch" not in rules and "branch" not in rules
+    assert teamlib.read_worker(tree, "a1")["worktree"] is None
+
+
+def test_nothing_is_recorded_outside_the_team_or_for_a_worker_the_guards_refuse(project):
+    tree = working(project)
+    assert life(project, "SubagentStart", tree, session_id="session-none").stdout == ""
+    assert life(project, "SubagentStart", tree, agent="a9", kind="reviewer").stdout == "", "another role's kind"
+    assert teamlib.read_worker(tree, "a9") is None and teamlib.workers_of(tree) == []
+    assert project.hook("worker_life.py", {"hook_event_name": "SubagentStart"}, cwd=tree).stdout == "", "no worker at all"
+
+
+# --- the end: the last message, what git shows, one send-back ---
+
+def test_a_worker_that_would_leave_work_uncommitted_is_sent_back_once(project):
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.write("src/piece.py", "P = 1\n", own)
+    done = life(project, "SubagentStop", own, last_assistant_message="I wrote the piece.")
+    answer = json.loads(done.stdout)
+    assert answer["decision"] == "block" and "src/piece.py" in answer["reason"] and BRANCH + "-w1" in answer["reason"]
+    assert teamlib.read_worker(tree, "a1")["ended"] is None
+    again = life(project, "SubagentStop", own, last_assistant_message="I could not commit it.")
+    assert again.stdout == "", "once for each run, also where Claude Code does not say that it was sent back"
+    record = teamlib.read_worker(tree, "a1")
+    assert record["ended"] and record["state"]["unsaved"] == ["?? src/piece.py"]
+    report = teamlib.worker_report(tree, "a1").read_text()
+    assert "I wrote the piece." in report and "I could not commit it." in report
+
+
+def test_a_worker_whose_work_is_committed_ends_and_its_state_is_on_record(project):
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.write("src/piece.py", "P = 1\n", own)
+    head = project.commit("S1-T3: a piece", own)
+    assert life(project, "SubagentStop", own, last_assistant_message="Done, on %s." % BRANCH).stdout == ""
+    record = teamlib.read_worker(tree, "a1")
+    assert record["ended"] and record["state"] == {"branch": BRANCH + "-w1", "head": head, "unsaved": []}
+
+
+def test_a_worker_that_is_taken_up_again_keeps_its_record(project):
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    life(project, "SubagentStop", own, last_assistant_message="first")
+    rules = json.loads(life(project, "SubagentStart", own).stdout)["hookSpecificOutput"]["additionalContext"]
+    record = teamlib.read_worker(tree, "a1")
+    assert record["runs"] == 2 and record["ended"] is None and record["branch"] == BRANCH + "-w1" and BRANCH + "-w1" in rules
+    assert len(teamlib.workers_of(tree)) == 1
+
+
+def test_the_hook_never_stands_in_the_way(project, tmp_path):
+    assert project.hook("worker_life.py", {"hook_event_name": "SubagentStop", "agent_id": "a1"}, cwd=tmp_path).returncode == 0
+    tree = working(project)
+    teamlib.worker_dir(tree).parent.mkdir(parents=True, exist_ok=True)
+    teamlib.worker_dir(tree).write_text("not a folder")
+    done = life(project, "SubagentStart", tree)
+    assert done.returncode == 0 and "nothing was recorded" in done.stderr
+
+
+# --- the list of a session's workers, and the leave check ---
+
+def test_the_list_names_each_worker_what_it_left_and_the_commands_to_close_it(project):
+    tree = working(project, workers=2)
+    own, _ = born(project, tree)
+    project.write("src/piece.py", "P = 1\n", own)
+    project.commit("S1-T3: a piece", own)
+    life(project, "SubagentStop", own, last_assistant_message="Done.")
+    done = project.tool("check.py", "--workers", cwd=tree)
+    assert done.returncode == 0, done.stderr
+    out = done.stdout
+    assert "started: 1" in out and "The limit of writing workers for one task: 2 (the team's own" in out
+    assert "on %s-w1, no uncommitted file" % BRANCH in out and "1 commits on %s-w1 not merged into this checkout" % BRANCH in out
+    for command in ("git merge --no-edit %s-w1" % BRANCH, "git worktree remove %s" % own, "git branch -d %s-w1" % BRANCH,
+                    "git branch -D worktree-agent-a1"):
+        assert command in out, command
+    assert str(teamlib.worker_report(tree, "a1")) in out
+
+
+def test_the_leave_check_reads_the_records_whatever_a_worker_called_its_branch(project):
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.git("switch", "-q", "-c", "a-name-of-its-own", cwd=own)
+    project.write("src/piece.py", "P = 1\n", own)
+
+    def check_5():
+        out = project.tool("check.py", "--leave", "--lessons-sent", cwd=tree).stdout
+        return [line.strip() for line in out.split("\n")
+                if line.strip().startswith(("the worker ", "the worktree ")) and ("a1" in line or "-w1" in line)]
+
+    lines = check_5()
+    assert len(lines) == 2, lines
+    assert "the worker a1 still has its worktree" in lines[0] and "a-name-of-its-own, with 1 uncommitted files" in lines[0]
+    assert lines[1] == "the worker branch %s-w1 is still there" % BRANCH, "the branch the hook made, which the worker left"
+    project.commit("a piece", own)
+    assert any("left 1 commits on the branch a-name-of-its-own" in line for line in check_5())
+    project.git("merge", "-q", "--no-edit", "a-name-of-its-own", cwd=tree)
+    project.git("worktree", "remove", str(own))
+    for name in ("a-name-of-its-own", BRANCH + "-w1", "worktree-agent-a1"):
+        project.git("branch", "-D", name)
+    assert check_5() == []
+
+
+def test_a_worker_s_worktree_that_is_on_no_record_is_still_seen(project):
+    tree = working(project)
+    made_by_claude_code(project, "a7")
+    out = project.tool("check.py", "--leave", "--lessons-sent", cwd=tree).stdout
+    assert "agent-a7, which Claude Code made for a worker, is on no record" in out
+    assert "on the branch worktree-agent-a7, with no uncommitted file" in out

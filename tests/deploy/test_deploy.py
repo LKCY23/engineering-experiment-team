@@ -79,7 +79,8 @@ def test_case_1_install_into_an_empty_project_puts_every_file_of_section_3_in_pl
                   "team-review-math", "team-review-card"):
         assert ".claude/skills/%s/SKILL.md" % skill in files
     assert ".claude/skills/team-protocol/reference/handover.md" in files
-    for name in ("write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "lessons.py"):
+    for name in ("write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
+                 "lessons.py"):
         assert ".claude/hooks/team/" + name in files
     for name in ("check.py", "role.py", "teamlib.py", "VERSION"):
         assert ".claude/team/" + name in files
@@ -139,7 +140,8 @@ def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(tea
     assert {key: value for key, value in settings.items() if key not in ("sandbox", "permissions")} == fragment
     assert set(lock["settings_entries"]["settings"]) == {"autoMemoryEnabled", "sandbox"}
     assert [item["event"] for item in lock["settings_entries"]["hooks"]] == \
-        ["PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "SessionStart", "SubagentStart"]
+        ["PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "SessionStart", "SubagentStart", "SubagentStart",
+         "SubagentStop"]
     assert read(project, "CLAUDE.md") == team.read("templates/CLAUDE.block.md").rstrip("\n") + "\n"
 
 
@@ -209,7 +211,7 @@ def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_clai
     after = json.loads(read(project, SETTINGS))
     assert after["hooks"]["PreToolUse"].count(fragment["hooks"]["PreToolUse"][2]) == 1
     assert "autoMemoryEnabled" not in lock["settings_entries"]["settings"], "the setting was the project's own"
-    assert len(lock["settings_entries"]["hooks"]) == 5
+    assert len(lock["settings_entries"]["hooks"]) == 7
     ok(team.deploy("remove", project))
     assert read(project, SETTINGS) == json.dumps(mine, indent=2) + "\n"
 
@@ -632,9 +634,12 @@ def test_case_15_install_writes_the_sandbox_whose_boundary_is_the_role_s_own_wor
     assert box["allowUnsandboxedCommands"] is False, "a refused command is not run again outside the sandbox"
     assert box["autoAllowBashIfSandboxed"] is False, "the sandbox does not widen what runs without a question"
     assert box["excludedCommands"] == NINE, "nine git commands run outside, and nothing else in a fresh map"
-    closed = box["filesystem"]["denyWrite"]
-    assert closed == ["./.claude/team", "./.github/workflows/team-ci.yml", "./team/deploy-lock.json", "./team/project.json"], \
-        "only what the sandbox does not close by itself: role files, skills, hooks and the settings it closes always"
+    names = [".claude/team", ".github/workflows/team-ci.yml", "team/deploy-lock.json", "team/project.json"]
+    others = project.resolve().as_posix() + "/.claude/worktrees/*/"
+    assert box["filesystem"]["denyWrite"] == ["./" + name for name in names] + [others + name for name in names], \
+        ("only what the sandbox does not close by itself: role files, skills, hooks and the settings it closes always; "
+         "and the same in every other worktree, where a worker of the session may work")
+    closed = [entry for entry in box["filesystem"]["denyWrite"] if entry.startswith("./")]
     assert "denyRead" not in box["filesystem"], "nothing is sealed in a fresh map"
     assert [Path(path) for path in box["filesystem"]["allowWrite"]] == [project.resolve() / "runs"], \
         "the run folder of the main folder, where the Experimenter keeps raw outputs"
