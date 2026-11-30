@@ -1,11 +1,13 @@
 """The status tool: from the recorder's lines to a session's state, the record of a project, and the server (docs/status.md)."""
 import json
 import re
+import socket
 import subprocess
 import sys
 import threading
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -14,7 +16,7 @@ import spec
 sys.path.insert(0, str(spec.ROOT))
 sys.path.insert(0, str(spec.ROOT / "tools"))
 import teamlib  # noqa: E402
-from status.server import build, events, web  # noqa: E402
+from status.server import background, build, events, web  # noqa: E402
 from status.server.__main__ import as_start, as_text, main  # noqa: E402
 
 NOW = 1_800_000_000.0
@@ -390,3 +392,57 @@ def test_one_project_that_cannot_be_read_does_not_hide_the_others(stage, home, t
     web.Projects().save([str(stage.root), str(tmp_path / "gone")])
     projects = web.Status(web.Projects(), ask_github=False).record()["projects"]
     assert [bool(project.get("error")) for project in sorted(projects, key=lambda project: project["label"])] == [True, False]
+
+
+# --- the page in the background ---
+
+@pytest.fixture
+def port(home):
+    """A free port, and no server left behind."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        number = probe.getsockname()[1]
+    yield number
+    background.stop()
+
+
+def test_the_page_is_started_once_found_again_and_stopped(home, port, capsys):
+    assert main(["start", "--port", str(port), "--reach", "local", "--no-github"]) == 0
+    first = background.running()
+    assert first["port"] == port and "http://127.0.0.1:%d/?k=" % port in capsys.readouterr().out
+    assert main(["start", "--no-github"]) == 0
+    assert background.running() == first, "the one that runs is found, with its port and reach"
+    assert (home / "server.log").stat().st_mode & 0o077 == 0, "it holds the address with the secret"
+    assert main(["stop"]) == 0 and background.running() is None and background.answers(port) is None
+    assert "stopped" in capsys.readouterr().out
+    assert main(["stop"]) == 0 and "No page runs" in capsys.readouterr().out
+
+
+def test_the_page_of_an_older_version_is_started_again(home, port):
+    assert main(["start", "--port", str(port), "--reach", "local", "--no-github"]) == 0
+    first = background.running()
+    background.state_file().write_text(json.dumps(dict(first, version="0.0.1")), encoding="utf-8")
+    assert main(["start", "--no-github"]) == 0
+    assert background.running()["pid"] != first["pid"] and background.running()["port"] == port
+
+
+def test_a_port_that_something_else_uses_is_left_alone(home, port, capsys):
+    other = ThreadingHTTPServer(("127.0.0.1", port), type("Other", (BaseHTTPRequestHandler,), {"log_message": lambda *a: None}))
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    try:
+        assert main(["start", "--port", str(port), "--reach", "local", "--no-github"]) == 2
+        assert "in use by another program" in capsys.readouterr().err and background.running() is None
+    finally:
+        other.shutdown()
+        other.server_close()
+
+
+def test_a_process_number_that_is_not_a_status_server_is_never_ended(home, port):
+    sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+        background.state_file().write_text(json.dumps({"pid": sleeper.pid, "port": port, "reach": "local"}), encoding="utf-8")
+        assert background.running() is None and background.stop() is False
+        assert sleeper.poll() is None
+    finally:
+        sleeper.kill()

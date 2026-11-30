@@ -6,7 +6,7 @@ import json
 import sys
 import time
 
-from . import build
+from . import background, build
 from .web import DEFAULT_REACH, REACH, Projects, Status, addresses, serve, the_token
 
 COLUMNS = ("Not started", "In work", "In review", "Done")
@@ -66,12 +66,12 @@ def as_text(record, now=None):
     return "\n".join(lines) + "\n"
 
 
-def as_start(reach, port, token, count, found=None):
-    """What `serve` prints: whom it answers, and the page's address for each way in."""
+def as_start(reach, port, token, count, found=None, end="Stop it with Ctrl-C."):
+    """What `serve` and `start` print: whom the server answers, and the page's address for each way in."""
     lines = ["Team status, for %d project%s. It answers %s, and changes nothing." % (count, "" if count == 1 else "s", REACH_WORDS[reach])]
     for where, address, note in found if found is not None else addresses(reach, port, token):
         lines.append("  %-26s %s" % (where + ":", address or "none: " + note) + ("   (%s)" % note if address and note else ""))
-    lines.append("Stop it with Ctrl-C.")
+    lines.append(end)
     return "\n".join(lines)
 
 
@@ -93,6 +93,11 @@ def main(argv=None):
                               "your own devices over the private network too (public). No level answers the open internet")
     command.add_argument("--no-token", action="store_true", help="answer without the secret in the address")
     command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
+    command = commands.add_parser("start", help="the page, in the background: it goes on when the terminal is closed")
+    command.add_argument("--port", type=int, default=None, help="8765 where none runs yet")
+    command.add_argument("--reach", choices=tuple(REACH), default=None, help="as with serve; the one that runs already, or %s" % DEFAULT_REACH)
+    command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
+    commands.add_parser("stop", help="end the page that runs in the background")
     args = parse.parse_args(argv)
     projects = Projects()
     try:
@@ -113,6 +118,18 @@ def main(argv=None):
                 print(json.dumps(records[0] if args.folder else records, indent=2, ensure_ascii=False))
             else:
                 print("\n".join(as_text(record) for record in records) if records else "No project is on the list.")
+        elif args.command == "start":
+            found = background.running()
+            wanted = {"port": args.port or (found or {}).get("port") or 8765, "reach": args.reach or (found or {}).get("reach") or DEFAULT_REACH}
+            if found and (found["port"], found["reach"], found["version"]) != (wanted["port"], wanted["reach"], background.version()):
+                background.stop()
+                found = None
+            if not found:
+                background.start(wanted["port"], wanted["reach"], ask_github=not args.no_github)
+            print(as_start(wanted["reach"], wanted["port"], the_token(), len(projects.folders()),
+                           end="It runs in the background. Stop it with: python -m status.server stop"))
+        elif args.command == "stop":
+            print("The page is stopped." if background.stop() else "No page runs in the background.")
         elif args.command == "serve":
             token = None if args.no_token else the_token()
             server = serve(args.port, token, ask_github=not args.no_github, reach=args.reach)
