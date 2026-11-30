@@ -541,7 +541,8 @@ skills/
                    stage-close, plan-change, closing worktrees
   team-coordinate/ SKILL.md
   team-review-*/   SKILL.md each, for code, runs, results, math and card
-hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  lessons.py
+hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
+                   lessons.py
                    settings-fragment.json
 ci/                team-ci.yml
 templates/         project.json  board.md  delegations.md  research-plan.md

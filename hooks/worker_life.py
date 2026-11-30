@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Worker life of the Engineering Experiment Team: a hook that runs when a worker starts and when it ends.
+
+A worker is a subagent that a role's session starts for a piece of its own task
+(docs/DESIGN.md, Section 5.7). A session has a role marker, a role file and a leave
+check; this hook gives a worker the same three things at the two moments the team
+can see it.
+
+At its start it records the worker (which session, role and task, and its worktree if
+Claude Code made it one) and puts the worker's rules into its context, with the real
+names filled in. At its end it saves the worker's last message, records the state of
+its worktree, and, once, sends a worker back that would leave work uncommitted there
+or on the branch Claude Code gave it.
+
+It never stands in the way for a reason of its own: whatever goes wrong inside it is
+written to standard error, and the worker goes on.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+if sys.version_info < (3, 12):
+    sys.stderr.write("[team worker life] this needs Python 3.12 or later, and was started with %d.%d (%s)\n"
+                     % (sys.version_info[0], sys.version_info[1], sys.executable))
+    sys.exit(0)
+
+# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
+# `teamlib.py`, an untracked file inside the team's own folder.
+sys.dont_write_bytecode = True
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
+    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
+        sys.path.insert(0, os.path.abspath(_folder))
+        break
+
+import json  # noqa: E402
+import time  # noqa: E402
+
+import teamlib  # noqa: E402
+
+AGENT_BRANCH = "worktree-agent-"  # the branch Claude Code gives the worktree it makes for a subagent
+
+
+def rules(record):
+    """What a worker is told at its start: its own rules, and none that are meant for a session."""
+    lines = ["[Engineering Experiment Team] You are a worker of the %s, on %s, started by its session."
+             % (record["role"], "the records" if record["task"] == "records" else "task " + str(record["task"])),
+             "- You have that session's role and task. Do not run `role.py`: a worker sets no role."]
+    if record.get("worktree"):
+        lines += ["- You work in a worktree of your own. Your first command, as a call of its own: "
+                  "`git switch -c %s %s`." % (record["branch"], record["from"]),
+                  "- Commit your work on that branch before you end. Push nothing.",
+                  "- Your last message is your whole report: what you did, the branch and its last commit, and "
+                  "every call that was refused to you."]
+    else:
+        lines += ["- You work in your session's folder. Change only what your session asked you to change.",
+                  "- Your last message is your whole report: what you did or found, every file you changed, and "
+                  "every call that was refused to you."]
+    lines += ["- A refused call is not sent again and not got around. Say it in your report.",
+              "- You start no worker, and you report to nobody but your session."]
+    return "\n".join(lines)
+
+
+def at_start(hook_input, root, marker):
+    agent = hook_input["agent_id"]
+    record = teamlib.read_worker(root, agent)
+    if record is None:
+        session_folder = marker.get("folder") or str(root)
+        own = os.path.realpath(str(root)) != os.path.realpath(session_folder)
+        record = {"agent": agent, "kind": hook_input.get("agent_type"), "session": hook_input.get("session_id"),
+                  "role": marker.get("role"), "task": marker.get("task"), "folder": session_folder,
+                  "worktree": str(root) if own else None, "branch": None, "from": None, "runs": 0}
+        if own:
+            taken = [other.get("branch") for other in teamlib.workers_of(session_folder) if other.get("branch")]
+            record["branch"], record["from"] = teamlib.worker_branch(session_folder, record["role"], record["task"], taken)
+            record["start"] = teamlib.git(root, "rev-parse", "HEAD", check=False)
+    record["runs"] = int(record.get("runs") or 0) + 1
+    record["started"] = record.get("started") or int(time.time())
+    record["ended"] = None
+    teamlib.write_worker(root, record)
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": rules(record)}}))
+
+
+def state_of(record):
+    """What git shows of a worker's own worktree: its branch, its last commit and what is uncommitted."""
+    tree = record["worktree"]
+    if not os.path.isdir(tree):
+        return {"gone": True}
+    unsaved = [line for line in teamlib.git(tree, "status", "--porcelain", check=False).split("\n") if line]
+    return {"branch": teamlib.git(tree, "symbolic-ref", "--quiet", "--short", "HEAD", check=False),
+            "head": teamlib.git(tree, "rev-parse", "HEAD", check=False), "unsaved": unsaved}
+
+
+def to_put_right(record, state):
+    """What a worker is sent back for, once: work that would be left where no check of its session looks."""
+    found = []
+    if state.get("unsaved"):
+        found.append("Your worktree holds uncommitted files:\n" + "\n".join("  " + line for line in state["unsaved"][:20]))
+    worked = bool(state.get("unsaved")) or state.get("head") != record.get("start")
+    if worked and state.get("branch") != record.get("branch"):
+        found.append("Your work is on the branch `%s`, and your session looks for it on `%s`. Run, as a call of its "
+                     "own: `git switch -c %s`" % (state.get("branch") or "none", record["branch"], record["branch"]))
+    if not found:
+        return None
+    return ("[Engineering Experiment Team] Before you end:\n" + "\n".join(found) + "\nCommit your work on `%s` "
+            "(`git add` and `git commit`, each as a call of its own), then give your whole report again, with the "
+            "branch and its last commit. If you cannot, say in your report what is left uncommitted and why."
+            % record["branch"])
+
+
+def at_end(hook_input, root):
+    record = teamlib.read_worker(root, hook_input["agent_id"])
+    if record is None:
+        return
+    said = hook_input.get("last_assistant_message")
+    if said:
+        with open(teamlib.worker_report(root, record["agent"]), "a", encoding="utf-8") as report:
+            report.write("--- run %d, %s ---\n%s\n\n" % (record.get("runs") or 1, time.strftime("%Y-%m-%d %H:%M:%S"), said))
+    reason = None
+    if record.get("worktree"):
+        record["state"] = state_of(record)
+        if not record["state"].get("gone") and not hook_input.get("stop_hook_active"):
+            reason = to_put_right(record, record["state"])
+    if reason is None:
+        record["ended"] = int(time.time())
+    teamlib.write_worker(root, record)
+    if reason:
+        print(json.dumps({"decision": "block", "reason": reason}))
+
+
+def main():
+    hook_input = teamlib.read_hook_input()
+    if not hook_input.get("agent_id"):
+        return
+    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    if root is None:
+        return  # not a project of the team
+    marker = teamlib.read_marker(root, hook_input.get("session_id", ""))
+    if not marker or teamlib.not_its_kind(marker.get("role"), hook_input.get("agent_type")):
+        return  # a session outside the team; or a worker that the guards refuse in any case
+    if hook_input.get("hook_event_name") == "SubagentStart":
+        at_start(hook_input, root, marker)
+    elif hook_input.get("hook_event_name") == "SubagentStop":
+        at_end(hook_input, root)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:  # noqa: BLE001 - this hook records and informs; it must never stand in the way
+        sys.stderr.write("[team worker life] nothing was recorded: %s: %s\n" % (type(error).__name__, error))
+    sys.exit(0)
