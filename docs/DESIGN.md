@@ -581,6 +581,7 @@ templates/         project.json  board.md  delegations.md  research-plan.md
                    CLAUDE.block.md  CODEOWNERS.block
 tools/             deploy.py  check.py  role.py  teamlib.py
 status/            the status tool: server/ in Python and ui/, the page; run from here, deployed nowhere
+author/            the author's own commands, such as team-deploy; deployed nowhere
 tests/             tests of the hooks, the tools and the deployment, with their fixtures
 migrations/        one note for each major release
 docs/              DESIGN.md and the seven part designs, each with its _ZH version

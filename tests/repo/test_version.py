@@ -25,6 +25,29 @@ def test_versions_compare_as_numbers():
     assert _version.parse("0.10.0") > _version.parse("0.9.9")
 
 
+def test_the_tool_of_the_release_before_knows_every_path_that_this_one_deploys():
+    """An update arrives by a pull request that the installed tool judges, so a release adds no file at a place it does not know."""
+    import importlib.util
+    import sys
+    sys.path.insert(0, str(_docs.ROOT / "tools"))
+    import deploy
+    here = _version.parse((_docs.ROOT / "VERSION").read_text().strip())
+    tags = subprocess.run(["git", "-C", str(_docs.ROOT), "tag", "--list", "v*"], capture_output=True, text=True).stdout.split()
+    older = sorted((tag for tag in tags if _version.parse(tag[1:]) < here), key=lambda tag: _version.parse(tag[1:]))
+    if not older:
+        pytest.skip("no release tag here")
+    text = subprocess.run(["git", "-C", str(_docs.ROOT), "show", older[-1] + ":tools/teamlib.py"], capture_output=True, text=True, check=True).stdout
+    before = importlib.util.module_from_spec(importlib.util.spec_from_loader("teamlib_before", loader=None))
+    before.__file__ = str(_docs.ROOT / "tools" / "teamlib.py")
+    exec(compile(text, "teamlib_before", "exec"), before.__dict__)  # noqa: S102 - this repository's own file at a tag
+    release = object.__new__(deploy.Release)
+    release.names = subprocess.run(["git", "-C", str(_docs.ROOT), "ls-files"], capture_output=True, text=True, check=True).stdout.split("\n")
+    release.read = lambda name: b""
+    paths = release.team_files()
+    assert len(paths) > 30
+    assert [path for path in paths if not before.is_deployed(path)] == [], "the check of %s would refuse the update" % older[-1]
+
+
 # --- the rules themselves, on small repositories built for the purpose ---
 
 def git(root, *args):

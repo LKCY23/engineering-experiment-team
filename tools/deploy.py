@@ -609,6 +609,10 @@ def draft_map(release, project):
             continue
         found = candidates(project, patterns)
         if len(found) == 1:
+            named = data["paths"][key]
+            for lists in (data["writes"], data["reserved"]):  # who writes the file, and who merges it, name it too
+                for who, paths in lists.items():
+                    lists[who] = [found[0] if path == named else path for path in paths]
             data["paths"][key] = found[0]
             notes.append("paths.%s: found %s" % (key, found[0]))
             if key == "decision_log":

@@ -86,7 +86,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `code_skill` | The skill a Developer loads before it changes experiment code, if the project has one |
 | `tools` | Paths of outside tools, such as the folder of the `math-proof` plugin |
 | `learning` | `on` or `off`: whether the roles read their lessons (learning design, Section 8) |
-| `decision_log_form` | `default`: the decision log has the team's own form, and `team check` checks its entries. `own`: the project keeps the form it already has; those checks are not run, and `team check` says so (decision rights, Section 8) |
+| `decision_log_form` | `default`: the decision log has the team's own form, and `team check` checks its entries. `own`: the project keeps the form it already has; those checks are not run, and `team check` says so (decision rights, Section 8). Of such a log it checks only that the text of a written entry stays as it is: headings, tables and code blocks, where a project may keep a status or an index, may change (D-53) |
 | `sandbox` | Claude Code's own sandbox, beside the hooks (Section 6; `docs/protection.md`). `mode`: `on`, the default, or `off`. `outside`: commands the project runs outside the sandbox, beside the nine of `git`, such as its own command for a compute host. `write`: folders outside the worktree that the project's tools must write, such as a package cache; the run folder of the main folder is added to them. `domains`: the hosts that shell commands may reach, `*` for every host. `retry`: whether a refused command may be run again outside the sandbox, `false` |
 
 At installation the script drafts this file. It looks for files the project already has, fills in what it finds, and writes `TODO` where it cannot tell. The author completes and approves it. `status` reports every `TODO` and every path that does not exist.
@@ -306,6 +306,7 @@ What it never does:
 | Who approves | The author. The team's own rules are a hard limit of the decision rights, so an installation or an update happens only on the author's word. Where the default branch is protected, it arrives by a pull request that the author merges |
 | After every update, and when a project turns the sandbox on | A session keeps the settings it finds when it starts: those of the main folder where the app makes its worktree, and those of its worktree where that exists already. So, after the merge and before any session starts, the author brings the main folder up to date with the default branch (`git pull --ff-only` there), and each worktree that exists, the Coordinator's among them, merges the default branch. The app is then restarted, or fresh sessions are started. Otherwise a session runs with the older rules, perhaps with the sandbox off. While the main folder and a worktree hold the team differently, `role.py set` is refused there |
 | Every open task branch, after every update | GitHub runs a push with the workflow files that the pushed branch holds. A task's branch that was cut before the update still holds the older ones, and a push there runs them, whatever the default branch holds by then. So each open task branch takes in the new default branch before its next push (`git fetch origin`, then `git merge origin/<default branch>`); for a branch that has a worktree, the merge of the row above is this step. Until then an older workflow can still report under the name of a required check |
+| A file at a new place | An update's pull request is judged by the check tool that is already installed, so a release deploys a file only at a place that the release before it knows as the team's. A new place is made known by one release and used by a later one. A test compares the two (D-55) |
 | An improvement found in a project | It is made in this repository, gets a version, and returns to the project by `update`. A deployed file is never edited in place |
 
 ## 9. The first deployment, step by step
@@ -325,6 +326,18 @@ What it never does:
 | 11 | Author | Starts the Coordinator's session |
 
 A project that already has a plan and logs keeps them. The script creates a template only where the project map's path does not exist yet.
+
+**The author's command.** The steps above are one command, which the author types in any session of Claude Code outside a project that already has the team:
+
+```
+/team-deploy "<project folder>" [release]
+```
+
+It checks the project, works in a worktree beside the main folder, drafts the project map and asks for the author's yes, installs or updates, runs the checks, and opens the pull request. After the author's merge it brings the main folder up to date by itself, names the worktrees that are behind, and connects the project to the status page. It asks before every setting on GitHub, and it merges and moves nothing. Its files are in `author/skills/team-deploy/`; they are the author's own and no project receives them. The author installs it once, with a link in the personal skills folder:
+
+```
+ln -s <team repository>/author/skills/team-deploy ~/.claude/skills/team-deploy
+```
 
 ## 10. How the script is tested
 

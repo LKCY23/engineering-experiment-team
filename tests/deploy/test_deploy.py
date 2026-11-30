@@ -948,6 +948,7 @@ def test_the_draft_fills_in_what_it_finds_and_writes_todo_where_it_cannot_tell(t
     data = json.loads(read(project, "team/project.json"))
     assert data["paths"]["decision_log"] == "plan/path-log.md" and data["decision_log_form"] == "own"
     assert data["paths"]["experiment_log"] == "plan/experiment-log.md"
+    assert "plan/path-log.md" in data["writes"]["coordinator"] and "plan/decision-log.md" not in data["writes"]["coordinator"]
     assert data["paths"]["plan"] == "TODO", "two files could be the plan, so the author says which"
     assert data["author_account"] == "the-author" and data["team_repository"] == "the-author/the-team"
     assert data["ci_tests"] == "TODO" and data["project_label"] == "TODO"
