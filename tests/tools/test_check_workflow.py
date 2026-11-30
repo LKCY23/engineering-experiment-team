@@ -102,6 +102,15 @@ def test_leave_2_work_added_after_the_merge_is_not_merged(project):
     only(output, 2)
 
 
+def test_leave_2_a_mode_set_after_the_merge_is_not_merged(project):
+    """From the automated review of pull request 60: the merge commit holds the content, and not the mode."""
+    tree = merged_and_deleted(project)
+    (tree / "src/model.py").chmod(0o755)
+    project.commit("S1-T2: the model runs", tree)
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 2)
+
+
 def squashed(project, branch, title, tree=None):
     """What GitHub does with a pull request that names no task: one commit on the default branch, the branch deleted."""
     project.git("fetch", "-q", "origin")

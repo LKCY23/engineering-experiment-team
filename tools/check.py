@@ -1271,7 +1271,7 @@ def merged_by_squash(project, branch, commit):
 
     After a squash merge git sees no merge, and GitHub has deleted the remote branch. The
     work counts as merged when the default branch holds the task's merge commit, and every
-    file the branch changed is in that commit exactly as the branch left it.
+    file the branch changed is in that commit exactly as the branch left it: its content, and its mode.
     """
     task_id = teamlib.task_of_branch(branch) if branch else None
     merged = teamlib.merge_commit(project.root, project.pmap, task_id) if task_id else None
@@ -1280,14 +1280,21 @@ def merged_by_squash(project, branch, commit):
     base = teamlib.git(project.root, "merge-base", commit, merged, check=False)
     if not base:
         return False
-    for name in teamlib.git(project.root, "diff", "--name-only", base, commit).split("\n"):
-        if not name:
-            continue
-        ours = teamlib.git(project.root, "rev-parse", "--verify", "--quiet", commit + ":" + name, check=False)
-        theirs = teamlib.git(project.root, "rev-parse", "--verify", "--quiet", merged + ":" + name, check=False)
-        if ours != theirs:
-            return False
-    return True
+    names = changed_names(project, base, commit)
+    return tree_entries(project, commit, names) == tree_entries(project, merged, names)
+
+
+def changed_names(project, base, commit):
+    """The files that a history changed since it left another."""
+    return [name for name in teamlib.git(project.root, "diff", "--name-only", "-z", base, commit).split("\0") if name]
+
+
+def tree_entries(project, ref, names):
+    """Each of the named files as a commit holds it: its mode, its type and its object."""
+    if not names:
+        return {}
+    listed = teamlib.git(project.root, "ls-tree", "-r", "-z", ref, "--", *names, check=False) or ""
+    return {entry.split("\t", 1)[1]: entry.split("\t", 1)[0] for entry in listed.split("\0") if "\t" in entry}
 
 
 def merged_by_content(project, commit):
@@ -1302,17 +1309,12 @@ def merged_by_content(project, commit):
     base = teamlib.git(project.root, "merge-base", commit, default, check=False)
     if not base:
         return False
-    names = [name for name in teamlib.git(project.root, "diff", "--name-only", "-z", base, commit).split("\0") if name]
+    names = changed_names(project, base, commit)
     if not names:
         return False  # commits that change nothing in the end are still commits that nobody else holds
-
-    def blobs(ref):
-        listed = teamlib.git(project.root, "ls-tree", "-r", "-z", ref, "--", *names, check=False) or ""
-        return {entry.split("\t", 1)[1]: entry.split("\t", 1)[0] for entry in listed.split("\0") if "\t" in entry}
-
-    ours = blobs(commit)
+    ours = tree_entries(project, commit, names)
     later = teamlib.git(project.root, "rev-list", "--first-parent", base + ".." + default, "--", *names, check=False) or ""
-    return any(blobs(candidate) == ours for candidate in later.split("\n") if candidate)
+    return any(tree_entries(project, candidate, names) == ours for candidate in later.split("\n") if candidate)
 
 
 def saved(project, branch, commit):
