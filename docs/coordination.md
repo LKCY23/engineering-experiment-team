@@ -2,8 +2,7 @@
 
 > **Version 1.0, 30 Nov 2026. An analysis, kept in the repository on the author's word. AI-drafted by Claude.**
 > Why the team is coordinated by one role, why it has no shared pool of work that free roles take from, and why it has no framework for dependencies between tasks. The question was the author's; the analysis is the maintainer's (`docs/decision-log.md`, D-45).
-> Section 7 states the choice and the one point that is open. Nothing here is built.
-> The Chinese version is `docs/coordination_ZH.md`, section for section and table for table.
+> Section 7 states the choice and the one point that is open. Nothing here is built. Written in English only.
 
 ## 1. The question
 

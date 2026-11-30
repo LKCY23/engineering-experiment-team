@@ -1,7 +1,7 @@
 # 工程实验团队（Engineering Experiment Team）：设计
 
 > **版本 1.9，2026 年 11 月 30 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.8 的变化：工作单元从启动到关闭的生命周期，以及只在必要时才并行工作的调度规则（第 5.7 节；`docs/decision-log.md`，D-42 和 D-43）；Claude Code 的代理团队在项目中被关闭（第 4.1 和 4.2 节；D-44），第 4.2 节指向关于协调的分析（`docs/coordination_ZH.md`，D-45）。1.8 中的变化：工作单元拥有其会话的角色，工作单元守卫拒绝启动属于其他角色类型的工作单元，也拒绝由工作单元发起的启动（第 4.1、4.3、5.7 和 11.4 节；`docs/decision-log.md`，D-37）；负责写入的工作单元在 Claude Code 为它建立的工作树中工作（第 5.7 节，D-38）；试运行已检验第 13 节的各项（D-40）。1.7 中的变化：`check.py --accept-note`（第 9.2 节，`docs/decision-log.md`，D-35）。1.6 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 3.3 节，`docs/decision-log.md`，D-33）。1.5 中的变化：第 7.2 节的类型 `index` 和 `check`（`docs/decision-log.md`，D-30）。1.4 中的变化：`check.py --records`（`docs/decision-log.md`，D-29）。1.3 中的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
+> 相对 1.8 的变化：工作单元从启动到关闭的生命周期，以及只在必要时才并行工作的调度规则（第 5.7 节；`docs/decision-log.md`，D-42 和 D-43）；Claude Code 的代理团队在项目中被关闭（第 4.1 和 4.2 节；D-44），第 4.2 节指向关于协调的分析（`docs/coordination.md`，D-45）。1.8 中的变化：工作单元拥有其会话的角色，工作单元守卫拒绝启动属于其他角色类型的工作单元，也拒绝由工作单元发起的启动（第 4.1、4.3、5.7 和 11.4 节；`docs/decision-log.md`，D-37）；负责写入的工作单元在 Claude Code 为它建立的工作树中工作（第 5.7 节，D-38）；试运行已检验第 13 节的各项（D-40）。1.7 中的变化：`check.py --accept-note`（第 9.2 节，`docs/decision-log.md`，D-35）。1.6 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 3.3 节，`docs/decision-log.md`，D-33）。1.5 中的变化：第 7.2 节的类型 `index` 和 `check`（`docs/decision-log.md`，D-30）。1.4 中的变化：`check.py --records`（`docs/decision-log.md`，D-29）。1.3 中的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
 > 本文描述的内容尚未构建：仓库中只有设计文件和一份 README。
 > 第 12 节列出各项决定，均于 2026 年 11 月 28 日做出。
 > 第 13 节列出仅依据文档、尚未实际验证的内容。
@@ -127,7 +127,7 @@
 | 审查者 | 自己的工作树，在待审查分支的干净检出上 | 协调者，随第一个审查请求 |
 | 数学家、文献管理员、分析师 | 各自的工作树，只写自己的文件夹 | 协调者，在首次需要时 |
 
-角色的会话只在某个阶段需要它时才启动，并保留下来处理后续工作。作者可以打开其中任何一个并直接与它对话。在桌面应用中，会话只有在作者发话或点击后才会启动；对某阶段任务清单的批准会写明该阶段需要哪些会话。不使用代理团队，部署的设置把它关闭（D-44）：这里的交接通过文件进行，而且会话恢复时团队不会被恢复。团队为什么只有一个规划者，而没有让空闲角色自行领取的共享工作池，论证见 `docs/coordination_ZH.md`。
+角色的会话只在某个阶段需要它时才启动，并保留下来处理后续工作。作者可以打开其中任何一个并直接与它对话。在桌面应用中，会话只有在作者发话或点击后才会启动；对某阶段任务清单的批准会写明该阶段需要哪些会话。不使用代理团队，部署的设置把它关闭（D-44）：这里的交接通过文件进行，而且会话恢复时团队不会被恢复。团队为什么只有一个规划者，而没有让空闲角色自行领取的共享工作池，论证见 `docs/coordination.md`。
 
 ### 4.3 其他部分
 
@@ -583,8 +583,7 @@ tools/             deploy.py  check.py  role.py  teamlib.py
 tests/             钩子、工具和部署的测试，以及它们的测试样例
 migrations/        每个主版本发布一份说明
 docs/              DESIGN.md 和七份分项设计，各附其 _ZH 版本
-                   coordination.md，一份分析，附其 _ZH 版本
-                   decision-log.md  dependencies.md
+                   decision-log.md  dependencies.md  coordination.md
 .github/workflows/ 本仓库自己的 CI
 VERSION  CHANGELOG.md  README.md
 ```
