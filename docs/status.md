@@ -1,7 +1,7 @@
 # The status tool
 
 > **Version 0.2, 1 Dec 2026. Built in part, on the author's decisions. AI-drafted by Claude.**
-> One page that shows the author what waits for them, how far each project's plan is, and what each role's session does right now (`docs/decision-log.md`, D-49 to D-51).
+> One page that shows the author what waits for them, how far each project's plan is, and what each role's session does right now (`docs/decision-log.md`, D-49 to D-51 and D-58).
 > Section 10 says what is built and what is not. Written in English only.
 
 ## 1. What it is for
@@ -113,9 +113,24 @@ uv run python -m status.server text [<project folder>]   the status as text
 uv run python -m status.server build [<project folder>]  the status record, as JSON
 uv run python -m status.server serve [--port 8765] [--reach local|lan|public]
                                                          the page; prints its address for each way in
+uv run python -m status.server start [--port …] [--reach …]
+                                                         the same in the background; run again, it finds the page that runs
+uv run python -m status.server stop                      end the page that runs in the background
 ```
 
-The list of projects and the secret of the page's address are kept in `~/.claude/team-status/`, outside every project. `serve` answers from `status/ui/dist`, which `pnpm --dir status/ui build` makes and git does not keep.
+The list of projects and the secret of the page's address are kept in `~/.claude/team-status/`, outside every project. `start` runs the server as a process of its own: it goes on when the terminal or the session is closed, and ends with the computer. What runs is kept in `server.json` beside the list, and what it said in `server.log`, which only the author's account can read. A page of another version is started again. `serve` answers from `status/ui/dist`, which `pnpm --dir status/ui build` makes and git does not keep.
+
+**The author's command.** The same as one command, which the author types in any session of Claude Code whose folder is not a project of the team's, since such a project's sandbox closes what the page writes and opens:
+
+```
+/team-dashboard ["<project folder>"] [local | lan | public | stop | forget]
+```
+
+It connects the project that is named, builds the page where it is not built, starts it in the background, and gives its addresses. Its file is in `author/skills/team-dashboard/`; no project receives it. The author installs it once:
+
+```
+ln -s <team repository>/author/skills/team-dashboard ~/.claude/skills/team-dashboard
+```
 
 ## 7. The server
 
@@ -193,4 +208,5 @@ All words are in `status/ui/src/words.ts`, once per language. A word that one la
 | The phone, from anywhere | Built up to the private network: the server judges the addresses and prints the phone's address. Not tried: Tailscale is not installed on the author's computer |
 | A trial with a live session | Done in a throwaway project, with one role session of the desktop app: it asked for a permission, worked, started a worker, ended its turn while the worker ran, and asked again. The page followed each within seconds. Not yet done in a project with a whole team at work |
 | English and Chinese | Built, and seen in both languages at computer and phone width, in the app's browser pane |
+| The author's command, and the page in the background | Built, and tried from the command line: started from another folder with a project, refused from inside a project of the team, and stopped |
 | Open change requests in the inbox | Not built: a change request has no state the tool can read yet |
