@@ -135,6 +135,7 @@
 |---|---|---|---|
 | 流程与模板：任务书、报告、审查结论、审计、变更请求、记录文件头、阶段关闭 | 一个技能 `team-protocol`，其参考文件按需加载 | `skills/team-protocol/` | `.claude/skills/team-protocol/` |
 | 把主会话变成协调者 | 一个很薄的技能 `team-coordinate` | `skills/team-coordinate/` | `.claude/skills/team-coordinate/` |
+| 作者用来设定并行写入工作单元上限的命令 | 一个只有作者才能调用的技能 `team-worker-parallel`（第 5.7 节） | `skills/team-worker-parallel/` | `.claude/skills/team-worker-parallel/` |
 | 审查者的配置，每种工作一套 | 五个技能：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math`、`team-review-card` | `skills/team-review-*/` | `.claude/skills/team-review-*/` |
 | 早期强制 | 在工具调用之前运行并可拒绝该调用的钩子 | `hooks/` | `.claude/hooks/team/`，以及 `.claude/settings.json` 中的条目 |
 | 从项目常设规则指向团队的链接 | 一小段带标记的文本块 | `templates/CLAUDE.block.md` | 项目的 `CLAUDE.md` 内 |
@@ -540,6 +541,7 @@ skills/
   team-protocol/   SKILL.md，以及参考文件：handover、records、拉取请求正文、
                    stage-close、plan-change、关闭工作树
   team-coordinate/ SKILL.md
+  team-worker-parallel/ SKILL.md
   team-review-*/   各有 SKILL.md，分别用于 code、runs、results、math 和 card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                    lessons.py
@@ -582,7 +584,7 @@ VERSION  CHANGELOG.md  README.md
 |---|---|---|
 | 基础文件 | `VERSION`（0.1.0）、`CHANGELOG.md`、`docs/decision-log.md`、`docs/dependencies.md`，以及本仓库的 CI 工作流 | 维护设计第 5 至 7 节 |
 | 角色文件 | 七个，在 `agents/` 下：名称、描述、工具、`effort: high`，以及该角色的规则 | 第 3 和 4.1 节；模型设计第 4 节 |
-| 技能 | `team-protocol` 和 `team-coordinate`；审查者的五种配置：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math` 和 `team-review-card` | 第 5 节；检查协议第 5 节 |
+| 技能 | `team-protocol`、`team-coordinate` 和 `team-worker-parallel`；审查者的五种配置：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math` 和 `team-review-card` | 第 5 节；检查协议第 5 节 |
 | 模板 | `project.json`、`board.md`、`delegations.md`、`research-plan.md`、`decision-log.md`、`experiment-log.md`、`lessons.md`、`models.json`、`CLAUDE.block.md`、`CODEOWNERS.block` | 第 6 和 7 节；部署设计第 4 和 6 节；学习设计第 9 节 |
 | 设置片段 | `hooks/settings-fragment.json` | 部署设计第 6 节 |
 

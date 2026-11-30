@@ -135,6 +135,7 @@ A role's session starts only when a stage needs it, and is kept for the follow-u
 |---|---|---|---|
 | Procedures and templates: brief, report, verdict, audit, change request, record headers, close of a stage | One skill, `team-protocol`, with reference files loaded on demand | `skills/team-protocol/` | `.claude/skills/team-protocol/` |
 | Turning the main session into the Coordinator | A thin skill, `team-coordinate` | `skills/team-coordinate/` | `.claude/skills/team-coordinate/` |
+| The author's command for the limit of parallel writing workers | A skill that only the author invokes, `team-worker-parallel` (Section 5.7) | `skills/team-worker-parallel/` | `.claude/skills/team-worker-parallel/` |
 | The Reviewer's configurations, one per kind of work | Five skills: `team-review-code`, `team-review-runs`, `team-review-results`, `team-review-math`, `team-review-card` | `skills/team-review-*/` | `.claude/skills/team-review-*/` |
 | Early enforcement | Hooks that run before a tool call and can refuse it | `hooks/` | `.claude/hooks/team/`, and entries in `.claude/settings.json` |
 | The link from the project's standing rules to the team | A short marked block | `templates/CLAUDE.block.md` | Inside the project's `CLAUDE.md` |
@@ -569,6 +570,7 @@ skills/
   team-protocol/   SKILL.md, and reference files: handover, records, pull-request bodies,
                    stage-close, plan-change, closing worktrees
   team-coordinate/ SKILL.md
+  team-worker-parallel/ SKILL.md
   team-review-*/   SKILL.md each, for code, runs, results, math and card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                    lessons.py
@@ -611,7 +613,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 |---|---|---|
 | Scaffolding | `VERSION` at 0.1.0, `CHANGELOG.md`, `docs/decision-log.md`, `docs/dependencies.md`, and the repository's CI workflow | Maintenance design, Sections 5 to 7 |
 | Role files | Seven, under `agents/`: name, description, tools, `effort: high`, and the role's rules | Sections 3 and 4.1; models design, Section 4 |
-| Skills | `team-protocol` and `team-coordinate`; the five Reviewer configurations, `team-review-code`, `team-review-runs`, `team-review-results`, `team-review-math` and `team-review-card` | Section 5; checking protocol, Section 5 |
+| Skills | `team-protocol`, `team-coordinate` and `team-worker-parallel`; the five Reviewer configurations, `team-review-code`, `team-review-runs`, `team-review-results`, `team-review-math` and `team-review-card` | Section 5; checking protocol, Section 5 |
 | Templates | `project.json`, `board.md`, `delegations.md`, `research-plan.md`, `decision-log.md`, `experiment-log.md`, `lessons.md`, `models.json`, `CLAUDE.block.md`, `CODEOWNERS.block` | Sections 6 and 7; deployment design, Sections 4 and 6; learning design, Section 9 |
 | Settings fragment | `hooks/settings-fragment.json` | Deployment design, Section 6 |
 

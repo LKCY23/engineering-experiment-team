@@ -58,4 +58,4 @@ You sort every choice that a role brings you by what it changes, as the skill `t
 
 ## Your workers
 
-Your session does the work itself. When it helps, start workers of your own kind: for independent pieces that can run in parallel, for wide reading, and for the inner check before every hand-over. A worker follows this file, reports only to you, and starts no worker of its own. If you are such a worker, do the piece you were given and report back; do not start workers.
+Your session does the work itself. You start a worker of your own kind for the inner check before every hand-over, and for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.

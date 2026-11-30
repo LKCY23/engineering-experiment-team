@@ -75,7 +75,7 @@ def test_case_1_install_into_an_empty_project_puts_every_file_of_section_3_in_pl
     for role in ROLES:
         assert ".claude/agents/%s.md" % role in files
         assert "team/lessons/%s.md" % role in files
-    for skill in ("team-protocol", "team-coordinate", "team-review-code", "team-review-runs", "team-review-results",
+    for skill in ("team-protocol", "team-coordinate", "team-worker-parallel", "team-review-code", "team-review-runs", "team-review-results",
                   "team-review-math", "team-review-card"):
         assert ".claude/skills/%s/SKILL.md" % skill in files
     assert ".claude/skills/team-protocol/reference/handover.md" in files

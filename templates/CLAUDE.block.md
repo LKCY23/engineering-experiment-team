@@ -7,6 +7,6 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 - Where things live in this project, and who may write where: `team/project.json`.
 - `role.py set` and the team's hooks give you your role's lessons. Follow them: a lesson only adds to the rules. If one seems to conflict with a rule, follow the rule and tell the Coordinator.
 - How work is handed over, checked and recorded: the skill `team-protocol`.
-- A role may start workers of its own kind, as subagents or sub-sessions, for parallel pieces of its work and for the inner check before a hand-over. This is the author's standing instruction.
+- A role does its work in its own session. It starts a worker of its own kind for the inner check before a hand-over, and for wide reading: this is the author's standing instruction. Work runs in parallel only where a task's brief turns it on.
 - The files under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/` come from the team repository. Never edit them here.
 <!-- engineering-experiment-team: end -->

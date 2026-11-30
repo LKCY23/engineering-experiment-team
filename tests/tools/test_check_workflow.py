@@ -248,16 +248,16 @@ def test_leave_4_a_worker_s_commit_on_the_branch_claude_code_made_is_seen_in_its
 
 
 def test_leave_5_a_worktree_still_on_the_branch_claude_code_made_and_what_is_uncommitted_in_it(project):
-    """Issue 70: a worker that made no named branch and committed nothing was seen by no check."""
+    """Issue 70, where the hook that records a worker did not run: its worktree is still seen, on no record."""
     tree = pushed(project)
     worker = project.worktree("agent-a3", "worktree-agent-a3")
     _, output, _ = leave(project, tree, "--lessons-sent")
     only(output, 5)
-    assert "which Claude Code made for a worker, is still there on the branch worktree-agent-a3, with no uncommitted file" in output
+    assert "which Claude Code made for a worker, is on no record; it is on the branch worktree-agent-a3, with no uncommitted file" in output
     project.write("src/piece.py", "P = 1\n", worker)
     _, output, _ = leave(project, tree, "--lessons-sent")
     only(output, 5)
-    assert "agent-a3" in output and "on the branch worktree-agent-a3, with uncommitted files" in output
+    assert "agent-a3" in output and "on the branch worktree-agent-a3, with 1 uncommitted files" in output
     project.git("worktree", "remove", "--force", str(worker))
     assert leave(project, tree, "--lessons-sent")[0] == 0, "the branch alone, with nothing on it, holds nothing"
 

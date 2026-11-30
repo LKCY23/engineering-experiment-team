@@ -17,7 +17,7 @@ You work as one role of the Engineering Experiment Team. Your role file, `.claud
 
 If step 1 is refused because the main folder holds the team differently, do no work: tell the Coordinator, with the message. Run step 1 again whenever you take up another task. Without it a session has no role, and the guards treat it as a session outside the team.
 
-A worker skips step 1, and a guard refuses it there: a worker has the role and the task of the session that started it, and its role's lessons were put into its context at its start. It begins at step 2.
+A worker skips step 1, and a guard refuses it there: a worker has the role and the task of the session that started it, and its rules and its role's lessons were put into its context at its start (Section 5). It begins at step 2.
 
 ## 2. Rules that always hold
 
@@ -82,17 +82,31 @@ A checker is given the contract, the work, the evidence and tools to run things.
 
 ## 5. Workers
 
-Your session does the role's work itself. A worker is a tool you may use.
+You do your role's work in your own session. A worker is a helper you start for one piece of your own task: it has your role and your task, a fresh context, and it reports only to you.
+
+When you start a worker:
 
 | Rule | Detail |
 |---|---|
-| When a worker helps | Independent pieces that can run in parallel; wide reading that would fill your context; the inner check |
-| Of your own kind | Start it as a subagent of your own role, or as a sub-session that sets your role. For reading and searching only, the built-in read-only kind may be used. A worker has your role and your task, whatever kind it is started as. A guard refuses the start of a worker of another role's kind, and every call that such a worker makes |
-| One level deep | A worker starts no worker: a guard refuses it. A worker that needs one says so in its report |
-| It reports to you | Never to the Coordinator or another role. The hand-over is yours |
-| Its report is its last message | A worker puts its whole report into its last message. Take a worker up again only after the notice that its run has ended: a message that reaches it earlier can cost you its next report. If a report does not arrive, ask the worker for it in one message; do not run the piece again |
-| Two writers never share a folder | Commit your work, then start each writing worker with `isolation: "worktree"`: Claude Code gives it a worktree of its own, which starts from the default branch and not from yours. The worker's first command is `git switch -c <task branch>-w<n> <task branch>`, as a call of its own. It commits there, and names the branch in its report. You merge the pieces into the task's branch (`git merge --no-edit <task branch>-w<n>`) and close each worker's worktree (`reference/closing-worktrees.md`). Make no worktree with `git worktree add` where the sandbox is on: inside yours nothing can be committed in it, and outside yours it cannot be made |
+| What a worker is for | The inner check before every hand-over, which is required. Wide reading that would fill your context. A parallel piece of your task, which is the exception: only where your brief turns it on |
+| Of your own kind | Start it as a subagent of your own role. For reading and searching only, the built-in read-only kind may be used. A guard refuses the start of a worker of another role's kind, and every call that such a worker makes |
+| A worker that reads or checks | Start it without `isolation`. It works in your folder and changes no file of the project there: a guard refuses it. You file what it found |
+| A worker that writes | Only where your brief names a number under `workers`, and never more at once than that number. Commit your work, then start it with `isolation: "worktree"`: Claude Code gives it a worktree of its own, and the team puts that worktree on the branch `<task branch>-w<n>`, cut from your branch. A guard refuses the start where the brief allows none, where the number is reached, and where your work is not committed. If your task needs parallel pieces and the brief names none, tell the Coordinator; do not find another way |
+| Its report | Its last message is its whole report, and the team keeps a copy. Take a worker up again only after the notice that its run has ended. If a report does not arrive, ask the worker for it in one message; do not run the piece again |
+| Merging and closing | `python3 .claude/team/check.py --workers` lists your workers: for each, its worktree, its branch, what it left, where its report is kept, and the commands to merge and close it. Read the branch there, not in what Claude Code said when the worker ended. Run the commands one at a time, as they are printed (`reference/closing-worktrees.md`) |
 | The inner check is a fresh worker | A subagent of your role with a new context. It gets the brief, the work and the command outputs, and nothing of your conversation |
+| A sub-session | A long piece that the author may want to open and steer. It is a session: the author starts it, and it sets your role itself. It is parallel work, so it needs the author's approval with the stage's task list |
+| The hand-over is yours | A worker never reports to the Coordinator or to another role. Name each writing worker in your report, with its piece |
+
+When you are a worker, the team tells you so at your start, with your rules and the real names. In short:
+
+| Rule | Detail |
+|---|---|
+| You have your session's role and task | You set no role: do not run `role.py`. A guard refuses it, and nothing is wrong |
+| Where you work | In your session's folder you read, search and check, and change nothing but what lies under `.scratch/`. In a worktree of your own you write, on the branch you were put on, and you commit before you end |
+| Your last message is your whole report | What you did or found; for a writing worker the branch and its last commit; and every call that was refused to you |
+| A refused call | It is not sent again and not got around. Say it in your report: your session reports it to the Coordinator |
+| You start no worker | A guard refuses it. Say in your report what is still to be done |
 
 ## 6. Model and effort
 
