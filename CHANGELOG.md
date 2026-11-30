@@ -27,7 +27,10 @@ Texts:
 - Four places where the texts of 0.7.0 did not agree (issue 73), and tests that now hold a rule stated in two texts to the same words.
 - The command line of `math-proof` names a run folder under `.scratch/`; without it the run left an untracked folder in the Reviewer's worktree (issue 75).
 
-At this update the settings gain two hook entries and a wider write block, and a project gains the skill `team-worker-parallel`. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set.
+Deployment:
+- `status` notes a `.claude/worktrees/` that git does not ignore, as it does for `.scratch/`. Claude Code makes a worker's worktree there, and `git add -A` in the main folder would put it into a commit as a link.
+
+At this update the settings gain three hook entries and a wider write block, and a project gains the skill `team-worker-parallel`. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set.
 
 Tried in a fresh project on 30 Nov 2026, from the command line and in two sessions of the desktop app: the guards' refusals, a writing worker's whole path, the send-back, a worker taken up again, the listing and the leave check. The first app session found that a worker's run ends there with a hand-back call, and the hook was moved to it. Not tried in a session: the limit above 2, the command `/team-worker-parallel`, and the new command line of `math-proof`.
 

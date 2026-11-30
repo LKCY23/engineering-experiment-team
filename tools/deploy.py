@@ -1083,6 +1083,9 @@ def command_status(project, options):
     lines.append("Project map:     %s" % ("; ".join(gaps) or "complete"))
     if git(project.root, "check-ignore", "-q", ".scratch/x", check=False) is None:
         lines.append("note: `.scratch/` is not ignored by git here. Add it to .gitignore: the roles keep trial outputs there")
+    if git(project.root, "check-ignore", "-q", ".claude/worktrees/x", check=False) is None:
+        lines.append("note: `.claude/worktrees/` is not ignored by git here. Add it to .gitignore: Claude Code makes a "
+                     "worker's worktree there, and `git add -A` in this folder would put it into a commit as a link")
     lines += main_folder_notes(project, pmap)
     for pattern in unignored_sealed(project, pmap):
         lines.append("note: the sealed path %s is not ignored by git. Add it to .gitignore: held-out data stays "

@@ -963,6 +963,16 @@ def test_status_says_when_scratch_is_not_ignored(team, tmp_path):
     assert "`.scratch/` is not ignored by git here" in team.deploy("status", project).stdout
 
 
+def test_status_says_when_the_folder_of_workers_worktrees_is_not_ignored(team, tmp_path, project):
+    installed(team, project)
+    assert "is not ignored by git here" not in team.deploy("status", project).stdout
+    bare = new_project(tmp_path, name="bare", files={".gitignore": ".scratch/\n"})
+    installed(team, bare)
+    done = team.deploy("status", bare)
+    assert "note: `.claude/worktrees/` is not ignored by git here" in done.stdout and "`.scratch/`" not in done.stdout
+    assert done.returncode == team.deploy("status", project).returncode
+
+
 # ---------------------------------------------------------------------------
 # what the script needs, and what it never does
 
