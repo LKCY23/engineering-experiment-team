@@ -72,7 +72,7 @@ VERSION        CHANGELOG.md
 | `paths` | 每种记录存放在哪里：`plan`、`decision_log`、`experiment_log`、`board`、`tasks`、`changes`、`delegations`、`math`、`references`、`configs`、`runs`、`results`、`lessons`、`requests`、`archive` |
 | `writes` | 每个角色可以写入的路径模式。写入守卫和审查时的检查都读取它 |
 | `sealed` | 任何角色都不得读取的路径模式，例如留出数据 |
-| `guarded` | 除团队的文件之外，任何角色都不得编辑的路径模式 |
+| `guarded` | 除团队的文件之外，任何会话都不用 Claude Code 的编辑工具编辑的路径模式，不论会话有没有角色。shell 命令由沙箱和合并之前的检查来约束，而不是由这个字段。作者自己的会话要编辑的内容放在 `reserved` 之下 |
 | `reserved` | 按 R1 至 R6 分类的路径模式，对它们的改动只能由作者合并（任务流程第 13.2 节）。角色仍可在任务中编辑它们 |
 | `github_identity` | 各代理如何登录 GitHub：`single` 为作者自己的账号，`machine` 为机器账号（任务流程第 13.4 节） |
 | `author_account`、`machine_account` | GitHub 登录名。机器账号只在 `machine` 模式下使用 |
@@ -327,13 +327,13 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 已有计划和日志的项目保留它们。脚本只在项目映射所写路径尚不存在的地方创建模板。
 
-**作者的命令。** 以上各步是一条命令，作者可以在任何一个 Claude Code 会话中输入它，只要该会话不在已经有团队的项目里：
+**作者的命令。** 以上各步是一条命令，作者可以在任何一个 Claude Code 会话中输入它，只要该会话的文件夹不是项目的文件夹：
 
 ```
-/team-deploy "<project folder>" [release]
+/team-deploy "<project folder>" [release, or what to change in the map]
 ```
 
-它检查项目，在主文件夹之外的工作树中工作，起草项目映射并请作者同意，安装或更新，运行检查，并打开拉取请求。作者合并之后，它自动把主文件夹更新到最新，列出落后的工作树，并把项目接入状态页面。它在改动 GitHub 的每一项设置之前都先询问，自己不合并，也不移动任何东西。它的文件在 `author/skills/team-deploy/`；这些文件属于作者，任何项目都不会得到它们。作者只需安装一次，在个人技能文件夹中建一个链接：
+它检查项目，在主文件夹之外的工作树中工作，起草项目映射并请作者同意，或者改动作者在映射中指明的内容，安装或更新，运行检查，并打开拉取请求。作者合并之后，它自动把主文件夹更新到最新，列出落后的工作树，并把项目接入状态页面。它在改动 GitHub 的每一项设置之前都先询问，自己不合并，也不移动任何东西。它的文件在 `author/skills/team-deploy/`；这些文件属于作者，任何项目都不会得到它们。作者只需安装一次，在个人技能文件夹中建一个链接：
 
 ```
 ln -s <team repository>/author/skills/team-deploy ~/.claude/skills/team-deploy

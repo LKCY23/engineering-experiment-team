@@ -131,6 +131,14 @@ def test_the_command_keeps_its_session_out_of_the_project():
     assert not re.search(r"(?m)^\s*cd ", text), "a command block that changes the session's folder"
 
 
+def test_the_command_says_what_the_author_needs_at_a_stop():
+    text = (FOLDER / "SKILL.md").read_text(encoding="utf-8")
+    for words in ("which of the steps below is done and which is now", "what happens on a yes", "One question at a time",
+                  "only once the author has approved it", "This session's folder lies in `PROJECT`", "begins with `records/`",
+                  "do not exist yet"):
+        assert words in text, words
+
+
 def test_what_the_command_names_exists():
     text = (FOLDER / "SKILL.md").read_text(encoding="utf-8")
     script = (spec.ROOT / "tools" / "deploy.py").read_text(encoding="utf-8")

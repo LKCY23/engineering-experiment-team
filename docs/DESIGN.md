@@ -148,7 +148,7 @@ The hooks, each a short script:
 |---|---|---|
 | Write guard | An edit outside the folders the project map gives the role, or outside the `may_write` list of the brief | The role the session set with `role.py set`, kept under its session id. A subagent has the role and the task of the session that started it, whatever kind it was started as; one of another role's kind is refused |
 | Sealed guard | Reading or naming a path the project map lists as sealed | Applies to everyone |
-| Managed-file guard | An edit to a deployed file, the project map or the lock | Applies to everyone |
+| Managed-file guard | An edit to a deployed file, the project map or the lock, or to a path that the map lists under `guarded` or `sealed` | Applies to everyone |
 | Command guard | Commands the project map lists, for example a launch command outside a launch worktree at the pinned commit, or a push to the default branch | Role and folder |
 | Worker guard | The start of a subagent of another role's kind, and any start from inside a subagent | The session's role |
 | Lessons hook | Nothing. It puts the role's lessons into the context after compaction or resume, and into each worker at its start (`docs/learning.md`, Section 9) | The session's role; the worker's type |

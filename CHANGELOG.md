@@ -2,6 +2,13 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## Since 0.9.2: for the author, and texts
+
+Nothing that a project receives changes, so there is no release (D-57).
+
+- `/team-deploy` runs only from outside the project, checks for a branch that exists already and for one that stands in the way of `records`, changes named fields of a map, and says at every stop where the author is, what the thing is and what a yes does.
+- The texts say what `guarded` does: it holds the edit tools, for every session.
+
 ## 0.9.2, 1 Dec 2026
 
 A session that was started elsewhere and then moved into a project of the team works (D-56). No new ability.
