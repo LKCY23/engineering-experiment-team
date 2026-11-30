@@ -1160,7 +1160,7 @@ Evidence:   the try's record of times in docs/dependencies.md, entry 72. The rel
 ```
 
 ```
-D-53 · 2026-12-01 · 0.9.1: what the first deployment into a project found in the check tool · class 2 · by the maintainer, shown to the author
+D-53 · 2026-12-01 · 0.9.1: what preparing the first deployment into a project found in the check tool · class 2 · by the maintainer, shown to the author
 Trigger:    the first run of `team-check` on the deployment pull request of the experiment repository ended in
             an error: its `archive/` holds compiled papers, and check 4 read every archived file as text. The
             fixture's archive holds text only. A second reading of check 4 showed that it refuses every entry
@@ -1172,5 +1172,6 @@ Not taken:  no check at all of a log in the project's own form: that a written e
             for; a field of the map that describes the form, for one project that needs less; reading the
             archive as bytes in the tool, which would need its own handling of links and of other names
 Evidence:   tests/tools/test_check_project.py, the tests of check 4; tests/deploy/test_deploy.py; the corrected
-            check run on that project's deployment branch, where check 4 passes
+            check run on that project's deployment branch, where check 4 passes. The branch was not merged:
+            the author stopped the deployment to give the project a new plan first
 ```

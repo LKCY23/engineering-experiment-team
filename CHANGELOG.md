@@ -4,7 +4,7 @@ Every change to the team's files has an entry here, newest first. A release turn
 
 ## 0.9.1, 1 Dec 2026
 
-Corrections from the first deployment into a project (D-53). No new ability.
+Corrections from preparing the first deployment into a project (D-53). No new ability.
 
 - Fix: `team check` crashed where `archive/` holds a file that is not text. git now compares the archive itself. A name that is not plain ASCII is also read as it is.
 - Fix: of a decision log in the project's own form, `team check` holds the text of the written entries, and no longer that every line of the file stays. Such a log may keep an index, a table of open questions or a status in a heading, which change with every entry. The team's own form is checked as before.
