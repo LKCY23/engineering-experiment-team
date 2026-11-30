@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 1.7, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.6: `check.py --accept-note` (Section 9.2, `docs/decision-log.md`, D-35). Changes in 1.6: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
+> **Version 1.8, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.7: a worker has the role of its session, and the worker guard refuses the start of a worker of another role's kind or by a worker (Sections 4.1, 4.3, 5.7 and 11.4; `docs/decision-log.md`, D-37); a writing worker works in the worktree that Claude Code makes for it (Section 5.7, D-38); the trial tried the items of Section 13 (D-40). Changes in 1.7: `check.py --accept-note` (Section 9.2, `docs/decision-log.md`, D-35). Changes in 1.6: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
 > Nothing described here is built: the repository holds the design files and a README.
 > Section 12 lists the decisions, all taken on 28 Nov 2026.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -112,7 +112,7 @@ Every role is one file in `agents/`, deployed to the project's `.claude/agents/`
 | Use | How the role file applies | Limits enforced by |
 |---|---|---|
 | The role's session, and any sub-session it starts | The brief names the role; the session reads the file. From a terminal, `claude --agent <role>` binds it directly | Hooks (Section 4.3) |
-| A subagent that the role's session starts | Directly: the file is the subagent's definition | The `tools` field of the file |
+| A subagent that the role's session starts | Directly: the file is the subagent's definition | The `tools` field of the file, and the hooks: a subagent has the role of its session |
 | Teammate in an agent team (not used at the start) | The lead names the role file when it creates the teammate | The `tools` field |
 
 ### 4.2 How each role runs (decided 28 Nov 2026, decision 5)
@@ -145,10 +145,11 @@ The hooks, each a short script:
 
 | Hook | Refuses | How it knows the role |
 |---|---|---|
-| Write guard | An edit outside the folders the project map gives the role, or outside the `may_write` list of the brief | The subagent's type; for a session, the role it set with `role.py set`, kept under its session id |
+| Write guard | An edit outside the folders the project map gives the role, or outside the `may_write` list of the brief | The role the session set with `role.py set`, kept under its session id. A subagent has the role and the task of the session that started it, whatever kind it was started as; one of another role's kind is refused |
 | Sealed guard | Reading or naming a path the project map lists as sealed | Applies to everyone |
 | Managed-file guard | An edit to a deployed file, the project map or the lock | Applies to everyone |
 | Command guard | Commands the project map lists, for example a launch command outside a launch worktree at the pinned commit, or a push to the default branch | Role and folder |
+| Worker guard | The start of a subagent of another role's kind, and any start from inside a subagent | The session's role |
 | Lessons hook | Nothing. It puts the role's lessons into the context after compaction or resume, and into each worker at its start (`docs/learning.md`, Section 9) | The session's role; the worker's type |
 
 A hook is a seat belt against drift. It reads the text of a command before the command runs, so it does not stop a determined shell command, nor one that reaches a file without naming it. Three things hold where a hook does not (`docs/protection.md`). Claude Code's own sandbox, which the deployment writes from the project map, keeps each role's shell commands inside its own worktree: whatever their text, they cannot read a sealed path or change the team's files, and only nine `git` commands, which must write what the sandbox closes, run outside it. Deny rules hold the same paths against Claude's own file tools (`docs/deployment.md`, Section 6). Held-out data and credentials stay out of the project's folder and out of git until the author opens them. And the check of changed files at review (Section 8) is followed by the required checks of CI and, for a reserved pull request, the author's merge.
@@ -276,10 +277,10 @@ Parallelism lives inside a role. A role's session may start workers of its own k
 |---|---|
 | The session works itself by default | A worker is a tool the role may use. It is not the role's normal way of working |
 | When a worker helps | Independent pieces that can run in parallel; wide reading or searching that would fill the session's context; the inner check before a hand-over |
-| A worker is of the role's own kind | It follows the role's own file, so the role's limits apply to it. For reading and searching, the built-in read-only kind may be used |
+| A worker is of the role's own kind | It follows the role's own file, so the role's limits apply to it. For reading and searching, the built-in read-only kind may be used. The kind gives a worker nothing: the guards judge its calls by the role and the task of its session, and the worker guard refuses the start of a worker of another role's kind |
 | A worker reports to its role's session | Never to the Coordinator or to another role. The session reads what comes back, and the hand-over is the session's |
-| One level deep | A worker starts no further workers |
-| Two writers never share a folder | Parallel workers each get their own worktree and branch; the board names the folders of every task |
+| One level deep | A worker starts no further workers; the worker guard refuses it |
+| Two writers never share a folder | Each writing worker gets a worktree of its own, which Claude Code makes for it, and the branch `<task branch>-w<n>`; the board names the folders of every task |
 | No crossing of boundaries | A review counts only from the Reviewer's session. A role's own inner check never stands in for it |
 | When a fresh worker checks | Before every hand-over, as the inner check of Section 5.8 |
 
@@ -540,7 +541,7 @@ skills/
                    stage-close, plan-change, closing worktrees
   team-coordinate/ SKILL.md
   team-review-*/   SKILL.md each, for code, runs, results, math and card
-hooks/             write_guard.py  sealed_guard.py  command_guard.py  lessons.py
+hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  lessons.py
                    settings-fragment.json
 ci/                team-ci.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
@@ -610,6 +611,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `write_guard.py` | PreToolUse, `Edit\|Write` | A role writes only its folders, the brief's `may_write` and its task folder; each file of a task folder only by its writer; lessons and requests only by the Coordinator. As the managed-file guard: no edit to a deployed file, the project map, the lock or the role markers | Section 4.3; task workflow, Section 14; learning design, Section 9 |
 | `sealed_guard.py` | PreToolUse, `Read\|Grep\|Glob\|Bash` | No role reads or names a sealed path | Section 4.3 |
 | `command_guard.py` | PreToolUse, `Bash` | Records a session's role at `role.py set`. Launch commands only in a launch worktree at the pinned commit. Pushes only by the holder, never to the default branch, never forced. The refusals of Section 13.4 of the task workflow. On the team repository, only the issue of an approved request. The project's `never` list | Task workflow, Sections 3, 10 and 13.4; maintenance design, Section 3.5 |
+| `worker_guard.py` | PreToolUse, `Agent\|Task` | A session starts no worker of another role's kind, and a worker starts none | Section 5.7 |
 | `lessons.py` | SessionStart (`resume`, `compact`); SubagentStart | Puts the role's lessons into the context | Learning design, Section 9 |
 
 ### 11.5 The fixture experiment *(decided, decision 15)*
@@ -678,3 +680,5 @@ Each item rests on documentation or on reasoning. Phase 4 tries each one.
 | 11 | The block in the project's `CLAUDE.md`, which says a role may start workers of its own kind, counts as the author asking for them | A session treats subagents as not asked for and works alone; parallel pieces then need the author's word in that session |
 | 12 | The long form of `math-proof` runs unattended as a separate process, as its short form did when it was tried | Only the short form is used |
 | 13 | A session keeps its id after compaction and resume, and the hooks inside a subagent are told the id of the session that started it. The hooks documentation says neither | A session whose id changed sets its role again: the SessionStart hook tells it so when it finds no role. A subagent's write outside the role's folders is still caught by the check of changed files at review |
+
+The trial tried these on 30 Nov 2026; its results, item by item, are in `docs/decision-log.md`, D-40. Two of them changed the team's files. Item 5: a hook can refuse both, and the team now has it, the worker guard (D-37). Item 6: it holds for the worktree that Claude Code makes for a subagent, and not for one the session makes itself (D-38). Item 10 is corrected: a session starts only in a turn that the author began. Item 12 was not tried: the fixture has no mathematics tool.

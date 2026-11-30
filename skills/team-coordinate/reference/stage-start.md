@@ -59,7 +59,7 @@ The board, the two logs, the change requests, the drafts of delegations, the les
 
 | Point | Rule |
 |---|---|
-| How they reach the default branch | By a records pull request, in the form of `reference/pull-requests.md` of the skill `team-protocol`. It merges by itself, unless it changes the delegations file; then the author merges it |
+| How they reach the default branch | By a records pull request, in the form of `reference/pull-requests.md` of the skill `team-protocol`. It merges by itself, unless it is reserved: it changes the delegations file or the plan, or it sets a stage note to accepted. Then the author merges it |
 | When one is opened | At each gate: when a stage's task list is ready for approval, when the plan changes, and at the close of a stage. Between gates only when something must take effect: a lesson or a delegation. Every other record is committed and pushed to `records`, and goes with the next one: each merge moves the default branch under the tasks in work |
 | After it merges | `records` starts again from the default branch: `python3 .claude/team/check.py --records`, as `reference/pull-requests.md` of the skill `team-protocol` says |
 | When a lesson takes effect | When the records pull request that carries it merges |

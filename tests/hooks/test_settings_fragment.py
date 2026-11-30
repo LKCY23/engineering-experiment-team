@@ -30,7 +30,7 @@ def test_every_hook_is_a_script_that_the_team_deploys():
         match = re.fullmatch(r'python3 "\$CLAUDE_PROJECT_DIR"/\.claude/hooks/team/(\w+\.py)', command)
         assert match, command
         used.add(match.group(1))
-    assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "lessons.py"}
+    assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "lessons.py"}
 
 
 def test_each_guard_sees_the_tools_it_must_judge():
@@ -39,6 +39,7 @@ def test_each_guard_sees_the_tools_it_must_judge():
     assert by_script["write_guard.py"] == ("PreToolUse", "Edit|Write|NotebookEdit")
     assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Grep|Glob|Bash")
     assert by_script["command_guard.py"] == ("PreToolUse", "Bash")
+    assert by_script["worker_guard.py"] == ("PreToolUse", "Agent|Task"), "the tool that starts a worker, under both its names"
 
 
 def test_a_matcher_is_a_list_of_exact_tool_names():

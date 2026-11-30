@@ -42,7 +42,7 @@ For a pull request that touches no reserved path you switch on auto-merge, and n
 
 | Point | Rule |
 |---|---|
-| Where | In your own worktree, on the branch `records`. You commit the board, both logs, the change requests, the drafts of delegations, the lessons and the requests to the team there; and, once the author has decided a change of the plan, the plan's new version with its translation and the archive copy of the old one |
+| Where | In your own worktree, on the branch `records`. You commit the board, both logs, the change requests, the drafts of delegations, the lessons and the requests to the team there; and, once the author has decided a change of the plan, the plan's new version with its translation and the archive copy of the old one; and, at the close of a stage, the one line that `check.py --accept-note` changes in the stage note |
 | A stage | Starts only from a published plan, and only after the author has approved its task list |
 | A brief | Cites the plan's version and section. Every "done when" is a command with its expected result. The Reviewer adds its checks before the brief is sent |
 | A hand-over | Passes through you. You send a role a message that points to files, never the content of another role's conversation |

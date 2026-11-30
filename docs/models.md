@@ -1,7 +1,7 @@
 # Models and effort
 
-> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since draft 0.3: M2 to M5 are decided as designed, and the policy stays reserved for the author. No decision is open. Draft 0.3 had made the default a floor, at the effort `high`.
+> **Version 1.1, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.0: the trial tried the items of Section 8 (`docs/decision-log.md`, D-40). Changes in 1.0, since draft 0.3: M2 to M5 are decided as designed, and the policy stays reserved for the author. No decision is open. Draft 0.3 had made the default a floor, at the effort `high`.
 > The complete design for decision 12 of `docs/DESIGN.md`: which model and effort each piece of work runs at, and how that changes as evidence comes in. Nothing here is built yet.
 > Section 9 lists the decisions.
 > The Chinese version is `docs/models_ZH.md`, section for section and table for table.
@@ -124,6 +124,8 @@ The stage review never proposes a lower default. The author decides, and the pol
 | 1 | The tool that starts a subagent accepts an effort, as the tool of the session that wrote this design does, although the documentation's order lists no such step | Each role gets a second role file with a higher effort, for example `reviewer-high` with `effort: high`, and a raise starts that file. It is the same role |
 | 2 | A session that the Coordinator proposes in the desktop app can be given a model and an effort at its start | The author sets them with `/model` and `/effort` after the start |
 | 3 | The usage of each session can be read for the stage review | The review uses rounds, defects and escalations only |
+
+The trial tried these on 30 Nov 2026; its results are in `docs/decision-log.md`, D-40. Item 1: the tool accepts an effort; that the worker then ran at it was not shown. Item 3 holds in part, so its fallback stays in use: the learning report has rounds and escalations, and no usage.
 
 ## 9. Decisions
 

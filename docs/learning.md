@@ -1,7 +1,7 @@
 # The learning loop
 
-> **Version 1.0, 28 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since draft 0.3: accepted as it stood. No decision is open. Draft 0.3 had decided L2: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks.
+> **Version 1.1, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.0: what the trial found for the items of Section 10 (`docs/decision-log.md`, D-40). Changes in 1.0, since draft 0.3: accepted as it stood. No decision is open. Draft 0.3 had decided L2: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks.
 > The complete design for decision 11 of `docs/DESIGN.md`: how the team learns from its own work, within a project and across projects, and what keeps that learning from going wrong. It replaces the details of Section 7.5 of the design. Nothing here is built yet.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/learning_ZH.md`, section for section and table for table.
@@ -207,6 +207,8 @@ Claude Code's own memory mechanisms are not used for learning:
 | 2 | The screen in `team check` catches most lessons about checking | The Coordinator's verification and the author's approval remain the defence |
 | 3 | With auto memory off, no role's session reads or writes Claude Code's memory files | The author removes the memory folder of the project, and the trial checks again |
 | 4 | In sessions of the desktop app, Claude Code adds what the SessionStart and SubagentStart hooks print to the context, and runs SessionStart after compaction | The trial checks it. If it fails, the block in `CLAUDE.md` tells each role to run `check.py --lessons` again after compaction |
+
+The trial tried these on 30 Nov 2026; its results are in `docs/decision-log.md`, D-40. Item 2 does not hold as it stands: the screen catches a lesson about checking only where the lesson uses the screen's own words, four of ten stand-ins that one writer wrote for the trial. Its fallback is therefore the rule: the Coordinator's verification and the author's approval keep a lesson from weakening a check, and the screen is a first filter. Item 1 could not be tried, because no lesson was in effect for any report.
 
 ## 11. Decisions
 

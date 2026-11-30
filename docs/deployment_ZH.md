@@ -20,7 +20,7 @@ agents/        coordinator.md  developer.md  experimenter.md  reviewer.md
 skills/        team-protocol/  team-coordinate/
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
-hooks/         write_guard.py  sealed_guard.py  command_guard.py  lessons.py
+hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  lessons.py
                settings-fragment.json
 ci/            team-ci.yml
 tools/         deploy.py  check.py  role.py  teamlib.py
@@ -190,7 +190,8 @@ VERSION        CHANGELOG.md
     "PreToolUse": [
       {"matcher": "Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/write_guard.py"}]},
       {"matcher": "Read|Grep|Glob|Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/sealed_guard.py"}]},
-      {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py"}]}
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py"}]},
+      {"matcher": "Agent|Task", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_guard.py"}]}
     ],
     "SessionStart": [
       {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}

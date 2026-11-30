@@ -15,7 +15,7 @@ There are three kinds. Each has its own title and its own body.
 | Draft and ready | Opened as a draft at the first push. The owner marks it ready at the first hand-over at the end of the task, and it stays ready through later rounds. At an earlier hand-over point named in the brief it stays a draft |
 | Commits | Each message begins with the task id |
 | The body is produced, not typed | `python3 .claude/team/check.py --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
-| `team-check` before the pass | GitHub's check `team-check` stays red on a task's pull request until a review passes. Before that, what counts is `python3 .claude/team/check.py`, run by you |
+| `team-check` before the pass | GitHub's check `team-check` stays red on a task's pull request until a review passes. Before that, what counts is `python3 .claude/team/check.py --task <id>`, run by you before every push: its eight checks pass |
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
 | Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one. No role merges, except that the Coordinator switches on auto-merge |
 
@@ -62,7 +62,7 @@ GitHub deletes `records` when a records pull request merges, and the squash leav
 git fetch --prune origin && python3 .claude/team/check.py --records
 ```
 
-It changes nothing. It says that the branch goes on as it is, or prints the commands that start it again: run them one at a time, as they are printed, and stop at the first that fails. It refuses when someone else changed a record; then change nothing, and tell the author. Never merge the default branch into `records` once a records pull request has merged, and never force a push. While a merge or a replay is unfinished, the check tool fails and the guard refuses a push; join a check and what depends on it with `&&`, never with `;`.
+It changes nothing. It says that the branch goes on as it is, or prints the commands that start it again: run them one at a time, as they are printed, and stop at the first that fails. It refuses when someone else changed a record; then change nothing, and tell the author. Once a records pull request has merged, merge the default branch into `records` only where these printed commands do it, and never force a push. While a merge or a replay is unfinished, the check tool fails and the guard refuses a push; join a check and what depends on it with `&&`, never with `;`.
 
 The default branch and the tasks folder in these lines are examples; take the real ones from the project map.
 

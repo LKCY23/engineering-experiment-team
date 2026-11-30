@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.9, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.8: merged work is recognized by its content (Section 12.6); a stage note is set to accepted by the Coordinator's command, and that pull request is reserved (Section 13.2); the Coordinator reads the team's releases and issues (Section 13.4); D-35. Changes in 1.8: no role is set while the main folder and the worktree hold the team differently (Section 3, D-32). Changes in 1.7: `records` starts again from the default branch after each merge, and records pull requests are opened at the gates (D-29). Changes in 1.6: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24); the role markers are no longer removed at the close of a stage (D-27). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> **Version 1.10, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.9: a subagent has the role of its session (Sections 3 and 14, D-37); a writing worker's worktree is the one Claude Code makes, and the leave check sees its branch (Sections 9 and 12, D-38); the reserved gate runs inside the job `team-check` (Section 13.3, D-39); the trial tried the items of Section 13.7 (D-40). Changes in 1.9: merged work is recognized by its content (Section 12.6); a stage note is set to accepted by the Coordinator's command, and that pull request is reserved (Section 13.2); the Coordinator reads the team's releases and issues (Section 13.4); D-35. Changes in 1.8: no role is set while the main folder and the worktree hold the team differently (Section 3, D-32). Changes in 1.7: `records` starts again from the default branch after each merge, and records pull requests are opened at the gates (D-29). Changes in 1.6: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24); the role markers are no longer removed at the close of a stage (D-27). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -50,7 +50,7 @@ Each session says who it is with one command when it takes up a task: `python3 .
 | Where | One small file per session in the repository's shared git folder, never committed |
 | Who reads it | Every hook, by the id of the session that calls it: the write guard, the command guard and the lessons hook |
 | A session that set no role | Has none, wherever it works. It is the author's own session, or a session outside the team |
-| A subagent | Recognised by its type, which Claude Code gives every hook that fires inside it. A subagent whose type is not a role takes the role of its session |
+| A subagent | Has the role and the task of the session that started it, whatever kind it was started as. One of another role's kind is refused: the worker guard refuses its start, and the other guards every write and every command of it |
 | A new task | `role.py set` again; the new role and task replace the old |
 | A forked session | Is a new session, and has no role until it sets one |
 
@@ -198,7 +198,7 @@ This section follows decision 8 of the design, one writer for both logs, decided
 |---|---|
 | Two tasks at once | Each has its own branch, folder and pull request. Their `may_write` lists share no folder; the Coordinator checks this when it writes a brief |
 | One role with two tasks at once | The role's session holds one. A worker of the role takes the other, in its own worktree, on that task's own branch. The session stays accountable for both |
-| Pieces of one task in parallel | Each writing worker gets its own worktree, made inside the session's own under `.scratch/`, and a branch named `<task branch>-w<n>`, cut from the task's branch. The session merges the pieces into the task's branch. Only the task's branch has a pull request |
+| Pieces of one task in parallel | Each writing worker is started with `isolation: "worktree"` and gets a worktree of its own from Claude Code. Its first command makes the branch `<task branch>-w<n>`, cut from the task's branch. The session merges the pieces into the task's branch. Only the task's branch has a pull request |
 | A change that several tasks need, such as a shared interface | It is a task of its own and merges first. The other tasks merge the default branch in afterwards |
 | The default branch moves while a task is open | The owner merges it into the task's branch before a hand-over. It never rebases once a review exists, so that reviewed commits stay as they were |
 
@@ -266,8 +266,8 @@ Two tests decide "ready":
 | 1 | **Find.** List the worktrees and mark each one as in use, merged or useless | A role, for its own workers, right after it merges a piece. The Coordinator, for all, after every task's merge and at the close of a stage | `git worktree list` in the main folder, and the app's storage view |
 | 2 | **Look inside.** See what the worktree holds that is not yet saved | The role whose worktree it is; the Coordinator for a leftover | The leave check of Section 12.6 |
 | 3 | **Save or discard.** Sort every leftover. What belongs to the four groups of Section 12.4 is committed and pushed, or copied to its place. The rest is disposable | The same | A worker's attempt that its role has given up is deleted by the role, which says so in its next report. A task's own commits are never lost: its pull request keeps them after the branch is deleted |
-| 4 | **Remove the worktree.** | For a subagent's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force, and as a call of its own where the sandbox is on. git refuses while anything is unsaved, which leads back to step 2. The environment, the caches and the scratch folder go with the worktree |
-| 5 | **Delete the branch.** | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. For a task merged by squash, git cannot see the merge, so the branch is deleted with `-D` only after the pull request's state is confirmed as "merged". The remote branch is deleted by the hosting service at the merge |
+| 4 | **Remove the worktree.** | For a subagent's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force, and as a call of its own where the sandbox is on. git refuses while anything is unsaved, which leads back to step 2. A role removes only its workers' worktrees: those on a branch `<task branch>-w<n>` of its own task. The environment, the caches and the scratch folder go with the worktree |
+| 5 | **Delete the branch.** | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. A worker leaves two branches: `<task branch>-w<n>`, and the one Claude Code made with its worktree, `worktree-agent-<id>`. For a task merged by squash, git cannot see the merge, so the branch is deleted with `-D` only after the pull request's state is confirmed as "merged". The remote branch is deleted by the hosting service at the merge |
 | 6 | **Confirm.** | The Coordinator | `git worktree prune`, then `git worktree list` shows only worktrees in use |
 
 Three limits hold throughout:
@@ -313,7 +313,7 @@ Four groups, each with one place.
 | 6 | No open task of which this role is the holder |
 | 7 | The role's proposals for lessons have been sent to the Coordinator |
 
-After a squash merge git sees no merge, and the remote branch is gone. A branch, or a checkout with no branch such as the Reviewer's, then counts as merged when a commit that the default branch gained later holds every file it changed, exactly as it left it, whatever the branch is called.
+After a squash merge git sees no merge, and the remote branch is gone. A branch, or a checkout with no branch such as the Reviewer's, then counts as merged when a commit that the default branch gained later holds every file it changed, exactly as it left it, whatever the branch is called. Check 4 leaves a branch to the worktree that has it checked out, with one exception: a branch that Claude Code made for a worker, `worktree-agent-<id>`, counts wherever it is checked out, unless its work is merged into this checkout.
 
 ### 12.7 When the procedure runs
 
@@ -363,8 +363,7 @@ One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs 
 | Job | What it does | Required for the merge |
 |---|---|---|
 | tests | Runs the project's CI test command, `ci_tests` in the project map | Yes |
-| team-check | Runs `check.py --ci`. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind. A deployment may also create the plan and the two logs, where the default branch has none | Yes |
-| reserved-gate | Lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Its command always succeeds; the job fails only when the label or the comment could not be written | No |
+| team-check | First the reserved gate, on a pull request: it lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Then it runs `check.py --ci`, whatever the gate did. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind. A deployment may also create the plan and the two logs, where the default branch has none. The job fails when the check fails, and when a reserved pull request could not be labelled or commented on | Yes |
 
 GitHub's machines have no licences and none of the raw data that git does not hold. So `ci_tests` runs only the tests that need neither. The Reviewer's local check still runs every test and remains the main check; CI is the automatic gate behind it.
 
@@ -431,11 +430,14 @@ The author changes these on GitHub; no agent may.
 | 3 | The agents' sessions can be signed in to GitHub only as the machine account, with no access to the author's login on the same computer | Machine mode is no stronger than single mode |
 | 4 | GitHub Actions can run `ci_tests` within the monthly minutes of a private repository | CI runs a smaller set, or only on the default branch |
 
+The trial tried these on 30 Nov 2026; its results, item by item, are in `docs/decision-log.md`, D-40. Items 1 and 3 were not tried: the trial ran in single mode. For item 4 the use was read and the plan's allowance was not: GitHub counts each job as at least one minute, so the workflow has two jobs and not three (D-39), and the author compares the use with the allowance of the plan.
+
 ## 14. What holds the rules in place
 
 | Rule | Held by |
 |---|---|
 | A role writes only its own folders, the task's `may_write`, and the task folder | The write guard, from the role of the calling session and the brief's header; then check 2 below |
+| A worker has the role of its session, is of its kind, and starts no worker | Every guard judges a call by the role its session set, and refuses a worker of another role's kind. The worker guard refuses the start of such a worker, and any start from inside a worker |
 | A session's role is the one it set | The command guard records it (Section 3). The managed-file guard refuses edits to the markers, and the command guard refuses commands that name their folder |
 | A run executes exactly the code the Reviewer passed | `check.py --launch` before the launch; the run record, which the Reviewer checks against the commit; the command guard as a seat belt (Section 10) |
 | In a task folder, only the Reviewer writes `review-*.md`, and only the owner writes `brief.md`, `report-*.md` and `inner-*.md` | The write guard |

@@ -114,6 +114,7 @@ def decide(hook_input):
     for root, path in teamlib.places(target):
         pmap = teamlib.ProjectMap.load(root)
         for_everyone(path, pmap)
+        teamlib.check_kind(root, hook_input)
         role, task_id = teamlib.role_of(root, hook_input)
         if role is not None:  # a session outside the team is held only by the rules for everyone
             for_a_role(path, role, task_id, root, pmap)

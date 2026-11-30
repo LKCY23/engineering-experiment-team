@@ -214,6 +214,7 @@ def test_the_deployed_hooks_and_tools_leave_no_compiled_file_in_the_project(team
              (".claude/hooks/team/write_guard.py", [], dict(common, tool_name="Edit", tool_input={"file_path": str(project.root / "src/model.py")})),
              (".claude/hooks/team/sealed_guard.py", [], dict(common, tool_name="Read", tool_input={"file_path": str(project.root / "README.md")})),
              (".claude/hooks/team/command_guard.py", [], dict(common, tool_name="Bash", tool_input={"command": "git status"})),
+             (".claude/hooks/team/worker_guard.py", [], dict(common, tool_name="Agent", tool_input={"subagent_type": "developer"})),
              (".claude/hooks/team/lessons.py", [], dict(common, hook_event_name="SessionStart", source="startup"))]
     for script, arguments, payload in calls:
         run([sys.executable, project.root / script] + arguments, project.root, check=False, env=env,

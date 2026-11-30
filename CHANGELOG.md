@@ -2,6 +2,30 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.7.0, 30 Nov 2026
+
+What the trial of the 24 untested assumptions found (issues 61 to 67; D-37 to D-40, decided by the author).
+
+Who is acting:
+- A worker has the role and the task of the session that started it. Until now the guards took a worker's role from the kind its caller named, so a session of any role could start a worker of the kind `coordinator`, which the guards then let write any file of a task folder, switch on auto-merge and accept a stage note. A worker of a role's kind in a session that did not set that role is now refused at every write and every command (issue 62).
+- A new hook, the worker guard, refuses the start of a worker of another role's kind, and any start from inside a worker. Kinds that are no role, such as the built-in read-only one, stay allowed (issue 62).
+
+A writing worker:
+- It is started with `isolation: "worktree"` and works in the worktree that Claude Code makes for it. Its first command makes the branch `<task branch>-w<n>` from the task's branch. In the worktree the protocol named until now, `.scratch/w<n>`, nothing can be committed under the sandbox (issue 61).
+- Fix: the leave check fails on a branch that Claude Code made for a worker when it holds commits that are neither pushed nor merged into the checkout, wherever it is checked out (issue 64).
+- A worker's report is its last message. Its session takes it up again only after the notice that its run has ended, and asks once for a report that did not arrive (issue 63).
+
+CI:
+- The reserved gate runs as steps of the job `team-check`, which runs its check whatever the gate did. The workflow has two jobs where it had three, because GitHub counts each job as at least a minute; the required checks keep their names (issue 66).
+
+Texts:
+- Twelve places where the texts of 0.6.0 did not agree are settled (issue 67). Among them: one of the nine `git` commands that was joined with another command is sent again as a call of its own, and that is no retry outside the sandbox; a records pull request that sets a stage note to accepted is named as reserved wherever the others are; a slip is a line at the end of a report or a review, and a slip alone carries no lesson; a command of a role's own "done when" is the role's to run; two messages of the tools cite the deployed texts and no longer a document a project does not hold.
+- The learning design says that the screen for lessons about checking catches only its own words, and that the Coordinator's verification and the author's approval carry the rule (issue 65).
+
+At this update the settings gain a hook. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set.
+
+Not tried in a session: the worker guard and the guards' rule on a worker's kind; a read of a sealed file from a worker's worktree.
+
 ## 0.6.0, 30 Nov 2026
 
 The requests of the fixture experiment's stage 2 (issues 48 to 58; D-34 to D-36, decided by the author).

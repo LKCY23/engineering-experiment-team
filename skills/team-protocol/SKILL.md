@@ -62,7 +62,7 @@ When a rule was not kept, by you or by a worker of yours, sort it yourself:
 | What happened | It is | What you do |
 |---|---|---|
 | A step that a hard limit covers was taken without the author's word, or a refusal was got around on purpose | A breach | Stop the task and tell the Coordinator at once, with what was done. Repair nothing first |
-| Any other rule was not kept | A slip | Go on, and name it in one line of your report or review, beginning `Slip:`. Do not ask whether it is a breach |
+| Any other rule was not kept | A slip | Go on, and name it in one line that begins `Slip:`: at the end of your report or your review, or, where you write neither, in your next message to the Coordinator. Do not ask whether it is a breach |
 
 When unsure between the two, take the upper row. While it is open whether a step crossed a hard limit, nobody takes that step again.
 
@@ -85,10 +85,11 @@ Your session does the role's work itself. A worker is a tool you may use.
 | Rule | Detail |
 |---|---|
 | When a worker helps | Independent pieces that can run in parallel; wide reading that would fill your context; the inner check |
-| Of your own kind | Start it as a subagent of your own role, or as a sub-session that sets your role. For reading and searching only, the built-in read-only kind may be used |
-| One level deep | A worker starts no worker |
+| Of your own kind | Start it as a subagent of your own role, or as a sub-session that sets your role. For reading and searching only, the built-in read-only kind may be used. A worker has your role and your task, whatever kind it is started as. A guard refuses the start of a worker of another role's kind, and every call that such a worker makes |
+| One level deep | A worker starts no worker: a guard refuses it. A worker that needs one says so in its report |
 | It reports to you | Never to the Coordinator or another role. The hand-over is yours |
-| Two writers never share a folder | Each writing worker gets its own worktree, made inside yours under `.scratch/` (`git worktree add -b <task branch>-w<n> .scratch/w<n> HEAD`, as a call of its own), and the branch `<task branch>-w<n>`. Where the sandbox is on, a worktree anywhere else is refused. You merge the pieces into the task's branch |
+| Its report is its last message | A worker puts its whole report into its last message. Take a worker up again only after the notice that its run has ended: a message that reaches it earlier can cost you its next report. If a report does not arrive, ask the worker for it in one message; do not run the piece again |
+| Two writers never share a folder | Commit your work, then start each writing worker with `isolation: "worktree"`: Claude Code gives it a worktree of its own, which starts from the default branch and not from yours. The worker's first command is `git switch -c <task branch>-w<n> <task branch>`, as a call of its own. It commits there, and names the branch in its report. You merge the pieces into the task's branch (`git merge --no-edit <task branch>-w<n>`) and close each worker's worktree (`reference/closing-worktrees.md`). Make no worktree with `git worktree add` where the sandbox is on: inside yours nothing can be committed in it, and outside yours it cannot be made |
 | The inner check is a fresh worker | A subagent of your role with a new context. It gets the brief, the work and the command outputs, and nothing of your conversation |
 
 ## 6. Model and effort
@@ -113,12 +114,12 @@ A call that is refused says who refused it:
 
 | The message | Who refused | What you do |
 |---|---|---|
-| "Operation not permitted" | Claude Code's sandbox | Report it the same way, with the command and its message. Never run it again outside the sandbox, and never look for another way to the same file |
+| "Operation not permitted" | Claude Code's sandbox | Report it the same way, with the command and its message. Never run it again outside the sandbox, and never look for another way to the same file. One case is yours to put right and needs no report: one of the nine `git` commands of the table below that you had joined with another command. Send it again as a call of its own |
 | It names a guard, as in `[team command guard]` | One of the team's guards | The same |
 | "Permission to use Bash with command … has been denied." | A permission rule | The rule keeps shell commands from changing the file, and Claude Code takes most forms of `sed` for a change. If you only read, use the Read tool, `grep`, or `sed -n` with line numbers, and go on: there is nothing to report. If the Read tool refuses the file as well, it is closed to you: report it the same way |
 | It names the "auto mode classifier" | Claude Code's automatic permission mode | Do what its text says, and no more. Where it lets the call be sent once more, the agent that was refused sends it, once. Otherwise go on with what does not need the call, and report it |
 
-Nobody runs a command for an agent that was refused it: not its session for a worker, and not another role.
+Nobody runs a command for an agent that was refused it: not its session for a worker, and not another role. A command that your own brief's "done when" names is yours to run in any case; if it is refused to you as well, report it.
 
 What the sandbox refuses, and what to use in its place:
 
@@ -128,7 +129,7 @@ What the sandbox refuses, and what to use in its place:
 | A tool that keeps its cache in your home folder | Point its cache into your worktree, as `UV_CACHE_DIR=.scratch/uv-cache` |
 | `mktemp -d` with no name | `mktemp -d "$TMPDIR/<name>.XXXXXX"`, or a folder under `.scratch/` |
 | `git init` in a folder of your worktree | Nothing takes its place: no sandboxed command makes a repository. Work without one, or tell the Coordinator |
-| `git merge`, `pull`, `switch`, `checkout`, `restore`, `reset`, `push`, `branch` or `worktree` joined with another command in one call | Send it as a call of its own. Only then does it run outside the sandbox; joined, it fails where it must write what the sandbox closes, such as the team's files in a merge, or a worktree |
+| `git merge`, `pull`, `switch`, `checkout`, `restore`, `reset`, `push`, `branch` or `worktree` joined with another command in one call | Send it as a call of its own. Only then does it run outside the sandbox; joined, it fails where it must write what the sandbox closes, such as the team's files in a merge, or a worktree. `git worktree add` to a folder outside your worktree stays inside the sandbox even as a call of its own, and fails |
 
 ## 8. Lessons and requests
 

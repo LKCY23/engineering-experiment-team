@@ -665,3 +665,38 @@ def test_no_command_is_run_again_outside_the_sandbox_unless_the_map_allows_it(pr
     assert allowed(bash(project, command, tool_input={"command": command, "dangerouslyDisableSandbox": True}))
     project.set_map(sandbox=dict(project.map()["sandbox"], mode="off", retry=False))
     assert allowed(bash(project, command, tool_input={"command": command, "dangerouslyDisableSandbox": True}))
+
+
+# --- a worker has the role of its session, whatever kind it was started as ---
+
+def test_a_worker_of_the_coordinator_s_kind_in_another_role_s_session_merges_nothing(project):
+    """Issue 62: until 0.6.0 the guards took a worker's role from its kind, which its caller names."""
+    merge_setup(project, ["src/model.py"])
+    as_role(project, "developer", "S1-T3", session="session-D")
+    worker = {"agent_id": "agent-1", "agent_type": "coordinator"}
+    said = "a worker of the kind `coordinator` in the session of the developer"
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-D", **worker), said)
+    assert refused(bash(project, ACCEPT, session="session-D", **worker), said)
+    assert refused(bash(project, "git status", session="session-D", **worker), said), "it runs no command at all"
+    assert project.gh_calls() == []
+
+
+def test_a_worker_of_a_role_s_kind_gains_nothing_in_a_session_with_no_role(project):
+    merge_setup(project, ["src/model.py"])
+    worker = {"agent_id": "agent-1", "agent_type": "coordinator"}
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-X", **worker),
+                   "a session that has set no role")
+
+
+def test_the_kind_of_a_session_itself_gives_it_no_role(project):
+    """`claude --agent coordinator` names a kind for the session; the role is still set with `role.py set`."""
+    merge_setup(project, ["src/model.py"])
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-X", agent_type="coordinator"),
+                   "No role merges a pull request")
+
+
+def test_a_worker_of_its_session_s_kind_and_a_built_in_one_act_as_the_session(project):
+    merge_setup(project, ["src/model.py"])
+    for kind in ("coordinator", "general-purpose", "Explore"):
+        assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C",
+                            agent_id="agent-1", agent_type=kind))
