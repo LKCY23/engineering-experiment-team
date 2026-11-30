@@ -2,6 +2,21 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.9.0, 1 Dec 2026
+
+The status tool (D-49 to D-51, decided by the author). The release holds 0.8.1 as well (D-52).
+
+- A new tool shows the author, on one page, what waits for them, how far each project's plan is, and what each role's session does right now: working, waiting for the author, idle or ended. It reads the board, the task folders, the role markers, the worker records and GitHub's pull requests, and changes nothing (`docs/status.md`).
+- A new hook, the status recorder, writes down what a session does: one line per event and the session's newest last message, in the project's git folder. It is off until the author turns the tool on for the project, it keeps no text of a prompt, and it never refuses or delays anything.
+- The server and the page are an app in the team's repository, `status/`, run from there with `python -m status.server` and deployed nowhere. One page serves several projects. The page is written in TypeScript with React and shadcn/ui and needs Node and pnpm to build; a project that takes the team needs neither.
+- The server answers as far as one of three levels says: this computer only, the local network too, or the author's own devices over a private network too. The local network is the default, and no level answers the open internet. Beyond this computer the page needs the secret in its address.
+- The page switches between English and Chinese, on the computer and on the phone. What the team wrote is shown as it was written.
+- The repository's CI builds the page.
+
+At this update the settings gain ten hook entries, all for the recorder. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set. A session that is already running sends nothing to the recorder.
+
+Not built yet: open change requests in the inbox. Not tried: the private network, which needs Tailscale on the computer and the phone; a project with a whole team at work; two sessions that write the events file at the same moment.
+
 ## 0.8.1, 1 Dec 2026
 
 Fixes from the trial of 0.8.0 (issues 78 to 82; D-47 and D-48, decided by the author). No new ability.
@@ -31,7 +46,9 @@ Texts (issue 82):
 
 At this update a project gains the workflow `.github/workflows/team-ci-default.yml`, and the settings close that path for writing beside the first workflow's. One step is new, beside those of every update (the main folder is brought up to date and fresh sessions are started): every open task branch takes in the new default branch before its next push, with `git fetch origin` and then `git merge origin/<default branch>`. A branch that was cut before the update still holds the older `team-ci.yml`, and GitHub runs a push with the workflow that the pushed branch holds: until the branch has the new one, a push there can still report `tests` and `team-check` as passed from jobs that did not run. The deployment document says this as a rule of every update (Section 8).
 
-Not tried on GitHub yet, and to be tried in the fixture before the release: that a push to a task's branch leaves no check named `tests` or `team-check`, and that a new pull request is held until its own run reports.
+Tried on GitHub on 1 Dec 2026, in a throwaway repository with the two workflow files: a push to a task's branch leaves no check named `tests` or `team-check`; a new pull request, and one with a second push, is held until its own run reports; auto-merge switched on at once waits for it.
+
+0.8.1 has no tag of its own: it is released with 0.9.0 (D-52).
 
 ## 0.8.0, 30 Nov 2026
 

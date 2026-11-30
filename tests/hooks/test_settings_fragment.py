@@ -31,7 +31,7 @@ def test_every_hook_is_a_script_that_the_team_deploys():
         assert match, command
         used.add(match.group(1))
     assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
-                                "lessons.py"}
+                                "lessons.py", "status_recorder.py"}
 
 
 def test_each_guard_sees_the_tools_it_must_judge():

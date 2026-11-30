@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 1.9, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.8: the life of a worker, from its start to its close, and the scheduling rule that work runs in parallel only where it is necessary (Section 5.7; `docs/decision-log.md`, D-42 and D-43); Claude Code's agent teams are turned off in a project (Sections 4.1 and 4.2; D-44), and Section 4.2 points to the analysis of coordination (`docs/coordination.md`, D-45). Changes in 1.8: a worker has the role of its session, and the worker guard refuses the start of a worker of another role's kind or by a worker (Sections 4.1, 4.3, 5.7 and 11.4; `docs/decision-log.md`, D-37); a writing worker works in the worktree that Claude Code makes for it (Section 5.7, D-38); the trial tried the items of Section 13 (D-40). Changes in 1.7: `check.py --accept-note` (Section 9.2, `docs/decision-log.md`, D-35). Changes in 1.6: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
+> **Version 1.10, 1 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.9: the status tool, which shows the author what waits for them, how far each project's plan is and what each role's session does now; its recorder is one more hook (Sections 4.3 and 10; `docs/status.md`, D-49). Changes in 1.9: the life of a worker, from its start to its close, and the scheduling rule that work runs in parallel only where it is necessary (Section 5.7; `docs/decision-log.md`, D-42 and D-43); Claude Code's agent teams are turned off in a project (Sections 4.1 and 4.2; D-44), and Section 4.2 points to the analysis of coordination (`docs/coordination.md`, D-45). Changes in 1.8: a worker has the role of its session, and the worker guard refuses the start of a worker of another role's kind or by a worker (Sections 4.1, 4.3, 5.7 and 11.4; `docs/decision-log.md`, D-37); a writing worker works in the worktree that Claude Code makes for it (Section 5.7, D-38); the trial tried the items of Section 13 (D-40). Changes in 1.7: `check.py --accept-note` (Section 9.2, `docs/decision-log.md`, D-35). Changes in 1.6: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
 > Nothing described here is built: the repository holds the design files and a README.
 > Section 12 lists the decisions, all taken on 28 Nov 2026.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -573,17 +573,18 @@ skills/
   team-worker-parallel/ SKILL.md
   team-review-*/   SKILL.md each, for code, runs, results, math and card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-                   lessons.py
+                   lessons.py  status_recorder.py
                    settings-fragment.json
 ci/                team-ci.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block
 tools/             deploy.py  check.py  role.py  teamlib.py
+status/            the status tool: server/ in Python and ui/, the page; run from here, deployed nowhere
 tests/             tests of the hooks, the tools and the deployment, with their fixtures
 migrations/        one note for each major release
 docs/              DESIGN.md and the seven part designs, each with its _ZH version
-                   decision-log.md  dependencies.md  coordination.md
+                   decision-log.md  dependencies.md  coordination.md  status.md
 .github/workflows/ the repository's own CI
 VERSION  CHANGELOG.md  README.md
 ```
@@ -647,6 +648,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `worker_guard.py` | PreToolUse, `Agent\|Task` | A session starts no worker of another role's kind, and a worker starts none. A writing worker is started only where the brief allows it, within the number it names, and from committed work | Section 5.7 |
 | `worker_life.py` | SubagentStart; SubagentStop; PreToolUse, `SubagentHandback` | Records a worker at its start, puts a writing worker's worktree on its branch, and gives the worker its rules. At its end it saves the last message and what git shows, and sends a worker with uncommitted work back once. In the desktop app a run ends with the worker's hand-back, so the hook acts before that call; from the command line, when the worker stops | Section 5.7 |
 | `lessons.py` | SessionStart (`resume`, `compact`); SubagentStart | Puts the role's lessons into the context | Learning design, Section 9 |
+| `status_recorder.py` | SessionStart; UserPromptSubmit; PostToolBatch; PermissionRequest; Notification; Stop; StopFailure; SubagentStart; SubagentStop; SessionEnd | Writes down what a session does, for the status tool: a line per event and the session's newest last message, in the project's git folder. It refuses nothing, and writes nothing where the author has not turned the tool on | `docs/status.md` |
 
 ### 11.5 The fixture experiment *(decided, decision 15)*
 

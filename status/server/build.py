@@ -1,0 +1,275 @@
+"""The status record of one project: its work state and what its sessions do, joined (docs/status.md, Sections 5 and 6).
+
+Everything here reads. The records stay the truth: the board, the task folders, the role markers and the worker
+records are read with the team's own library, GitHub is asked through `gh`, and the live state comes from the lines
+the status recorder wrote. Nothing reads this record to decide anything.
+"""
+from __future__ import annotations
+
+import calendar
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import teamlib  # noqa: E402
+
+from . import events as live  # noqa: E402
+
+VERSION = 1                       # the form of the record; the page refuses a form it does not know
+FOLDER = "team-status"
+ENDED_SHOWN_FOR = 24 * 3600       # an ended session is shown for a day
+HAPPENINGS = 60                   # lines of the activity list
+STEP = {"proposed": 0, "approved": 1, "in progress": 2, "changes requested": 2, "blocked": 2,
+        "handed over": 3, "in review": 3, "passed": 3, "merged": 4, "closed": 4, "dropped": 4}
+NO_GITHUB = {"code": "github", "text": "GitHub did not answer; pull requests and checks are missing"}
+# An open pull request may wait for the author, so every one is asked for, with its checks and its text. Of the others
+# only the number and the link are shown, for the tasks of the board.
+PR_OPEN = ("open", "number,title,headRefName,state,labels,statusCheckRollup,updatedAt,url,body")
+PR_ALL = ("all", "number,title,headRefName,state,labels,updatedAt,url")
+PR_LIMIT = "10000"                # `gh` needs a number: it stops at the last pull request, page by page
+_STAGE_HEADING = re.compile(r"^#{2,4}\s*Stage\s+(\d+)\s*[:.·—-]?\s*(.*?)\s*$", re.M)
+
+
+def status_folder(root):
+    return teamlib.common_dir(root) / FOLDER
+
+
+def iso(seconds):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds)) if seconds else None
+
+
+def newest(root, refs, path):
+    """The text of a file as the ref that changed it last has it, and that ref."""
+    best = (None, None, -1)
+    for ref in refs:
+        if not teamlib.git_ok(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}"):
+            continue
+        stamp = teamlib.git(root, "log", "-1", "--format=%ct", ref, "--", path, check=False)
+        text = teamlib.show(root, ref, path)
+        if text is not None and int(stamp or 0) > best[2]:
+            best = (text, ref, int(stamp or 0))
+    return best[0], best[1]
+
+
+def pull_requests(root, run=subprocess.run):
+    """Every pull request of the project as GitHub has it, by branch; None where GitHub did not answer."""
+    by_number = {}
+    for state, fields in (PR_ALL, PR_OPEN):  # the open ones last: they are the fuller answer
+        try:
+            done = run(["gh", "pr", "list", "--state", state, "--limit", PR_LIMIT, "--json", fields],
+                       cwd=str(root), capture_output=True, text=True, timeout=60)
+            found = json.loads(done.stdout) if done.returncode == 0 else None
+        except (OSError, ValueError, subprocess.SubprocessError):
+            found = None
+        if not isinstance(found, list):
+            return None
+        by_number.update({pull.get("number") or 0: pull for pull in found})
+    by_branch = {}
+    for _, pull in sorted(by_number.items()):
+        by_branch[pull.get("headRefName")] = pull  # the newest pull request of a branch
+    return by_branch
+
+
+def checks_of(pull):
+    states = [(check.get("conclusion") or check.get("state") or check.get("status") or "").upper()
+              for check in pull.get("statusCheckRollup") or []]
+    if not states:
+        return None
+    if any(state in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED") for state in states):
+        return "failing"
+    if any(state not in ("SUCCESS", "NEUTRAL", "SKIPPED") for state in states):
+        return "running"
+    return "passing"
+
+
+def stamp_of(text):
+    try:
+        return calendar.timegm(time.strptime(text, "%Y-%m-%dT%H:%M:%SZ"))
+    except (TypeError, ValueError):
+        return None
+
+
+def tasks_of(root, pmap, board, pulls):
+    found = []
+    for task_id, row in teamlib.board_tasks(board or "").items():
+        title = re.sub(r"^\W+", "", row.get("Task", "").replace(task_id, "", 1)).strip()
+        branch = row.get("Branch", "").strip("` —-") or None
+        state = row.get("State", "").strip().lower()
+        holder, round_number = None, None
+        if branch and STEP.get(state, 0) in (2, 3):
+            # The folder is what counts; the board repeats it. A session's own branch is ahead of the remote's.
+            for ref in (branch, pmap.remote + "/" + branch):
+                folder = teamlib.Task.at(root, pmap, task_id, ref)
+                if folder.exists():
+                    shown = folder.state()
+                    if state != "blocked":  # blocked is the Coordinator's word on the board, which no folder shows
+                        state = {"handed over": state if state == "in review" else "handed over"}.get(shown, shown)
+                    holder = "reviewer" if folder.holder() == "reviewer" else ("owner" if folder.holder() else None)
+                    round_number = max(folder.last_round(), 1)
+                    break
+        pull = (pulls or {}).get(branch) if branch else None
+        number = pull.get("number") if pull else (int(re.search(r"\d+", row.get("Pull request", "")).group())
+                                                  if re.search(r"\d+", row.get("Pull request", "")) else None)
+        pushed = stamp_of(pull.get("updatedAt")) if pull else None
+        if pushed is None and branch and STEP.get(state, 0) in (2, 3):
+            stamp = teamlib.git(root, "log", "-1", "--format=%ct", branch, check=False)
+            pushed = int(stamp) if stamp.isdigit() else None
+        found.append({
+            "id": task_id, "stage": int(row.get("Stage") or teamlib.task_stage(task_id) or 0), "title": title,
+            "kind": row.get("Kind", ""), "owner": row.get("Owner", ""), "state": state, "step": STEP.get(state, 0),
+            "holder": holder, "round": round_number, "branch": branch, "pr": number,
+            "pr_url": pull.get("url") if pull else None, "checks": checks_of(pull) if pull and STEP.get(state, 0) < 4 else None,
+            "pushed_at": iso(pushed), "blocked": state == "blocked", "dropped": state == "dropped",
+        })
+    return found
+
+
+def stages_of(plan, tasks):
+    """The stages of the plan, with whether each is closed, open or still ahead, read off the board."""
+    titles = {int(number): title for number, title in _STAGE_HEADING.findall(plan or "")}
+    numbers = sorted(set(titles) | {task["stage"] for task in tasks if task["stage"]})
+    found = []
+    for number in numbers:
+        own = [task for task in tasks if task["stage"] == number]
+        state = "ahead" if not own else "closed" if all(task["step"] == 4 for task in own) else "open"
+        found.append({"n": number, "title": titles.get(number, ""), "state": state})
+    return found
+
+
+def waiting_pulls(pulls):
+    """The pull requests that wait for the author: those CI marked `needs-author`."""
+    found = []
+    for pull in (pulls or {}).values():
+        labels = [label.get("name") for label in pull.get("labels") or []]
+        if pull.get("state") != "OPEN" or "needs-author" not in labels:
+            continue
+        occasion = re.search(r"^Occasion:\s*(.+)$", pull.get("body") or "", re.M)
+        approves = bool(occasion and re.search(r"task list|close of the stage", occasion.group(1)))
+        task = teamlib.task_of_branch(pull.get("headRefName") or "")
+        found.append({"id": "pr-%s" % pull.get("number"), "kind": "approve" if approves else "merge",
+                      "title": pull.get("title") or "", "where": (occasion.group(1).strip() if occasion else "Reserved path"),
+                      "occasion": occasion.group(1).strip() if occasion else None, "asks": None, "session": None,
+                      "at": pull.get("updatedAt"), "pr": pull.get("number"), "url": pull.get("url"), "task": task, "role": None})
+    return found
+
+
+def markers_of(root):
+    """The role markers of the project: which session is which role, on which task."""
+    found = []
+    folder = teamlib.marker_dir(root)
+    for path in folder.glob("*.json") if folder.is_dir() else []:
+        if path.name == "last.json":
+            continue
+        try:
+            marker = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(marker, dict) and marker.get("session") and marker.get("role") in teamlib.ROLES:
+            found.append(marker)
+    return found
+
+
+def writing_workers(root):
+    """The worker records of the project that have a worktree of their own and have not ended, by session."""
+    by_session = {}
+    folder = teamlib.worker_dir(root)
+    for path in folder.glob("*.json") if folder.is_dir() else []:
+        try:
+            worker = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(worker, dict) and worker.get("worktree") and not worker.get("ended"):
+            by_session.setdefault(worker.get("session"), []).append({"id": worker.get("agent"), "branch": worker.get("branch"), "writes": True})
+    return by_session
+
+
+def roles_of(root, sessions, now):
+    """One line per role that has a session: the role's newest session that is not long ended.
+
+    A session without a role marker is not the team's and is left out.
+    """
+    writing = writing_workers(root)
+    chosen = {}
+    for marker in markers_of(root):
+        session = sessions.get(marker["session"])
+        if session is None:
+            continue  # no sign of it since the tool was turned on
+        if session["state"] == "ended" and now - session["seen"] > ENDED_SHOWN_FOR:
+            continue
+        rank = (session["state"] != "ended", session["seen"])
+        if marker["role"] not in chosen or rank > chosen[marker["role"]][0]:
+            chosen[marker["role"]] = (rank, marker, session)
+    found = []
+    for role in teamlib.ROLES:
+        if role not in chosen:
+            continue
+        _, marker, session = chosen[role]
+        task = marker.get("task") if marker.get("task") != "records" else None
+        workers = writing.get(session["id"], [])
+        reading = [worker for worker in session["workers"].values() if worker["id"] not in {own["id"] for own in workers}]
+        found.append({
+            "role": role, "task": task, "session_id": session["id"],
+            "session": session["title"] or "%s · %s" % (role.capitalize(), task or "records"),
+            "state": session["state"], "since": iso(session["since"]), "seen": iso(session["seen"]),
+            "waiting_for": session["waiting_for"], "asks": session["asks"], "last": live.last_message(status_folder(root), session["id"]) or session["text"],
+            "said_at": iso(session["said_at"]),
+            "workers": workers + [{"id": worker["id"], "branch": None, "writes": False} for worker in reading],
+        })
+    return found
+
+
+def project_record(root, now=None, pulls=None, ask_github=True):
+    """The record of one project, made from its main folder. `pulls` may be given by a caller that keeps them."""
+    root = Path(root)
+    now = now or time.time()
+    problems = []
+    pmap = teamlib.ProjectMap.load(root)
+    if pulls is None and ask_github:
+        pulls = pull_requests(root)
+        if pulls is None:
+            problems.append(NO_GITHUB)
+    board, board_ref = newest(root, ("records", pmap.remote + "/records", pmap.default_ref(), pmap.default_branch), pmap.path("board"))
+    if board is None:
+        board = (root / pmap.path("board")).read_text(encoding="utf-8") if (root / pmap.path("board")).is_file() else ""
+    plan, _ = newest(root, (pmap.default_ref(), pmap.default_branch), pmap.path("plan"))
+    tasks = tasks_of(root, pmap, board, pulls)
+    stages = stages_of(plan, tasks)
+    open_stages = [stage["n"] for stage in stages if stage["state"] == "open"]
+    closed = [stage["n"] for stage in stages if stage["state"] == "closed"]
+
+    folder = status_folder(root)
+    lines = live.read_events(folder) if folder.is_dir() else []
+    sessions = live.sessions(lines, now)
+    roles = roles_of(root, sessions, now)
+    by_session = {role["session_id"]: role for role in roles}
+
+    waiting = waiting_pulls(pulls)
+    for role in roles:
+        if role["state"] == "waiting":
+            asked = role["waiting_for"] or "Your answer"
+            waiting.append({"id": "session-" + role["session_id"], "kind": "answer",
+                            "title": "The %s asks for %s" % (role["role"], asked[0].lower() + asked[1:]),
+                            "where": "Session “%s”" % role["session"], "occasion": None, "asks": role["asks"], "session": role["session"], "at": role["since"], "pr": None, "url": None,
+                            "task": role["task"], "role": role["role"]})
+    waiting.sort(key=lambda item: item["at"] or "", reverse=True)
+
+    happenings = []
+    for item in live.happenings(lines):
+        role = by_session.get(item["session"])
+        if role:
+            happenings.append({"at": iso(item["at"]), "role": role["role"], "task": role["task"], "kind": item["kind"], "text": item["text"],
+                               "code": item["code"], "detail": item["detail"]})
+        if len(happenings) >= HAPPENINGS:
+            break
+
+    return {
+        "v": VERSION, "label": pmap.data.get("project_label") or root.name, "root": str(root), "team": teamlib.team_version(root),
+        "made_at": iso(now), "turned_on": folder.is_dir(), "board_from": board_ref,
+        "stage": (open_stages[0] if open_stages else (closed[-1] if closed else (stages[0]["n"] if stages else 0))),
+        "stages": stages, "waiting": waiting, "roles": roles, "tasks": tasks, "events": happenings,
+        "github": {"ok": pulls is not None, "asked": ask_github}, "problems": problems,
+    }

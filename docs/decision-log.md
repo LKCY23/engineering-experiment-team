@@ -1074,3 +1074,87 @@ To try:     in the fixture, before the release: after a push to a task's branch 
             switched on at once waits. Not tried yet
 Evidence:   ci/team-ci.yml; ci/team-ci-default.yml; tests/ci/test_team_ci.py; docs/dependencies.md, entry 72
 ```
+
+```
+D-49 · 2026-12-01 · the status tool: one page for what waits for the author, the plan's progress and the live state of the roles · class 3 · decided by the author
+Trigger:    the author: "we have team orchestration now, but we don't have a easy way to let human supervisor
+            could take a charge of there work, and could see their work easily", and later "I want a new
+            tool, and combine the work state with live session, support both of them"
+Decision:   by the author, step by step, in the author's words: the phone reaches it over a "Private
+            network"; "keep the whole last message; off until start; part of team repo; only show the team
+            project and sessions, and I need the functionality to check different project and different
+            team; start from try"; the look of "Linear", the "Inbox first", a "Coded prototype"; and, on
+            the second prototype with the plan's stages and a board, "Yes, build from it". The tool reads
+            and changes nothing. What is deployed into a project is one hook, the status recorder, which
+            writes only where the author turned the tool on; the server and the page are an app in the
+            team's repository and run from there
+Changed:    from the maintainer's first proposals: a pinned issue on GitHub kept by CI, then one hand-written
+            page; the author asked for one tool with live state, for several projects, and for a design to
+            look at first. The first prototype was plain and had no view of the whole project; the second
+            was built with the real parts and gained the stages and the board on the author's question
+Not taken:  the outside tools Beads, Backlog.md, Vibe Kanban and Task Master (D-45); a hosted service; a
+            database; any request that changes something; a `Depends on` column on the board, which the
+            page does not need
+Open:       the private network for the phone, and a trial in the fixture, are the next steps. The page has
+            no tests of its own beyond its build and one of its record; the server and the recorder have
+Evidence:   docs/status.md; docs/dependencies.md, entries 73 to 75; tests/status and
+            tests/hooks/test_status_recorder.py; the page seen on 1 Dec 2026 against the fixture and the
+            throwaway project, with one real session recorded
+```
+
+```
+D-50 · 2026-12-01 · the status server reaches as far as one of three levels says, and the local network is the default · class 3 · decided by the author
+Trigger:    the author, at the step of the phone: "I need a way to connect both within the LAN and over the
+            public internet", and then "we also need to support local connections; that is, three types:
+            local only, allow LAN, and allow public network; the default is to allow only local and LAN"
+Decision:   by the author: three levels of `serve`, named `local`, `lan` and `public`, with `lan` as the
+            default; and, on the maintainer's design, "Build all three". The level `public` reaches the
+            author's own devices through a private network made by Tailscale, and no level answers a
+            request over an address of the open internet. Beyond `local` the secret in the address cannot
+            be left out
+Changed:    from D-49, where the server listened on this computer only and a private-network app was to
+            carry its one port to the phone. With the levels the server itself judges each request by the
+            address it came from and the address it was sent to, and no command of Tailscale is needed
+Not taken:  Tailscale's own command for passing one port, with or without HTTPS: one more thing to set, and
+            the HTTPS form publishes the computer's name in a public log of certificates; a server of the
+            author's own with a public address as coordinator and relay; a way in from the open internet
+            that the secret alone would guard
+Open:       the default sends the secret and the page unencrypted over the local network, which the author
+            was told before deciding. No phone has opened the page yet, on either way
+Evidence:   docs/status.md, Section 7; docs/dependencies.md, entry 76; tests/status; `local` and `lan`
+            tried on 1 Dec 2026 on the author's computer from its own two addresses. Not tried: the level
+            `public`, since Tailscale is not installed there
+```
+
+```
+D-51 · 2026-12-01 · the status page switches between Chinese and English · class 3 · decided by the author
+Trigger:    the author: "both the computer and mobile versions also need to support switching between
+            Chinese and English"
+Decision:   by the author: the switch, on both. By the maintainer, within it: the page begins in the
+            browser's language and keeps the choice on each device; the page's own words are translated,
+            and what the team wrote is shown as it was written; the Chinese terms are those of the team's
+            own Chinese documents
+Not taken:  a library for translation, since a typed list of words is enough for two languages and the
+            compiler then finds a missing word; translating the sessions' messages, which would need a
+            model or a service
+Note:       this orders Chinese for the page. Documents stay English only unless the author orders a
+            copy (D-46)
+Evidence:   docs/status.md, Section 8; status/ui/src/words.ts and its tests; tests/status
+```
+
+```
+D-52 · 2026-12-01 · 0.8.1 and the status tool are one release, 0.9.0; the CI repair is tried before it · class 3 · decided by the author
+Trigger:    the author: "keep pushing, I need to deploy our agent team on IEEE TIA as fast as we can". The
+            two pull requests of 0.8.1 and the one of the status tool were ready at the same time
+Decision:   by the author: "Merge, one release 0.9.0"; the review of the status tool requested at once; the
+            CI repair of D-48 tried in a "Throwaway repository now", in place of the try in the fixture that
+            D-48 names. The level `public` of the status server (D-50) is released untried, on the author's
+            word: "no test for tailscale"
+Not taken:  a tag for 0.8.1 of its own; the try in the fixture after the release
+Done:       the try: docs/dependencies.md, entry 72. Each of its steps held. The repository is private and
+            holds nothing but the two workflow files and stubs; its deletion is the author's
+Evidence:   the try's record of times in docs/dependencies.md, entry 72. The release candidate was also
+            installed into a throwaway copy of the project it is for, whose folder has a space in its name:
+            one session there set its role, edited and committed; four ways of reading a sealed file and
+            two of writing a closed one were refused
+```

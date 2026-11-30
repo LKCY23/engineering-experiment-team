@@ -1,7 +1,7 @@
 # 部署
 
-> **版本 1.11，2026 年 11 月 30 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.10 的变化：部署的文件中增加了工作者生命周期钩子和技能 `team-worker-parallel`，`status` 会注明未被 git 忽略的 `.scratch/` 或 `.claude/worktrees/`（第 2、6、7 节，D-42）；设置在项目中关闭 Claude Code 的代理团队（第 5、6、7、10 节，D-44）。1.10 中的变化：任何会话启动之前先把主文件夹更新到最新，`status` 报告有差异的主文件夹，有差异时不设定任何角色（第 7 至 9 节，D-32）。1.9 中的变化：项目之内的封存路径在主文件夹和其他工作树中同样关闭（第 6 节，D-31）。1.8 中的变化：打开沙箱时已经存在的工作树（第 8 节，D-29）。1.7 中的变化：采用 `docs/protection_ZH.md` 的沙箱：它的边界是会话自己的工作树，九条 `git` 命令在它之外运行，所有主机开放，任何命令都不在它之外重试；用例 15 至 18（D-24、D-26）。1.6 中的变化：写入守卫拒绝任何会话改动设置，与项目映射一样（D-24）。1.5 中的变化：沙箱拒绝写入 Claude Code 自己的文件夹，所以维护者从沙箱之外把每次更新带进打开着的工作树（D-20）。1.4 中的变化：不论 `write` 怎样写，沙箱都拒绝的东西，即 `.git/config` 和工作树的文件夹，以及用例 27（D-18）。1.3 中的变化：第一次部署由项目之外的会话进行；对从未提交过的部署，`update` 和 `remove` 不因其未提交的文件而被拒绝；用例 20 至 26 测试真正安装出来的项目（`docs/decision-log.md`，D-16）。1.2 中的变化：脚本还根据项目映射写出 Claude Code 的沙箱和拒绝规则，项目映射为此增加了字段 `sandbox`（`docs/decision-log.md`，D-15）；锁文件记录脚本在设置中不得不新建的东西，`status` 不因映射中的缺口改变退出代码（D-11）。1.1 中的变化：`tools/teamlib.py`、Python 3.12，以及字段 `decision_log_form`（D-1、D-2 和 D-4）。
+> **版本 1.12，2026 年 12 月 1 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.11 的变化：部署的钩子中增加了状态记录器，设置中有它的条目（第 2 和 6 节；`docs/status.md`，D-49）。1.11 中的变化：部署的文件中增加了工作者生命周期钩子和技能 `team-worker-parallel`，`status` 会注明未被 git 忽略的 `.scratch/` 或 `.claude/worktrees/`（第 2、6、7 节，D-42）；设置在项目中关闭 Claude Code 的代理团队（第 5、6、7、10 节，D-44）。1.10 中的变化：任何会话启动之前先把主文件夹更新到最新，`status` 报告有差异的主文件夹，有差异时不设定任何角色（第 7 至 9 节，D-32）。1.9 中的变化：项目之内的封存路径在主文件夹和其他工作树中同样关闭（第 6 节，D-31）。1.8 中的变化：打开沙箱时已经存在的工作树（第 8 节，D-29）。1.7 中的变化：采用 `docs/protection_ZH.md` 的沙箱：它的边界是会话自己的工作树，九条 `git` 命令在它之外运行，所有主机开放，任何命令都不在它之外重试；用例 15 至 18（D-24、D-26）。1.6 中的变化：写入守卫拒绝任何会话改动设置，与项目映射一样（D-24）。1.5 中的变化：沙箱拒绝写入 Claude Code 自己的文件夹，所以维护者从沙箱之外把每次更新带进打开着的工作树（D-20）。1.4 中的变化：不论 `write` 怎样写，沙箱都拒绝的东西，即 `.git/config` 和工作树的文件夹，以及用例 27（D-18）。1.3 中的变化：第一次部署由项目之外的会话进行；对从未提交过的部署，`update` 和 `remove` 不因其未提交的文件而被拒绝；用例 20 至 26 测试真正安装出来的项目（`docs/decision-log.md`，D-16）。1.2 中的变化：脚本还根据项目映射写出 Claude Code 的沙箱和拒绝规则，项目映射为此增加了字段 `sandbox`（`docs/decision-log.md`，D-15）；锁文件记录脚本在设置中不得不新建的东西，`status` 不因映射中的缺口改变退出代码（D-11）。1.1 中的变化：`tools/teamlib.py`、Python 3.12，以及字段 `decision_log_form`（D-1、D-2 和 D-4）。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。这里的内容尚未构建。
 > 第 11 节列出各项决定。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -21,7 +21,7 @@ skills/        team-protocol/  team-coordinate/  team-worker-parallel/
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-               lessons.py
+               lessons.py  status_recorder.py
                settings-fragment.json
 ci/            team-ci.yml, team-ci-default.yml
 tools/         deploy.py  check.py  role.py  teamlib.py
@@ -179,7 +179,7 @@ VERSION        CHANGELOG.md
 
 ## 6. 共享文件
 
-**`.claude/settings.json`。** 片段中有钩子条目、权限规则、一项设置 `autoMemoryEnabled: false`（学习设计，第 9 节），以及 `env` 之下的一个变量：`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` 设为 `"0"`。这个变量在项目中关闭 Claude Code 的实验性代理团队：代理团队开启时，终端会话按名字启动的工作者会成为队友而不是子代理，也得不到其角色文件预加载的技能（`docs/dependencies.md`，第 70 和 71 条；D-44）。脚本把这个变量加在项目自己的变量之中，不触碰其他任何变量。脚本添加其中尚不存在的每一条，并在锁文件中列出它添加了什么。更新或移除时，它只取出锁文件中列出的那些条目，别的一概不动。它绝不调整文件的顺序。如果该文件不是合法的 JSON，脚本就停下，不作任何改动。如果项目设置中已经给 `autoMemoryEnabled` 或那个变量设了另一个值，脚本同样停下，并指出它，由作者决定。
+**`.claude/settings.json`。** 片段中有钩子条目、权限规则、一项设置 `autoMemoryEnabled: false`（学习设计，第 9 节），以及 `env` 之下的一个变量：`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` 设为 `"0"`。这个变量在项目中关闭 Claude Code 的实验性代理团队：代理团队开启时，终端会话按名字启动的工作者会成为队友而不是子代理，也得不到其角色文件预加载的技能（`docs/dependencies.md`，第 70 和 71 条；D-44）。脚本把这个变量加在项目自己的变量之中，不触碰其他任何变量。其中十个钩子条目运行状态记录器：它为状态工具记下会话在做什么，而在作者没有开启该工具的项目中什么也不写（`docs/status.md`）。脚本添加其中尚不存在的每一条，并在锁文件中列出它添加了什么。更新或移除时，它只取出锁文件中列出的那些条目，别的一概不动。它绝不调整文件的顺序。如果该文件不是合法的 JSON，脚本就停下，不作任何改动。如果项目设置中已经给 `autoMemoryEnabled` 或那个变量设了另一个值，脚本同样停下，并指出它，由作者决定。
 
 **沙箱和拒绝规则，在同一个文件里。** 钩子在命令运行之前读取命令的文本，而一条命令可以不提文件名就接触到文件。因此，当映射的 `sandbox.mode` 为 `on`（默认）时，脚本还按 `docs/protection_ZH.md` 的设计写出两样由 Claude Code 自己强制执行的东西（D-24）。一是设置 `sandbox`，它的边界是会话自己的工作树：shell 命令只能写入那里、仓库的 git 存储、临时文件夹、`write` 之下的文件夹，以及主文件夹中实验员保存原始输出的运行文件夹；不论命令文本如何，它都读不到 `sealed` 之下的路径：项目之内的路径，在会话自己的工作树（`./` 所指的地方）中关闭，并以完整路径在主文件夹（被 git 忽略的文件就放在那里）和 `.claude/worktrees` 之下的其他工作树中关闭；它可以访问 `domains` 之下的主机，默认是所有主机；被拒绝的命令不会在沙箱之外重新运行，除非 `retry` 为 `true`。团队的工具、映射、锁文件和 CI 工作流按名称不可写入；角色文件、技能、钩子和设置由 Claude Code 的沙箱自己关闭（`docs/dependencies.md` 第 45 条）。九条 `git` 命令在沙箱之外运行，因为每一条都必须写入沙箱关闭的东西：`merge`、`pull`、`switch`、`checkout`、`restore`、`reset`、`push`、`branch` 和 `worktree`，以及 `outside` 之下的命令；命令守卫拒绝 `pull` 和 `push` 的能启动程序的选项，也拒绝在这九条命令前面设置的任何变量。所以会话自己合并团队的更新、给分支设置上游，并在自己的工作树之内创建工作者的工作树。二是一组拒绝规则，它们针对 Claude 自己的文件工具守住封存路径和团队的每个文件，因为这些工具在沙箱之外运行；项目之外的封存文件夹用完整路径指明。两者都由映射生成，记录在锁文件中，映射变化时由 `update` 重新写出；`status` 会报告它们不再匹配、较旧的映射缺少的 `sandbox` 字段，以及项目之内没有被 git 忽略的封存路径。如果项目的设置里已经有它自己的 `sandbox` 设置，脚本就停下并指出它。沙箱管不到的：钩子本身、已经进入 git 历史的文件，以及在没有沙箱的系统上的会话。因此，在作者开放之前，留出数据既不放进文件夹，也不放进 git（第 9 节）。`mode` 设为 `off` 时，不写出沙箱，也不写出拒绝规则，shell 命令除钩子之外没有任何边界。
 
@@ -198,14 +198,38 @@ VERSION        CHANGELOG.md
       {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py"}]}
     ],
     "SessionStart": [
-      {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
+      {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]},
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py"}]}
     ],
     "SubagentStart": [
       {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]},
-      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py"}]}
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py"}]},
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py", "async": true}]}
     ],
     "SubagentStop": [
-      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py"}]}
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py"}]},
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py", "async": true}]}
+    ],
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py", "async": true}]}
+    ],
+    "PostToolBatch": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py", "async": true}]}
+    ],
+    "PermissionRequest": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py", "async": true}]}
+    ],
+    "Notification": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py", "async": true}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py", "async": true}]}
+    ],
+    "StopFailure": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py", "async": true}]}
+    ],
+    "SessionEnd": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py", "async": true}]}
     ]
   }
 }

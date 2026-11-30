@@ -41,3 +41,22 @@ jobs:
         run: uv sync --locked
       - name: ${{ matrix.name }}
         run: uv run pytest ${{ matrix.select }}
+
+  status-page:
+    name: status page
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: status/ui/pnpm-lock.yaml
+      - name: Install the page's packages
+        run: pnpm --dir status/ui install --frozen-lockfile
+      - name: Test and build the page
+        run: pnpm --dir status/ui test && pnpm --dir status/ui build
