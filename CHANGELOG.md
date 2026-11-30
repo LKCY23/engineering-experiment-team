@@ -4,7 +4,12 @@ Every change to the team's files has an entry here, newest first. A release turn
 
 ## 0.9.2, 1 Dec 2026
 
-x
+A session that was started elsewhere and then moved into a project of the team works (D-56). No new ability.
+
+- Fix: the team's hooks are taken from the project's main folder where the folder that the session started in does not hold them. Claude Code goes on naming the start folder to every hook, so such a session had every call refused. The settings name the main folder of this computer, as the sandbox settings do; `status` says when it is another one, and `update` writes it again.
+- For the author: `/team-deploy` stays out of the project's folder and out of the worktree it works in.
+
+At this update the team's 19 hook entries are written again. A project needs no step beside those of every update.
 
 ## 0.9.1, 1 Dec 2026
 

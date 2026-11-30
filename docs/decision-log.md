@@ -1209,3 +1209,25 @@ Not taken:  (1) reading the new paths from the lock of the pull request itself: 
 Effect:     the update from 0.8.0 stays as the fixture did it: the workflow first, in a reserved pull request
 Evidence:   tests/repo/test_version.py; tests/tools/test_teamlib.py; pull requests 46 and 47 of the fixture
 ```
+
+```
+D-56 · 2026-12-01 · a session that was moved into a project takes the team's hooks from the project's main folder · class 3 · decided by the author
+Trigger:    a session of the trial was moved by the app into the fixture, and every Bash and Read call was refused
+            from then on. The author: "Why exactly does this kind of problem occur, and is there any way to make
+            the migration compatible?"; on the maintainer's proposal: "Yes, build it"
+Decision:   by the author, as proposed. A hook's command takes the hook from the start folder, which
+            `CLAUDE_PROJECT_DIR` names, and only where it is not there from the main folder, whose path the
+            deployment writes into the command. Where neither holds it, the call is refused as before. The
+            author's command /team-deploy is told to stay out of the project
+Corrects:   docs/dependencies.md, entry 9, which said that the variable is set and not which folder it names. Every
+            try of the team had started its sessions in the project's folder or a worktree of it
+Not taken:  (1) finding the hooks from the folder a call is made in: a session chooses that folder, and could choose
+            one with hooks of its own. (2) the main folder always: a role in a worktree would no longer run the
+            hooks of its worktree, and in a clone on another computer every call would be refused. (3) telling
+            people to start a new session and changing nothing
+Limits:     docs/protection.md, Section 7. Not tried: a move in the desktop app with this release, and the sandbox
+            after one
+Evidence:   tests/deploy/test_deploy.py, the tests of a moved session; a real session in the state after a move, on
+            a copy of the experiment repository: without the change all its calls were refused, with it the
+            session set its role, edited and committed, and the guards refused what they refuse
+```

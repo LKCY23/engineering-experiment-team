@@ -2,7 +2,7 @@
 
 A team of Claude Code agents for planning, building, running and checking engineering experiments.
 
-**Status, 1 Dec 2026:** the design is accepted. Phases 1 to 3 of the [implementation plan](docs/implementation-plan.md) are built and have their tests: the team's text, the hooks and tools, and the deployment script. The releases are `v0.1.0` to `v0.9.1`: most of the later ones are corrections from the trial on a small fixture experiment (Phase 4), which is under way, and 0.2.0 builds the protection of [docs/protection.md](docs/protection.md). Not done yet: that trial, and the first deployment into a project (Phase 5). What only the trial can show is listed in [docs/dependencies.md](docs/dependencies.md) as "For the trial". The design is in [docs/DESIGN.md](docs/DESIGN.md); its parts are designed in full in their own documents:
+**Status, 1 Dec 2026:** the design is accepted. Phases 1 to 3 of the [implementation plan](docs/implementation-plan.md) are built and have their tests: the team's text, the hooks and tools, and the deployment script. The releases are `v0.1.0` to `v0.9.2`: most of the later ones are corrections from the trial on a small fixture experiment (Phase 4), which is under way, and 0.2.0 builds the protection of [docs/protection.md](docs/protection.md). Not done yet: that trial, and the first deployment into a project (Phase 5). What only the trial can show is listed in [docs/dependencies.md](docs/dependencies.md) as "For the trial". The design is in [docs/DESIGN.md](docs/DESIGN.md); its parts are designed in full in their own documents:
 
 | Document | Status |
 |---|---|
