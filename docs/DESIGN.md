@@ -625,7 +625,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `check.py --task <id>` | The eight checks of a task | Task workflow, Section 14 |
 | `check.py --task <id> --pr-body` | Writes the body of the task's pull request | Task workflow, Section 6 |
 | `check.py --ci` | The team-check job of CI | Task workflow, Section 13.3 |
-| `check.py --workers` | Lists the workers that sessions of a worktree started, what each left, and the commands to merge and close it | Section 5.7 |
+| `check.py --workers` | Lists the workers that sessions of a worktree started, what each left, and the commands to merge and close it, or to close an attempt that was given up. With a worker's id: prints the report that the team kept of that worker | Section 5.7 |
 | `check.py --leave` | The leave check before a worktree is closed | Task workflow, Section 12.6 |
 | `check.py --launch <task id>` | Finds the pinned commit, and confirms that it matches the pre-launch review | Task workflow, Section 10 |
 | `check.py --records` | Says whether the branch `records` starts again from the default branch, and prints the commands | Task workflow, Section 8 |

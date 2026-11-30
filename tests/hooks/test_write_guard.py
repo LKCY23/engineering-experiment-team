@@ -208,7 +208,8 @@ def test_the_coordinator_writes_no_file_of_the_owner_or_the_reviewer_in_a_task_f
     """A review counts only from the Reviewer's session; until 0.7.0 the Coordinator could write one."""
     as_role(task, "coordinator", "records", session="session-C")
     assert refused(edit(task, "team/tasks/S1-T3/" + name, tool="Write", session_id="session-C"),
-                   "none of the files that the owner or the Reviewer writes")
+                   "none of the files that the owner or the Reviewer writes",
+                   "brought to `records` as its branch has them, with `git checkout origin/<the task's branch>")
 
 
 # --- who the caller is ---

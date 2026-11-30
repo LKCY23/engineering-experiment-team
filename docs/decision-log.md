@@ -1019,3 +1019,33 @@ Decision:   by the author: "Keep as it is". The ten Chinese versions that exist 
 Not taken:  to freeze the ten copies, each marked with the version it follows; to remove them
 Done:       the Chinese copy of docs/coordination.md is removed, and that document is listed as English only
 ```
+
+```
+D-47 · 2026-12-01 · 0.8.1: how the faults of the trial of 0.8.0 are repaired · class 3 · decided by the author: "Yes, as recommended"
+Trigger:    the session that drives the trial tested 0.8.0 and filed issues 78 to 82. The author had them analysed
+            first, with a repair proposed for each and nothing changed, and then answered the question "Do you
+            accept the recommended repair for each issue?" with "Yes, as recommended", and "Build here"
+Decision:   by the author, on the maintainer's proposals. (1) Issue 79: `role.py` finds the record of its own
+            session by the worktree, the role and the task; the record that all sessions shared is gone.
+            (2) Issue 80: a worker makes no branch with `git switch` or `git checkout` either, and the rule
+            on a worker's branches and worktrees holds with the sandbox on or off. (3) Issue 81: the check
+            tool prints a kept report, and a worker is refused that command. (4) Issue 82, point 2: a build
+            that rule E1 raised runs in a writing worker that a new brief allows, with `workers: 1`.
+            (5) Issue 82, point 11: a role deletes the attempt of its own worker that it has given up, with
+            `git branch -D`, and names it in its report. (6) Issue 82, point 1: the worker guard reads the
+            author's decision above the limit in the log as the default branch or `records` has it.
+            (7) Issue 78 is repaired apart, in a pull request of its own, and tried in the fixture first
+Not taken:  (1) reading the session's id from the variable `CLAUDE_CODE_SESSION_ID`: seen in a session of the
+            desktop app, and not known to be set from the command line or to equal the id the hooks receive.
+            (3) keeping the reports outside the markers' folder: any worker could then read them. (4) a rule
+            of its own in the worker guard, which allows one writing worker once a task has two reviews with
+            "changes requested": a new rule in a guard, for a release of fixes. (5) the author's word for
+            every attempt that is given up: the task workflow already had the role delete it. (6) a records
+            pull request for the entry, and a merge of the default branch by the owner, before the workers
+            start: two more merges under the tasks in work, and a branch that vouches for itself
+Found:      at the build, by the test of point 4 of issue 82: the check tool failed the records of a dropped
+            task that reach `records` in one commit, because the inner check and the report then have the
+            same commit. It passes them where the folder holds the note of a dropped task
+Evidence:   issues 78 to 82; tests/hooks/test_role_set.py, test_command_guard.py, test_worker_life.py and
+            test_write_guard.py; tests/tools/test_check_task.py; tests/skills/test_one_rule_in_two_places.py
+```

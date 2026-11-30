@@ -244,7 +244,7 @@ def test_a_worker_in_its_session_s_folder_is_told_that_it_changes_nothing(projec
     tree = working(project)
     rules = json.loads(life(project, "SubagentStart", tree).stdout)["hookSpecificOutput"]["additionalContext"]
     assert "You change no file of the project there, only what lies under `.scratch/`" in rules
-    assert "git switch" not in rules and "branch" not in rules
+    assert "git switch -c" not in rules and "on the branch" not in rules and "Commit" not in rules
     assert teamlib.read_worker(tree, "a1")["worktree"] is None
 
 

@@ -318,7 +318,9 @@ def protocol_problems(project, task_id):
             continue
         inner_commit = commit_that_added(project, folder + inner_name)
         report_commit = commit_that_added(project, folder + report_name)
-        if inner_commit and report_commit and not comes_before(project, inner_commit, report_commit):
+        # The records of a dropped task reach `records` in one commit, copied from the task's branch with the note.
+        together = inner_commit == report_commit and "dropped.md" in this.files
+        if inner_commit and report_commit and not together and not comes_before(project, inner_commit, report_commit):
             found.append((1, "%s: inner-%d.md was not committed before report-%d.md" % (task_id, number, number)))
         _, report_body = this.record(report_name)
         parts = teamlib.labelled(report_body)

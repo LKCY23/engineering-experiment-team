@@ -11,7 +11,7 @@
 | 5 | Owner | Opens the branch, the task folder and a draft pull request; does the work; runs the inner check; writes the report; hands over | handed over |
 | 6 | You | Send the review request to the Reviewer's session: the task id, the branch and the kind of work | in review |
 | 7 | Reviewer | Does the outer check, commits the review, and tells you the verdict | changes requested, or passed |
-| 8 | You, on "changes requested" | Pass the verdict to the owner. The round number rises. There are at most three rounds | in progress |
+| 8 | You, on "changes requested" | Pass the verdict to the owner. The round number rises. There are at most three rounds. On the second "changes requested" of a task, rule E1 raises the owner's build, which then runs in a writing worker: unless the brief already names a number under `workers`, send `brief-2.md` with `workers: 1` and a line `Parallel` that names the rule, together with the verdict | in progress |
 | 9 | You, on "pass" | Merging, as in Section 2 | passed |
 | 10 | GitHub, or the author | Merges | merged |
 | 11 | You | Confirm the merge. Start the closing of the task's worktrees. Complete the board and the logs | closed |
@@ -37,7 +37,7 @@ You never merge a reserved pull request, never remove the label `needs-author`, 
 | A dispute the Reviewer does not withdraw | Both positions are on file. You decide; a dispute about what the contract means goes to whoever wrote that part |
 | The list "not checked" of a review is not empty | Accept it in writing, with a log entry, or send the task back |
 | Blocked after three rounds | The pull request stays an open draft. Diagnose the cause as in Section 4, then send a changed brief or drop the task |
-| Dropped | Close the pull request without a merge. Copy the task folder to the branch `records` with a note, `dropped.md`, and log why |
+| Dropped | Close the pull request without a merge, and log why. Bring the task folder to the branch `records` as the task's branch has it: after `git fetch origin`, run `git checkout origin/<the task's branch> -- <tasks>/<id>` in your worktree, as a call of its own. You write none of those files yourself: a guard refuses it, since a report counts only from its owner and a review only from the Reviewer. Then write the note `dropped.md` in that folder, and commit both |
 | A defect found after a pass | Log it. Open a new task that names the old one; the old folder is not edited. The Reviewer's outer check for that kind of work is raised by one step for the rest of the stage. Ask the roles concerned for a lesson |
 
 ## 4. When work is blocked

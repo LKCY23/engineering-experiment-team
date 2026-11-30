@@ -24,7 +24,7 @@ The folder holds the records of the task, in the order they are written:
 | File | Written by | When |
 |---|---|---|
 | `brief.md` | The owner, word for word as the Coordinator sent it | First commit of the branch. Never rewritten |
-| `inner-<n>.md` | The owner's fresh worker | Before each hand-over |
+| `inner-<n>.md` | The owner, as its fresh worker reported it | Before each hand-over |
 | `report-<n>.md` | The owner | At each hand-over |
 | `review-<n>.md` | The Reviewer | After each outer check |
 
@@ -267,16 +267,16 @@ Two tests decide "ready":
 | 2 | **Look inside.** See what the worktree holds that is not yet saved | The role whose worktree it is; the Coordinator for a leftover | The leave check of Section 12.6 |
 | 3 | **Save or discard.** Sort every leftover. What belongs to the four groups of Section 12.4 is committed and pushed, or copied to its place. The rest is disposable | The same | A worker's attempt that its role has given up is deleted by the role, which says so in its next report. A task's own commits are never lost: its pull request keeps them after the branch is deleted |
 | 4 | **Remove the worktree.** | For a subagent's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force, and as a call of its own where the sandbox is on. git refuses while anything is unsaved, which leads back to step 2. A role removes only its workers' worktrees: those that `check.py --workers` lists from the team's records. A worktree that Claude Code still holds locked is left and named to the Coordinator. The environment, the caches and the scratch folder go with the worktree |
-| 5 | **Delete the branch.** | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. A worker leaves two branches: `<task branch>-w<n>`, and the one Claude Code made with its worktree, `worktree-agent-<id>`. For a task merged by squash, git cannot see the merge, so the branch is deleted with `-D` only after the pull request's state is confirmed as "merged". The remote branch is deleted by the hosting service at the merge |
+| 5 | **Delete the branch.** | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. A worker leaves two branches: `<task branch>-w<n>`, and the one Claude Code made with its worktree, `worktree-agent-<id>`. For a task merged by squash, git cannot see the merge, so the branch is deleted with `-D` only after the pull request's state is confirmed as "merged". The one other case for `-D` is the branch of a worker's attempt that its role has given up. The remote branch is deleted by the hosting service at the merge |
 | 6 | **Confirm.** | The Coordinator | `git worktree prune`, then `git worktree list` shows only worktrees in use |
 
 Three limits hold throughout:
 
 | Limit | Detail |
 |---|---|
-| No force | A worktree or branch that will not go without force still holds something. It is reported, not forced |
+| No force | A worktree or branch that will not go without force still holds something. It is reported, not forced. A worktree is never removed with force, and a branch is deleted with `-D` only in the two cases of step 5 |
 | Own workers only | A role closes the worktrees of its own workers. Every other worktree goes through the Coordinator, and a session's worktree through the author |
-| Orphan commits need the author | Commits that are merged nowhere and belong to no pull request, as in a leftover worktree, are deleted only on the author's word |
+| Orphan commits need the author | Commits that are merged nowhere and belong to no pull request, as in a leftover worktree, are deleted only on the author's word. The commits of a worker's attempt that its role has given up are not of this kind: they are a piece of the role's own task that it does not hand over, and its report names the attempt |
 
 ### 12.4 What is kept before a worktree goes
 

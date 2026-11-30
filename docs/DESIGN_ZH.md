@@ -625,7 +625,7 @@ VERSION  CHANGELOG.md  README.md
 | `check.py --task <id>` | 一项任务的八项检查 | 任务流程第 14 节 |
 | `check.py --task <id> --pr-body` | 写出该任务拉取请求的正文 | 任务流程第 6 节 |
 | `check.py --ci` | CI 的 team-check 作业 | 任务流程第 13.3 节 |
-| `check.py --workers` | 列出某个工作树的各会话所启动的工作单元、每个留下了什么，以及合并和关闭它的命令 | 第 5.7 节 |
+| `check.py --workers` | 列出某个工作树的各会话所启动的工作单元、每个留下了什么，以及合并和关闭它的命令，或关闭已放弃的尝试的命令。带上工作单元的 id 时：打印团队为该工作单元保存的报告 | 第 5.7 节 |
 | `check.py --leave` | 关闭工作树之前的离场检查 | 任务流程第 12.6 节 |
 | `check.py --launch <task id>` | 找到固定的提交，并确认它与启动前审查相符 | 任务流程第 10 节 |
 | `check.py --records` | 说明 `records` 分支是否从默认分支重新开始，并打印出命令 | 任务流程第 8 节 |

@@ -40,10 +40,10 @@ A delegation hands one kind of class 3 choice to you, or to a named role, inside
 
 | Rule | Detail |
 |---|---|
-| Only the author gives one | Write the entry in the words agreed, with the status `proposed`, and show it. It is in force once the author has approved it; the records pull request that carries it is reserved |
+| Only the author gives one | Write the entry in the words agreed, with the status `proposed`, and show it. It is in force once the author has approved it; the records pull request that carries it is reserved. One entry is not proposed: the limit of parallel writing workers, which the author sets by typing `/team-worker-parallel <number>`. The typed command is the approval, so the entry is written with the status `in force`, and it holds from the author's merge of its pull request |
 | Once approved, only its status changes | A withdrawn delegation stays in the file |
-| Using one is logged like a class 2 choice | The entry cites the delegation's number, and the work goes on |
+| Using one is logged like a class 2 choice | The entry cites the delegation's number, and the work goes on. One choice is yours where no entry is in force as well: writing workers for a task, up to the team's own limit of 2 (`reference/stage-start.md`, Section 3, step 2). Its entry is then a class 2 entry that names that limit |
 | Outside the bounds | The choice is the author's again. A delegation is never stretched to a neighbouring case |
 | "Told" is not "asked" | You send the author a short notice when the entry says: at once, or at the close of the stage. No answer is needed |
 
-The fields of an entry: its number `G-<number>`, never reused; the kind of decision; who decides; the bounds; when the author is told; the date and the author's words; its status.
+The fields of an entry: its number `G-<number>`, never reused; the kind of decision; who decides; the bounds; when the author is told; the date and the author's words; its status. The entry "Parallel writing workers" has one more, `Limit`, the number that the worker guard reads.

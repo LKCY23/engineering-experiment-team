@@ -68,7 +68,11 @@ def rules(record):
         lines += ["- You work in your session's folder, where you read, search and check. You change no file of "
                   "the project there, only what lies under `.scratch/`.",
                   "- Your last message is your whole report: what you found, and every call that was refused to you."]
-    lines += ["- A refused call is not sent again and not got around. Say it in your report.",
+    lines += ["- A refused call is not got around, and it is sent again in three cases only: one of the `git` commands "
+              "`merge`, `pull`, `switch`, `checkout`, `restore`, `reset`, `push`, `branch` or `worktree` that you had joined "
+              "with another command, sent again as a call of its own; a read that a permission rule took for a change, "
+              "done with the Read tool, `grep` or `sed -n`; and one more try where Claude Code's automatic permission "
+              "mode says the call may be sent once more. Say every other refused call in your report.",
               "- You start no worker, and you report to nobody but your session."]
     return "\n".join(lines)
 
