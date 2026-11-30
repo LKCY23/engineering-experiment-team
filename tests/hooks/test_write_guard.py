@@ -47,7 +47,7 @@ def refused(done, *said):
 # --- the rules for everyone: the managed-file guard ---
 
 MANAGED = [".claude/agents/developer.md", ".claude/skills/team-protocol/SKILL.md", ".claude/hooks/team/write_guard.py",
-           ".claude/team/check.py", ".github/workflows/team-ci.yml", "team/project.json", "team/deploy-lock.json"]
+           ".claude/team/check.py", ".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml", "team/project.json", "team/deploy-lock.json"]
 
 
 @pytest.mark.parametrize("path", MANAGED)

@@ -1,0 +1,51 @@
+# The check of the default branch after each merge (task workflow, Section 13.3).
+# One of the team's files: the deployment script installs it as .github/workflows/team-ci-default.yml,
+# and nobody edits it in a project. The check tool needs Python 3.12 or later.
+#
+# A push starts this file. A trigger can name its branches only as written words, and this file names
+# none: the default branch is read from the event, so on every other branch the job skips itself.
+# GitHub reports a skipped job as passed, under the job's name. That is why this job is not called
+# `tests` or `team-check`, the two names the default branch requires, and why those two jobs are in
+# team-ci.yml, which no push starts. No rule requires the name `default-branch`.
+name: team-ci-default
+
+on:
+  push:
+
+# A newer push to the same branch replaces the run of an older one.
+concurrency:
+  group: team-ci-default-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+jobs:
+  # One job for the tests and the team's check: GitHub counts each job as at least one minute.
+  default-branch:
+    name: default-branch
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run the project's CI tests
+        run: |
+          # The command is `ci_tests` of the project map, as the default branch has it.
+          map="$(git show "origin/$DEFAULT_BRANCH:team/project.json" 2>/dev/null || cat team/project.json)"
+          command="$(printf '%s' "$map" | python3 -c "import json, sys; print(json.load(sys.stdin)['ci_tests'])")"
+          if [ -z "$command" ] || [ "$command" = "TODO" ]; then
+            echo "The project map names no CI test command in ci_tests." >&2
+            exit 1
+          fi
+          echo "ci_tests: $command"
+          bash -euo pipefail -c "$command"
+      - name: team check
+        # It runs whatever the tests did, so that its own result is always shown.
+        if: ${{ !cancelled() }}
+        run: python3 .claude/team/check.py --ci

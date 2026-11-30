@@ -1049,3 +1049,28 @@ Found:      at the build, by the test of point 4 of issue 82: the check tool fai
 Evidence:   issues 78 to 82; tests/hooks/test_role_set.py, test_command_guard.py, test_worker_life.py and
             test_write_guard.py; tests/tools/test_check_task.py; tests/skills/test_one_rule_in_two_places.py
 ```
+
+```
+D-48 · 2026-12-01 · the project's CI is two workflow files, so that no required check is met by a skipped job · class 3 · decided by the author: "Yes, as recommended"
+Trigger:    issue 78. The one workflow of D-10 started on every push, and on a task's branch its jobs `tests`
+            and `team-check` skipped themselves. GitHub reports a job that a condition skips as passed, under
+            the job's name, also where that name is required. Pull request 45 of the fixture read as `CLEAN`
+            for about five seconds, on the two skipped checks of the push, before its own run began. At every
+            later push both runs report the same two names for one commit, and the documentation does not
+            say which result counts
+Decision:   by the author, on the maintainer's proposal; it replaces point (1) of D-10. `team-ci.yml` starts
+            on pull requests only, and neither of its jobs has a condition. A second file,
+            `team-ci-default.yml`, starts on a push and checks the default branch after each merge, in one
+            job named `default-branch`, which skips itself on every other branch. No rule requires that
+            name. The required names stay, so the author changes no setting on GitHub
+Not taken:  (1) dropping the push run: the default branch would no longer be checked after a merge, and the
+            protection does not require a branch to be up to date, so that run is the only thing that shows
+            two pull requests that pass alone and fail together. (2) the deployment script writing the
+            default branch's name into the trigger: the workflow would differ from project to project, and
+            the lock and `status` would have to learn that. (3) a reusable workflow, or a job name computed
+            from the event: each rests on behaviour of GitHub that would itself need a try
+To try:     in the fixture, before the release: after a push to a task's branch no check named `tests` or
+            `team-check` is on the commit; a new pull request is held until its own run reports; auto-merge
+            switched on at once waits. Not tried yet
+Evidence:   ci/team-ci.yml; ci/team-ci-default.yml; tests/ci/test_team_ci.py; docs/dependencies.md, entry 72
+```

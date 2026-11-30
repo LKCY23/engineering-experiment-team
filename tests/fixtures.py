@@ -218,8 +218,8 @@ class Project:
             if path.is_file() and path.name != ".gitkeep" and "__pycache__" not in path.parts:
                 self.write(".claude/skills/" + path.relative_to(ROOT / "skills").as_posix(),
                            path.read_text(encoding="utf-8"), cwd)
-        if (ROOT / "ci" / "team-ci.yml").exists():
-            self.write(".github/workflows/team-ci.yml", (ROOT / "ci" / "team-ci.yml").read_text(encoding="utf-8"), cwd)
+        for source in sorted((ROOT / "ci").glob("team-ci*.yml")):
+            self.write(".github/workflows/" + source.name, source.read_text(encoding="utf-8"), cwd)
         self.write_lock(cwd)
 
     def write_lock(self, cwd=None):

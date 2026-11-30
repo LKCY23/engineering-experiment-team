@@ -23,7 +23,7 @@ skills/        team-protocol/  team-coordinate/  team-worker-parallel/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                lessons.py
                settings-fragment.json
-ci/            team-ci.yml
+ci/            team-ci.yml, team-ci-default.yml
 tools/         deploy.py  check.py  role.py  teamlib.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
@@ -41,6 +41,7 @@ VERSION        CHANGELOG.md
 | `skills/team-*/` | `.claude/skills/team-*/` | 团队的 |
 | `hooks/*.py` | `.claude/hooks/team/*.py` | 团队的 |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | 团队的 |
+| `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | 团队的 |
 | `tools/check.py`、`tools/role.py`、`tools/teamlib.py`、`VERSION` | `.claude/team/` | 团队的 |
 | `hooks/settings-fragment.json` | `.claude/settings.json` 中的若干条目 | 共享 |
 | `templates/CLAUDE.block.md` | `CLAUDE.md` 中一个带标记的文本块 | 共享 |

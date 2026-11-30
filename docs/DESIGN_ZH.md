@@ -522,7 +522,7 @@ ai-drafted: true
 
 | 项 | 处理方式 |
 |---|---|
-| `.claude/agents/<role>.md`、`.claude/skills/team-*/`、`.claude/hooks/team/`、`.claude/team/`、`.github/workflows/team-ci.yml` | 团队的：复制，更新时替换 |
+| `.claude/agents/<role>.md`、`.claude/skills/team-*/`、`.claude/hooks/team/`、`.claude/team/`、`.github/workflows/team-ci.yml`、`.github/workflows/team-ci-default.yml` | 团队的：复制，更新时替换 |
 | `.claude/settings.json` | 共享：只会触碰脚本自己添加的钩子条目、权限规则、设置 `autoMemoryEnabled` 和变量 `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`；它们列在锁文件中 |
 | `CLAUDE.md` | 共享：两行标记之间的一个文本块；标记之外的文字绝不触碰 |
 | `.github/CODEOWNERS` | 共享，仅在机器账号模式下：一个带标记的文本块，根据保留路径生成 |
@@ -575,7 +575,7 @@ skills/
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                    lessons.py
                    settings-fragment.json
-ci/                team-ci.yml
+ci/                team-ci.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block

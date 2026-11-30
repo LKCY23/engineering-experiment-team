@@ -47,7 +47,7 @@ GIT_OUTSIDE = ("merge", "pull", "switch", "checkout", "restore", "reset", "push"
 # The deployed files: whatever lies under these folders belongs to the team, and
 # nobody edits it in a project (docs/deployment.md, Section 3).
 DEPLOYED = (".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
-            ".github/workflows/team-ci.yml")
+            ".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml")
 
 
 class TeamError(Exception):

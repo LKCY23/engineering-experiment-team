@@ -84,7 +84,7 @@ def test_case_1_install_into_an_empty_project_puts_every_file_of_section_3_in_pl
         assert ".claude/hooks/team/" + name in files
     for name in ("check.py", "role.py", "teamlib.py", "VERSION"):
         assert ".claude/team/" + name in files
-    for path in (".github/workflows/team-ci.yml", SETTINGS, "CLAUDE.md", "team/project.json", "team/board.md",
+    for path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml", SETTINGS, "CLAUDE.md", "team/project.json", "team/board.md",
                  "team/delegations.md", "team/lessons/all.md", "team/models.json", "plan/research-plan.md",
                  "plan/decision-log.md", "plan/experiment-log.md", LOCK):
         assert path in files, path
@@ -125,12 +125,13 @@ def test_case_1_the_copies_are_the_files_of_the_release_and_the_lock_holds_their
     assert re.fullmatch(r"\d{4}-\d\d-\d\d", lock["deployed_on"])
     assert (project / ".claude/agents/developer.md").read_bytes() == (team.root / "agents/developer.md").read_bytes()
     assert (project / ".claude/hooks/team/write_guard.py").read_bytes() == (team.root / "hooks/write_guard.py").read_bytes()
-    assert (project / ".github/workflows/team-ci.yml").read_bytes() == (team.root / "ci/team-ci.yml").read_bytes()
+    for name in ("team-ci.yml", "team-ci-default.yml"):
+        assert (project / ".github/workflows" / name).read_bytes() == (team.root / "ci" / name).read_bytes(), name
     for path, expected in lock["files"].items():
         assert "sha256:" + hashlib.sha256((project / path).read_bytes()).hexdigest() == expected, path
     assert set(lock["files"]) == {path for path in snapshot(project)
                                   if path.startswith((".claude/agents/", ".claude/skills/", ".claude/hooks/team/", ".claude/team/"))
-                                  or path == ".github/workflows/team-ci.yml"}
+                                  or path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml")}
 
 
 def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(team, project):
@@ -669,7 +670,8 @@ def test_case_15_install_writes_the_sandbox_whose_boundary_is_the_role_s_own_wor
     assert box["allowUnsandboxedCommands"] is False, "a refused command is not run again outside the sandbox"
     assert box["autoAllowBashIfSandboxed"] is False, "the sandbox does not widen what runs without a question"
     assert box["excludedCommands"] == NINE, "nine git commands run outside, and nothing else in a fresh map"
-    names = [".claude/team", ".github/workflows/team-ci.yml", "team/deploy-lock.json", "team/project.json"]
+    names = [".claude/team", ".github/workflows/team-ci-default.yml", ".github/workflows/team-ci.yml",
+             "team/deploy-lock.json", "team/project.json"]
     others = project.resolve().as_posix() + "/.claude/worktrees/*/"
     assert box["filesystem"]["denyWrite"] == ["./" + name for name in names] + [others + name for name in names], \
         ("only what the sandbox does not close by itself: role files, skills, hooks and the settings it closes always; "
