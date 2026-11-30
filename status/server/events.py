@@ -70,6 +70,13 @@ def sessions(events, now):
             session["workers"][event["agent"]] = {"id": event["agent"], "kind": event.get("agent_type") or "", "since": at}
         elif name == "SubagentStop":
             session["workers"].pop(event.get("agent"), None)  # an end without a start is a helper of Claude Code's own
+        elif event.get("agent"):
+            # An event from inside a worker shows that the session lives, and says nothing of the session's own turn:
+            # only a permission that the worker asks for, and its being given, change what the session shows.
+            if name == "PermissionRequest":
+                to("waiting", "A permission for its worker: " + str(event.get("tool_name") or "a tool"))
+            elif name == "PostToolBatch" and session["state"] == "waiting":
+                to("working")
         elif name == "SessionStart":
             to("idle")
             session["workers"] = {}
@@ -93,6 +100,8 @@ def sessions(events, now):
             to("ended")
             session["workers"] = {}
     for session in found.values():
+        if session["state"] == "idle" and session["workers"]:
+            session["state"] = "working"  # its turn ended, and a worker of its still runs: the role is at work
         if session["state"] == "working" and now - session["seen"] > STALE_AFTER:
             session["state"] = "stale"
     return found

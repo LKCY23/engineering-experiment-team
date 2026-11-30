@@ -72,9 +72,9 @@ At ten events of a session it appends one line of JSON to `<the project's git fo
 
 | State | Entered when |
 |---|---|
-| working | a turn began, or a heartbeat came |
-| waiting | a permission request; or a notification that the session needs a permission or an answer. The next event of any other kind ends it |
-| idle | the turn ended |
+| working | a turn began, or a heartbeat came; or the turn ended and a worker of the session still runs |
+| waiting | a permission request of the session or of a worker of its; or a notification that the session needs a permission or an answer. The next event of any other kind ends it |
+| idle | the turn ended, and no worker of the session runs |
 | failed | the turn ended in an error |
 | ended | the session ended. It is shown for a day |
 | stale | it was working, and nothing came for 15 minutes. A session that crashed sends no end |
@@ -151,5 +151,5 @@ A role or a task opens in a panel beside the list. The page asks the server ever
 | The recorder, the builder, the server, the text form, with their tests | Built |
 | The page | Built, and seen against the fixture and a throwaway project with one real session recorded. It has one test of its record and none of its screens |
 | The phone, over a private network | Not built. The server stays on `127.0.0.1`; a private-network app is to carry that one port to the author's phone |
-| A trial in a project with live sessions | Not done |
+| A trial with a live session | Done in a throwaway project, with one role session of the desktop app: it asked for a permission, worked, started a worker, ended its turn while the worker ran, and asked again. The page followed each within seconds. Not yet done in a project with a whole team at work |
 | Open change requests in the inbox | Not built: a change request has no state the tool can read yet |

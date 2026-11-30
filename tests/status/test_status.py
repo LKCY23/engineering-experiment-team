@@ -66,6 +66,25 @@ def test_workers_are_counted_from_their_start_to_their_end():
     assert list(found["workers"]) == ["a2"], "an end without a start is a helper of Claude Code's own"
 
 
+def test_a_session_whose_turn_ended_while_a_worker_runs_is_still_at_work():
+    """Seen in the desktop app: the turn ends with the worker in the background, and begins again when the worker ends."""
+    running = state(line("UserPromptSubmit", 90), line("SubagentStart", 60, agent="a1", agent_type="developer"),
+                    line("Stop", 50, text="The worker runs in the background.", background=1), line("PostToolBatch", 20, agent="a1"))
+    assert (running["state"], running["since"], running["text"]) == ("working", NOW - 50, "The worker runs in the background.")
+    done = state(line("UserPromptSubmit", 90), line("SubagentStart", 60, agent="a1", agent_type="developer"),
+                 line("Stop", 50, text="x"), line("SubagentStop", 20, agent="a1"))
+    assert done["state"] == "idle"
+
+
+def test_a_worker_that_asks_for_a_permission_makes_its_session_wait():
+    asking = state(line("UserPromptSubmit", 90), line("SubagentStart", 60, agent="a1", agent_type="developer"),
+                   line("PermissionRequest", 30, agent="a1", tool_name="Bash"))
+    assert (asking["state"], asking["waiting_for"]) == ("waiting", "A permission for its worker: Bash")
+    given = state(line("UserPromptSubmit", 90), line("SubagentStart", 60, agent="a1", agent_type="developer"),
+                  line("PermissionRequest", 30, agent="a1", tool_name="Bash"), line("PostToolBatch", 10, agent="a1"))
+    assert given["state"] == "working"
+
+
 def test_the_events_file_is_read_whatever_is_in_it_and_is_trimmed_when_it_grows(tmp_path):
     good = json.dumps(line("Stop", 5))
     (tmp_path / "events.jsonl").write_text("not json\n[1]\n{\"event\": \"Stop\"}\n" + good + "\n", encoding="utf-8")
