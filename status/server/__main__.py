@@ -1,0 +1,119 @@
+"""The commands of the status tool. Run in the team's repository: `python -m status.server <command>`."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+
+from . import build
+from .web import Projects, Status, serve, the_token
+
+COLUMNS = ("Not started", "In work", "In review", "Done")
+STATE_WORD = {"working": "working", "waiting": "NEEDS YOU", "idle": "idle", "ended": "ended", "stale": "no sign", "failed": "failed"}
+
+
+def since(text, now):
+    stamp = build.stamp_of(text)
+    if stamp is None:
+        return ""
+    minutes = max(0, int((now - stamp) // 60))
+    return "now" if minutes < 1 else "%dm" % minutes if minutes < 60 else "%dh" % (minutes // 60) if minutes < 1440 else "%dd" % (minutes // 1440)
+
+
+def as_text(record, now=None):
+    """One project's record as text for a terminal."""
+    now = now or time.time()
+    if record.get("error"):
+        return "%s\n  could not be read: %s\n" % (record["label"], record["error"])
+    stages = record["stages"]
+    closed = sum(1 for stage in stages if stage["state"] == "closed")
+    lines = ["%s   stage %s, %d of %d stages closed, team %s" % (record["label"], record["stage"], closed, len(stages), record["team"])]
+    if not record["turned_on"]:
+        lines.append("  The tool is not turned on here, so nothing is known of the sessions.")
+    for problem in record["problems"]:
+        lines.append("  ! " + problem)
+    lines.append("")
+    lines.append("  Needs you: %d" % len(record["waiting"]))
+    for item in record["waiting"]:
+        where = "pull request %s" % item["pr"] if item["pr"] else item["where"]
+        lines.append("    %-8s %s   (%s, %s)" % (item["kind"], item["title"], where, since(item["at"], now)))
+    lines.append("")
+    lines.append("  Roles: %d with a session" % len(record["roles"]))
+    for role in record["roles"]:
+        workers = ", %d worker%s" % (len(role["workers"]), "" if len(role["workers"]) == 1 else "s") if role["workers"] else ""
+        lines.append("    %-14s %-10s %-5s %s%s" % (role["role"], STATE_WORD.get(role["state"], role["state"]), since(role["since"], now), role["task"] or "records", workers))
+        said = (role["last"] or "").strip().split("\n")[-1].strip()
+        if said:
+            lines.append("      %s" % (said if len(said) <= 110 else said[:107] + "..."))
+    lines.append("")
+    shown = [task for task in record["tasks"] if task["stage"] == record["stage"]]
+    lines.append("  Stage %s: %d tasks" % (record["stage"], len(shown)))
+    for index, name in enumerate(COLUMNS):
+        column = [task for task in shown if (0 if task["step"] <= 1 else task["step"] - 1) == index]
+        if not column:
+            continue
+        lines.append("    %s" % name)
+        for task in column:
+            extra = [task["state"]]
+            if task["holder"]:
+                extra.append("the %s holds, round %s" % (task["holder"], task["round"]))
+            if task["pr"]:
+                extra.append("#%s" % task["pr"] + (" checks " + task["checks"] if task["checks"] else ""))
+            lines.append("      %-7s %-44s %s" % (task["id"], task["title"][:44], ", ".join(extra)))
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None):
+    parse = argparse.ArgumentParser(prog="python -m status.server", description="The status tool of the Engineering Experiment Team.")
+    commands = parse.add_subparsers(dest="command", required=True)
+    for name, text in (("add", "turn the tool on for a project, and put it on the list"), ("forget", "take a project off the list")):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("folder", help="a folder of the project")
+    commands.add_parser("list", help="the projects on the list")
+    for name, text in (("text", "the status as text"), ("build", "the status record, as JSON")):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("folder", nargs="?", help="one project's folder; every listed project otherwise")
+        command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
+    command = commands.add_parser("serve", help="the page, on this computer")
+    command.add_argument("--port", type=int, default=8765)
+    command.add_argument("--no-token", action="store_true", help="answer without the secret in the address")
+    command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
+    args = parse.parse_args(argv)
+    projects = Projects()
+    try:
+        if args.command == "add":
+            print("The status tool is on for %s." % projects.add(args.folder))
+            print("Its sessions are recorded from their next start. Sessions that run already send nothing.")
+        elif args.command == "forget":
+            print("%s is off the list. Its recorded events stay in its git folder until you remove them." % projects.forget(args.folder))
+        elif args.command == "list":
+            print("\n".join(projects.folders()) or "No project is on the list. Add one: python -m status.server add <project folder>")
+        elif args.command in ("text", "build"):
+            if args.folder:
+                root = build.teamlib.main_folder(build.teamlib.project_root(args.folder) or args.folder)
+                records = [build.project_record(root, ask_github=not args.no_github)]
+            else:
+                records = Status(projects, ask_github=not args.no_github).record()["projects"]
+            if args.command == "build":
+                print(json.dumps(records[0] if args.folder else records, indent=2, ensure_ascii=False))
+            else:
+                print("\n".join(as_text(record) for record in records) if records else "No project is on the list.")
+        elif args.command == "serve":
+            token = None if args.no_token else the_token()
+            server = serve(args.port, token, ask_github=not args.no_github)
+            print("Team status, for %d project%s: http://127.0.0.1:%d/%s" % (len(projects.folders()), "" if len(projects.folders()) == 1 else "s",
+                                                                           args.port, "?k=" + token if token else ""))
+            print("It answers on this computer only and changes nothing. Stop it with Ctrl-C.")
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                print()
+    except build.teamlib.TeamError as error:
+        sys.stderr.write("%s\n" % error)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
