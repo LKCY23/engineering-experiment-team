@@ -1162,7 +1162,7 @@ def command_reserved_gate(project):
             found.setdefault("The acceptance of a stage note", []).append(name)
     if found:
         lines = ["**Reserved: the author merges this pull request.**", "",
-                 "It changes paths that are the author's to decide (task workflow, Section 13.2):", ""]
+                 "It changes paths that are the author's to decide (the protocol, `reference/pull-requests.md`, Section 4):", ""]
         for group in sorted(found):
             names = found[group]
             shown = ", ".join("`%s`" % name for name in names[:10])
@@ -1359,6 +1359,10 @@ def newest_folder(project, task_id):
     return task(project, task_id)
 
 
+# The branch that Claude Code gives the worktree it makes for a subagent started with `isolation: "worktree"`.
+AGENT_BRANCH = "worktree-agent-"
+
+
 def leave_check(project, lessons_sent):
     report = Report("team check: the leave check of %s" % project.root, LEAVE_CHECKS)
     branch = teamlib.git(project.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
@@ -1378,7 +1382,15 @@ def leave_check(project, lessons_sent):
     refs = teamlib.git(project.root, "for-each-ref", "refs/heads", "--format=%(refname:short) %(objectname)")
     local = dict(line.split(" ") for line in refs.split("\n") if line)
     for name, commit in sorted(local.items()):
-        if name != branch and name not in elsewhere and not saved(project, name, commit):
+        if name == branch or saved(project, name, commit):
+            continue
+        if name.startswith(AGENT_BRANCH):
+            # The branch Claude Code gives a worker's worktree. A worker commits on `<task branch>-w<n>`, which
+            # check 5 sees; what it left here instead is seen by no other check, wherever it is checked out.
+            if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", commit, head):
+                report.fail(4, "the branch %s, which Claude Code made for a worker, holds %d commits that are neither "
+                            "merged nor pushed" % (name, not_on_remote(project, commit)))
+        elif name not in elsewhere:
             report.fail(4, "the branch %s holds %d commits that are neither merged nor pushed"
                         % (name, not_on_remote(project, commit)))
     task_branch = named if teamlib.task_of_branch(named or "") and not _WORKER.match(named or "") else None

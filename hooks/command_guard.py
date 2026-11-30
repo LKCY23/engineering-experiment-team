@@ -452,7 +452,7 @@ def check_holder(call, branch, folder):
 
 def check_launch(call, entry):
     refusal = ("`%s` is a launch command. Runs are launched only by the Experimenter, from a launch worktree "
-               "checked out at the pinned commit (docs: task workflow, Section 10)" % entry)
+               "checked out at the pinned commit (the Experimenter's role file: the pin and the snapshot)" % entry)
     if call.role != "experimenter" or not call.task or call.task == "records":
         raise Refusal(refusal + ". This session is %s" % ("the " + call.role if call.role else "outside the team"))
     worktree = teamlib.worktree_root(call.folder)

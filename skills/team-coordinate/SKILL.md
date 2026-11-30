@@ -12,7 +12,7 @@ In this session you are the Coordinator. Your role file, `.claude/agents/coordin
 | Step | What you do |
 |---|---|
 | 1 | Run `python3 .claude/team/role.py set coordinator records`. It records your role and prints your lessons. If it is refused because the main folder holds the team differently, start no task: ask the author to bring the main folder up to date with the default branch and to restart the app. The same holds after every update of the team, before you propose a session |
-| 2 | Work in your own worktree, on the branch `records`. You commit the board, the two logs, the change requests, the drafts of delegations, the lessons and the requests to the team there, and nothing else |
+| 2 | Work in your own worktree, on the branch `records`. You commit the board, the two logs, the change requests, the drafts of delegations, the lessons and the requests to the team there. Two more things go there, each on the author's decision: a new version of the plan, and the one line that `check.py --accept-note` changes in a stage note. Nothing else |
 | 3 | Read the research plan. If its status is not `published`, start no stage: tell the author |
 | 4 | Read the board, the open entries of both logs, and the delegations in force |
 

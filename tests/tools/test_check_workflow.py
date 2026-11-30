@@ -233,6 +233,31 @@ def test_leave_4_a_branch_checked_out_in_another_worktree_is_that_worktree_s(pro
     assert 2 in failed(leave(project, other, "--lessons-sent")[1])
 
 
+def test_leave_4_a_worker_s_commit_on_the_branch_claude_code_made_is_seen_in_its_own_worktree(project):
+    """Issue 64: an isolated worker that did not make `<task branch>-w<n>` commits where no other check looks."""
+    tree = pushed(project)
+    worker = project.worktree("agent-a1", "worktree-agent-a1")
+    assert leave(project, tree, "--lessons-sent")[0] == 0, "as Claude Code makes it, it holds nothing"
+    project.write("src/piece.py", "P = 1\n", worker)
+    project.commit("a piece", worker)
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 4)
+    assert "the branch worktree-agent-a1, which Claude Code made for a worker, holds 1 commits" in output
+    project.git("merge", "-q", "--no-edit", "worktree-agent-a1", cwd=tree)
+    assert 4 not in failed(leave(project, tree, "--lessons-sent")[1]), "merged into this checkout, it is kept"
+
+
+def test_leave_5_a_worker_s_named_branch_in_the_worktree_claude_code_made(project):
+    tree = pushed(project)
+    worker = project.worktree("agent-a2", "worktree-agent-a2")
+    project.git("switch", "-q", "-c", "s1/t2-work-w1", "s1/t2-work", cwd=worker)
+    project.write("src/piece.py", "P = 1\n", worker)
+    project.commit("S1-T2: a piece", worker)
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 5)
+    assert "the worker branch s1/t2-work-w1 is still there, with its worktree" in output and "agent-a2" in output
+
+
 def test_leave_5_a_worker_branch_and_its_worktree_left_over(project):
     tree = pushed(project)
     project.git("branch", "s1/t2-work-w1", cwd=tree)
