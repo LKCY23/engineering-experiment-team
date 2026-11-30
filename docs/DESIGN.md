@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
-> **Version 1.8, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.7: a worker has the role of its session, and the worker guard refuses the start of a worker of another role's kind or by a worker (Sections 4.1, 4.3, 5.7 and 11.4; `docs/decision-log.md`, D-37); a writing worker works in the worktree that Claude Code makes for it (Section 5.7, D-38); the trial tried the items of Section 13 (D-40). Changes in 1.7: `check.py --accept-note` (Section 9.2, `docs/decision-log.md`, D-35). Changes in 1.6: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
+> **Version 1.9, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.8: the life of a worker, from its start to its close, and the scheduling rule that work runs in parallel only where it is necessary (Section 5.7; `docs/decision-log.md`, D-42 and D-43). Changes in 1.8: a worker has the role of its session, and the worker guard refuses the start of a worker of another role's kind or by a worker (Sections 4.1, 4.3, 5.7 and 11.4; `docs/decision-log.md`, D-37); a writing worker works in the worktree that Claude Code makes for it (Section 5.7, D-38); the trial tried the items of Section 13 (D-40). Changes in 1.7: `check.py --accept-note` (Section 9.2, `docs/decision-log.md`, D-35). Changes in 1.6: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
 > Nothing described here is built: the repository holds the design files and a README.
 > Section 12 lists the decisions, all taken on 28 Nov 2026.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -30,7 +30,7 @@ The team carries out an experiment plan that the author writes and publishes. It
 
 | # | Principle | What follows from it |
 |---|---|---|
-| 1 | Fixed roles, each with one duty | Seven role files. Each role has one session. Parallel work happens inside the role, through subagents or sub-sessions that its session starts; there are no parallel copies of a role |
+| 1 | Fixed roles, each with one duty | Seven role files. Each role has one session. A role does its work in its own session. Parallel work is the exception, turned on for a task only where it is necessary, and it happens inside the role (Section 5.7); there are no parallel copies of a role |
 | 2 | Four separations | Deciding is apart from executing. Specifying is apart from implementing. Building is apart from judging. Producing a number is apart from interpreting it, and both are apart from certifying it |
 | 3 | Work passes as files | A brief goes in; a pull request, a report and a verdict come out. A message only points to a file |
 | 4 | Nobody closes their own work | The owner reports, the Reviewer confirms, the Coordinator closes. GitHub merges once the checks pass, and the author merges what is reserved |
@@ -117,7 +117,7 @@ Every role is one file in `agents/`, deployed to the project's `.claude/agents/`
 
 ### 4.2 How each role runs (decided 28 Nov 2026, decision 5)
 
-Every role has one session, and there are no parallel copies of a role. The session does the role's work itself. When it helps, it starts workers of its own kind inside the role, as subagents or as sub-sessions, for parallel pieces or for an independent check (Section 5.7).
+Every role has one session, and there are no parallel copies of a role. The session does the role's work itself. It starts a worker of its own kind for the independent check before a hand-over and for wide reading, and for a parallel piece only where the scheduling rule allows it (Section 5.7).
 
 | Role | Where its session works | Started |
 |---|---|---|
@@ -271,25 +271,54 @@ The cause is recorded before anything is repaired.
 
 ### 5.7 A role's session and its workers
 
-Parallelism lives inside a role. A role's session may start workers of its own kind; the Coordinator never starts a second copy of a role.
+A role does its work in its own session. A worker is a helper that the session starts for one piece of its own task: a subagent with a fresh context, the role and the task of its session, and one report back to that session. Work runs in parallel only as the last table of this section allows; otherwise the session does it directly.
+
+What a worker is for:
+
+| Use | What the worker does | When |
+|---|---|---|
+| The inner check | Checks the work with a fresh context, which has not seen the owner's reasoning | Before every hand-over. Required (Section 5.8) |
+| Reading | Wide reading or searching that would fill the session's context | When the session needs it |
+| A parallel piece | Writes one independent piece of the task | The exception: only as the last table of this section allows |
+
+Where a worker works decides what it may do:
+
+| Place | The worker may | Used for |
+|---|---|---|
+| The session's folder | Read, search and run. It changes no file of the project, only the scratch folder | The inner check; reading |
+| A worktree of its own, which Claude Code makes when the worker is started with `isolation: "worktree"` | Write and commit, on a branch of its own | A parallel piece: a writing worker |
+
+So two writers never share a folder, and a writing worker is known by where it is, not by what it says.
+
+The life of a worker. Each step is taken at a moment the team can see, and none rests on a name the worker chooses:
+
+| Step | What happens | Held by |
+|---|---|---|
+| Start | The worker is of the session's own role, or of a kind that is no role; a worker starts no worker. For a writing worker also: the brief allows it, fewer are running than it allows, and the session's own work is committed, since the worker would not see what is not | The worker guard |
+| Birth | A record is written: the session, its role and task, the worker, its worktree and its branch. A writing worker's worktree is put on its branch, `<task branch>-w<n>`, cut from the task's branch, before the worker's first step. The worker is given its rules, written for a worker and with the real names, and its role's lessons | The worker-life hook; the lessons hook |
+| Work | The worker has the role and the task of its session, whatever kind it was started as; one of another role's kind is refused. In its own worktree the team's files and the sealed paths are closed as they are in a session's | Every guard; the sandbox |
+| End | The worker's last message is saved beside its record, with what git shows of its worktree: the branch, the last commit, and what is uncommitted. A worker that would leave work uncommitted is sent back, once, to commit it | The worker-life hook |
+| Merge | The session reads the report and merges the worker's branch into the task's branch. `check.py --workers` lists each worker of the session with its state, and prints the commands | The session; the check tool |
+| Close | The session removes the worker's worktree, never with force, and its branches. The leave check fails while a worker of the session still has a worktree or a branch that is not merged | The session; the leave check |
+
+What holds throughout:
 
 | Rule | Detail |
 |---|---|
-| The session works itself by default | A worker is a tool the role may use. It is not the role's normal way of working |
-| When a worker helps | Independent pieces that can run in parallel; wide reading or searching that would fill the session's context; the inner check before a hand-over |
-| A worker is of the role's own kind | It follows the role's own file, so the role's limits apply to it. For reading and searching, the built-in read-only kind may be used. The kind gives a worker nothing: the guards judge its calls by the role and the task of its session, and the worker guard refuses the start of a worker of another role's kind |
-| A worker reports to its role's session | Never to the Coordinator or to another role. The session reads what comes back, and the hand-over is the session's |
-| One level deep | A worker starts no further workers; the worker guard refuses it |
-| Two writers never share a folder | Each writing worker gets a worktree of its own, which Claude Code makes for it, and the branch `<task branch>-w<n>`; the board names the folders of every task |
+| A worker reports to its session | Never to the Coordinator or to another role. Its last message is its whole report. The hand-over is the session's |
+| A worker is never more than its session | The same role, the same task, the same rights. Nobody gains a role by being started |
 | No crossing of boundaries | A review counts only from the Reviewer's session. A role's own inner check never stands in for it |
-| When a fresh worker checks | Before every hand-over, as the inner check of Section 5.8 |
+| A sub-session is a session | A long piece that the author may want to open and steer runs in a session that the author starts and that sets the role itself. It follows the life of a session, not of a worker, and it is parallel work in the sense of the table below |
 
-The two forms of worker:
+When work runs in parallel. This is the team's scheduling rule: no parallel work unless it is necessary.
 
-| Form | Suits | Limits |
-|---|---|---|
-| Subagent | A short or medium piece; the inner check before a hand-over; reading and searching | It returns only its final report, the author cannot talk to it, and it lives only as long as its role's session. Its tool limits are enforced by the role file |
-| Sub-session | A long piece that owns a branch; a piece the author may want to open and steer | It is held by hooks only, like every session. In the desktop app, a role's session that was woken by another session cannot start one by itself: it shows a card that the author starts |
+| Level | What is allowed | Who decides | How the author sees it |
+|---|---|---|---|
+| 0. In the session | A role holds one task and does it in its own session. This is the default | Nobody has to | — |
+| 1. Within the limit | Up to the limit of writing workers for one task. The team ships with the limit 2 | The Coordinator, in the brief, which names the pieces and the gain. The Reviewer reads that brief in the contract check | In the list of the stage's delegated choices, at the close of the stage |
+| 2. Above the limit | More writing workers than the limit; any at all where the limit is 0; a sub-session | The author, with the approval of the stage's task list, which carries the line | Before the work starts |
+
+The Coordinator turns parallel work on for a task only when all three hold: the pieces are independent, with separate folders and none needing another's result; each piece is large beside the cost of starting, merging and closing a worker; and the gain is significant, as with several pieces of the same kind. The limit is a delegation of the author's (`docs/decision-rights.md`, Section 6). The author sets it by typing `/team-worker-parallel <number>` in the Coordinator's session; the Coordinator then writes the entry, and the author's merge of that reserved pull request puts it in force. The worker guard reads the limit and the brief at every start of a writing worker. The report names each writing worker, and the learning report counts them for each task beside its rounds and its defects, so that the author can judge at the close of a stage whether the parallel work paid.
 
 ### 5.8 Checking
 

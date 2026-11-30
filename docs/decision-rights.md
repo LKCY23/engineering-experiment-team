@@ -1,7 +1,7 @@
 # Decision rights
 
-> **Version 1.3, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.2: what a breach is, and what a slip (Section 4, D-34). Changes in 1.2: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
+> **Version 1.4, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.3: the limit of parallel writing workers is a delegation with a number (Section 6, D-43). Changes in 1.3: what a breach is, and what a slip (Section 4, D-34). Changes in 1.2: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
 > This file is the full text. `docs/DESIGN.md` summarises it in its Section 3.3 and points here.
 > Section 9 lists what was settled.
 > The Chinese version is `docs/decision-rights_ZH.md`, section for section and table for table.
@@ -116,6 +116,19 @@ Examples of entries:
 | G-1 | Repeating a failed run | Coordinator | Same code, same configuration, same seed; at most twice per run | At the close of the stage |
 | G-2 | Reordering tasks inside a stage | Coordinator | No task of another stage is started | At the close of the stage |
 | G-3 | Recording a compared method as failing, and stopping work on it | Coordinator | It failed its check on the small instance after three review rounds, and the cause is recorded | At once |
+
+One delegation carries a number that a guard reads: the limit of parallel writing workers (design, Section 5.7). Its entry has the fixed title "Parallel writing workers" and one more field, `Limit`. Within the limit the Coordinator gives a task its writing workers in the brief; above it, the choice is the author's, with the stage's task list. Where no such entry is in force, the limit is the team's own, 2. The author sets it by typing `/team-worker-parallel <number>` in the Coordinator's session: the Coordinator writes a new entry with the author's words under `Given`, withdraws the old one, and the author's merge of that reserved pull request puts it in force. The guard reads the entry as the default branch has it, so no branch widens its own limit.
+
+```
+## G-4 · Parallel writing workers
+Kind of decision: how many writing workers one task may use
+Who decides:      Coordinator
+Bounds:           the pieces are independent, each is large beside the cost of a worker, and the gain is significant; the brief names the pieces
+Limit:            2
+Told:             at the close of the stage
+Given:            2026-12-01, "/team-worker-parallel 2"
+Status:           in force
+```
 
 "Told" is not "asked". When a delegation is used, the work goes on. Being told means that the Coordinator sends the author a short notice, and no answer is needed.
 

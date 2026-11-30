@@ -881,3 +881,60 @@ Decision:   Design, Section 13. Confirmed: 1, 2, 3 (from the command line; in th
             1 and 2; 4. Corrected: 2 (D-39). Not testable yet: 1, no lesson was in effect for any report
 Evidence:   the trial session's notes of 30 Nov 2026, read by the maintainer; issues 61 to 67
 ```
+
+```
+D-42 · 2026-11-30 · the life of a worker · class 3 · decided by the author: "I approve of this design of yours"
+Trigger:    issues 61 to 64, 70 and 71 are one fault seen from six sides: the team has a complete, enforced
+            path for a session and for a task, and none for a worker. A worker had no record, no rules
+            written for it, no check at its end, and nobody named to clean up after it; and the leave check
+            found a worker's work only where the worker had named its branch as told. The author asked for
+            the essence behind the issues, then for the design, then for its faults
+Decision:   by the author, on the improved design. Wherever the first design told a worker or a session to
+            do something, the system does it or checks it. Where a worker works decides what it may do: in
+            its session's folder it changes no file of the project; in a worktree of its own, which Claude
+            Code makes, it writes. At its start the worker guard checks kind and depth and, for a writing
+            worker, that the brief allows it and that the session's work is committed. At its birth a hook
+            writes a record, puts a writing worker's worktree on its branch, and gives the worker its own
+            rules. At its end the hook saves its last message and what git shows, and sends it back once if
+            work is uncommitted. `check.py --workers` lists a session's workers and prints the commands to
+            merge and close; the leave check reads the records, with the names as a fallback. The team's
+            files are closed for writing in every worktree, and for a worker the guards read the map from
+            its session's folder
+Not taken:  checking whether a worker's report is true: the Reviewer's check stands behind it. Committing or
+            cleaning up for a worker. Records for sub-sessions, which are sessions the author starts.
+            Workers that only read and check, with no writing worker at all: simpler, and set aside because
+            the author keeps parallel writing as a justified exception (D-43)
+Found:      on the way, by a try: until 0.7.0 a worker in its own worktree could change the check tool, the
+            map, the lock and the CI workflow there by a shell command, because the sandbox closed them only
+            in the session's own folder. Nothing of it could reach the default branch unseen
+Evidence:   docs/protection.md, Section 8, the tries of 30 Nov 2026, one run each from the command line. Not
+            tried: the desktop app; Linux
+```
+
+```
+D-43 · 2026-11-30 · the scheduling rule: no parallel work unless it is necessary · class 3 · decided by the author
+Trigger:    the author, on approving the worker design: "our principle is no parallelism unless
+            necessary—only turn it on when the task clearly requires it and it can significantly improve
+            efficiency and throughput; otherwise, just do it directly in the session", and "my principle is
+            a scheduling strategy for roles". Until now each role decided alone to start workers "when it
+            helps", and the block in a project's `CLAUDE.md` called parallel pieces the author's standing
+            instruction
+Decision:   by the author. Three levels. 0: a role holds one task and does it in its session; the default.
+            1: within a limit of writing workers for one task, the Coordinator decides in the brief, which
+            names the pieces and the gain, and the Reviewer reads it in the contract check. 2: above the
+            limit, the author decides with the stage's task list. The author's words: "make A the default
+            and set B to a higher permission level". The limit is a delegation with a number; the team ships
+            with 2 (the author's choice); the author sets it with the command `/team-worker-parallel
+            <number>` (the author's name for it), typed in the Coordinator's session, and the merge of the
+            reserved pull request puts it in force. The worker guard enforces it at every start of a writing
+            worker. The inner check and a reading worker are no parallel work and are not counted. A role's
+            worker takes no second task
+Changed:    from what the maintainer first said: the limit lives in the delegations file and not in the
+            project map, because no session can change the map and the Coordinator may write a delegation
+Not taken:  the limit alone, or the author's approval alone; a command that changes the limit with no pull
+            request, which would keep the limit out of the repository's history
+Open:       whether anything but the author's keyboard can set off the command, such as a message from
+            another session: not stated in the documentation, not tried. That the maintainer reads the
+            principle as leaving the inner check and reading workers alone: put to the author, not answered
+Evidence:   Claude Code's documentation of skills and hooks, read 30 Nov 2026, in part through a summary
+```
