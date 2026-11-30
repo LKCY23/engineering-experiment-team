@@ -13,6 +13,11 @@ def commands():
             for event, entries in FRAGMENT["hooks"].items() for entry in entries for hook in entry["hooks"]]
 
 
+def scripts():
+    """The same, with the name of the hook's script in place of its command."""
+    return [(event, matcher, re.search(r"(\w+\.py)", command).group(1)) for event, matcher, command in commands()]
+
+
 def test_the_fragment_equals_the_fragment_of_the_deployment_design():
     design = next(block for block in spec.fences(spec.section(DEPLOYMENT, "6. The shared files")) if '"PreToolUse"' in block)
     assert FRAGMENT == json.loads(design)
@@ -27,7 +32,8 @@ def test_every_hook_is_a_script_that_the_team_deploys():
     deployed = set(re.findall(r"\b(\w+\.py)\b", tree.split("hooks/")[1].split("ci/")[0]))
     used = set()
     for _, _, command in commands():
-        match = re.fullmatch(r'python3 "\$CLAUDE_PROJECT_DIR"/\.claude/hooks/team/(\w+\.py)', command)
+        match = re.fullmatch(r'H="\$CLAUDE_PROJECT_DIR"/\.claude/hooks/team/(\w+\.py); \[ -f "\$H" \] \|\| '
+                             r'H=<main folder>/\.claude/hooks/team/\1; python3 "\$H"', command)
         assert match, command
         used.add(match.group(1))
     assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
@@ -35,8 +41,8 @@ def test_every_hook_is_a_script_that_the_team_deploys():
 
 
 def test_each_guard_sees_the_tools_it_must_judge():
-    by_script = {command.rsplit("/", 1)[1]: (event, matcher) for event, matcher, command in commands()
-                 if event == "PreToolUse" and not command.endswith("worker_life.py")}
+    by_script = {script: (event, matcher) for event, matcher, script in scripts()
+                 if event == "PreToolUse" and script != "worker_life.py"}
     assert by_script["write_guard.py"] == ("PreToolUse", "Edit|Write|NotebookEdit")
     assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Grep|Glob|Bash")
     assert by_script["command_guard.py"] == ("PreToolUse", "Bash")
@@ -51,7 +57,7 @@ def test_a_matcher_is_a_list_of_exact_tool_names():
 
 
 def test_the_lessons_hook_runs_after_compaction_and_resume_and_for_every_worker():
-    lessons = [(event, matcher) for event, matcher, command in commands() if command.endswith("lessons.py")]
+    lessons = [(event, matcher) for event, matcher, script in scripts() if script == "lessons.py"]
     assert ("SessionStart", "resume|compact") in lessons
     assert ("SubagentStart", None) in lessons
     assert len(lessons) == 2
@@ -70,6 +76,6 @@ def test_the_fragment_turns_agent_teams_off_and_sets_no_other_variable():
 
 
 def test_the_worker_life_hook_runs_at_the_start_and_at_the_end_of_every_worker():
-    life = [(event, matcher) for event, matcher, command in commands() if command.endswith("worker_life.py")]
+    life = [(event, matcher) for event, matcher, script in scripts() if script == "worker_life.py"]
     assert life == [("PreToolUse", "SubagentHandback"), ("SubagentStart", None), ("SubagentStop", None)], \
         "in the desktop app a worker's run ends with its hand-back, and SubagentStop comes after it"

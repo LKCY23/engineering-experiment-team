@@ -38,6 +38,8 @@ Bring the tags of `TEAM` up to date (`git fetch --tags`). Never deploy a commit 
 
 ## 3. Work beside the main folder
 
+This session stays in the folder it was started in: never `cd` into `PROJECT` or the worktree, never move the session there, and never enter the worktree with a tool. Use `git -C`, full paths, and, for a command that must run there, a subshell: `(cd "<the worktree>" && …)`. A session that is moved into a project with the team comes under the team's guards, which are not made for this work.
+
 Make a worktree on a new branch, so that the author's folder is never switched:
 
 ```
@@ -71,7 +73,7 @@ Add `.scratch/` and `.claude/worktrees/` to the project's `.gitignore` where `st
 ## 5. Prove it, and open the pull request
 
 1. `deploy.py update`, then `deploy.py status`, until it reports no difference and no `TODO`. The note about the main folder is expected.
-2. In the worktree, `python3 .claude/team/check.py`. Every check passes, or the pull request is not opened.
+2. `(cd "<the worktree>" && python3 .claude/team/check.py)`. Every check passes, or the pull request is not opened.
 3. Commit, push the branch, and open the pull request. Its title is `Team: install the Engineering Experiment Team <release>`, or `Team: update the Engineering Experiment Team to <release>`. Its body says what the author reads before merging: the map, the settings, `CLAUDE.md`; what is closed for now; and, for an update, what the changelog says the project must do, read from the installed release on. What must come first, such as a file in a pull request of its own, comes first.
 4. Read its checks once they have ended. A failed check is yours to explain, never to work around.
 

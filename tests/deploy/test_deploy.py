@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import shlex
 import subprocess
 import sys
 
@@ -134,9 +135,21 @@ def test_case_1_the_copies_are_the_files_of_the_release_and_the_lock_holds_their
                                   or path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml")}
 
 
+def fragment_for(team, project):
+    """The settings fragment as it lands in a project: its hooks' commands name the project's main folder."""
+    main = shlex.quote(Path(project).resolve().as_posix())
+    fragment = json.loads(team.read("hooks/settings-fragment.json"))
+    for entries in fragment["hooks"].values():
+        for entry in entries:
+            for hook in entry["hooks"]:
+                assert "<main folder>" in hook["command"]
+                hook["command"] = hook["command"].replace("<main folder>", main)
+    return fragment
+
+
 def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(team, project):
     lock = installed(team, project)
-    fragment = json.loads(team.read("hooks/settings-fragment.json"))
+    fragment = fragment_for(team, project)
     settings = json.loads(read(project, SETTINGS))
     assert {key: value for key, value in settings.items() if key not in ("sandbox", "permissions")} == fragment
     assert set(lock["settings_entries"]["settings"]) == {"autoMemoryEnabled", "sandbox"}
@@ -144,6 +157,65 @@ def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(tea
         ["PreToolUse"] * 5 + ["SessionStart"] * 2 + ["SubagentStart"] * 3 + ["SubagentStop"] * 2 + \
         ["UserPromptSubmit", "PostToolBatch", "PermissionRequest", "Notification", "Stop", "StopFailure", "SessionEnd"]
     assert read(project, "CLAUDE.md") == team.read("templates/CLAUDE.block.md").rstrip("\n") + "\n"
+
+
+def run_hook(command, start, cwd, tool_input, tool="Edit"):
+    """Run a hook's command as Claude Code does: a shell, the folder the session started in, and the call on its input."""
+    call = {"session_id": "s1", "hook_event_name": "PreToolUse", "tool_name": tool, "cwd": str(cwd), "tool_input": tool_input}
+    return subprocess.run(["/bin/sh", "-c", command], cwd=cwd, input=json.dumps(call), capture_output=True, text=True,
+                          env=dict(clean_environment(), CLAUDE_PROJECT_DIR=str(start)))
+
+
+def guard_command(project, script="write_guard.py"):
+    entries = json.loads(read(project, SETTINGS))["hooks"]["PreToolUse"]
+    return next(hook["command"] for entry in entries for hook in entry["hooks"] if script in hook["command"])
+
+
+@pytest.mark.parametrize("name", ["a study", "it's a study", "plain"])
+def test_a_session_that_was_moved_into_the_project_meets_the_team_s_guards(team, tmp_path, name):
+    """Claude Code keeps `CLAUDE_PROJECT_DIR` at the folder the session started in, and takes the settings of the new one."""
+    place = tmp_path / name
+    place.mkdir()
+    project = new_project(place)
+    installed(team, project)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    command = guard_command(project)
+    allowed = run_hook(command, elsewhere, project, {"file_path": str(project / "notes.md")})
+    refused = run_hook(command, elsewhere, project, {"file_path": str(project / "team/project.json")})
+    assert allowed.returncode == 0, allowed.stderr
+    assert refused.returncode == 2 and "[team write guard]" in refused.stderr and "can't open" not in refused.stderr
+
+
+def test_a_session_that_started_in_a_worktree_keeps_that_worktree_s_hooks(team, project, tmp_path):
+    installed(team, project)
+    commit(project, "Team: install")
+    tree = project / ".claude" / "worktrees" / "w1"
+    git(project, "worktree", "add", "-q", "-b", "w1", str(tree))
+    (tree / ".claude/hooks/team/write_guard.py").write_text("import sys\nsys.stderr.write('the worktree\\'s own')\nsys.exit(2)\n", encoding="utf-8")
+    command = guard_command(project)
+    assert "the worktree's own" in run_hook(command, tree, tree, {"file_path": str(tree / "notes.md")}).stderr
+    assert run_hook(command, tmp_path, tree, {"file_path": str(tree / "notes.md")}).returncode == 0, "moved: the main folder's"
+
+
+def test_where_neither_folder_holds_the_hook_the_call_is_refused(team, project, tmp_path):
+    installed(team, project)
+    command = guard_command(project)
+    (project / ".claude/hooks/team/write_guard.py").unlink()
+    found = run_hook(command, tmp_path, project, {"file_path": str(project / "notes.md")})
+    assert found.returncode == 2, "Claude Code takes exit code 2 as a refusal"
+
+
+def test_status_says_when_the_hook_entries_name_another_main_folder(team, project, tmp_path):
+    installed(team, project)
+    commit(project, "Team: install")
+    moved = tmp_path / "moved"
+    subprocess.run(["cp", "-R", str(project), str(moved)], check=True)
+    done = team.deploy("status", moved)
+    assert done.returncode == 2 and "the hook entries name another main folder" in done.stdout
+    ok(team.deploy("update", moved))
+    assert "the hook entries name another main folder" not in team.deploy("status", moved).stdout
+    assert shlex.quote(moved.resolve().as_posix()) in guard_command(moved)
 
 
 def test_case_1_the_installed_team_passes_its_own_check_tool_and_its_guard_runs(team, project):
@@ -207,9 +279,11 @@ def test_case_3_what_the_project_wrote_in_the_shared_files_is_unchanged(team, li
 
 
 def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_claimed(team, tmp_path):
-    fragment = json.loads(team.read("hooks/settings-fragment.json"))
+    project = new_project(tmp_path, files={SETTINGS: "{}\n"})
+    fragment = fragment_for(team, project)
     mine = {"hooks": {"PreToolUse": [fragment["hooks"]["PreToolUse"][2]]}, "autoMemoryEnabled": False}
-    project = new_project(tmp_path, files={SETTINGS: json.dumps(mine, indent=2) + "\n"})
+    (project / SETTINGS).write_text(json.dumps(mine, indent=2) + "\n", encoding="utf-8")
+    git(project, "commit", "-q", "-am", "the project's own settings")
     lock = installed(team, project)
     after = json.loads(read(project, SETTINGS))
     assert after["hooks"]["PreToolUse"].count(fragment["hooks"]["PreToolUse"][2]) == 1
@@ -1040,7 +1114,7 @@ def test_the_script_uses_only_the_standard_library_and_no_network():
         elif isinstance(node, ast.ImportFrom):
             imported.add(node.module.split(".")[0])
     assert imported <= {"__future__", "sys", "argparse", "datetime", "fnmatch", "hashlib", "json", "os", "re",
-                        "subprocess", "pathlib"}
+                        "shlex", "subprocess", "pathlib"}
     for word in ("urllib", "http", "socket", "requests", "commit", "push", "fetch", "pull", "clone"):
         calls = re.findall(r"git\([^)]*\"%s\"" % word, source)
         assert not calls, "the script never runs git %s" % word

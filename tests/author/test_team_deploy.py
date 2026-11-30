@@ -125,6 +125,12 @@ def test_only_the_author_starts_the_command_and_no_project_receives_it():
     assert not (spec.ROOT / "skills" / "team-deploy").exists(), "everything under skills/ is copied into projects"
 
 
+def test_the_command_keeps_its_session_out_of_the_project():
+    text = (FOLDER / "SKILL.md").read_text(encoding="utf-8")
+    assert "never `cd` into `PROJECT` or the worktree" in text
+    assert not re.search(r"(?m)^\s*cd ", text), "a command block that changes the session's folder"
+
+
 def test_what_the_command_names_exists():
     text = (FOLDER / "SKILL.md").read_text(encoding="utf-8")
     script = (spec.ROOT / "tools" / "deploy.py").read_text(encoding="utf-8")

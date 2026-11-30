@@ -29,6 +29,7 @@ import hashlib  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import re  # noqa: E402
+import shlex  # noqa: E402
 import subprocess  # noqa: E402
 from pathlib import Path  # noqa: E402
 
@@ -39,6 +40,7 @@ ROLES = ("coordinator", "developer", "experimenter", "reviewer", "mathematician"
 LOCK = "team/deploy-lock.json"
 MAP = "team/project.json"
 MODELS = "team/models.json"
+MAIN_FOLDER = "<main folder>"  # in the settings fragment: the main folder of the project it is deployed into
 SETTINGS = ".claude/settings.json"
 CLAUDE_MD = "CLAUDE.md"
 CODEOWNERS = ".github/CODEOWNERS"
@@ -364,7 +366,7 @@ def list_order(value):
 
 def command_of(entry):
     commands = [hook.get("command", "") for hook in entry.get("hooks", []) if isinstance(hook, dict)]
-    return commands[0].rsplit("/", 1)[-1] if commands else json.dumps(entry)
+    return re.split(r"[;\s]", commands[0].rsplit("/", 1)[-1])[0] if commands else json.dumps(entry)
 
 
 def span(text, markers, name):
@@ -474,6 +476,21 @@ def everywhere(root, path):
     other worktrees. `./` means the session's own worktree, and a file that git ignores lies in the main folder."""
     main = main_folder(root).as_posix()
     return ["./" + path, main + "/" + path, main + "/.claude/worktrees/*/" + path]
+
+
+def fragment_of(release, root):
+    """The release's settings fragment for this project.
+
+    A hook's command names the project's main folder, where the hook is taken from when the folder that the session
+    started in does not hold it: a session that was moved into the project (docs/protection.md, Section 7).
+    """
+    fragment = json.loads(release.text("hooks/settings-fragment.json"))
+    main = shlex.quote(main_folder(root).as_posix())
+    for entries in fragment.get("hooks", {}).values():
+        for entry in entries:
+            for hook in entry["hooks"]:
+                hook["command"] = hook["command"].replace(MAIN_FOLDER, main)
+    return fragment
 
 
 def main_folder_notes(project, pmap):
@@ -753,7 +770,7 @@ def shared_files(plan, project, release, pmap, lock, files):
     old = (lock or {}).get("settings_entries") or no_entries()
     settings = Settings(project.text(SETTINGS))
     settings.take_out(old)
-    fragment = json.loads(release.text("hooks/settings-fragment.json"))
+    fragment = fragment_of(release, project.root)
     sandbox, rules = sandbox_settings(pmap, files, project.root)
     if sandbox is not None:
         fragment["sandbox"] = sandbox
@@ -1097,6 +1114,9 @@ def command_status(project, options):
                     [rule for rule in recorded.get("deny", []) if rule.startswith(("Read(", "Edit("))] != rules:
                 shared.append("the sandbox settings no longer match `sandbox` and `sealed` in %s: run `update`" % MAP)
             if release is not None:
+                wanted = [entry for entries in fragment_of(release, project.root).get("hooks", {}).values() for entry in entries]
+                if any(item["entry"] not in wanted for item in recorded.get("hooks", [])):
+                    shared.append("the hook entries name another main folder than %s: run `update`" % main_folder(project.root))
                 todo, absent, lacking = map_gaps(release, project, pmap)
                 gaps += ["fields to fill: " + ", ".join(todo)] if todo else []
                 gaps += ["fields to add by hand: " + ", ".join(absent)] if absent else []
