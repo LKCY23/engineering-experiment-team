@@ -295,7 +295,7 @@ The life of a worker. Each step is taken at a moment the team can see, and none 
 
 | Step | What happens | Held by |
 |---|---|---|
-| Start | The worker is of the session's own role, or of a kind that is no role; a worker starts no worker. For a writing worker also: the brief allows it, fewer are running than it allows, and the session's own work is committed, since the worker would not see what is not | The worker guard |
+| Start | The worker is of the session's own role, or of a kind that is no role; a worker starts no worker. For a writing worker also: the brief allows it, fewer are running than it allows, and the session's own work is committed, new files included, since the worker would not see what is not. Starts are counted one at a time, so that several started in one step cannot all take the last place | The worker guard |
 | Birth | A record is written: the session, its role and task, the worker, its worktree and its branch. A writing worker's worktree is put on its branch, `<task branch>-w<n>`, cut from the task's branch, before the worker's first step. The worker is given its rules, written for a worker and with the real names, and its role's lessons | The worker-life hook; the lessons hook |
 | Work | The worker has the role and the task of its session, whatever kind it was started as; one of another role's kind is refused. In its own worktree the team's files and the sealed paths are closed as they are in a session's | Every guard; the sandbox |
 | End | The worker's last message is saved beside its record, with what git shows of its worktree: the branch, the last commit, and what is uncommitted. A worker that would leave work uncommitted is sent back, once, to commit it | The worker-life hook |

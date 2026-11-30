@@ -95,7 +95,44 @@ def test_a_writing_worker_starts_from_committed_work(project):
     assert refused(start(project, tree), "uncommitted changes", "Commit your work first", "src/model.py")
     project.write(".scratch/try.txt", "x\n", tree)
     project.commit("S1-T3: work", tree)
-    assert allowed(start(project, tree)), "what git ignores or does not track is no change of the task"
+    assert allowed(start(project, tree)), "what git ignores is no change of the task"
+
+
+def test_a_file_that_git_does_not_track_yet_is_uncommitted_work(project):
+    tree = working(project, workers=1)
+    project.write("src/new_piece.py", "NEW = 1\n", tree)
+    assert refused(start(project, tree), "uncommitted changes", "new files as well", "?? src/new_piece.py")
+    project.commit("S1-T3: a new piece", tree)
+    project.write(".claude/worktrees/agent-x/src/model.py", "VALUE = 1\n", tree)
+    assert allowed(start(project, tree)), "a worker's worktree is no work of the session, ignored by git or not"
+
+
+def test_two_starts_at_once_do_not_both_take_the_last_place(project):
+    """A session may start several workers in one step: each start is counted before its worker is recorded."""
+    tree = working(project, workers=1)
+    assert allowed(start(project, tree))
+    assert refused(start(project, tree), "allows 1 writing worker, and 1 is not ended, 1 of them just being started")
+    own, _ = born(project, tree)
+    assert not teamlib.starts_passed(tree, "S1-T3"), "the start that was passed is this worker now"
+    assert refused(start(project, tree), "allows 1 writing worker, and 1 is not ended (")
+    life(project, "SubagentStop", own, last_assistant_message="done")
+    assert allowed(start(project, tree))
+
+
+def test_six_starts_in_the_same_moment_take_the_two_places_of_the_brief(project):
+    from concurrent.futures import ThreadPoolExecutor
+    tree = working(project, workers=2)
+    with ThreadPoolExecutor(6) as pool:
+        codes = sorted(done.returncode for done in pool.map(lambda _: start(project, tree), range(6)))
+    assert codes == [0, 0, 2, 2, 2, 2]
+
+
+def test_a_start_that_was_passed_and_never_came_is_forgotten(project):
+    tree = working(project, workers=1)
+    assert allowed(start(project, tree))
+    passed, = teamlib.starts_passed(tree, "S1-T3")
+    passed.write_text(json.dumps(dict(json.loads(passed.read_text()), at=0)))
+    assert allowed(start(project, tree)), "such as a start the author did not permit"
 
 
 def test_above_the_limit_the_brief_names_the_author_s_decision(project):

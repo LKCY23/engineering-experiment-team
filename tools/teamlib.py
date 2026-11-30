@@ -8,6 +8,7 @@ the headers and forms of the records, the role markers, and questions to git.
 """
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import json
 import os
@@ -984,6 +985,47 @@ def workers_of(folder):
         if os.path.realpath(str(record.get("folder") or "")) == here:
             found.append(record)
     return sorted(found, key=lambda record: record.get("started") or 0)
+
+
+STARTING = ".starting"  # a start of a writing worker that the worker guard passed, until its worker is recorded
+START_WAIT = 120        # seconds: after that, a start that was passed and never came is forgotten
+
+
+@contextlib.contextmanager
+def one_start_at_a_time(folder):
+    """Starts of workers are counted and recorded one at a time, across the sessions of a repository.
+
+    A session may start several workers in one step. Without this, each start would be counted
+    before any of them is recorded, and all would pass a limit that has room for one.
+    """
+    worker_dir(folder).mkdir(parents=True, exist_ok=True)
+    with open(worker_dir(folder) / "lock", "a") as handle:
+        try:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        except ImportError:
+            pass  # no such lock on this system: the count is as it was before
+        yield
+
+
+def starts_passed(folder, task):
+    """The files of the starts that were passed for a task of this worktree and are not recorded yet, oldest first."""
+    here, found = os.path.realpath(str(folder)), []
+    for path in sorted(worker_dir(folder).glob("*" + STARTING)):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if time.time() - (data.get("at") or 0) > START_WAIT:
+            path.unlink(missing_ok=True)
+        elif os.path.realpath(str(data.get("folder") or "")) == here and data.get("task") == task:
+            found.append(path)
+    return found
+
+
+def pass_start(folder, task):
+    path = worker_dir(folder) / ("%d-%d%s" % (time.time_ns(), os.getpid(), STARTING))
+    path.write_text(json.dumps({"folder": str(folder), "task": task, "at": time.time()}), encoding="utf-8")
 
 
 def worker_branch(session_folder, role, task, taken=()):

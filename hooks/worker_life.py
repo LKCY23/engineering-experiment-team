@@ -74,6 +74,11 @@ def rules(record):
 
 
 def at_start(hook_input, root, marker):
+    with teamlib.one_start_at_a_time(root):  # two workers that start at once take two branches and two places
+        recorded(hook_input, root, marker)
+
+
+def recorded(hook_input, root, marker):
     agent = hook_input["agent_id"]
     record = teamlib.read_worker(root, agent)
     if record is None:
@@ -92,6 +97,9 @@ def at_start(hook_input, root, marker):
     record["started"] = record.get("started") or int(time.time())
     record["ended"] = None
     teamlib.write_worker(root, record)
+    if record.get("worktree") and record["runs"] == 1:
+        for passed in teamlib.starts_passed(record["folder"], record["task"])[:1]:
+            passed.unlink(missing_ok=True)  # the start that the worker guard passed is this worker now
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": rules(record)}}))
 
 

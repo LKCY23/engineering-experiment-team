@@ -61,17 +61,24 @@ def a_writing_worker(root, hook_input, role, task):
         raise Refusal("a worker in a worktree of its own is a writing worker, and %s. Do the piece in your session. "
                       "If the task needs parallel pieces, tell the Coordinator: it is turned on in the brief, under "
                       "`workers`. A worker that only reads or checks is started without `isolation`" % why)
-    running = [record for record in teamlib.workers_of(root)
-               if record.get("worktree") and record.get("task") == task and not record.get("ended")]
-    if len(running) >= allowed:
-        raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended (`python3 .claude/team/check.py "
-                      "--workers` lists them). Wait for one to end, or do the piece in your session"
-                      % (task, allowed, "" if allowed == 1 else "s", len(running), "is" if len(running) == 1 else "are"))
-    changed = [line for line in teamlib.git(root, "status", "--porcelain", "--untracked-files=no", check=False).split("\n") if line]
+    # A file that git does not track yet is work as well. The folder of workers' worktrees is none, ignored or not.
+    changed = [line for line in teamlib.git(root, "status", "--porcelain", check=False).split("\n")
+               if line and not line[3:].startswith(".claude/worktrees/")]
     if changed:
         raise Refusal("this worktree holds uncommitted changes, which a worker in a worktree of its own would not "
-                      "see: it starts from your branch's last commit. Commit your work first:\n"
+                      "see: it starts from your branch's last commit. Commit your work first, new files as well:\n"
                       + "\n".join("  " + line for line in changed[:10]))
+    with teamlib.one_start_at_a_time(root):
+        running = [record for record in teamlib.workers_of(root)
+                   if record.get("worktree") and record.get("task") == task and not record.get("ended")]
+        starting = teamlib.starts_passed(root, task)
+        count = len(running) + len(starting)
+        if count >= allowed:
+            raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended%s (`python3 .claude/team/check.py "
+                          "--workers` lists them). Wait for one to end, or do the piece in your session"
+                          % (task, allowed, "" if allowed == 1 else "s", count, "is" if count == 1 else "are",
+                             ", %d of them just being started" % len(starting) if starting else ""))
+        teamlib.pass_start(root, task)
 
 
 if __name__ == "__main__":
