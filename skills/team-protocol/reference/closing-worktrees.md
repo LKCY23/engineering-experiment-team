@@ -58,9 +58,9 @@ Three limits hold throughout:
 | 1 | No uncommitted change, and no untracked file that git does not ignore |
 | 2 | No commit that is not on the remote |
 | 3 | No stash |
-| 4 | No local branch whose work is neither merged nor pushed. A branch that Claude Code made for a worker counts wherever it is checked out |
+| 4 | No local branch whose work is neither merged nor pushed |
 | 5 | No worker worktree or worker branch left over |
 | 6 | No open task of which this role is the holder |
 | 7 | The role's proposals for lessons have been sent to the Coordinator |
 
-For check 7, run it with `--lessons-sent` once you have sent your proposals, or have none.
+Check 4 leaves a branch to the worktree that has it checked out, with one exception: a branch that Claude Code made for a worker, `worktree-agent-<id>`, counts wherever it is checked out, unless its work is merged into your checkout. For check 7, run it with `--lessons-sent` once you have sent your proposals, or have none.

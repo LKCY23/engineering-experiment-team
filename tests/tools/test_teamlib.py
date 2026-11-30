@@ -338,7 +338,7 @@ def test_a_role_is_kept_under_the_sessions_id_and_shared_by_all_worktrees(projec
     assert project.git("status", "--porcelain") == "", "a marker is never a change to the repository"
 
 
-def test_the_role_of_a_caller_is_its_subagent_type_or_the_role_its_session_set(project):
+def test_the_role_of_a_caller_is_the_role_its_session_set_whatever_kind_it_is(project):
     teamlib.write_marker(project.root, "session-A", "developer", "S1-T3")
 
     def role(**fields):
@@ -347,10 +347,25 @@ def test_the_role_of_a_caller_is_its_subagent_type_or_the_role_its_session_set(p
     assert role(session_id="session-A") == ("developer", "S1-T3")
     assert role(session_id="session-A", agent_type="developer") == ("developer", "S1-T3")
     assert role(session_id="session-A", agent_type="Explore") == ("developer", "S1-T3")
-    assert role(session_id="session-A", agent_type="reviewer") == ("reviewer", None)
+    assert role(session_id="session-A", agent_type="reviewer") == ("developer", "S1-T3"), "a kind gives no role"
     assert role(session_id="session-other") == (None, None)
-    assert role(session_id="session-other", agent_type="analyst") == ("analyst", None)
+    assert role(session_id="session-other", agent_type="analyst") == (None, None)
     assert role() == (None, None)
+
+
+def test_a_worker_of_a_role_s_kind_belongs_only_in_a_session_of_that_role():
+    assert teamlib.not_its_kind("developer", "developer") is None
+    assert teamlib.not_its_kind("developer", "Explore") is None and teamlib.not_its_kind(None, None) is None
+    assert "the kind `reviewer` in the session of the developer" in teamlib.not_its_kind("developer", "reviewer")
+    assert "a session that has set no role" in teamlib.not_its_kind(None, "analyst")
+
+
+def test_a_call_from_a_worker_of_another_role_s_kind_is_refused_and_a_session_s_own_kind_is_not_judged(project):
+    teamlib.write_marker(project.root, "session-A", "developer", "S1-T3")
+    teamlib.check_kind(project.root, {"session_id": "session-A", "agent_id": "a1", "agent_type": "developer"})
+    teamlib.check_kind(project.root, {"session_id": "session-A", "agent_type": "reviewer"})
+    with pytest.raises(teamlib.Refusal, match="this call comes from a worker of the kind `reviewer`"):
+        teamlib.check_kind(project.root, {"session_id": "session-A", "agent_id": "a1", "agent_type": "reviewer"})
 
 
 # --- every deployed file ---

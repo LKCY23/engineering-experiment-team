@@ -308,12 +308,12 @@ Four groups, each with one place.
 | 1 | No uncommitted change, and no untracked file that git does not ignore |
 | 2 | No commit that is not on the remote |
 | 3 | No stash |
-| 4 | No local branch whose work is neither merged nor pushed. A branch that Claude Code made for a worker counts wherever it is checked out |
+| 4 | No local branch whose work is neither merged nor pushed |
 | 5 | No worker worktree or worker branch left over |
 | 6 | No open task of which this role is the holder |
 | 7 | The role's proposals for lessons have been sent to the Coordinator |
 
-After a squash merge git sees no merge, and the remote branch is gone. A branch, or a checkout with no branch such as the Reviewer's, then counts as merged when a commit that the default branch gained later holds every file it changed, exactly as it left it, whatever the branch is called.
+After a squash merge git sees no merge, and the remote branch is gone. A branch, or a checkout with no branch such as the Reviewer's, then counts as merged when a commit that the default branch gained later holds every file it changed, exactly as it left it, whatever the branch is called. Check 4 leaves a branch to the worktree that has it checked out, with one exception: a branch that Claude Code made for a worker, `worktree-agent-<id>`, counts wherever it is checked out, unless its work is merged into this checkout.
 
 ### 12.7 When the procedure runs
 
