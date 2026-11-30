@@ -502,6 +502,19 @@ def check_outside(call, subcommand, rest, assignments):
                           % (subcommand, word.split("=", 1)[0]))
 
 
+BRANCH_FILTERS = ("--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
+BRANCH_SHOWS = BRANCH_FILTERS + ("--show-current", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--format",
+                                 "--sort", "--column", "--no-column", "--color", "--no-color")
+
+
+def only_lists(arguments):
+    """Whether these arguments of `git branch` only list branches."""
+    options = [word.split("=", 1)[0] for word in arguments if word.startswith("-")]
+    names = [word for word in arguments if not word.startswith("-")]
+    return all(option in BRANCH_SHOWS for option in options) and \
+        (not names or any(option in BRANCH_FILTERS for option in options))
+
+
 def check_a_worker_s_place(call, subcommand, rest, folder, words):
     """A worker's `git` command that runs outside the sandbox acts in the worker's own folder and nowhere else.
 
@@ -515,6 +528,10 @@ def check_a_worker_s_place(call, subcommand, rest, folder, words):
         raise Refusal("`git %s` runs outside Claude Code's sandbox, and a worker runs it only in the folder it works in, "
                       "%s, not %s. Say in your report what is to be done elsewhere"
                       % (subcommand, home, "with `%s`" % named[0].split("=", 1)[0] if named else "in " + str(here or folder)))
+    if subcommand == "branch" and not only_lists(rest):
+        raise Refusal("`git branch %s`: a worker makes, moves and deletes no branch. Branches are shared by all the "
+                      "worktrees, and another worker's work may lie on one. You work on the branch you were given; "
+                      "your session deletes a worker's branch after it merged it" % " ".join(rest[:2]))
     if subcommand == "worktree" and rest[:1] != ["list"]:
         raise Refusal("`git worktree %s`: a worker adds, moves and removes no worktree. Its session closes the "
                       "worker's own, with the commands that `python3 .claude/team/check.py --workers` prints"

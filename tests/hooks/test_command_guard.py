@@ -522,6 +522,13 @@ def test_a_worker_s_git_commands_outside_the_sandbox_stay_in_its_own_folder(task
     for command in ("git worktree remove %s" % task.tree, "git worktree add ../x"):
         assert refused(bash(task, command, session="session-D", cwd=own, **worker), "a worker adds, moves and removes no worktree")
     assert allowed(bash(task, "git -C %s restore src/model.py" % own, session="session-D", cwd=task.tree)), "a session is not a worker"
+    for command in ("git branch -D s1/t3-work-w2", "git branch -d s1/t3-work", "git branch -m other", "git branch new-one",
+                    "git branch -f s1/t3-work HEAD", "git branch --delete --force s1/t3-work-w2"):
+        assert refused(bash(task, command, session="session-D", cwd=own, **worker), "a worker makes, moves and deletes no branch")
+    for command in ("git branch", "git branch --show-current", "git branch -a -vv", "git branch --list 's1/*'",
+                    "git branch --contains HEAD"):
+        assert allowed(bash(task, command, session="session-D", cwd=own, **worker))
+    assert allowed(bash(task, "git branch -d s1/t3-work-w1", session="session-D", cwd=task.tree)), "the session closes it"
 
 
 def test_a_reading_worker_s_git_commands_outside_the_sandbox_stay_in_its_session_s_folder(task):
