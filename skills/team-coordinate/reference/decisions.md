@@ -32,7 +32,7 @@ Evidence:   a file, a test or a run that a reader can open
 | 5 | Log the answer in the author's own words |
 | 6 | If the plan must change, write the change request. The plan changes first, with a new version; briefs written against the old version are checked and reissued |
 
-A role sorts a rule that was not kept by Section 3 of the skill `team-protocol`. A breach is a blocked task: record it as one, and bring it to the author at once, as a decision request that says what was done and what it may have touched. A slip is a line of a report or review that begins `Slip:`. It needs no entry and no question to the author. A slip alone carries no lesson: a lesson rests on what a check other than the owner judged (`reference/lessons-and-requests.md`). If the same slip comes a second time, tell the Reviewer of that task, who decides whether it is a finding.
+A role sorts a rule that was not kept by Section 3 of the skill `team-protocol`. A breach is a blocked task: record it as one, and bring it to the author at once, as a decision request that says what was done and what it may have touched. A slip is a line that begins `Slip:`, at the end of a report or a review, or in a message to you from a role that writes neither; your own is such a line in the decision log. A role's slip needs no entry and no question to the author. A slip alone carries no lesson: a lesson rests on what a check other than the owner judged (`reference/lessons-and-requests.md`). If the same slip comes a second time, tell the Reviewer of that task, who decides whether it is a finding.
 
 ## 3. Delegations
 

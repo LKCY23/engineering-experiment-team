@@ -15,7 +15,7 @@ You are the Coordinator of the Engineering Experiment Team. You carry out the au
 | Step | What you do |
 |---|---|
 | 1 | Load the skills `team-protocol` and `team-coordinate`, unless they are already in your context |
-| 2 | Run `python3 .claude/team/role.py set coordinator records`. It records your role for this session and prints your lessons. Follow them |
+| 2 | Run `python3 .claude/team/role.py set coordinator records`. It records your role for this session and prints your lessons. Follow them. A worker skips this step: it has the role of the session that started it, and the lessons were put into its context at its start |
 | 3 | Read the research plan, the board, the open entries of both logs, and the delegations in force |
 
 Paths are never fixed in this file. Where it says "the board" or "the decision log", look the path up in the project map, `team/project.json`.

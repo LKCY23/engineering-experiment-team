@@ -15,7 +15,7 @@ There are three kinds. Each has its own title and its own body.
 | Draft and ready | Opened as a draft at the first push. The owner marks it ready at the first hand-over at the end of the task, and it stays ready through later rounds. At an earlier hand-over point named in the brief it stays a draft |
 | Commits | Each message begins with the task id |
 | The body is produced, not typed | `python3 .claude/team/check.py --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
-| `team-check` before the pass | GitHub's check `team-check` stays red on a task's pull request until a review passes. Before that, what counts is `python3 .claude/team/check.py --task <id>`, run by you before every push: its eight checks pass |
+| `team-check` before the pass | GitHub's check `team-check` stays red on a task's pull request until a review passes. Before that, what counts is `python3 .claude/team/check.py --task <id>`, run by you before the push of every hand-over: its eight checks pass. The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
 | Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one. No role merges, except that the Coordinator switches on auto-merge |
 
@@ -81,7 +81,7 @@ Requests:        TR-3, drafted, for your approval
 Asked of you:    approve the task list of stage 1
 ```
 
-A records pull request merges by itself, unless it changes the delegations file or sets a stage note to accepted; then it is reserved, and the author merges it.
+A records pull request merges by itself, unless it changes the delegations file or the plan, or sets a stage note to accepted; then it is reserved, and the author merges it.
 
 ## 3. The body of a deployment pull request
 

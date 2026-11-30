@@ -881,3 +881,26 @@ Decision:   Design, Section 13. Confirmed: 1, 2, 3 (from the command line; in th
             1 and 2; 4. Corrected: 2 (D-39). Not testable yet: 1, no lesson was in effect for any report
 Evidence:   the trial session's notes of 30 Nov 2026, read by the maintainer; issues 61 to 67
 ```
+
+```
+D-41 · 2026-11-30 · issues 70 to 73, from the trial of 0.7.0 · class 3 · decided by the author, as the trial session reports: "File four, fix in 0.7.1 (Recommended)"
+Trigger:    the trial of 0.7.0 in the fixture experiment and in a throwaway project, 30 Nov 2026 (P4-5).
+            Everything 0.7.0 changed worked: the worker guard, the writing worker's whole path, the leave
+            check's two failures, the sealed stand-in from a worker's worktree, CI with two jobs. Four
+            issues followed
+Decision:   70: check 5 of the leave check also fails on a worktree that is still on the branch Claude Code
+            gave it, `worktree-agent-<id>`, and says whether it holds uncommitted files; the closing
+            procedure names such a worktree as the role's to remove when its own worker left it. The check
+            cannot tell whose worker it was, and fails for every role that runs it. 71: a worker skips
+            `role.py set`, as the role files and the protocol now say; the guard's refusal says that nothing
+            is wrong; a worker reports a refusal to its session. 72: the check before a push is for the push
+            of a hand-over, not for the first push, which comes before the pull request exists. 73: four
+            places in the texts. Of them one is a rule: the Coordinator names its own slip in a line of the
+            decision log
+Not taken:  70: listing only the worktrees of this session's workers, which nothing in a worktree shows. 71:
+            letting the guard pass a worker's `role.py set` as a call that does nothing. 72: letting check 1
+            pass over a missing pull request
+Evidence:   tests/tools/test_check_workflow.py, the cases of check 5; the trial session's notes of 30 Nov
+            2026, read in its message. A worker's worktree that stays locked while its session runs was not
+            seen again (one case in P4-4; cause not shown)
+```

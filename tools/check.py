@@ -1400,6 +1400,14 @@ def leave_check(project, lessons_sent):
         if worker and teamlib.task_of_branch(name) and (task_branch is None or worker.group(1) == task_branch):
             where = [folder for folder, checked_out in worktrees(project) if checked_out == name]
             report.fail(5, "the worker branch %s is still there%s" % (name, ", with its worktree " + where[0] if where else ""))
+    here = os.path.realpath(str(project.root))
+    for folder, name in worktrees(project):
+        # A worker that never made its named branch: its worktree is on the branch Claude Code gave it, and what
+        # it left uncommitted there is on no branch at all. Whose worker it was cannot be read from the worktree.
+        if name and name.startswith(AGENT_BRANCH) and os.path.realpath(folder) != here:
+            unsaved = teamlib.git(folder, "status", "--porcelain", check=False)
+            report.fail(5, "the worktree %s, which Claude Code made for a worker, is still there on the branch %s, "
+                        "with %s" % (folder, name, "uncommitted files" if unsaved else "no uncommitted file"))
     for role, task_id in roles_here(project, named):
         this = newest_folder(project, task_id)
         merged = teamlib.merge_commit(project.root, project.pmap, task_id)
