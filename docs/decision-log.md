@@ -1194,3 +1194,18 @@ Evidence:   author/skills/team-deploy; tests/author; a try from beginning to end
             repository, with a stand-in for `gh` and for the author's merge: the folder was brought up to
             date, the status page connected and the worktree removed
 ```
+
+```
+D-55 · 2026-12-01 · the team's deployed files are known by place, and a release adds no file at a place the one before does not know · class 2 · by the maintainer, shown to the author
+Trigger:    issue 87, from the fixture: the update from 0.8.0 to 0.9.0 failed `team-check`, since the check tool
+            of the default branch judges a deployment and did not know the workflow that 0.9.0 adds
+Decision:   the list of the deployed files names places only: `.github/workflows/team-ci`, as the script deploys
+            them, in place of the two file names. A test runs the list of the release before against the
+            files of this one, so that a release with a file at a new place cannot be made unseen: the place
+            is made known by one release and used by a later one
+Not taken:  (1) reading the new paths from the lock of the pull request itself: the pull request would then say
+            what it may change. (2) judging a deployment with the pull request's own tool: the same. (3) a
+            list that takes in all of `.github/workflows/`: a project's own workflows are the project's
+Effect:     the update from 0.8.0 stays as the fixture did it: the workflow first, in a reserved pull request
+Evidence:   tests/repo/test_version.py; tests/tools/test_teamlib.py; pull requests 46 and 47 of the fixture
+```

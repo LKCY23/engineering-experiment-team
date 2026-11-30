@@ -10,9 +10,10 @@ Corrections from preparing the first deployment into a project (D-53). No new ab
 - Fix: of a decision log in the project's own form, `team check` holds the text of the written entries, and no longer that every line of the file stays. Such a log may keep an index, a table of open questions or a status in a heading, which change with every entry. The team's own form is checked as before.
 - Fix: where the deployment script finds the project's own log, the map it drafts names that log also among the files the Coordinator writes.
 
+- Fix: the team's deployed files are known by their places and no longer, for the workflows, by single names. An update's pull request is judged by the check tool that is already installed; the tool of 0.8.0 refuses the workflow `team-ci-default.yml` that came with 0.9.0 (issue 87). A test now compares each release with the one before it.
 - New, for the author: `/team-deploy` installs or updates the team in a project, from the check of the project to the connected status page. After the author's merge it brings the project's main folder up to date by itself (`docs/deployment.md`, Section 9). No project receives it.
 
-A project needs no step beside those of every update.
+A project on 0.9.0 needs no step beside those of every update. A project on 0.8.0 or older first adds `.github/workflows/team-ci-default.yml` of this release in a reserved pull request of its own, and the update's pull request then takes in the default branch. A first deployment needs nothing.
 
 ## 0.9.0, 1 Dec 2026
 

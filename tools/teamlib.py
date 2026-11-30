@@ -44,10 +44,10 @@ SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
 # under `.claude` (docs/protection.md, Section 4). Every other `git` command stays inside, `add` and `commit` among them.
 GIT_OUTSIDE = ("merge", "pull", "switch", "checkout", "restore", "reset", "push", "branch", "worktree")
 
-# The deployed files: whatever lies under these folders belongs to the team, and
-# nobody edits it in a project (docs/deployment.md, Section 3).
-DEPLOYED = (".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
-            ".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml")
+# The deployed files: whatever begins with one of these belongs to the team, and nobody edits it in a project
+# (docs/deployment.md, Section 3). They name places and no single file: an update is judged by the tool that is
+# already installed, which must also know the files that a later release adds.
+DEPLOYED = (".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/", ".github/workflows/team-ci")
 
 
 class TeamError(Exception):

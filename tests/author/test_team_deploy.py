@@ -14,7 +14,8 @@ SCRIPT = FOLDER / "after_merge.py"
 
 
 def git(folder, *args):
-    return subprocess.run(["git", "-C", str(folder)] + list(args), check=True, capture_output=True, text=True).stdout.strip()
+    who = ["-c", "user.name=A Test", "-c", "user.email=test@example.invalid"]  # a runner has none of its own
+    return subprocess.run(["git", "-C", str(folder)] + who + list(args), check=True, capture_output=True, text=True).stdout.strip()
 
 
 @pytest.fixture

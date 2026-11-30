@@ -52,6 +52,7 @@ def test_the_start_of_a_pattern_is_its_folder():
     (".claude/agents/developer.md", True), (".claude/skills/team-protocol/SKILL.md", True),
     (".claude/hooks/team/write_guard.py", True), (".claude/team/check.py", True),
     (".github/workflows/team-ci.yml", True), (".github/workflows/team-ci-default.yml", True),
+    (".github/workflows/team-ci-of-a-later-release.yml", True),
     (".claude/skills/my-own-skill/SKILL.md", False), (".claude/settings.json", False),
     (".github/workflows/ci.yml", False), ("team/board.md", False),
 ])

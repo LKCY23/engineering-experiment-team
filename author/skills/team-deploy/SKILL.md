@@ -72,7 +72,7 @@ Add `.scratch/` and `.claude/worktrees/` to the project's `.gitignore` where `st
 
 1. `deploy.py update`, then `deploy.py status`, until it reports no difference and no `TODO`. The note about the main folder is expected.
 2. In the worktree, `python3 .claude/team/check.py`. Every check passes, or the pull request is not opened.
-3. Commit, push the branch, and open the pull request. Its title is `Team: install the Engineering Experiment Team <release>`, or `Team: update the Engineering Experiment Team to <release>`. Its body says what the author reads before merging: the map, the settings, `CLAUDE.md`; what is closed for now; and, for an update, what the changelog says the project must do.
+3. Commit, push the branch, and open the pull request. Its title is `Team: install the Engineering Experiment Team <release>`, or `Team: update the Engineering Experiment Team to <release>`. Its body says what the author reads before merging: the map, the settings, `CLAUDE.md`; what is closed for now; and, for an update, what the changelog says the project must do, read from the installed release on. What must come first, such as a file in a pull request of its own, comes first.
 4. Read its checks once they have ended. A failed check is yours to explain, never to work around.
 
 ## 6. After the author's merge
