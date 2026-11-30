@@ -1044,13 +1044,31 @@ def writers_allowed(root, pmap, role, task_id):
         return 0, "the brief of %s allows no writing worker" % task_id
     limit, source = worker_limit(root, pmap)
     if wanted > limit:
-        decision = str(brief.get("workers_decision") or "")
-        log = show(root, "HEAD", pmap.path("decision_log")) or ""
-        if not re.fullmatch(r"D-\d+", decision) or not re.search(r"^" + re.escape(decision) + r"\b", log, re.M):
+        why = not_the_author_s_decision(root, pmap, task_id, str(brief.get("workers_decision") or ""))
+        if why:
             return 0, ("the brief of %s asks for %d writing workers, above the limit of %d (%s). Above the limit the "
-                       "author decides: the brief names the log entry of that decision under `workers_decision`"
-                       % (task_id, wanted, limit, "delegation " + source if source else "the team's own"))
+                       "author decides: %s" % (task_id, wanted, limit, "delegation " + source if source else "the team's own", why))
     return wanted, None
+
+
+def not_the_author_s_decision(root, pmap, task_id, named):
+    """Why the log entry that a brief names is not the author's decision on this task; None when it is.
+
+    The log is the Coordinator's record, so this holds a brief to an entry that says the right thing:
+    it does not prove that the author said it. The author reads the log at the close of every stage.
+    """
+    if not re.fullmatch(r"D-\d+", named):
+        return "the brief names the log entry of that decision under `workers_decision`"
+    log = show(root, "HEAD", pmap.path("decision_log")) or ""
+    entry = next((entry for entry in log_entries(log) if entry["id"] == named), None)
+    if entry is None:
+        return "the decision log holds no entry %s, which the brief names under `workers_decision`" % named
+    if entry["class"] != 3 or not entry["fields"].get("Author"):
+        return ("%s, which the brief names under `workers_decision`, is not a decision of the author: that is a "
+                "class 3 entry with the author's words under `Author`" % named)
+    if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(task_id), entry["about"] + "\n" + entry["text"]):
+        return "%s, which the brief names under `workers_decision`, does not name the task %s" % (named, task_id)
+    return None
 
 
 def session_of(root, hook_input):

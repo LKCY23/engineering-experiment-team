@@ -105,10 +105,21 @@ def test_above_the_limit_the_brief_names_the_author_s_decision(project):
 
 
 def test_above_the_limit_with_the_log_entry_of_the_author_s_decision(project):
+    """An entry of the log counts only if it is the author's decision on this task, not any entry that exists."""
     tree = working(project, workers=3, decision="D-7")
-    assert refused(start(project, tree), "above the limit of 2"), "the log holds no such entry"
+    assert refused(start(project, tree), "above the limit of 2", "the decision log holds no entry D-7")
     log = project.read("plan/decision-log.md", tree)
-    project.write("plan/decision-log.md", log + "\n```\nD-7 · 2026-12-02 · three writing workers for S1-T3 · class 3 · decided by the author\n```\n", tree)
+    entry = "\n### D-7 · 2026-12-02 · %s · class %d · decided\nDecision:   three at once\n%s"
+    author = "Author:     \"three is fine\"\n"
+    for about, kind, field, said in (
+            ("the tolerance of the alignment", 3, author, "does not name the task S1-T3"),
+            ("three writing workers for S1-T31", 3, author, "does not name the task S1-T3"),
+            ("three writing workers for S1-T3", 2, author, "is not a decision of the author"),
+            ("three writing workers for S1-T3", 3, "Delegation: G-2\n", "is not a decision of the author")):
+        project.write("plan/decision-log.md", log + entry % (about, kind, field), tree)
+        project.commit("Records: D-7", tree)
+        assert refused(start(project, tree), "above the limit of 2", "D-7, which the brief names", said)
+    project.write("plan/decision-log.md", log + entry % ("three writing workers for S1-T3", 3, author), tree)
     project.commit("Records: D-7", tree)
     assert allowed(start(project, tree))
 
