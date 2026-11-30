@@ -1458,7 +1458,7 @@ def command_workers(project):
             lines += ["        git branch -d %s" % name for name in branches if name]
             first = AGENT_BRANCH + record["agent"]
             if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/heads/" + first) and first not in branches:
-                lines.append("        git branch -D %s" % first)
+                lines.append("        git branch -d %s" % first)  # the branch Claude Code made: it holds no commit of its own
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 

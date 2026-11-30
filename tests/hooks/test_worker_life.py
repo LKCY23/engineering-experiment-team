@@ -241,7 +241,7 @@ def test_the_list_names_each_worker_what_it_left_and_the_commands_to_close_it(pr
     assert "started: 1" in out and "The limit of writing workers for one task: 2 (the team's own" in out
     assert "on %s-w1, no uncommitted file" % BRANCH in out and "1 commits on %s-w1 not merged into this checkout" % BRANCH in out
     for command in ("git merge --no-edit %s-w1" % BRANCH, "git worktree remove %s" % own, "git branch -d %s-w1" % BRANCH,
-                    "git branch -D worktree-agent-a1"):
+                    "git branch -d worktree-agent-a1"):
         assert command in out, command
     assert str(teamlib.worker_report(tree, "a1")) in out
 
