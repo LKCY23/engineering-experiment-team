@@ -290,14 +290,41 @@ def test_a_worker_on_another_branch_is_sent_to_its_own_which_exists(project):
     assert teamlib.read_worker(tree, "a1")["state"]["branch"] == BRANCH + "-w1"
 
 
-def test_a_worker_on_no_branch_is_sent_to_its_own_with_its_last_commit(project):
+def as_the_worker(project, own, command, agent="a1"):
+    """The command guard's answer to a call of the worker: the steps of a message are to be ones that it may run."""
+    return project.hook("command_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "agent_id": agent,
+                                             "agent_type": "developer"}, cwd=own)
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_a_worker_on_no_branch_is_sent_to_its_own_with_the_commit_it_then_has(project, committed):
+    """On no branch the last commit has only its id for a name, and the commit that the hook sees is the one from
+    before the worker commits: the steps take the id after the commit, and the work reaches the worker's branch."""
     tree = working(project, workers=1)
     own, _ = born(project, tree)
     project.git("switch", "-q", "--detach", cwd=own)
     project.write("src/piece.py", "P = 1\n", own)
-    head = project.commit("S1-T3: a piece", own)
+    seen = project.commit("S1-T3: a piece", own) if committed else project.git("rev-parse", "HEAD", cwd=own)
     reason = json.loads(life(project, "SubagentStop", own, last_assistant_message="Done.").stdout)["reason"]
-    assert "Your work is on no branch" in reason and "`git merge %s`" % head[:12] in reason
+    assert "Your work is on no branch, and your session looks for it on `%s-w1`, which exists" % BRANCH in reason
+    assert "`git rev-parse HEAD`, which prints the id of your last commit; `git switch %s-w1`; and `git merge <that id>`" \
+        % BRANCH in reason
+    assert seen[:12] not in reason and "switch -c" not in reason, "no id that a commit of the worker leaves behind"
+    # The steps, to their end, each one a call that the command guard lets a worker run.
+    if not committed:
+        assert allowed(as_the_worker(project, own, "git add src/piece.py"))
+        assert allowed(as_the_worker(project, own, "git commit -m 'S1-T3: a piece'"))
+        project.commit("S1-T3: a piece", own)
+    assert allowed(as_the_worker(project, own, "git rev-parse HEAD"))
+    last = project.git("rev-parse", "HEAD", cwd=own)
+    assert allowed(as_the_worker(project, own, "git switch %s-w1" % BRANCH))
+    project.git("switch", "-q", BRANCH + "-w1", cwd=own)
+    assert allowed(as_the_worker(project, own, "git merge " + last))
+    project.git("merge", "-q", "--no-edit", last, cwd=own)
+    assert project.git("show", "%s-w1:src/piece.py" % BRANCH, cwd=own) == "P = 1", "the work is on the worker's branch"
+    assert life(project, "SubagentStop", own, last_assistant_message="Done, on my branch.").stdout == ""
+    record = teamlib.read_worker(tree, "a1")
+    assert record["ended"] and record["state"] == {"branch": BRANCH + "-w1", "head": last, "unsaved": []}
 
 
 def test_a_worker_whose_branch_was_never_made_is_told_to_make_it(project):
