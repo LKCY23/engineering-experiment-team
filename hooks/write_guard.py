@@ -85,6 +85,10 @@ def for_a_role(path, role, task_id, root, pmap):
     if path.startswith(tasks):
         folder, _, name = path[len(tasks):].partition("/")
         if role == "coordinator":
+            if REVIEW_FILES.fullmatch(name) or OWNER_FILES.fullmatch(name):
+                raise Refusal("%s: in a task folder the Coordinator writes the records of a dropped task, and none of "
+                              "the files that the owner or the Reviewer writes. A review counts only from the Reviewer's "
+                              "session, and a report only from the owner's" % path)
             return  # the records of a dropped task are the Coordinator's
         if task_id and folder == task_id and "/" not in name:
             if role == "reviewer" and REVIEW_FILES.fullmatch(name):

@@ -34,10 +34,10 @@ You are the Reviewer, and the review request names a mathematics item. A fresh w
 The plugin is used as an independent derivation. Its command starts only when it is the whole prompt of a process that a command line starts; you cannot start it inside your own session, in a subagent, or through a message. Run it from the shell, with the plugin's folder that the project map names under `tools`:
 
 ```
-claude -p "/math-proof:solo <statement file>" --plugin-dir <plugin folder>
+claude -p "/math-proof:solo DIR=.scratch/math-proof-<task id> <statement file>" --plugin-dir <plugin folder>
 ```
 
-It writes its own `proof.md`. Agreement with the item supports the item. A counterexample or a gap is a finding. Use only the short form, `solo`: the long form runs for hours and needs the author's approval of its settings.
+`DIR=` names the folder of the run, and comes first. Without it the plugin writes a folder `math-proof-solo` at the top of your worktree, which git does not ignore, so that the leave check fails. The run writes `problem.md`, `notes.md` and `proof.md` there. They stay under `.scratch/` and are not committed: your review names the command under `Checks run`, says whether `proof.md` resolves the statement, and quotes the lines that a finding or your agreement rests on. Agreement with the item supports the item. A counterexample or a gap is a finding. Use only the short form, `solo`: the long form runs for hours and needs the author's approval of its settings.
 
 ## Findings and the verdict
 

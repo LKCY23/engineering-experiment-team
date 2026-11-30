@@ -203,6 +203,14 @@ def test_the_coordinator_keeps_the_records_of_a_dropped_task(task):
     assert allowed(edit(task, "team/tasks/S1-T3/dropped.md", tool="Write", session_id="session-C"))
 
 
+@pytest.mark.parametrize("name", ["review-1.md", "report-1.md", "inner-1.md", "brief.md", "brief-2.md"])
+def test_the_coordinator_writes_no_file_of_the_owner_or_the_reviewer_in_a_task_folder(task, name):
+    """A review counts only from the Reviewer's session; until 0.7.0 the Coordinator could write one."""
+    as_role(task, "coordinator", "records", session="session-C")
+    assert refused(edit(task, "team/tasks/S1-T3/" + name, tool="Write", session_id="session-C"),
+                   "none of the files that the owner or the Reviewer writes")
+
+
 # --- who the caller is ---
 
 def own_worktree(task, name="agent-a1"):

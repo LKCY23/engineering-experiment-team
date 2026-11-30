@@ -700,3 +700,15 @@ def test_a_worker_of_its_session_s_kind_and_a_built_in_one_act_as_the_session(pr
     for kind in ("coordinator", "general-purpose", "Explore"):
         assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C",
                             agent_id="agent-1", agent_type=kind))
+
+
+# --- the branch `records` is the Coordinator's ---
+
+def test_only_the_coordinator_pushes_the_branch_records(project):
+    """Found by reading the guard: `records` names no task, so the holder's rule passed every role."""
+    as_role(project, "developer", "S1-T3", session="session-D")
+    for command in ("git push origin records", "git push origin HEAD:records", "git push origin --delete records"):
+        assert refused(bash(project, command, session="session-D"), "only the Coordinator pushes the branch `records`")
+    as_role(project, "coordinator", "records", session="session-C")
+    assert allowed(bash(project, "git push origin records", session="session-C"))
+    assert allowed(bash(project, "git push origin records", session="session-none")), "the author's own session"

@@ -419,6 +419,9 @@ def check_push(call, arguments, folder):
         if target == call.pmap.default_branch:
             raise Refusal("nothing is pushed to the default branch, %s. Work reaches it by a pull request"
                           % call.pmap.default_branch)
+        if target == "records" and call.role and call.role != "coordinator":
+            raise Refusal("only the Coordinator pushes the branch `records`, which holds the team's own records. "
+                          "You are the %s: what you have for the records goes to the Coordinator in a message" % call.role)
         if call.role:
             check_holder(call, target, folder)
 
