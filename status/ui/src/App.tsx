@@ -9,7 +9,7 @@ import { Mono, RoleBadge } from './parts'
 import { SidePanel } from './panel'
 import { AppProvider, useApp } from './state'
 import type { ProjectTab, Route, Sample } from './state'
-import { ActivityView, BoardView, InboxView, OverviewView, RolesView } from './views'
+import { ActivityView, BoardView, InboxView, OverviewView, RolesView, UnknownProject } from './views'
 
 const TABS: [ProjectTab, string][] = [['board', 'Board'], ['roles', 'Roles'], ['activity', 'Activity']]
 const SAMPLES: [Sample, string][] = [
@@ -197,7 +197,7 @@ function Shell() {
         )}
         <main className="min-h-0 flex-1 overflow-y-auto pb-8">
           {loading ? <p className="px-4 py-10 text-muted-foreground md:px-6" role="status">Asking the server…</p>
-            : route.view === 'overview' ? <OverviewView /> : route.view === 'inbox' || !project ? <InboxView />
+            : route.view === 'overview' ? <OverviewView /> : route.view === 'inbox' ? <InboxView /> : !project ? <UnknownProject label={route.project} />
             : route.tab === 'activity' ? <ActivityView project={project} /> : route.tab === 'roles' ? <RolesView project={project} /> : <BoardView key={project.label} project={project} />}
         </main>
         <BottomBar />

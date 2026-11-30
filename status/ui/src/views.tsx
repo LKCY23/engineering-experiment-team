@@ -70,6 +70,17 @@ function Empty({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+/** An address of a project that is not on the list: an old bookmark, or a name typed wrong. */
+export function UnknownProject({ label }: { label: string }) {
+  const { go } = useApp()
+  return (
+    <Empty title={`No project named ${label} is on the list`}>
+      It may have been taken off the list, or the address is not right.{' '}
+      <button type="button" className="underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => go({ view: 'overview' })}>See all projects</button>
+    </Empty>
+  )
+}
+
 export function InboxView() {
   const { projects, waiting, go } = useApp()
   if (!projects.length) {

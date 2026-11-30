@@ -1046,3 +1046,27 @@ Evidence:   docs/status.md; docs/dependencies.md, entries 72 to 74; tests/status
             tests/hooks/test_status_recorder.py; the page seen on 1 Dec 2026 against the fixture and the
             throwaway project, with one real session recorded
 ```
+
+```
+D-48 · 2026-12-01 · the status server reaches as far as one of three levels says, and the local network is the default · class 3 · decided by the author
+Trigger:    the author, at the step of the phone: "I need a way to connect both within the LAN and over the
+            public internet", and then "we also need to support local connections; that is, three types:
+            local only, allow LAN, and allow public network; the default is to allow only local and LAN"
+Decision:   by the author: three levels of `serve`, named `local`, `lan` and `public`, with `lan` as the
+            default; and, on the maintainer's design, "Build all three". The level `public` reaches the
+            author's own devices through a private network made by Tailscale, and no level answers a
+            request over an address of the open internet. Beyond `local` the secret in the address cannot
+            be left out
+Changed:    from D-47, where the server listened on this computer only and a private-network app was to
+            carry its one port to the phone. With the levels the server itself judges each request by the
+            address it came from and the address it was sent to, and no command of Tailscale is needed
+Not taken:  Tailscale's own command for passing one port, with or without HTTPS: one more thing to set, and
+            the HTTPS form publishes the computer's name in a public log of certificates; a server of the
+            author's own with a public address as coordinator and relay; a way in from the open internet
+            that the secret alone would guard
+Open:       the default sends the secret and the page unencrypted over the local network, which the author
+            was told before deciding. No phone has opened the page yet, on either way
+Evidence:   docs/status.md, Section 7; docs/dependencies.md, entry 75; tests/status; `local` and `lan`
+            tried on 1 Dec 2026 on the author's computer from its own two addresses. Not tried: the level
+            `public`, since Tailscale is not installed there
+```

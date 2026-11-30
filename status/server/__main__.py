@@ -7,9 +7,11 @@ import sys
 import time
 
 from . import build
-from .web import Projects, Status, serve, the_token
+from .web import DEFAULT_REACH, REACH, Projects, Status, addresses, serve, the_token
 
 COLUMNS = ("Not started", "In work", "In review", "Done")
+REACH_WORDS = {"local": "this computer only", "lan": "this computer and the local network",
+               "public": "this computer, the local network, and your own devices over the private network"}
 STATE_WORD = {"working": "working", "waiting": "NEEDS YOU", "idle": "idle", "ended": "ended", "stale": "no sign", "failed": "failed"}
 
 
@@ -64,6 +66,15 @@ def as_text(record, now=None):
     return "\n".join(lines) + "\n"
 
 
+def as_start(reach, port, token, count, found=None):
+    """What `serve` prints: whom it answers, and the page's address for each way in."""
+    lines = ["Team status, for %d project%s. It answers %s, and changes nothing." % (count, "" if count == 1 else "s", REACH_WORDS[reach])]
+    for where, address, note in found if found is not None else addresses(reach, port, token):
+        lines.append("  %-26s %s" % (where + ":", address or "none: " + note) + ("   (%s)" % note if address and note else ""))
+    lines.append("Stop it with Ctrl-C.")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     parse = argparse.ArgumentParser(prog="python -m status.server", description="The status tool of the Engineering Experiment Team.")
     commands = parse.add_subparsers(dest="command", required=True)
@@ -75,8 +86,11 @@ def main(argv=None):
         command = commands.add_parser(name, help=text)
         command.add_argument("folder", nargs="?", help="one project's folder; every listed project otherwise")
         command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
-    command = commands.add_parser("serve", help="the page, on this computer")
+    command = commands.add_parser("serve", help="the page")
     command.add_argument("--port", type=int, default=8765)
+    command.add_argument("--reach", choices=tuple(REACH), default=DEFAULT_REACH,
+                         help="whom the server answers: this computer only (local); the local network too (lan, the default); "
+                              "your own devices over the private network too (public). No level answers the open internet")
     command.add_argument("--no-token", action="store_true", help="answer without the secret in the address")
     command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
     args = parse.parse_args(argv)
@@ -101,10 +115,8 @@ def main(argv=None):
                 print("\n".join(as_text(record) for record in records) if records else "No project is on the list.")
         elif args.command == "serve":
             token = None if args.no_token else the_token()
-            server = serve(args.port, token, ask_github=not args.no_github)
-            print("Team status, for %d project%s: http://127.0.0.1:%d/%s" % (len(projects.folders()), "" if len(projects.folders()) == 1 else "s",
-                                                                           args.port, "?k=" + token if token else ""))
-            print("It answers on this computer only and changes nothing. Stop it with Ctrl-C.")
+            server = serve(args.port, token, ask_github=not args.no_github, reach=args.reach)
+            print(as_start(args.reach, server.server_address[1], token, len(projects.folders())), flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:

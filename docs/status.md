@@ -1,7 +1,7 @@
 # The status tool
 
-> **Version 0.1, 1 Dec 2026. Built in part, on the author's decisions. AI-drafted by Claude.**
-> One page that shows the author what waits for them, how far each project's plan is, and what each role's session does right now (`docs/decision-log.md`, D-47).
+> **Version 0.2, 1 Dec 2026. Built in part, on the author's decisions. AI-drafted by Claude.**
+> One page that shows the author what waits for them, how far each project's plan is, and what each role's session does right now (`docs/decision-log.md`, D-47 and D-48).
 > Section 10 says what is built and what is not. Written in English only.
 
 ## 1. What it is for
@@ -18,7 +18,8 @@ It joins two kinds of state. The work state lies in the team's records and on Gi
 | Decided by the author | |
 |---|---|
 | Read-only | The page shows and links; it merges nothing, approves nothing and sends nothing to a session |
-| Private | It runs on the author's computer. The phone reaches it over a private network; no service is used |
+| On the author's computer | The server runs there and nowhere else. No outside service receives the status in a form it can read |
+| As far as the author lets it reach | Three levels: this computer only; the local network too, which is the default; the author's own devices over a private network too. No level answers the open internet (Section 7) |
 | Several projects | One page for every project the author turned the tool on for, each with its own team |
 | The team's sessions only | A session that set no role is not shown |
 | Off until turned on | Nothing is recorded in a project until the author adds it |
@@ -40,7 +41,7 @@ It joins two kinds of state. The work state lies in the team's records and on Gi
 |---|---|---|
 | Recorder | `hooks/status_recorder.py`, deployed into every project | A hook that writes down what a session does. Python's standard library only |
 | Builder | `status/server/events.py`, `status/server/build.py` | Reads the recorder's lines and the team's records, and makes the status record |
-| Server | `status/server/web.py` | Python's own HTTP server, on `127.0.0.1` only, with two kinds of answer: the record, and the files of the page |
+| Server | `status/server/web.py` | Python's own HTTP server, with two kinds of answer: the record, and the files of the page. It answers as far as the author lets it reach |
 | Page | `status/ui/` | A web app in TypeScript with React, Tailwind and shadcn/ui. Its look is fixed in `status/ui/DESIGN.md` |
 
 The recorder is the only part a project receives. The builder, the server and the page are an app in the team's repository and run from there, so one copy serves every project.
@@ -107,7 +108,8 @@ uv run python -m status.server forget <project folder>   take it off the list; w
 uv run python -m status.server list                      the projects on the list
 uv run python -m status.server text [<project folder>]   the status as text
 uv run python -m status.server build [<project folder>]  the status record, as JSON
-uv run python -m status.server serve [--port 8765]       the page; prints its address
+uv run python -m status.server serve [--port 8765] [--reach local|lan|public]
+                                                         the page; prints its address for each way in
 ```
 
 The list of projects and the secret of the page's address are kept in `~/.claude/team-status/`, outside every project. `serve` answers from `status/ui/dist`, which `pnpm --dir status/ui build` makes and git does not keep.
@@ -116,11 +118,36 @@ The list of projects and the secret of the page's address are kept in `~/.claude
 
 | Point | |
 |---|---|
-| Where it listens | `127.0.0.1` only |
+| Whom it answers | As far as `--reach` says: the table below |
 | What it answers | `GET /status.json`, and the files of the page; an address it does not know gets the page, which finds its own screen. Nothing else: there is no request that changes anything |
 | The secret | The address `serve` prints ends in `?k=<secret>`. The first answer puts the secret into a cookie, and the page takes it out of the address. Without it the server answers 403 |
 | How fresh | A record is rebuilt at most every 2 seconds; GitHub is asked at most every 60 seconds for each project |
 | A project that cannot be read | Is named with the reason, and the others are shown |
+
+**How far the server reaches.** Each level answers what the level before it answers, and one kind of address more.
+
+| `--reach` | Whom the server answers | The page's address |
+|---|---|---|
+| `local` | This computer only. The server listens on `127.0.0.1` | `http://127.0.0.1:8765/?k=<secret>` |
+| `lan`, the default | Devices on the same local network too | `http://<the computer's address on that network>:8765/?k=<secret>` |
+| `public` | The author's own devices too, wherever they are, over a private network | `http://<the computer's address in the private network>:8765/?k=<secret>` |
+
+| Rule | Why |
+|---|---|
+| At `lan` and `public` the server listens on every network of the computer, and answers a request only where the address it came from and the address it was sent to are of one allowed kind: of this computer, of a local network (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`), or of the private network (`100.64.0.0/10`) | A computer may also have an address of the open internet, as on some campus networks. A request over it is refused at every level |
+| `public` does not mean open to everyone | The way over the internet exists only through the private network, which carries the traffic encrypted between the author's own devices |
+| Beyond `local` the secret cannot be left out | `--no-token` with `lan` or `public` is refused |
+| IPv4 only | One kind of address to judge. A browser that tries IPv6 first falls back |
+
+**The phone, on the same local network.** Start `serve`, and open on the phone the address it prints after "On the local network". On this way the traffic is not encrypted: on a network shared with strangers, someone who listens can read the secret and the page. Where that matters, start with `--reach local`, or use the private network.
+
+**The phone, from anywhere.** The private network is made by Tailscale, an app that the author installs on the computer and on the phone and signs in to with one account. Then:
+
+```
+uv run python -m status.server serve --reach public
+```
+
+and the phone opens the address printed after "Over the private network". Tailscale finds a way between the two devices through the routers in between and, where it finds no direct one, passes the encrypted traffic through relay servers of its own, which cannot read it. The author opens no port and runs no server for it. The same address works at home and away.
 
 ## 8. The page
 
@@ -139,7 +166,8 @@ A role or a task opens in a panel beside the list. The page asks the server ever
 | Point | |
 |---|---|
 | What is stored | Times, session ids, states, a tool's name at a permission request, a notification's one line, and each session's newest last message. No prompt, and no earlier message |
-| Where | In the project's git folder on the author's computer. Never committed, never sent |
+| Where | In the project's git folder on the author's computer. Never committed, and sent only to a browser that the server answers |
+| Who can read the page | Whoever reaches the server at its level and has the secret. On the local network the secret and the page travel unencrypted; over the private network they are encrypted |
 | A role that writes false events | Possible, and harmless to the work: no role, guard or check reads the status. It could only mislead the author, as a false report could |
 | Turning it off | `forget` takes the project off the page. Removing the folder `team-status` stops the recorder |
 
@@ -150,6 +178,7 @@ A role or a task opens in a panel beside the list. The page asks the server ever
 | A try of the events in the desktop app | Done: `docs/dependencies.md`, entry 72 |
 | The recorder, the builder, the server, the text form, with their tests | Built |
 | The page | Built, and seen against the fixture and a throwaway project with one real session recorded. It has one test of its record and none of its screens |
-| The phone, over a private network | Not built. The server stays on `127.0.0.1`; a private-network app is to carry that one port to the author's phone |
+| The three levels of reach | Built. `local` and `lan` were tried on the author's computer, from its own two addresses; no phone has opened the page yet |
+| The phone, from anywhere | Built up to the private network: the server judges the addresses and prints the phone's address. Not tried: Tailscale is not installed on the author's computer |
 | A trial with a live session | Done in a throwaway project, with one role session of the desktop app: it asked for a permission, worked, started a worker, ended its turn while the worker ran, and asked again. The page followed each within seconds. Not yet done in a project with a whole team at work |
 | Open change requests in the inbox | Not built: a change request has no state the tool can read yet |

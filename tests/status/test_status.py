@@ -13,7 +13,7 @@ sys.path.insert(0, str(spec.ROOT))
 sys.path.insert(0, str(spec.ROOT / "tools"))
 import teamlib  # noqa: E402
 from status.server import build, events, web  # noqa: E402
-from status.server.__main__ import as_text, main  # noqa: E402
+from status.server.__main__ import as_start, as_text, main  # noqa: E402
 
 NOW = 1_800_000_000.0
 
@@ -255,7 +255,7 @@ def served(stage, home, tmp_path):
     (page / "assets").mkdir(parents=True)
     (page / "index.html").write_text("<!doctype html><title>Team status</title>", encoding="utf-8")
     (page / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
-    server = web.serve(port=0, token="secret", ask_github=False, page=page)
+    server = web.serve(port=0, token="secret", ask_github=False, page=page, reach="local")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield "http://127.0.0.1:%d" % server.server_address[1]
     server.shutdown()
@@ -293,6 +293,54 @@ def test_the_server_has_no_request_that_changes_anything(served):
     with pytest.raises(urllib.error.HTTPError) as refused:
         urllib.request.urlopen(request, timeout=10)
     assert refused.value.code == 501
+
+
+@pytest.mark.parametrize("address, kind", [
+    ("127.0.0.1", "local"), ("::1", "local"), ("192.168.1.20", "lan"), ("10.3.2.1", "lan"), ("172.20.0.4", "lan"), ("169.254.7.7", "lan"),
+    ("100.101.102.103", "public"), ("100.63.0.1", None), ("172.32.0.1", None), ("8.8.8.8", None), ("155.69.1.1", None),
+    ("fd7a:115c:a1e0::1", None), ("not an address", None),
+])
+def test_an_address_is_of_this_computer_of_a_local_network_of_the_private_network_or_of_none(address, kind):
+    assert web.kind_of(address) == kind
+
+
+@pytest.mark.parametrize("reach, client, dialed, answered", [
+    ("local", "127.0.0.1", "127.0.0.1", True), ("local", "192.168.1.20", "192.168.1.5", False),
+    ("lan", "127.0.0.1", "127.0.0.1", True), ("lan", "192.168.1.20", "192.168.1.5", True), ("lan", "100.101.102.103", "100.90.1.1", False),
+    ("public", "192.168.1.20", "192.168.1.5", True), ("public", "100.101.102.103", "100.90.1.1", True),
+    ("public", "8.8.8.8", "192.168.1.5", False), ("public", "8.8.8.8", "8.8.4.4", False), ("public", "192.168.1.20", "100.90.1.1", False),
+])
+def test_each_level_answers_one_kind_of_address_more_and_none_answers_the_open_internet(reach, client, dialed, answered):
+    assert web.answers(reach, client, dialed) is answered
+
+
+def test_a_request_from_an_address_the_level_does_not_allow_gets_no_page_even_with_the_secret(served, monkeypatch):
+    assert get(served + "/status.json?k=secret")[0] == 200
+    monkeypatch.setattr(web, "kind_of", lambda address: "lan")  # as if the request came over the local network
+    code, body, _ = get(served + "/status.json?k=secret")
+    assert code == 403 and "does not answer" in body
+
+
+def test_the_server_listens_beyond_this_computer_only_where_the_level_says_and_never_without_the_secret(home):
+    assert (web.host_of("local"), web.host_of("lan"), web.host_of("public")) == ("127.0.0.1", "0.0.0.0", "0.0.0.0")
+    assert web.DEFAULT_REACH == "lan"
+    for reach in ("lan", "public"):
+        with pytest.raises(build.teamlib.TeamError, match="secret"):
+            web.serve(port=0, token=None, ask_github=False, reach=reach)
+
+
+def test_the_start_names_an_address_for_each_way_in(home):
+    tailscale = lambda: json.dumps({"Self": {"DNSName": "desk.example.ts.net.", "TailscaleIPs": ["100.101.102.103", "fd7a:115c:a1e0::1"]}})  # noqa: E731
+    private = lambda: web.private_network_address(tailscale)  # noqa: E731
+    assert web.addresses("local", 8765, "s") == [("On this computer", "http://127.0.0.1:8765/?k=s", "")]
+    found = web.addresses("public", 8765, "s", lan=lambda: "192.168.1.5", private=private)
+    assert [item[1] for item in found] == ["http://127.0.0.1:8765/?k=s", "http://192.168.1.5:8765/?k=s", "http://100.101.102.103:8765/?k=s"]
+    assert "desk.example.ts.net" in found[2][2]
+    missing = web.addresses("public", 8765, "s", lan=lambda: None, private=lambda: web.private_network_address(lambda: None))
+    assert missing[1][1] is None and missing[2][1] is None and "Tailscale is not installed" in missing[2][2]
+    text = as_start("public", 8765, "s", 2, missing)
+    assert "for 2 projects" in text and "over the private network" in text and "none: Tailscale is not installed" in text
+    assert web.private_network_address(lambda: "not json") == (None, None)
 
 
 def test_one_project_that_cannot_be_read_does_not_hide_the_others(stage, home, tmp_path):
