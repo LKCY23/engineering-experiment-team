@@ -1382,17 +1382,18 @@ def leave_check(project, lessons_sent):
     refs = teamlib.git(project.root, "for-each-ref", "refs/heads", "--format=%(refname:short) %(objectname)")
     local = dict(line.split(" ") for line in refs.split("\n") if line)
     for name, commit in sorted(local.items()):
-        if name == branch or saved(project, name, commit):
+        # The branch Claude Code gives a worker's worktree. A worker commits on `<task branch>-w<n>`, which
+        # check 5 sees; what it left here instead is seen by no other check, wherever it is checked out.
+        of_a_worker = name.startswith(AGENT_BRANCH)
+        # A branch that another worktree has checked out is that worktree's, and is not even compared.
+        if name == branch or (name in elsewhere and not of_a_worker) or saved(project, name, commit):
             continue
-        if name.startswith(AGENT_BRANCH):
-            # The branch Claude Code gives a worker's worktree. A worker commits on `<task branch>-w<n>`, which
-            # check 5 sees; what it left here instead is seen by no other check, wherever it is checked out.
-            if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", commit, head):
-                report.fail(4, "the branch %s, which Claude Code made for a worker, holds %d commits that are neither "
-                            "merged nor pushed" % (name, not_on_remote(project, commit)))
-        elif name not in elsewhere:
+        if not of_a_worker:
             report.fail(4, "the branch %s holds %d commits that are neither merged nor pushed"
                         % (name, not_on_remote(project, commit)))
+        elif not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", commit, head):
+            report.fail(4, "the branch %s, which Claude Code made for a worker, holds %d commits that are neither "
+                        "merged nor pushed" % (name, not_on_remote(project, commit)))
     task_branch = named if teamlib.task_of_branch(named or "") and not _WORKER.match(named or "") else None
     for name in sorted(local):
         worker = _WORKER.match(name)
