@@ -241,8 +241,9 @@ def project_record(root, now=None, pulls=None, ask_github=True):
     waiting = waiting_pulls(pulls)
     for role in roles:
         if role["state"] == "waiting":
+            asked = role["waiting_for"] or "Your answer"
             waiting.append({"id": "session-" + role["session_id"], "kind": "answer",
-                            "title": "The %s waits for you: %s" % (role["role"], (role["waiting_for"] or "an answer").lower()),
+                            "title": "The %s asks for %s" % (role["role"], asked[0].lower() + asked[1:]),
                             "where": "Session “%s”" % role["session"], "at": role["since"], "pr": None, "url": None,
                             "task": role["task"], "role": role["role"]})
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)

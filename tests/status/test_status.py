@@ -175,7 +175,8 @@ def test_a_role_is_shown_with_what_its_session_does_and_its_whole_last_message(s
     assert developer["session"] == "Developer · the loader" and developer["last"] == said
     assert (coordinator["state"], coordinator["task"], coordinator["session"]) == ("working", None, "Coordinator · records")
     waits, = record["waiting"]
-    assert (waits["kind"], waits["role"], waits["task"]) == ("answer", "developer", "S1-T2") and "permission: bash" in waits["title"]
+    assert (waits["kind"], waits["role"], waits["task"]) == ("answer", "developer", "S1-T2")
+    assert waits["title"] == "The developer asks for a permission: Bash"
     assert [(item["role"], item["kind"]) for item in record["events"]] == [("developer", "asked"), ("developer", "said")]
 
 
