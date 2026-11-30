@@ -24,7 +24,7 @@ The folder holds the records of the task, in the order they are written:
 | File | Written by | When |
 |---|---|---|
 | `brief.md` | The owner, word for word as the Coordinator sent it | First commit of the branch. Never rewritten |
-| `inner-<n>.md` | The owner's fresh worker | Before each hand-over |
+| `inner-<n>.md` | The owner, as its fresh worker reported it | Before each hand-over |
 | `report-<n>.md` | The owner | At each hand-over |
 | `review-<n>.md` | The Reviewer | After each outer check |
 
@@ -267,16 +267,16 @@ Two tests decide "ready":
 | 2 | **Look inside.** See what the worktree holds that is not yet saved | The role whose worktree it is; the Coordinator for a leftover | The leave check of Section 12.6 |
 | 3 | **Save or discard.** Sort every leftover. What belongs to the four groups of Section 12.4 is committed and pushed, or copied to its place. The rest is disposable | The same | A worker's attempt that its role has given up is deleted by the role, which says so in its next report. A task's own commits are never lost: its pull request keeps them after the branch is deleted |
 | 4 | **Remove the worktree.** | For a subagent's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force, and as a call of its own where the sandbox is on. git refuses while anything is unsaved, which leads back to step 2. A role removes only its workers' worktrees: those that `check.py --workers` lists from the team's records. A worktree that Claude Code still holds locked is left and named to the Coordinator. The environment, the caches and the scratch folder go with the worktree |
-| 5 | **Delete the branch.** | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. A worker leaves two branches: `<task branch>-w<n>`, and the one Claude Code made with its worktree, `worktree-agent-<id>`. For a task merged by squash, git cannot see the merge, so the branch is deleted with `-D` only after the pull request's state is confirmed as "merged". The remote branch is deleted by the hosting service at the merge |
+| 5 | **Delete the branch.** | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. A worker leaves two branches: `<task branch>-w<n>`, and the one Claude Code made with its worktree, `worktree-agent-<id>`. For a task merged by squash, git cannot see the merge, so the branch is deleted with `-D` only after the pull request's state is confirmed as "merged". The one other case for `-D` is the branch of a worker's attempt that its role has given up. The remote branch is deleted by the hosting service at the merge |
 | 6 | **Confirm.** | The Coordinator | `git worktree prune`, then `git worktree list` shows only worktrees in use |
 
 Three limits hold throughout:
 
 | Limit | Detail |
 |---|---|
-| No force | A worktree or branch that will not go without force still holds something. It is reported, not forced |
+| No force | A worktree or branch that will not go without force still holds something. It is reported, not forced. A worktree is never removed with force, and a branch is deleted with `-D` only in the two cases of step 5 |
 | Own workers only | A role closes the worktrees of its own workers. Every other worktree goes through the Coordinator, and a session's worktree through the author |
-| Orphan commits need the author | Commits that are merged nowhere and belong to no pull request, as in a leftover worktree, are deleted only on the author's word |
+| Orphan commits need the author | Commits that are merged nowhere and belong to no pull request, as in a leftover worktree, are deleted only on the author's word. The commits of a worker's attempt that its role has given up are not of this kind: they are a piece of the role's own task that it does not hand over, and its report names the attempt |
 
 ### 12.4 What is kept before a worktree goes
 
@@ -358,12 +358,13 @@ Not reserved, and so merged automatically: code and tests outside these paths, c
 
 ### 13.3 CI
 
-One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs on every event of a pull request (opened, pushed to, reopened, its title or body edited, marked ready) and on every push to the default branch. A pull request is judged by what is already merged: the jobs take the check tool, `reserved` and `ci_tests` from the default branch, and from the pull request only while the default branch has none, which is the first deployment.
+Two workflows, both among the team's files. `.github/workflows/team-ci.yml` runs on every event of a pull request (opened, pushed to, reopened, its title or body edited, marked ready), and on nothing else. `.github/workflows/team-ci-default.yml` runs on a push and checks the default branch after each merge; on every other branch its one job skips itself. GitHub reports a job that skips itself as passed, under the job's name. So no job with a required name has a condition, and no push starts one: a required check is reported only by a run that checked the pull request (D-48). A pull request is judged by what is already merged: the jobs take the check tool, `reserved` and `ci_tests` from the default branch, and from the pull request only while the default branch has none, which is the first deployment.
 
 | Job | What it does | Required for the merge |
 |---|---|---|
 | tests | Runs the project's CI test command, `ci_tests` in the project map | Yes |
 | team-check | First the reserved gate, on a pull request: it lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Then it runs `check.py --ci`, whatever the gate did. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind. A deployment may also create the plan and the two logs, where the default branch has none. The job fails when the check fails, and when a reserved pull request could not be labelled or commented on | Yes |
+| default-branch | In `team-ci-default.yml`, on a push to the default branch: runs `ci_tests`, and then `check.py --ci` on the project as merged, whatever the tests did. It shows two pull requests that pass alone and fail together | No |
 
 GitHub's machines have no licences and none of the raw data that git does not hold. So `ci_tests` runs only the tests that need neither. The Reviewer's local check still runs every test and remains the main check; CI is the automatic gate behind it.
 

@@ -24,8 +24,6 @@ sys.dont_write_bytecode = True
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import time  # noqa: E402
-
 import teamlib  # noqa: E402
 
 FRESH_SECONDS = 120
@@ -45,13 +43,11 @@ def main(arguments):
         return 2
     try:
         pmap = teamlib.ProjectMap.load(root)
-        marker = teamlib.last_marker(root)
+        marker = teamlib.marker_just_set(root, role, task, FRESH_SECONDS)
     except teamlib.TeamError as error:
         sys.stderr.write(str(error) + "\n")
         return 2
-    recorded = (marker is not None and marker.get("role") == role and marker.get("task") == task
-                and time.time() - marker.get("set", 0) <= FRESH_SECONDS)
-    if not recorded:
+    if marker is None:
         sys.stderr.write(
             "The role was NOT set. The command guard records a role when it sees this command, and it did not: "
             "the team's hooks are not active in this session, or it refused the command. "

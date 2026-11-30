@@ -19,18 +19,18 @@ A worktree is disposable. Whatever is worth keeping is committed and pushed, or 
 |---|---|---|---|
 | 1 | Find. List the worktrees and mark each as in use, merged or useless | A role, for its own workers, right after it merges a piece. The Coordinator, for all, after every task's merge and at the close of a stage | A role: `python3 .claude/team/check.py --workers`, which lists its workers from the team's records. The Coordinator: `git worktree list` |
 | 2 | Look inside | The role whose worktree it is; the Coordinator for a leftover | `python3 .claude/team/check.py --leave` |
-| 3 | Save or discard. What belongs to the four groups of Section 3 is committed and pushed, or copied to its place. The rest is disposable | The same | A worker's attempt that its role has given up is deleted by the role, which says so in its next report |
-| 4 | Remove the worktree | For a worker's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force, as a call of its own. git refuses while anything is unsaved, which leads back to step 2. A role removes only its workers' worktrees: those that `check.py --workers` lists. A worktree that Claude Code still holds locked is left as it is and named to the Coordinator. A session's worktree goes when the author archives the session; one that is still on disk after that is named to the Coordinator, who names it to the author |
-| 5 | Delete the branch | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. A worker leaves two: `<task branch>-w<n>`, and the one Claude Code made with its worktree, `worktree-agent-<id>`. After a squash merge git cannot see the merge, so use `-D` only once the pull request's state is confirmed as "merged". Send it as a call of its own: joined with another command it runs inside the sandbox, where git prints "could not lock config file", although the branch is deleted |
+| 3 | Save or discard. What belongs to the four groups of Section 3 is committed and pushed, or copied to its place. The rest is disposable | The same | A worker's attempt that its role has given up is not merged. The role deletes it, with the commands that `check.py --workers` prints for that case, and names it in its next report |
+| 4 | Remove the worktree | For a worker's: the role's session. For a session's: the author, by archiving the session | `git worktree remove <path>`, never with force, as a call of its own. git refuses while anything is unsaved, which leads back to step 2. A role removes only its workers' worktrees: those that `check.py --workers` lists. A worktree that Claude Code still holds locked is left as it is, with its branch, and named to the Coordinator: `check.py --workers` prints no command that removes it. A session's worktree goes when the author archives the session; one that is still on disk after that is named to the Coordinator, who names it to the author |
+| 5 | Delete the branch | The role, for a worker's branch. The owner, for the local branch of a merged task | `git branch -d`. A worker leaves two: `<task branch>-w<n>`, and the one Claude Code made with its worktree, `worktree-agent-<id>`. Use `-D` in two cases only: after a squash merge, which git cannot see, once the pull request's state is confirmed as "merged"; and for the branch of your own worker's attempt that you have given up. Send it as a call of its own: joined with another command it runs inside the sandbox, where git prints "could not lock config file", although the branch is deleted |
 | 6 | Confirm | The Coordinator | `git worktree prune`, then `git worktree list` shows only worktrees in use |
 
 Three limits hold throughout:
 
 | Limit | Detail |
 |---|---|
-| No force | A worktree or branch that will not go without force still holds something. Report it |
+| No force | A worktree or branch that will not go without force still holds something. Report it. A worktree is never removed with force. A branch is deleted with `-D` only in the two cases of step 5 |
 | Own workers only | A role closes the worktrees of its own workers. Every other worktree goes through the Coordinator, and a session's worktree through the author |
-| Orphan commits need the author | Commits that are merged nowhere and belong to no pull request are deleted only on the author's word |
+| Orphan commits need the author | Commits that are merged nowhere and belong to no pull request are deleted only on the author's word. The commits of your own worker's attempt that you have given up are not of this kind: they are a piece of your own task that you do not hand over, and your report names the attempt |
 
 ## 3. What is kept before a worktree goes
 

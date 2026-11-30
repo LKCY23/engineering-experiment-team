@@ -1,7 +1,7 @@
 # Engineering Experiment Team: design
 
 > **Version 1.10, 1 Dec 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.9: the status tool, which shows the author what waits for them, how far each project's plan is and what each role's session does now; its recorder is one more hook (Sections 4.3 and 10; `docs/status.md`, D-47). Changes in 1.9: the life of a worker, from its start to its close, and the scheduling rule that work runs in parallel only where it is necessary (Section 5.7; `docs/decision-log.md`, D-42 and D-43); Claude Code's agent teams are turned off in a project (Sections 4.1 and 4.2; D-44), and Section 4.2 points to the analysis of coordination (`docs/coordination.md`, D-45). Changes in 1.8: a worker has the role of its session, and the worker guard refuses the start of a worker of another role's kind or by a worker (Sections 4.1, 4.3, 5.7 and 11.4; `docs/decision-log.md`, D-37); a writing worker works in the worktree that Claude Code makes for it (Section 5.7, D-38); the trial tried the items of Section 13 (D-40). Changes in 1.7: `check.py --accept-note` (Section 9.2, `docs/decision-log.md`, D-35). Changes in 1.6: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
+> Changes since 1.9: the status tool, which shows the author what waits for them, how far each project's plan is and what each role's session does now; its recorder is one more hook (Sections 4.3 and 10; `docs/status.md`, D-49). Changes in 1.9: the life of a worker, from its start to its close, and the scheduling rule that work runs in parallel only where it is necessary (Section 5.7; `docs/decision-log.md`, D-42 and D-43); Claude Code's agent teams are turned off in a project (Sections 4.1 and 4.2; D-44), and Section 4.2 points to the analysis of coordination (`docs/coordination.md`, D-45). Changes in 1.8: a worker has the role of its session, and the worker guard refuses the start of a worker of another role's kind or by a worker (Sections 4.1, 4.3, 5.7 and 11.4; `docs/decision-log.md`, D-37); a writing worker works in the worktree that Claude Code makes for it (Section 5.7, D-38); the trial tried the items of Section 13 (D-40). Changes in 1.7: `check.py --accept-note` (Section 9.2, `docs/decision-log.md`, D-35). Changes in 1.6: the author's word for a hard limit is given in the session that takes the step (Section 3.3, `docs/decision-log.md`, D-33). Changes in 1.5: the types `index` and `check` of Section 7.2 (`docs/decision-log.md`, D-30). Changes in 1.4: `check.py --records` (`docs/decision-log.md`, D-29). Changes in 1.3: Section 4.3 follows `docs/protection.md`: each role's shell commands stay inside its own worktree, and nine `git` commands run outside the sandbox (`docs/decision-log.md`, D-24). Changes in 1.2: Section 4.3 says what holds where a hook does not: Claude Code's sandbox and deny rules, and held-out data kept out of the folder and out of git (`docs/decision-log.md`, D-15). Changes in 1.1: the layout of Section 10 gains `tools/teamlib.py`, the code that the hooks and the tools share (`docs/decision-log.md`, D-1).
 > Nothing described here is built: the repository holds the design files and a README.
 > Section 12 lists the decisions, all taken on 28 Nov 2026.
 > Section 13 lists what rests on documentation and has not been tried.
@@ -522,7 +522,7 @@ One script, `tools/deploy.py`, puts the team into one project. It uses only Pyth
 
 | Item | Treatment |
 |---|---|
-| `.claude/agents/<role>.md`, `.claude/skills/team-*/`, `.claude/hooks/team/`, `.claude/team/`, `.github/workflows/team-ci.yml` | The team's: copied, and replaced at an update |
+| `.claude/agents/<role>.md`, `.claude/skills/team-*/`, `.claude/hooks/team/`, `.claude/team/`, `.github/workflows/team-ci.yml`, `.github/workflows/team-ci-default.yml` | The team's: copied, and replaced at an update |
 | `.claude/settings.json` | Shared: only the hook entries, permission rules, the setting `autoMemoryEnabled` and the variable `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` that the script added are ever touched; they are listed in the lock |
 | `CLAUDE.md` | Shared: one block between two marker lines; text outside it is never touched |
 | `.github/CODEOWNERS` | Shared, in machine-account mode only: one marked block, generated from the reserved paths |
@@ -575,7 +575,7 @@ skills/
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                    lessons.py  status_recorder.py
                    settings-fragment.json
-ci/                team-ci.yml
+ci/                team-ci.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block
@@ -626,7 +626,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `check.py --task <id>` | The eight checks of a task | Task workflow, Section 14 |
 | `check.py --task <id> --pr-body` | Writes the body of the task's pull request | Task workflow, Section 6 |
 | `check.py --ci` | The team-check job of CI | Task workflow, Section 13.3 |
-| `check.py --workers` | Lists the workers that sessions of a worktree started, what each left, and the commands to merge and close it | Section 5.7 |
+| `check.py --workers` | Lists the workers that sessions of a worktree started, what each left, and the commands to merge and close it, or to close an attempt that was given up. With a worker's id: prints the report that the team kept of that worker | Section 5.7 |
 | `check.py --leave` | The leave check before a worktree is closed | Task workflow, Section 12.6 |
 | `check.py --launch <task id>` | Finds the pinned commit, and confirms that it matches the pre-launch review | Task workflow, Section 10 |
 | `check.py --records` | Says whether the branch `records` starts again from the default branch, and prints the commands | Task workflow, Section 8 |

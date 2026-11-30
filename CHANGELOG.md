@@ -4,7 +4,7 @@ Every change to the team's files has an entry here, newest first. A release turn
 
 ## 0.9.0, 1 Dec 2026
 
-The status tool (D-47 to D-49, decided by the author).
+The status tool (D-49 to D-51, decided by the author).
 
 - A new tool shows the author, on one page, what waits for them, how far each project's plan is, and what each role's session does right now: working, waiting for the author, idle or ended. It reads the board, the task folders, the role markers, the worker records and GitHub's pull requests, and changes nothing (`docs/status.md`).
 - A new hook, the status recorder, writes down what a session does: one line per event and the session's newest last message, in the project's git folder. It is off until the author turns the tool on for the project, it keeps no text of a prompt, and it never refuses or delays anything.
@@ -16,6 +16,37 @@ The status tool (D-47 to D-49, decided by the author).
 At this update the settings gain ten hook entries, all for the recorder. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set. A session that is already running sends nothing to the recorder.
 
 Not built yet: open change requests in the inbox. Not tried: the private network, which needs Tailscale on the computer and the phone; a project with a whole team at work; two sessions that write the events file at the same moment.
+
+## 0.8.1, 1 Dec 2026
+
+Fixes from the trial of 0.8.0 (issues 78 to 82; D-47 and D-48, decided by the author). No new ability.
+
+CI:
+- Fix: no required check is met by a job that did not run. The one workflow started on every push, and on a task's branch its jobs `tests` and `team-check` skipped themselves; GitHub reports a skipped job as passed, under its name, so a pull request read as ready before its own run began (issue 78). `team-ci.yml` now starts on pull requests only, and its jobs have no condition. A second workflow, `team-ci-default.yml`, checks the default branch after each merge, in a job named `default-branch`, which no rule requires. The required checks keep their names: no setting on GitHub changes.
+
+Tools and guards:
+- Fix: `role.py set` is told of its own session's record. Until now it read a record that all sessions shared, and of two sessions that set a role at the same moment the first was told "The role was NOT set", although the guards held its role (issue 79). The shared record is no longer written; one that an older version left is ignored.
+- Fix: a worker makes no branch with `git switch -c` or `git checkout -b` either, as with `git branch`. The one exception is the worker's own branch where the team could not make it at the worker's start. The rule on a worker's branches and worktrees now holds with the sandbox on or off (issue 80).
+- Fix: a worker that is sent back from another branch is told `git switch <its branch>` and `git merge <the other>`, since its branch exists; `git switch -c` only where it does not (issue 80).
+- Fix: `check.py --workers <worker id>` prints the report that the team kept of a worker, and the list shows that command. Until now the list showed a path in the folder of the role markers, which no command may name. A worker is refused the command (issue 81).
+- Fix: above the limit of writing workers, the worker guard reads the author's decision in the log as the default branch or the branch `records` has it, where the Coordinator writes it, and no longer on the task's own branch (issue 82).
+- Fix: for a worktree that Claude Code holds locked, `check.py --workers` prints the merge and no command that removes it. For a worker's unmerged work it also prints the commands that close an attempt its role has given up (issue 82).
+- Fix: the check tool passes the records of a dropped task that reach `records` in one commit, where the folder holds the note `dropped.md`.
+
+Texts (issue 82):
+- A build that rule E1 raised runs in a writing worker, so the Coordinator sends a new brief with `workers: 1` on the second "changes requested".
+- The limit of writing workers where a project has set none, 2, and how the Coordinator logs its choice then, are said in the texts the roles read. The limit counts the workers of a task that run at once.
+- The Coordinator brings the records of a dropped task to `records` with `git checkout`, and writes only the note.
+- A worker is told of the three refused calls that are its own to put right.
+- The owner files the inner check, as its fresh worker reported it. A report names its writing workers under `Workers`.
+- Setting a new limit: the log entry comes first, the entry is in force by the author's typed command, and its pull request has an occasion that exists.
+- A sub-session is the one second session of a role, and the author's to approve and to start. Parallel pieces are decided before the Reviewer's contract check, and what is the author's goes with the task list.
+- An attempt that a role has given up is deleted by the role, with `git branch -D`, and named in its report.
+- The Coordinator and the Reviewer each have their own paragraph "Your workers": the Coordinator has no brief, and the Reviewer has one only on a check task of its own.
+
+At this update a project gains the workflow `.github/workflows/team-ci-default.yml`, and the settings close that path for writing beside the first workflow's. A project needs no other step; the main folder is brought up to date and fresh sessions are started, as after every update.
+
+Not tried on GitHub yet, and to be tried in the fixture before the release: that a push to a task's branch leaves no check named `tests` or `team-check`, and that a new pull request is held until its own run reports.
 
 ## 0.8.0, 30 Nov 2026
 

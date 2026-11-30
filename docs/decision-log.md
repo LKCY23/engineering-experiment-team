@@ -1021,7 +1021,62 @@ Done:       the Chinese copy of docs/coordination.md is removed, and that docume
 ```
 
 ```
-D-47 · 2026-12-01 · the status tool: one page for what waits for the author, the plan's progress and the live state of the roles · class 3 · decided by the author
+D-47 · 2026-12-01 · 0.8.1: how the faults of the trial of 0.8.0 are repaired · class 3 · decided by the author: "Yes, as recommended"
+Trigger:    the session that drives the trial tested 0.8.0 and filed issues 78 to 82. The author had them analysed
+            first, with a repair proposed for each and nothing changed, and then answered the question "Do you
+            accept the recommended repair for each issue?" with "Yes, as recommended", and "Build here"
+Decision:   by the author, on the maintainer's proposals. (1) Issue 79: `role.py` finds the record of its own
+            session by the worktree, the role and the task; the record that all sessions shared is gone.
+            (2) Issue 80: a worker makes no branch with `git switch` or `git checkout` either, and the rule
+            on a worker's branches and worktrees holds with the sandbox on or off. (3) Issue 81: the check
+            tool prints a kept report, and a worker is refused that command. (4) Issue 82, point 2: a build
+            that rule E1 raised runs in a writing worker that a new brief allows, with `workers: 1`.
+            (5) Issue 82, point 11: a role deletes the attempt of its own worker that it has given up, with
+            `git branch -D`, and names it in its report. (6) Issue 82, point 1: the worker guard reads the
+            author's decision above the limit in the log as the default branch or `records` has it.
+            (7) Issue 78 is repaired apart, in a pull request of its own, and tried in the fixture first
+Not taken:  (1) reading the session's id from the variable `CLAUDE_CODE_SESSION_ID`: seen in a session of the
+            desktop app, and not known to be set from the command line or to equal the id the hooks receive.
+            (3) keeping the reports outside the markers' folder: any worker could then read them. (4) a rule
+            of its own in the worker guard, which allows one writing worker once a task has two reviews with
+            "changes requested": a new rule in a guard, for a release of fixes. (5) the author's word for
+            every attempt that is given up: the task workflow already had the role delete it. (6) a records
+            pull request for the entry, and a merge of the default branch by the owner, before the workers
+            start: two more merges under the tasks in work, and a branch that vouches for itself
+Found:      at the build, by the test of point 4 of issue 82: the check tool failed the records of a dropped
+            task that reach `records` in one commit, because the inner check and the report then have the
+            same commit. It passes them where the folder holds the note of a dropped task
+Evidence:   issues 78 to 82; tests/hooks/test_role_set.py, test_command_guard.py, test_worker_life.py and
+            test_write_guard.py; tests/tools/test_check_task.py; tests/skills/test_one_rule_in_two_places.py
+```
+
+```
+D-48 · 2026-12-01 · the project's CI is two workflow files, so that no required check is met by a skipped job · class 3 · decided by the author: "Yes, as recommended"
+Trigger:    issue 78. The one workflow of D-10 started on every push, and on a task's branch its jobs `tests`
+            and `team-check` skipped themselves. GitHub reports a job that a condition skips as passed, under
+            the job's name, also where that name is required. Pull request 45 of the fixture read as `CLEAN`
+            for about five seconds, on the two skipped checks of the push, before its own run began. At every
+            later push both runs report the same two names for one commit, and the documentation does not
+            say which result counts
+Decision:   by the author, on the maintainer's proposal; it replaces point (1) of D-10. `team-ci.yml` starts
+            on pull requests only, and neither of its jobs has a condition. A second file,
+            `team-ci-default.yml`, starts on a push and checks the default branch after each merge, in one
+            job named `default-branch`, which skips itself on every other branch. No rule requires that
+            name. The required names stay, so the author changes no setting on GitHub
+Not taken:  (1) dropping the push run: the default branch would no longer be checked after a merge, and the
+            protection does not require a branch to be up to date, so that run is the only thing that shows
+            two pull requests that pass alone and fail together. (2) the deployment script writing the
+            default branch's name into the trigger: the workflow would differ from project to project, and
+            the lock and `status` would have to learn that. (3) a reusable workflow, or a job name computed
+            from the event: each rests on behaviour of GitHub that would itself need a try
+To try:     in the fixture, before the release: after a push to a task's branch no check named `tests` or
+            `team-check` is on the commit; a new pull request is held until its own run reports; auto-merge
+            switched on at once waits. Not tried yet
+Evidence:   ci/team-ci.yml; ci/team-ci-default.yml; tests/ci/test_team_ci.py; docs/dependencies.md, entry 72
+```
+
+```
+D-49 · 2026-12-01 · the status tool: one page for what waits for the author, the plan's progress and the live state of the roles · class 3 · decided by the author
 Trigger:    the author: "we have team orchestration now, but we don't have a easy way to let human supervisor
             could take a charge of there work, and could see their work easily", and later "I want a new
             tool, and combine the work state with live session, support both of them"
@@ -1042,13 +1097,13 @@ Not taken:  the outside tools Beads, Backlog.md, Vibe Kanban and Task Master (D-
             page does not need
 Open:       the private network for the phone, and a trial in the fixture, are the next steps. The page has
             no tests of its own beyond its build and one of its record; the server and the recorder have
-Evidence:   docs/status.md; docs/dependencies.md, entries 72 to 74; tests/status and
+Evidence:   docs/status.md; docs/dependencies.md, entries 73 to 75; tests/status and
             tests/hooks/test_status_recorder.py; the page seen on 1 Dec 2026 against the fixture and the
             throwaway project, with one real session recorded
 ```
 
 ```
-D-48 · 2026-12-01 · the status server reaches as far as one of three levels says, and the local network is the default · class 3 · decided by the author
+D-50 · 2026-12-01 · the status server reaches as far as one of three levels says, and the local network is the default · class 3 · decided by the author
 Trigger:    the author, at the step of the phone: "I need a way to connect both within the LAN and over the
             public internet", and then "we also need to support local connections; that is, three types:
             local only, allow LAN, and allow public network; the default is to allow only local and LAN"
@@ -1057,7 +1112,7 @@ Decision:   by the author: three levels of `serve`, named `local`, `lan` and `pu
             author's own devices through a private network made by Tailscale, and no level answers a
             request over an address of the open internet. Beyond `local` the secret in the address cannot
             be left out
-Changed:    from D-47, where the server listened on this computer only and a private-network app was to
+Changed:    from D-49, where the server listened on this computer only and a private-network app was to
             carry its one port to the phone. With the levels the server itself judges each request by the
             address it came from and the address it was sent to, and no command of Tailscale is needed
 Not taken:  Tailscale's own command for passing one port, with or without HTTPS: one more thing to set, and
@@ -1066,13 +1121,13 @@ Not taken:  Tailscale's own command for passing one port, with or without HTTPS:
             that the secret alone would guard
 Open:       the default sends the secret and the page unencrypted over the local network, which the author
             was told before deciding. No phone has opened the page yet, on either way
-Evidence:   docs/status.md, Section 7; docs/dependencies.md, entry 75; tests/status; `local` and `lan`
+Evidence:   docs/status.md, Section 7; docs/dependencies.md, entry 76; tests/status; `local` and `lan`
             tried on 1 Dec 2026 on the author's computer from its own two addresses. Not tried: the level
             `public`, since Tailscale is not installed there
 ```
 
 ```
-D-49 · 2026-12-01 · the status page switches between Chinese and English · class 3 · decided by the author
+D-51 · 2026-12-01 · the status page switches between Chinese and English · class 3 · decided by the author
 Trigger:    the author: "both the computer and mobile versions also need to support switching between
             Chinese and English"
 Decision:   by the author: the switch, on both. By the maintainer, within it: the page begins in the

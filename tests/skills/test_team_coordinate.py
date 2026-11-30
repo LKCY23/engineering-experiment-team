@@ -60,7 +60,17 @@ def test_a_stage_starts_only_from_an_approved_task_list():
 
 def test_the_brief_passes_the_contract_check_before_it_is_sent():
     steps = spec.table(spec.section(START, "3. A brief"), "#")
-    assert "contract check" in steps[1][1] and "no command can test" in steps[1][1]
+    assert "contract check" in steps[2][1] and "no command can test" in steps[2][1]
+
+
+def test_parallel_pieces_are_decided_before_the_reviewer_and_the_author_see_the_task():
+    """The Reviewer reads `workers` in the contract check, and the author's part goes with the task list."""
+    steps = spec.table(spec.section(START, "3. A brief"), "#")
+    assert steps[1][1].startswith("Parallel pieces are the exception.") and "`workers` and `Parallel`" in steps[2][1]
+    listing = spec.table(spec.section(START, "1. The task list"), "#")
+    decided = [row for row in listing if "parallel pieces" in row[1]]
+    assert len(decided) == 1 and "`Asked of you`" in decided[0][1] and "sub-session" in decided[0][1]
+    assert listing.index(decided[0]) < len(listing) - 1 and "gate 1" in listing[-1][1], "before the list goes to the author"
 
 
 def test_the_life_of_a_task_runs_through_the_states_of_the_design():

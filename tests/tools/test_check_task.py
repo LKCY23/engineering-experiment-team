@@ -103,6 +103,27 @@ def test_5_what_the_default_branch_gained_meanwhile_is_not_the_task_s_change(pro
     assert code == 0, output
 
 
+def test_the_records_of_a_dropped_task_are_brought_to_records_as_its_branch_has_them(project):
+    """The Coordinator writes none of them: `git checkout <the task's branch> -- <its folder>` copies them, and the checks pass."""
+    tree = handed_over(project, "S1-T5")
+    project.review("S1-T5", 1, tree, verdict="changes requested",
+                   findings="Findings:\nF1\nStatement: the value is wrong\nEvidence:  src/model.py:1\nAffects:   the result\nWeight:    blocks\n")
+    project.git("push", "-q", "origin", project.branch_of("S1-T5"), cwd=tree)
+    records = project.worktree("records", "records")
+    project.git("fetch", "-q", "origin", cwd=records)
+    project.git("checkout", "origin/" + project.branch_of("S1-T5"), "--", "team/tasks/S1-T5", cwd=records)
+    for name in ("brief.md", "inner-1.md", "report-1.md", "review-1.md"):
+        assert project.read("team/tasks/S1-T5/" + name, records) == project.read("team/tasks/S1-T5/" + name, tree), name
+    project.set_state("S1-T5", "dropped", cwd=records)
+    project.commit("Records: S1-T5, without the note", records)
+    code, output, _ = check(project, cwd=records)
+    assert code == 2 and "has no dropped.md" in output and "inner-1.md was not committed before report-1.md" in output
+    project.write("team/tasks/S1-T5/dropped.md", "Dropped on 2026-12-08: D-9.\n", records)
+    project.commit("Records: S1-T5 dropped", records)
+    code, output, _ = check(project, cwd=records)
+    assert code == 0, output
+
+
 def test_5_on_the_branch_records_only_the_coordinator_s_records_change(project):
     tree = project.worktree("records", "records")
     project.add_task("S1-T5", cwd=tree)

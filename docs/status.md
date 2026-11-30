@@ -1,7 +1,7 @@
 # The status tool
 
 > **Version 0.2, 1 Dec 2026. Built in part, on the author's decisions. AI-drafted by Claude.**
-> One page that shows the author what waits for them, how far each project's plan is, and what each role's session does right now (`docs/decision-log.md`, D-47 to D-49).
+> One page that shows the author what waits for them, how far each project's plan is, and what each role's session does right now (`docs/decision-log.md`, D-49 to D-51).
 > Section 10 says what is built and what is not. Written in English only.
 
 ## 1. What it is for
@@ -186,7 +186,7 @@ All words are in `status/ui/src/words.ts`, once per language. A word that one la
 
 | Step | State on 1 Dec 2026 |
 |---|---|
-| A try of the events in the desktop app | Done: `docs/dependencies.md`, entry 72 |
+| A try of the events in the desktop app | Done: `docs/dependencies.md`, entry 73 |
 | The recorder, the builder, the server, the text form, with their tests | Built |
 | The page | Built, and seen against the fixture and a throwaway project with one real session recorded. It has tests of its record and of its words in both languages, and none of its screens |
 | The three levels of reach | Built. `local` and `lan` were tried on the author's computer, from its own two addresses, and the author opened the page on a phone at the level `lan` |

@@ -240,7 +240,7 @@ def test_role_py_confirms_the_role_and_prints_the_lessons(listed):
     listed.commit("a lesson")
     listed.git("push", "-q", "origin", "main")
     assert set_role(listed, "developer", "S1-T3").returncode == 0
-    done = listed.tool("role.py", "set", "developer", "S1-T3")
+    done = listed.tool("role.py", "set", "developer", "S1-T3", cwd=listed.own)
     assert done.returncode == 0, done.stderr
     assert "Role set: developer · task S1-T3" in done.stdout
     assert "L-developer-1" in done.stdout and "build one day by hand" in done.stdout
@@ -248,24 +248,48 @@ def test_role_py_confirms_the_role_and_prints_the_lessons(listed):
 
 def test_role_py_says_so_when_there_is_no_lesson(listed):
     set_role(listed, "developer", "S1-T3")
-    done = listed.tool("role.py", "set", "developer", "S1-T3")
+    done = listed.tool("role.py", "set", "developer", "S1-T3", cwd=listed.own)
     assert done.returncode == 0 and "No lessons in effect for this role." in done.stdout
 
 
 def test_role_py_says_plainly_when_the_guard_did_not_record_the_role(listed):
-    done = listed.tool("role.py", "set", "developer", "S1-T3")
+    done = listed.tool("role.py", "set", "developer", "S1-T3", cwd=listed.own)
     assert done.returncode == 2
     assert "The role was NOT set" in done.stderr and "hooks are not active" in done.stderr
 
 
 def test_role_py_does_not_confirm_another_role_or_an_old_record(listed):
     set_role(listed, "developer", "S1-T3")
-    assert listed.tool("role.py", "set", "reviewer", "S1-T3").returncode == 2
-    marker = teamlib.marker_dir(listed.root) / "last.json"
+    assert listed.tool("role.py", "set", "reviewer", "S1-T3", cwd=listed.own).returncode == 2
+    assert listed.tool("role.py", "set", "developer", "S1-T5", cwd=listed.own).returncode == 2
+    marker = teamlib.marker_dir(listed.root) / "session-1.json"
     data = json.loads(marker.read_text())
     data["set"] -= 3600
     marker.write_text(json.dumps(data))
-    assert listed.tool("role.py", "set", "developer", "S1-T3").returncode == 2
+    assert listed.tool("role.py", "set", "developer", "S1-T3", cwd=listed.own).returncode == 2
+
+
+def test_role_py_confirms_each_of_two_sessions_that_set_a_role_at_the_same_moment(listed):
+    """Each is told of its own record: the one that set its role first is not told that it has none."""
+    other = listed.worktree("other", "worktree-other")
+    assert set_role(listed, "experimenter", "S1-T5", session="session-E", cwd=other).returncode == 0
+    assert set_role(listed, "developer", "S1-T3", session="session-D").returncode == 0
+    first = listed.tool("role.py", "set", "experimenter", "S1-T5", cwd=other)
+    assert first.returncode == 0 and "Role set: experimenter · task S1-T5" in first.stdout, first.stderr
+    second = listed.tool("role.py", "set", "developer", "S1-T3", cwd=listed.own)
+    assert second.returncode == 0 and "Role set: developer · task S1-T3" in second.stdout, second.stderr
+
+
+def test_role_py_does_not_confirm_a_role_from_the_record_of_a_session_in_another_worktree(listed):
+    other = listed.worktree("other", "worktree-other")
+    assert set_role(listed, "developer", "S1-T3", session="session-D", cwd=other).returncode == 0
+    done = listed.tool("role.py", "set", "developer", "S1-T3", cwd=listed.own)
+    assert done.returncode == 2 and "The role was NOT set" in done.stderr
+
+
+def test_no_record_is_shared_by_the_sessions(listed):
+    set_role(listed, "developer", "S1-T3")
+    assert sorted(path.name for path in teamlib.marker_dir(listed.root).glob("*.json")) == ["session-1.json"]
 
 
 @pytest.mark.parametrize("arguments", [[], ["set"], ["set", "developer"], ["get", "developer", "S1-T3"], ["set", "builder", "S1-T3"]])
@@ -278,7 +302,7 @@ def test_the_deployed_copies_work_from_where_deployment_puts_them(listed):
     done = listed.hook("command_guard.py", bash("python3 .claude/team/role.py set developer S1-T3"), deployed=True,
                        cwd=listed.own)
     assert done.returncode == 0, done.stderr
-    done = listed.tool("role.py", "set", "developer", "S1-T3", deployed=True)
+    done = listed.tool("role.py", "set", "developer", "S1-T3", deployed=True, cwd=listed.own)
     assert done.returncode == 0 and "Role set" in done.stdout
 
 

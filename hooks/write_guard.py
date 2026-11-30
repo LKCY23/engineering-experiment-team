@@ -86,10 +86,12 @@ def for_a_role(path, role, task_id, root, pmap):
         folder, _, name = path[len(tasks):].partition("/")
         if role == "coordinator":
             if REVIEW_FILES.fullmatch(name) or OWNER_FILES.fullmatch(name):
-                raise Refusal("%s: in a task folder the Coordinator writes the records of a dropped task, and none of "
-                              "the files that the owner or the Reviewer writes. A review counts only from the Reviewer's "
-                              "session, and a report only from the owner's" % path)
-            return  # the records of a dropped task are the Coordinator's
+                raise Refusal("%s: in a task folder the Coordinator writes the note of a dropped task, `dropped.md`, and "
+                              "none of the files that the owner or the Reviewer writes. A review counts only from the "
+                              "Reviewer's session, and a report only from the owner's. The records of a dropped task are "
+                              "brought to `records` as its branch has them, with `git checkout origin/<the task's branch> "
+                              "-- <the task's folder>`" % path)
+            return  # the note of a dropped task is the Coordinator's
         if task_id and folder == task_id and "/" not in name:
             if role == "reviewer" and REVIEW_FILES.fullmatch(name):
                 return

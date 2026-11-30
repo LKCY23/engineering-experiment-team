@@ -8,10 +8,11 @@
 | 2 | Split it into tasks. Each task has one owner, one kind of work and one branch. A change that several tasks need, such as a shared interface, is a task of its own and merges first |
 | 3 | Give each task an id `S<stage>-T<number>`, never reused, and a branch `s<stage>/t<number>-<short-name>`. A check task of the Reviewer's own is `S<stage>-V<number>` |
 | 4 | Check that no two open tasks share a folder in their `may_write` lists. Compare what each task will produce with the six reserved classes (`reference/pull-requests.md` of the skill `team-protocol`, Section 4) and with the map's `reserved`: where a class has no path for it, such as results on held-out data, name the path to the author with the task list |
-| 5 | Add the tasks to the board, in the state `proposed` |
-| 6 | Open the experiment-log section of each experiment the stage runs, before its first run |
-| 7 | Name the sessions the stage needs: one for each role that has a task |
-| 8 | Open a records pull request with the occasion "task list for approval". This is gate 1 |
+| 5 | Decide for each task whether it needs parallel pieces, by Section 3, step 2. What is the author's to decide there goes with the list: for each task that needs more writing workers than the limit, or a sub-session, name the task, the number and the gain under `Asked of you` in the records pull request of step 9 |
+| 6 | Add the tasks to the board, in the state `proposed` |
+| 7 | Open the experiment-log section of each experiment the stage runs, before its first run |
+| 8 | Name the sessions the stage needs: one for each role that has a task |
+| 9 | Open a records pull request with the occasion "task list for approval". This is gate 1 |
 
 The author approves the list. The tasks move to `approved`, and only then is a brief sent.
 
@@ -37,22 +38,22 @@ The task folder is what counts; the board repeats it for the reader.
 | # | Step |
 |---|---|
 | 1 | Draft the brief in the form of `reference/handover.md` of the skill `team-protocol`. Cite the plan's version and section. Every "done when" is a command with its expected result |
-| 2 | Send the draft to the Reviewer for the contract check. The Reviewer adds the checks it will run, and flags any condition that no command can test. Repair those conditions |
-| 3 | If the task needs a specification or a method card, the Mathematician's or the Librarian's task comes first, and the brief names its result under `inputs` |
-| 4 | For long or costly work, name earlier hand-over points |
-| 5 | Parallel pieces are the exception. Give a task writing workers, under `workers`, only when all three hold: the pieces are independent, with separate folders and none needing another's result; each piece is large beside the cost of starting, merging and closing a worker; and the gain is significant, as with several pieces of the same kind. Name the pieces and the gain under `Parallel`. Up to the limit of the delegation "Parallel writing workers" this is yours to decide, and you log it as a delegated choice. Above it, or for a sub-session, the task list you show the author carries the line, and the brief names the log entry of the author's decision: a class 3 entry that names the task and carries the author's words under `Author`. The worker guard reads that entry, and starts no worker above the limit without it |
+| 2 | Parallel pieces are the exception. Give a task writing workers, under `workers`, only when all three hold: the pieces are independent, with separate folders and none needing another's result; each piece is large beside the cost of starting, merging and closing a worker; and the gain is significant, as with several pieces of the same kind. Name the pieces and the gain under `Parallel`. Up to the limit this is yours to decide. The limit is that of the delegation "Parallel writing workers" in force; where the delegations file holds none, it is the team's own, 2. `python3 .claude/team/check.py --workers` prints the limit and where it comes from. Log your choice like a class 2 choice: with the delegation's number where one is in force, and otherwise as a class 2 entry that names the team's own limit. Above the limit, or for a sub-session, the author decides with the stage's task list (Section 1, step 5), and the brief names the log entry of that decision: a class 3 entry that names the task and carries the author's words under `Author`. For workers above the limit the header names it under `workers_decision`: the worker guard reads that entry in the log as the default branch or the branch `records` has it, and starts no worker above the limit without it. For a sub-session the line `Parallel` names it |
+| 3 | Send the draft to the Reviewer for the contract check, with `workers` and `Parallel` in it where the task has them. The Reviewer adds the checks it will run, and flags any condition that no command can test. Repair those conditions |
+| 4 | If the task needs a specification or a method card, the Mathematician's or the Librarian's task comes first, and the brief names its result under `inputs` |
+| 5 | For long or costly work, name earlier hand-over points |
 | 6 | Send the brief and the branch name to the owner's session. Set the board to `in progress` |
 
-A brief is never rewritten. A change arrives as `brief-2.md`, which names what it replaces.
+A brief is never rewritten. A change arrives as `brief-2.md`, which names what it replaces. One change comes by rule: when a task gets "changes requested" for the second time, its owner's build is raised and runs in a writing worker, so a brief that names no number under `workers` is followed by one with `workers: 1` (`reference/task-flow.md`, Section 1, step 8). That needs none of the three conditions of step 2, and its line `Parallel` names the rule E1 in place of pieces.
 
 ## 4. The sessions of the roles
 
 | Rule | Detail |
 |---|---|
-| One session for each role | Started when a stage first needs the role, and kept for the follow-up work. Never a second session of the same role |
+| One session for each role | Started when a stage first needs the role, and kept for the follow-up work. Never a second session of the same role, with one exception: a sub-session, which the author approved with the stage's task list and starts (the skill `team-protocol`, Section 5) |
 | Who starts it | You, once the author has approved the stage's task list, which names the sessions. Where the app lets a session start only on the author's click, show the card and wait |
 | What it is told | Its role, the task id, and to load the skill `team-protocol` and set its role first |
-| Parallel work | The exception, and inside a role: a role's session does its work itself, and uses writing workers only where its brief turns them on (Section 3, step 5) |
+| Parallel work | The exception, and inside a role: a role's session does its work itself, and uses writing workers only where its brief turns them on (Section 3, step 2). You start no second session for it; a sub-session is the author's to approve and to start |
 
 ## 5. Your records
 
