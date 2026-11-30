@@ -510,7 +510,7 @@ def check_logs_and_archive(project, report):
         return
     # git compares the files itself: what an archive holds need not be text
     changed = teamlib.git(project.root, "-c", "core.fileMode=false", "diff", "--no-renames", "--name-status", "-z", ref, "--",
-                          project.pmap.path("archive") + "/").split("\0")
+                          project.pmap.path("archive") + "/", check=False).split("\0")
     for status, name in zip(changed[::2], changed[1::2]):
         if status != "A":
             report.fail(4, "%s was %s the archive" % (name, "removed from" if status == "D" else "changed in"))

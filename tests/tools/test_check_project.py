@@ -385,6 +385,17 @@ def test_4_a_file_of_the_archive_that_is_not_text_and_one_whose_name_is_not_asci
     assert "archive/图 1.png was changed in the archive" in output and "archive/figure.pdf was removed from the archive" in output
 
 
+def test_4_where_the_default_branch_is_not_fetched_the_archive_is_not_judged(grown):
+    head = grown.git("rev-parse", "HEAD")
+    grown.git("update-ref", "-d", "refs/remotes/origin/main")
+    try:
+        code, output, errors = check(grown)
+        assert "Traceback" not in output + errors and "unknown revision" not in output + errors, output + errors
+        assert 4 not in failed(output)
+    finally:
+        grown.git("update-ref", "refs/remotes/origin/main", head)
+
+
 def own_log(sound):
     """A log in a project's own form: an index and a table at its top, and the entries below."""
     sound.set_map(decision_log_form="own")
