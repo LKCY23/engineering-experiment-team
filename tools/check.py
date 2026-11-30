@@ -461,6 +461,24 @@ def lost_lines(before, now):
     return lost
 
 
+def lost_text(before, now):
+    """The lines of the text of a log in the project's own form that are no longer there as they were, in their order.
+
+    The team does not know the form. A project may keep an index, a table of open questions or a status in an entry's
+    heading, which change with every entry, so headings, tables and code blocks are not judged.
+    """
+    def text(log):
+        return "\n".join(line for line in without_fences(log).split("\n") if not line.lstrip().startswith(("#", "|")))
+
+    new_lines, lost, position = [line.rstrip() for line in text(now).split("\n")], [], 0
+    for old in (line.rstrip() for line in text(before).split("\n") if line.strip()):
+        try:
+            position = new_lines.index(old, position) + 1
+        except ValueError:
+            lost.append(old)
+    return lost
+
+
 def check_logs_and_archive(project, report):
     # Judged against where the branch left the default branch, not against its tip: what the default branch
     # gained since is not this branch's change, and a branch that has passed its review may take no push
@@ -470,6 +488,10 @@ def check_logs_and_archive(project, report):
     if before is not None:
         if not log.is_file():
             report.fail(4, "%s is gone" % project.pmap.path("decision_log"))
+        elif project.pmap.data.get("decision_log_form", "default") != "default":
+            for line in lost_text(before, read(log))[:5]:
+                report.fail(4, "%s: this line was removed or rewritten: %s. A written entry stays as it is, and a "
+                            "correction is a new entry" % (project.pmap.path("decision_log"), line.strip()[:80]))
         elif not read(log).startswith(before.rstrip("\n")):
             report.fail(4, "%s was rewritten: an entry on the default branch is no longer there as it was. "
                         "A log only gains lines at its end" % project.pmap.path("decision_log"))
@@ -486,12 +508,12 @@ def check_logs_and_archive(project, report):
     archive = folder_of(project, "archive")
     if archive is None:
         return
-    for name in teamlib.list_files(project.root, ref, project.pmap.path("archive") + "/"):
-        path = project.root / name
-        if not path.is_file():
-            report.fail(4, "%s was removed from the archive" % name)
-        elif read(path) != teamlib.show(project.root, ref, name):
-            report.fail(4, "%s was changed in the archive" % name)
+    # git compares the files itself: what an archive holds need not be text
+    changed = teamlib.git(project.root, "-c", "core.fileMode=false", "diff", "--no-renames", "--name-status", "-z", ref, "--",
+                          project.pmap.path("archive") + "/").split("\0")
+    for status, name in zip(changed[::2], changed[1::2]):
+        if status != "A":
+            report.fail(4, "%s was %s the archive" % (name, "removed from" if status == "D" else "changed in"))
 
 
 def accepted_text(text):

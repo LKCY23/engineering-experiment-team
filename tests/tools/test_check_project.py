@@ -29,6 +29,23 @@ def sound(built):
     built.git("clean", "-q", "-fdx")
 
 
+@pytest.fixture
+def grown(sound):
+    """The sound project, for a test that changes its default branch: the branch is put back afterwards."""
+    before = sound.git("rev-parse", "origin/main")
+    yield sound
+    sound.git("push", "-q", "--force", "origin", before + ":refs/heads/main")
+    sound.git("fetch", "-q", "origin")
+
+
+def merge(project, message):
+    """Put what the main folder holds onto the default branch."""
+    project.git("add", "-A")
+    project.git("commit", "-q", "-m", message)
+    project.git("push", "-q", "origin", "HEAD:main")
+    project.git("fetch", "-q", "origin")
+
+
 def only(output, number):
     assert failed(output) == [number], output
 
@@ -352,6 +369,44 @@ def test_4_a_file_of_the_archive_changed_or_removed(sound):
     _, output, _ = check(sound)
     only(output, 4)
     assert "was removed from the archive" in output
+
+
+def test_4_a_file_of_the_archive_that_is_not_text_and_one_whose_name_is_not_ascii(grown):
+    """The archive of a real project holds figures and compiled papers."""
+    for name in ("archive/figure.pdf", "archive/图 1.png"):
+        (grown.root / name).write_bytes(b"%PDF-1.5\n%\xd0\xd4\xc5\xd8\n\r\n\x00")
+    merge(grown, "an archive with figures")
+    code, output, _ = check(grown)
+    assert code == 0, output
+    (grown.root / "archive/图 1.png").write_bytes(b"\xd0other")
+    (grown.root / "archive/figure.pdf").unlink()
+    _, output, _ = check(grown)
+    only(output, 4)
+    assert "archive/图 1.png was changed in the archive" in output and "archive/figure.pdf was removed from the archive" in output
+
+
+def own_log(sound):
+    """A log in a project's own form: an index and a table at its top, and the entries below."""
+    sound.set_map(decision_log_form="own")
+    sound.write("plan/decision-log.md", "# Path log\n\n| Entry | Question |\n|---|---|\n| D-1 | Which? |\n\n```\nStage 0\n└─ D-1 the first\n```\n\n"
+                "### D-1 · 1 Dec 2026 · author · open\n- **Trigger:** a question\n- **Chosen:** a\n")
+    merge(sound, "a log of its own form")
+
+
+def test_4_in_a_log_of_the_project_s_own_form_the_index_the_table_and_the_status_of_an_entry_change(grown):
+    own_log(grown)
+    text = grown.read("plan/decision-log.md")
+    text = text.replace("| D-1 | Which? |\n", "").replace("└─ D-1 the first", "├─ D-1 the first\n└─ D-2 the second").replace("author · open", "author · confirmed")
+    grown.write("plan/decision-log.md", text + "\n### D-2 · 2 Dec 2026 · author · open\n- **Trigger:** another\n")
+    assert 4 not in failed(check(grown)[1])
+
+
+@pytest.mark.parametrize("old, new", [("- **Chosen:** a\n", "- **Chosen:** b\n"), ("- **Trigger:** a question\n", "")])
+def test_4_in_a_log_of_the_project_s_own_form_the_text_of_an_entry_stays(grown, old, new):
+    own_log(grown)
+    grown.write("plan/decision-log.md", grown.read("plan/decision-log.md").replace(old, new))
+    _, output, _ = check(grown)
+    assert 4 in failed(output) and "plan/decision-log.md: this line was removed or rewritten" in output
 
 
 def test_4_a_file_added_to_the_archive(sound):

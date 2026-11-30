@@ -59,8 +59,12 @@ class TeamError(Exception):
 
 
 def git(folder, *args, check=True):
-    """Run git in a folder and return what it prints, without the last line break."""
-    done = subprocess.run(["git", "-C", str(folder)] + list(args), capture_output=True, text=True)
+    """Run git in a folder and return what it prints, without the last line break.
+
+    A name of a file that is not plain ASCII is printed as it is, and not in quotes and numbers.
+    """
+    done = subprocess.run(["git", "-C", str(folder), "-c", "core.quotePath=false"] + list(args),
+                          capture_output=True, encoding="utf-8", errors="surrogateescape")
     if check and done.returncode != 0:
         raise TeamError("git " + " ".join(args) + ": " + done.stderr.strip())
     return done.stdout.rstrip("\n")
@@ -183,15 +187,16 @@ def unfinished(folder):
 
 def show(folder, ref, path):
     """The content of a file at a commit or branch, or None if it is not there."""
-    done = subprocess.run(["git", "-C", str(folder), "show", ref + ":" + path], capture_output=True, text=True)
+    done = subprocess.run(["git", "-C", str(folder), "show", ref + ":" + path], capture_output=True,
+                          encoding="utf-8", errors="surrogateescape")
     return done.stdout if done.returncode == 0 else None
 
 
 def list_files(folder, ref, path):
     """The files under a path at a commit or branch."""
-    done = subprocess.run(["git", "-C", str(folder), "ls-tree", "-r", "--name-only", ref, "--", path],
-                          capture_output=True, text=True)
-    return done.stdout.split("\n")[:-1] if done.returncode == 0 else []
+    done = subprocess.run(["git", "-C", str(folder), "ls-tree", "-r", "-z", "--name-only", ref, "--", path],
+                          capture_output=True, encoding="utf-8", errors="surrogateescape")
+    return done.stdout.split("\0")[:-1] if done.returncode == 0 else []
 
 
 def existing_folder(path):
