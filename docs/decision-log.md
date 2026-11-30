@@ -792,3 +792,92 @@ Decision:   by the author. The maintainer shows the author each change, its exac
 Not taken:  a release for each merged pull request, as until now
 Evidence:   the tags v0.1.0 to v0.5.0 and their dates
 ```
+
+```
+D-37 · 2026-11-30 · issue 62: a worker has the role of its session · class 3 · decided by the author: "Session's role, refuse, and hook (Recommended)"
+Trigger:    issue 62, from the trial's test of design item 5: nothing held the rules "of the role's own
+            kind" and "one level deep" but the prompt. Reading the guards for it, the maintainer found more:
+            `role_of` took a worker's role from the kind its caller named, so a session of any role could
+            start a worker of the kind `coordinator`, and the guards let that worker write any file of a
+            task folder, a review among them, switch on auto-merge and run `--accept-note`. Read in the
+            code; not tried in a session
+Decision:   by the author, after the maintainer's analysis of how an actor gets its role. Rights flow
+            downward only: a worker has the role and the task of the session that started it, and its kind
+            gives it nothing. A worker of a role's kind in a session that did not set that role is refused
+            at every write and every command, with the reason. A new hook, the worker guard, refuses the
+            start of such a worker, and any start from inside a worker of a role's session. Kinds that are
+            no role stay allowed, since the guards hold them to the session's role. A session with no role
+            starts no worker of a role's kind either; until now the guards held such a worker to that role's
+            folders
+Not taken:  the guards' change alone, which leaves "one level deep" to the prompt and refuses a wrong worker
+            only at its first write; the hook alone, which is open again if the hook does not fire; taking
+            the tool from the role files, which would take it from a terminal session bound to a role file
+            as well. Narrowing what the Coordinator itself may write in a task folder: named to the author,
+            not part of this
+Limit:      a session still names its own role, once; the author starts each session
+Evidence:   tests/hooks/test_worker_guard.py; tests/hooks/test_write_guard.py and test_command_guard.py, the
+            cases on workers; docs/dependencies.md, entry 62; docs/protection.md, Section 7
+```
+
+```
+D-38 · 2026-11-30 · issues 61 and 64: a writing worker's worktree · class 3 · decided by the author: "Isolated worktree, named branch (Recommended)"
+Trigger:    issue 61: in the worktree the protocol prescribed for a writing worker, `.scratch/w<n>`, nothing
+            can be committed under the sandbox. Issue 64: the leave check passed while workers' branches
+            that named no task held commits that were nowhere else. The author: "Try first, then design"
+Decision:   by the author, after two runs: the trial's in a role's session of the app, and the maintainer's
+            from the command line. A writing worker is started with `isolation: "worktree"` and works in the
+            worktree Claude Code makes for it; its first command makes the branch `<task branch>-w<n>` from
+            the task's branch, which check 5 of the leave check already sees. Check 4 now also fails on a
+            branch that Claude Code made for a worker, `worktree-agent-<id>`, when it holds commits that are
+            neither pushed nor merged into the checkout, wherever it is checked out. The protocol no longer
+            names `.scratch/w<n>`
+Not taken:  the name rule alone, which leaves a worker that commits without making the named branch unseen;
+            no writing workers at all; listing every worktree whatever its name, which would hold one role's
+            leave check to another role's running worker
+Evidence:   docs/dependencies.md, entry 61; docs/protection.md, Section 8;
+            tests/tools/test_check_workflow.py, the two cases on a worker's worktree. Not tried: a read of a
+            sealed file from a worker's worktree
+```
+
+```
+D-39 · 2026-11-30 · issues 63, 65, 66 and 67 · class 3 · decided by the author for 65 and 66; 63 and 67 on the text of the change
+Trigger:    the trial's tests of 30 Nov 2026 and the Coordinator's reading of the texts of 0.6.0
+Decision:   63: the protocol says that a worker's report is its last message, that a worker is taken up
+            again only after the notice that its run has ended, and that a missing report is asked for once.
+            65, by the author, "Record it as weak (Recommended)": the learning design says that the screen
+            catches only its own words and that its fallback is the rule; no word is added. 66, by the
+            author, "Fold the gate in, if it fits (Recommended)": the reserved gate runs as steps of the job
+            `team-check`, which runs its check whatever the gate did; the required names `tests` and `team-
+            check` are unchanged, and a run counts two minutes where it counted three. 67: the twelve places
+            are settled in the texts. Of them, four are more than wording. (4) A slip alone carries no
+            lesson; a second one goes to the task's Reviewer. (7) A slip is a line at the end of a report or
+            a review, and no field. (8) A command of a role's own "done when" is the role's to run, whoever
+            else was refused it. (6) The statement that a worktree outside a session's own is refused
+            stands: tried again, it fails even as a call of its own. Two messages of the tools that cited
+            documents a project does not hold now cite the deployed texts
+Not taken:  65: more words for the screen, with no real lesson to measure them on. 66: one job for all
+            three, which would change the required names in every project and hide the project's tests
+            behind the team's check
+Evidence:   tests/ci/test_team_ci.py; docs/dependencies.md, entries 61, 63 and 64; the fixture experiment's
+            notes of 30 Nov 2026
+```
+
+```
+D-40 · 2026-11-30 · the trial's results for the 24 untested assumptions (P4-4) · class 3 · recorded on the author's word
+Trigger:    P4-4 of the implementation plan: each of the 24 items is confirmed, or corrected here. The
+            session that drives the fixture experiment tried them on 30 Nov 2026 under 0.6.0, Claude Code
+            2.1.330, macOS; most rows are one run. It reports the author's answers in its session: "Start
+            them", and for design 12 and workflow 1 and 3, "Record as not tried (Recommended)"
+Decision:   Design, Section 13. Confirmed: 1, 2, 3 (from the command line; in the app a worker had the
+            project's protocol preloaded), 7, 8 (documentation), 11, 13. Confirmed within a limit: 6, for
+            the worktree Claude Code makes and not for one the session makes (D-38); 9, for 36 minutes and a
+            gap under a minute. Confirmed, and the team changed: 5 (D-37). Corrected: 10, a session starts
+            only in a turn the author began. Not relied on: 4. Not tried: 12, the fixture has no mathematics
+            tool. Task workflow, Section 13.7. Partly: 2, drafts and auto-merge confirmed, code owners not
+            set; 4, the use was read and the allowance was not (D-39). Not tried: 1 and 3, which need a
+            machine account. Models, Section 8. Confirmed: 2. Confirmed in part: 1, the tool accepts an
+            effort, and that the worker ran at it was not shown; 3, a role can count the usage lines of its
+            own transcript, and the learning report has none. Learning, Section 10. Confirmed: 3, for stages
+            1 and 2; 4. Corrected: 2 (D-39). Not testable yet: 1, no lesson was in effect for any report
+Evidence:   the trial session's notes of 30 Nov 2026, read by the maintainer; issues 61 to 67
+```

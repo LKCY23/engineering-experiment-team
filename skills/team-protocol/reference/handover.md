@@ -1,6 +1,6 @@
 # Hand-over: the four records of a task, and the steps of a round
 
-The task folder, `<tasks>/<id>/`, holds the records of one task in the order they are written. The tools read these files, so keep the forms exactly.
+The task folder, `<tasks>/<id>/`, holds the records of one task in the order they are written. The tools read these files, so keep the forms exactly. One thing may follow the last field of a report or a review: a line that begins `Slip:`, for each rule that was not kept and is no breach (the skill, Section 3). The tools do not read it.
 
 | File | Written by | When |
 |---|---|---|
@@ -163,7 +163,6 @@ Models:      build opus/high · inner check opus/high
 | `Inner check` | Every finding of this round's inner check, as `fixed in <commit>` or `open: <why>`. None is dropped |
 | `Review <n-1>` | From round 2 on: every finding of the last review, as `fixed in <commit>`, `disputed: <evidence>`, or `answer: <fact>` |
 | `Models` | The model and effort of each piece of work, and the rule that raised it, if any, by its name: `E1` to `E5`. Name a rule here only where it raised something: the learning report counts every rule this field names, and the words "raised by E<n>" anywhere else in the file |
-| `Slip` | Only when a rule was not kept and it is no breach (the skill, Section 3): one line for each, beginning `Slip:`, after `Models` |
 
 ## 6. The review
 
@@ -209,7 +208,6 @@ Models:      outer check opus/high
 | `Findings` | Each in the form of Section 3, with a weight |
 | `Earlier findings` | From round 2 on: every finding of the earlier reviews that was not yet closed. A finding is withdrawn only on evidence, which is named |
 | `Not checked` | What the review did not cover |
-| `Slip` | Only when a rule was not kept and it is no breach (the skill, Section 3): one line for each, beginning `Slip:`, at the end |
 
 The verdict is "pass" only when all three hold: every command of the brief passed when the Reviewer ran it; no finding of the weight `blocks` is open; and `Not checked` is empty, or the Coordinator has accepted it in writing.
 
