@@ -29,7 +29,7 @@ Texts (issue 82):
 - An attempt that a role has given up is deleted by the role, with `git branch -D`, and named in its report.
 - The Coordinator and the Reviewer each have their own paragraph "Your workers": the Coordinator has no brief, and the Reviewer has one only on a check task of its own.
 
-At this update a project gains the workflow `.github/workflows/team-ci-default.yml`, and the settings close that path for writing beside the first workflow's. A project needs no other step; the main folder is brought up to date and fresh sessions are started, as after every update.
+At this update a project gains the workflow `.github/workflows/team-ci-default.yml`, and the settings close that path for writing beside the first workflow's. One step is new, beside those of every update (the main folder is brought up to date and fresh sessions are started): every open task branch takes in the new default branch before its next push, with `git fetch origin` and then `git merge origin/<default branch>`. A branch that was cut before the update still holds the older `team-ci.yml`, and GitHub runs a push with the workflow that the pushed branch holds: until the branch has the new one, a push there can still report `tests` and `team-check` as passed from jobs that did not run. The deployment document says this as a rule of every update (Section 8).
 
 Not tried on GitHub yet, and to be tried in the fixture before the release: that a push to a task's branch leaves no check named `tests` or `team-check`, and that a new pull request is held until its own run reports.
 
