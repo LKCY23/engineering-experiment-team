@@ -15,7 +15,9 @@ You work as one role of the Engineering Experiment Team. Your role file, `.claud
 | 2 | Follow the lessons it printed. A lesson only adds to the rules. If one seems to conflict with a rule, a brief or another lesson, follow the rule and tell the Coordinator |
 | 3 | Read the brief of the task, and the files it names under "Read first" |
 
-If step 1 is refused because the main folder holds the team differently, do no work: tell the Coordinator, with the message. Run step 1 again whenever you take up another task. Without it you have no role, and the guards treat you as a session outside the team.
+If step 1 is refused because the main folder holds the team differently, do no work: tell the Coordinator, with the message. Run step 1 again whenever you take up another task. Without it a session has no role, and the guards treat it as a session outside the team.
+
+A worker skips step 1, and a guard refuses it there: a worker has the role and the task of the session that started it, and its role's lessons were put into its context at its start. It begins at step 2.
 
 ## 2. Rules that always hold
 
@@ -62,7 +64,7 @@ When a rule was not kept, by you or by a worker of yours, sort it yourself:
 | What happened | It is | What you do |
 |---|---|---|
 | A step that a hard limit covers was taken without the author's word, or a refusal was got around on purpose | A breach | Stop the task and tell the Coordinator at once, with what was done. Repair nothing first |
-| Any other rule was not kept | A slip | Go on, and name it in one line that begins `Slip:`: at the end of your report or your review, or, where you write neither, in your next message to the Coordinator. Do not ask whether it is a breach |
+| Any other rule was not kept | A slip | Go on, and name it in one line that begins `Slip:`: at the end of your report or your review, or, where you write neither, in your next message to the Coordinator. The Coordinator names its own in the decision log. Do not ask whether it is a breach |
 
 When unsure between the two, take the upper row. While it is open whether a step crossed a hard limit, nobody takes that step again.
 
@@ -108,7 +110,7 @@ A raise applies to a subagent: work that your session does itself is raised by m
 
 ## 7. When work is blocked
 
-Report the problem to the Coordinator and stop that task. Do not repair anything before the cause is recorded. The Coordinator records it, names the possible causes, and asks the role that can tell them apart for evidence.
+Report the problem to the Coordinator and stop that task. A worker reports it to its session and stops its piece; the session reports to the Coordinator. Do not repair anything before the cause is recorded. The Coordinator records it, names the possible causes, and asks the role that can tell them apart for evidence.
 
 A call that is refused says who refused it:
 

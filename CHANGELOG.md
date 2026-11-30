@@ -2,6 +2,15 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.7.1, 30 Nov 2026
+
+Four points from the trial of 0.7.0 (issues 70 to 73; D-41).
+
+- Fix: the leave check also fails, in check 5, on a worker's worktree that is still on the branch Claude Code gave it, and says whether it holds uncommitted files. Until now a worker that made no named branch and committed nothing was seen by no check. The closing procedure names such a worktree as the role's to remove when its own worker left it (issue 70).
+- A worker does not run `role.py set`: the role files and the protocol say so, and the guard's refusal says that nothing is wrong. A worker reports a refused call to its session, which reports to the Coordinator (issue 71).
+- The check before a push is for the push of a hand-over. The first push of a task carries the brief alone, before the pull request exists (issue 72).
+- Four places where the texts of 0.7.0 did not agree: the plan among the reasons a records pull request is reserved; where a slip is named, the Coordinator's own in the decision log; the one line of a stage note that a tool sets; the plan's translation and archive copy on `records` (issue 73).
+
 ## 0.7.0, 30 Nov 2026
 
 What the trial of the 24 untested assumptions found (issues 61 to 67; D-37 to D-40, decided by the author).

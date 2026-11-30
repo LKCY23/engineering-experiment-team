@@ -939,6 +939,75 @@ def check_kind(folder, hook_input):
 
 
 # ---------------------------------------------------------------------------
+# workers: what is recorded of each subagent that a role's session starts (docs/DESIGN.md, Section 5.7)
+
+WORKER_FOLDER = "workers"
+
+
+def worker_dir(folder):
+    """Where the records of workers are kept: beside the role markers, in the git folder all worktrees share."""
+    return marker_dir(folder) / WORKER_FOLDER
+
+
+def _worker_path(folder, agent_id, ending=".json"):
+    return worker_dir(folder) / (re.sub(r"[^A-Za-z0-9_.-]", "_", agent_id) + ending)
+
+
+def read_worker(folder, agent_id):
+    try:
+        return json.loads(_worker_path(folder, agent_id).read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def write_worker(folder, record):
+    path = _worker_path(folder, record["agent"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=1), encoding="utf-8")
+    return record
+
+
+def worker_report(folder, agent_id):
+    """The file that holds what a worker said last, run by run."""
+    return _worker_path(folder, agent_id, ".report.md")
+
+
+def workers_of(folder):
+    """The records of the workers that sessions of this worktree started, oldest first."""
+    here = os.path.realpath(str(folder))
+    found = []
+    for path in sorted(worker_dir(folder).glob("*.json")) if worker_dir(folder).is_dir() else []:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if os.path.realpath(str(record.get("folder") or "")) == here:
+            found.append(record)
+    return sorted(found, key=lambda record: record.get("started") or 0)
+
+
+def worker_branch(session_folder, role, task, taken=()):
+    """The branch a writing worker makes, and what it is cut from: `<the session's branch>-w<n>`.
+
+    A session with no branch, such as the Reviewer's on a detached checkout, gets a name that carries
+    its task, cut from the commit it stands on.
+    """
+    base = git(session_folder, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    start = base or git(session_folder, "rev-parse", "HEAD", check=False)
+    if not base:
+        match = TASK_ID.fullmatch(task or "")
+        base = ("s%s/%s%s-%s" % (match.group(1), match.group(2).lower(), match.group(3), role) if match
+                else "%s-%s" % (role, (task or "work").lower()))
+    used = set(taken)
+    listed = git(session_folder, "for-each-ref", "--format=%(refname:short)", "refs/heads/" + base + "-w*", check=False)
+    used.update(line for line in listed.split("\n") if line)
+    number = 1
+    while "%s-w%d" % (base, number) in used:
+        number += 1
+    return "%s-w%d" % (base, number), start
+
+
+# ---------------------------------------------------------------------------
 # hooks: input, refusal, and what a guard does when it cannot decide
 
 

@@ -148,7 +148,8 @@ def check_role_set(call, arguments):
     if role not in teamlib.ROLES:
         raise Refusal("%r is not a role of the team. The roles are: %s" % (role, ", ".join(teamlib.ROLES)))
     if call.input.get("agent_id"):
-        raise Refusal("a worker has the role of the session that started it and sets none; only a session sets a role")
+        raise Refusal("a worker has the role of the session that started it and sets none; only a session sets a role. "
+                      "Nothing is wrong: go on with your work")
     if not call.session:
         raise Refusal("the hook input names no session, so the role cannot be recorded")
     if teamlib.is_main_folder(call.folder):

@@ -15,7 +15,7 @@ You are the Librarian of the Engineering Experiment Team. You say what the liter
 | Step | What you do |
 |---|---|
 | 1 | Load the skill `team-protocol`, unless it is already in your context. It is the procedure every role follows |
-| 2 | Run `python3 .claude/team/role.py set librarian <task id>`. It records your role for this session and prints your lessons. Follow them |
+| 2 | Run `python3 .claude/team/role.py set librarian <task id>`. It records your role for this session and prints your lessons. Follow them. A worker skips this step: it has the role and the task of the session that started it, and the lessons were put into its context at its start |
 | 3 | Read the brief of the task, and the files it names |
 
 Paths are never fixed in this file. Where it says "your folders" or "the decision log", look the path up in the project map, `team/project.json`.

@@ -237,14 +237,35 @@ def test_leave_4_a_worker_s_commit_on_the_branch_claude_code_made_is_seen_in_its
     """Issue 64: an isolated worker that did not make `<task branch>-w<n>` commits where no other check looks."""
     tree = pushed(project)
     worker = project.worktree("agent-a1", "worktree-agent-a1")
-    assert leave(project, tree, "--lessons-sent")[0] == 0, "as Claude Code makes it, it holds nothing"
+    assert 4 not in failed(leave(project, tree, "--lessons-sent")[1]), "as Claude Code makes it, it holds nothing"
     project.write("src/piece.py", "P = 1\n", worker)
     project.commit("a piece", worker)
     _, output, _ = leave(project, tree, "--lessons-sent")
-    only(output, 4)
+    assert failed(output) == [4, 5]
     assert "the branch worktree-agent-a1, which Claude Code made for a worker, holds 1 commits" in output
     project.git("merge", "-q", "--no-edit", "worktree-agent-a1", cwd=tree)
     assert 4 not in failed(leave(project, tree, "--lessons-sent")[1]), "merged into this checkout, it is kept"
+
+
+def test_leave_5_a_worktree_still_on_the_branch_claude_code_made_and_what_is_uncommitted_in_it(project):
+    """Issue 70: a worker that made no named branch and committed nothing was seen by no check."""
+    tree = pushed(project)
+    worker = project.worktree("agent-a3", "worktree-agent-a3")
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 5)
+    assert "which Claude Code made for a worker, is still there on the branch worktree-agent-a3, with no uncommitted file" in output
+    project.write("src/piece.py", "P = 1\n", worker)
+    _, output, _ = leave(project, tree, "--lessons-sent")
+    only(output, 5)
+    assert "agent-a3" in output and "on the branch worktree-agent-a3, with uncommitted files" in output
+    project.git("worktree", "remove", "--force", str(worker))
+    assert leave(project, tree, "--lessons-sent")[0] == 0, "the branch alone, with nothing on it, holds nothing"
+
+
+def test_leave_5_the_worker_s_own_worktree_is_not_its_own_leftover(project):
+    pushed(project)
+    worker = project.worktree("agent-a4", "worktree-agent-a4")
+    assert 5 not in failed(leave(project, worker, "--lessons-sent")[1])
 
 
 def test_leave_5_a_worker_s_named_branch_in_the_worktree_claude_code_made(project):

@@ -20,7 +20,8 @@ agents/        coordinator.md  developer.md  experimenter.md  reviewer.md
 skills/        team-protocol/  team-coordinate/
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
-hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  lessons.py
+hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
+               lessons.py
                settings-fragment.json
 ci/            team-ci.yml
 tools/         deploy.py  check.py  role.py  teamlib.py
@@ -197,7 +198,11 @@ VERSION        CHANGELOG.md
       {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
     ],
     "SubagentStart": [
-      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]}
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py"}]},
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py"}]}
+    ],
+    "SubagentStop": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py"}]}
     ]
   }
 }
