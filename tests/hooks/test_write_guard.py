@@ -1,4 +1,5 @@
 """The write guard, which is also the managed-file guard (implementation plan, P2-3)."""
+import json
 import sys
 
 import pytest
@@ -202,21 +203,80 @@ def test_the_coordinator_keeps_the_records_of_a_dropped_task(task):
     assert allowed(edit(task, "team/tasks/S1-T3/dropped.md", tool="Write", session_id="session-C"))
 
 
+@pytest.mark.parametrize("name", ["review-1.md", "report-1.md", "inner-1.md", "brief.md", "brief-2.md"])
+def test_the_coordinator_writes_no_file_of_the_owner_or_the_reviewer_in_a_task_folder(task, name):
+    """A review counts only from the Reviewer's session; until 0.7.0 the Coordinator could write one."""
+    as_role(task, "coordinator", "records", session="session-C")
+    assert refused(edit(task, "team/tasks/S1-T3/" + name, tool="Write", session_id="session-C"),
+                   "none of the files that the owner or the Reviewer writes")
+
+
 # --- who the caller is ---
 
-def test_a_worker_has_the_role_and_the_task_of_its_session(task):
-    tree = task.tree
-    as_role(task, "developer", "S1-T3", cwd=tree)
+def own_worktree(task, name="agent-a1"):
+    """The worktree Claude Code makes for a worker, put on the worker's branch as the worker-life hook does."""
+    return task.worktree(name, task.branch_of("S1-T3") + "-w1", start=task.branch_of("S1-T3"))
+
+
+def test_a_worker_in_a_worktree_of_its_own_has_the_role_and_the_task_of_its_session(task):
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    own = own_worktree(task)
     worker = {"agent_id": "agent-1", "agent_type": "developer"}
-    assert allowed(edit(task, "src/model.py", cwd=tree, **worker))
-    assert allowed(edit(task, "docs/loaders.md", cwd=tree, **worker))
-    assert refused(edit(task, "configs/e1.toml", cwd=tree, **worker))
+    assert allowed(edit(task, "src/model.py", cwd=own, **worker))
+    assert allowed(edit(task, "docs/loaders.md", cwd=own, **worker))
+    assert refused(edit(task, "configs/e1.toml", cwd=own, **worker))
 
 
 def test_a_worker_of_a_built_in_kind_has_the_role_of_its_session(task):
     as_role(task, "developer", "S1-T3", cwd=task.tree)
-    assert refused(edit(task, "configs/e1.toml", cwd=task.tree, agent_id="agent-2", agent_type="general-purpose"))
-    assert allowed(edit(task, "src/model.py", cwd=task.tree, agent_id="agent-2", agent_type="general-purpose"))
+    own = own_worktree(task)
+    assert refused(edit(task, "configs/e1.toml", cwd=own, agent_id="agent-2", agent_type="general-purpose"))
+    assert allowed(edit(task, "src/model.py", cwd=own, agent_id="agent-2", agent_type="general-purpose"))
+
+
+def test_a_worker_in_its_session_s_folder_changes_no_file_of_the_project(task):
+    """Where a worker works decides what it may do: two writers never share a folder (design, Section 5.7)."""
+    tree = task.tree
+    as_role(task, "developer", "S1-T3", cwd=tree)
+    worker = {"agent_id": "agent-1", "agent_type": "developer"}
+    assert refused(edit(task, "src/model.py", cwd=tree, **worker),
+                   "a worker changes no file of the project in its session's folder", 'isolation: "worktree"')
+    assert refused(edit(task, "team/tasks/S1-T3/inner-1.md", tool="Write", cwd=tree, **worker)), "the session files it"
+    assert allowed(edit(task, ".scratch/notes.txt", tool="Write", cwd=tree, **worker))
+    assert allowed(edit(task, "src/model.py", cwd=tree)), "the session itself writes there"
+
+
+def test_a_worker_in_its_own_worktree_does_not_write_into_its_session_s_folder(task):
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    own = own_worktree(task)
+    done = task.hook("write_guard.py", {"tool_name": "Edit", "tool_input": {"file_path": str(task.tree / "src/model.py")},
+                                        "agent_id": "agent-1", "agent_type": "developer"}, cwd=own)
+    assert refused(done, "a worker changes no file of the project in its session's folder")
+
+
+@pytest.mark.parametrize("path", ["src/model.py", ".scratch/notes.txt"])
+def test_a_worker_changes_no_file_in_a_worktree_that_is_neither_its_own_nor_its_session_s(task, path):
+    """A worker has its session's role, and with it would write wherever the role may: it is held to its place."""
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    other = task.worktree("other", "s1/t9-other", start=task.branch_of("S1-T3"))
+    worker = {"agent_id": "agent-1", "agent_type": "developer"}
+    for place in (own_worktree(task), task.tree):
+        for elsewhere in (other, task.root):
+            done = task.hook("write_guard.py", dict(worker, tool_name="Write", tool_input={"file_path": str(elsewhere / path)}),
+                             cwd=place)
+            assert refused(done, "lies in another worktree", "only in the worktree it was started in")
+
+
+def test_a_worker_is_judged_by_the_map_of_its_session_s_folder_not_by_its_own_copy(task):
+    """Until 0.7.0 a worker could change the map in its own worktree by a shell command, and be judged by it."""
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    own = own_worktree(task)
+    wide = task.map(own)
+    wide["writes"]["developer"] = ["**"]
+    (own / "team/project.json").write_text(json.dumps(wide))
+    worker = {"agent_id": "agent-1", "agent_type": "developer"}
+    assert refused(edit(task, "configs/e1.toml", cwd=own, **worker)), "its own copy of the map decides nothing"
+    assert allowed(edit(task, "src/model.py", cwd=own, **worker))
 
 
 @pytest.mark.parametrize("kind", ["coordinator", "reviewer"])

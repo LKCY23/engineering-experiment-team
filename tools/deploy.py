@@ -210,7 +210,7 @@ class Project:
 
 
 def no_entries():
-    return {"hooks": [], "deny": [], "settings": {}, "created": []}
+    return {"hooks": [], "deny": [], "settings": {}, "env": {}, "created": []}
 
 
 class Settings:
@@ -247,6 +247,10 @@ class Settings:
         for key, value in entries.get("settings", {}).items():
             if key in self.data and self.data[key] == value:
                 del self.data[key]
+        env = self.data.get("env") if isinstance(self.data.get("env"), dict) else {}
+        for name, value in (entries.get("env") or {}).items():
+            if env.get(name) == value:
+                del env[name]
         for name in reversed(entries.get("created", [])):
             if name == "file":
                 continue
@@ -268,6 +272,10 @@ class Settings:
         for key, value in entries.get("settings", {}).items():
             if self.data.get(key, None) != value or key not in self.data:
                 missing.append("the setting %s" % key if key == "sandbox" else "the setting %s: %s" % (key, json.dumps(value)))
+        env = self.data.get("env") if isinstance(self.data.get("env"), dict) else {}
+        for name, value in (entries.get("env") or {}).items():
+            if env.get(name) != value:
+                missing.append("the variable %s under `env`" % name)
         deny = self.data.get("permissions", {}).get("deny") if isinstance(self.data.get("permissions"), dict) else None
         for rule in entries.get("deny", []):
             if rule not in (deny or []):
@@ -280,7 +288,7 @@ class Settings:
         if not self.existed:
             added["created"].append("file")
         for key, value in fragment.items():
-            if key in ("hooks", "permissions"):
+            if key in ("hooks", "permissions", "env"):
                 continue
             if key in self.data:
                 if self.data[key] != value and key == "sandbox":
@@ -294,6 +302,19 @@ class Settings:
                 continue
             self.data[key] = value
             added["settings"][key] = value
+        for name, value in fragment.get("env", {}).items():  # a variable of the team's among the project's own
+            if "env" not in self.data:
+                self.data["env"] = {}
+                added["created"].append("env")
+            if not isinstance(self.data["env"], dict):
+                raise Refused("`env` in %s is not a list of variables. Nothing is changed" % SETTINGS)
+            if name not in self.data["env"]:
+                self.data["env"][name] = value
+                added["env"][name] = value
+            elif self.data["env"][name] != value:
+                raise Refused("%s already sets the variable `%s` to %s under `env`, and the team needs %s. The author "
+                              "decides which holds; change the setting and run this again. Nothing is changed"
+                              % (SETTINGS, name, json.dumps(self.data["env"][name]), json.dumps(value)))
         for event, entries in fragment.get("hooks", {}).items():
             if "hooks" not in self.data:
                 self.data["hooks"] = {}
@@ -531,8 +552,11 @@ def sandbox_settings(pmap, files, root):
             if folder not in deny_read:
                 deny_read.append(folder)
     protected = protected_paths(files)
-    filesystem = {"denyWrite": ["./" + path for path, _ in protected
-                                if not path.startswith(CLOSED_BY_THE_SANDBOX) and path != SETTINGS]}
+    # Closed for writing in the session's own worktree and in every other worktree under the main folder: a
+    # worker's worktree lies there, and `./` does not reach it (docs/protection.md, Section 7).
+    worktrees = main_folder(root).as_posix() + "/.claude/worktrees/*/"
+    closed = [path for path, _ in protected if not path.startswith(CLOSED_BY_THE_SANDBOX) and path != SETTINGS]
+    filesystem = {"denyWrite": ["./" + path for path in closed] + [worktrees + path for path in closed]}
     if deny_read:
         filesystem["denyRead"] = deny_read
     write = [str(path) for path in box.get("write") or []]
@@ -735,7 +759,7 @@ def shared_files(plan, project, release, pmap, lock, files):
         added["created"].insert(0, "file")
     text = settings.render()
     if text != project.text(SETTINGS):
-        count = "%d hook entries%s%s" % (len(added["hooks"]), "".join(", " + key for key in added["settings"]),
+        count = "%d hook entries%s%s" % (len(added["hooks"]), "".join(", " + key for key in list(added["settings"]) + list(added["env"])),
                                          ", %d deny rules" % len(added["deny"]) if added["deny"] else "")
         plan.add("merge" if project.exists(SETTINGS) else "create", SETTINGS, "the team's entries: " + count, text.encode("utf-8"))
     else:
@@ -1080,7 +1104,18 @@ def command_status(project, options):
     lines.append("Project map:     %s" % ("; ".join(gaps) or "complete"))
     if git(project.root, "check-ignore", "-q", ".scratch/x", check=False) is None:
         lines.append("note: `.scratch/` is not ignored by git here. Add it to .gitignore: the roles keep trial outputs there")
+    if git(project.root, "check-ignore", "-q", ".claude/worktrees/x", check=False) is None:
+        lines.append("note: `.claude/worktrees/` is not ignored by git here. Add it to .gitignore: Claude Code makes a "
+                     "worker's worktree there, and `git add -A` in this folder would put it into a commit as a link")
     lines += main_folder_notes(project, pmap)
+    try:
+        local = json.loads(project.text(".claude/settings.local.json") or "{}").get("env") or {}
+    except (ValueError, AttributeError):
+        local = {}
+    for name, value in ((lock.get("settings_entries") or {}).get("env") or {}).items():
+        if isinstance(local, dict) and name in local and local[name] != value:
+            lines.append("note: .claude/settings.local.json sets %s to %s in this folder, and wins over the team's %s"
+                         % (name, json.dumps(local[name]), json.dumps(value)))
     for pattern in unignored_sealed(project, pmap):
         lines.append("note: the sealed path %s is not ignored by git. Add it to .gitignore: held-out data stays "
                      "out of git, where the sandbox cannot close it" % pattern)

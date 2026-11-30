@@ -8,6 +8,7 @@ the headers and forms of the records, the role markers, and questions to git.
 """
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import json
 import os
@@ -936,6 +937,216 @@ def check_kind(folder, hook_input):
         why = not_its_kind(role_of(folder, hook_input)[0], hook_input.get("agent_type"))
         if why:
             raise Refusal("this call comes from " + why)
+
+
+# ---------------------------------------------------------------------------
+# workers: what is recorded of each subagent that a role's session starts (docs/DESIGN.md, Section 5.7)
+
+WORKER_FOLDER = "workers"
+
+
+def worker_dir(folder):
+    """Where the records of workers are kept: beside the role markers, in the git folder all worktrees share."""
+    return marker_dir(folder) / WORKER_FOLDER
+
+
+def _worker_path(folder, agent_id, ending=".json"):
+    return worker_dir(folder) / (re.sub(r"[^A-Za-z0-9_.-]", "_", agent_id) + ending)
+
+
+def read_worker(folder, agent_id):
+    try:
+        return json.loads(_worker_path(folder, agent_id).read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def write_worker(folder, record):
+    path = _worker_path(folder, record["agent"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=1), encoding="utf-8")
+    return record
+
+
+def worker_report(folder, agent_id):
+    """The file that holds what a worker said last, run by run."""
+    return _worker_path(folder, agent_id, ".report.md")
+
+
+def workers_of(folder):
+    """The records of the workers that sessions of this worktree started, oldest first."""
+    here = os.path.realpath(str(folder))
+    found = []
+    for path in sorted(worker_dir(folder).glob("*.json")) if worker_dir(folder).is_dir() else []:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if os.path.realpath(str(record.get("folder") or "")) == here:
+            found.append(record)
+    return sorted(found, key=lambda record: record.get("started") or 0)
+
+
+STARTING = ".starting"  # a start of a writing worker that the worker guard passed, until its worker is recorded
+START_WAIT = 120        # seconds: after that, a start that was passed and never came is forgotten
+
+
+@contextlib.contextmanager
+def one_start_at_a_time(folder):
+    """Starts of workers are counted and recorded one at a time, across the sessions of a repository.
+
+    A session may start several workers in one step. Without this, each start would be counted
+    before any of them is recorded, and all would pass a limit that has room for one.
+    """
+    worker_dir(folder).mkdir(parents=True, exist_ok=True)
+    with open(worker_dir(folder) / "lock", "a") as handle:
+        try:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        except ImportError:
+            pass  # no such lock on this system: the count is as it was before
+        yield
+
+
+def starts_passed(folder, task):
+    """The files of the starts that were passed for a task of this worktree and are not recorded yet, oldest first."""
+    here, found = os.path.realpath(str(folder)), []
+    for path in sorted(worker_dir(folder).glob("*" + STARTING)):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if time.time() - (data.get("at") or 0) > START_WAIT:
+            path.unlink(missing_ok=True)
+        elif os.path.realpath(str(data.get("folder") or "")) == here and data.get("task") == task:
+            found.append(path)
+    return found
+
+
+def pass_start(folder, task):
+    path = worker_dir(folder) / ("%d-%d%s" % (time.time_ns(), os.getpid(), STARTING))
+    path.write_text(json.dumps({"folder": str(folder), "task": task, "at": time.time()}), encoding="utf-8")
+
+
+def worker_branch(session_folder, role, task, taken=()):
+    """The branch a writing worker makes, and what it is cut from: `<the session's branch>-w<n>`.
+
+    A session with no branch, such as the Reviewer's on a detached checkout, gets a name that carries
+    its task, cut from the commit it stands on.
+    """
+    base = git(session_folder, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    start = base or git(session_folder, "rev-parse", "HEAD", check=False)
+    if not base:
+        match = TASK_ID.fullmatch(task or "")
+        base = ("s%s/%s%s-%s" % (match.group(1), match.group(2).lower(), match.group(3), role) if match
+                else "%s-%s" % (role, (task or "work").lower()))
+    used = set(taken)
+    listed = git(session_folder, "for-each-ref", "--format=%(refname:short)", "refs/heads/" + base + "-w*", check=False)
+    used.update(line for line in listed.split("\n") if line)
+    number = 1
+    while "%s-w%d" % (base, number) in used:
+        number += 1
+    return "%s-w%d" % (base, number), start
+
+
+# ---------------------------------------------------------------------------
+# the scheduling rule: how many writing workers one task may use (docs/DESIGN.md, Section 5.7)
+
+WORKER_LIMIT = 2  # the team's own limit, where the project's delegations hold none
+WORKER_DELEGATION = "Parallel writing workers"
+
+
+def worker_limit(root, pmap):
+    """The limit of writing workers for one task, and where it comes from: a delegation in force, or the team's own.
+
+    The delegations file is read as the default branch has it, so that no branch widens its own limit.
+    """
+    text = show(root, pmap.default_ref(), pmap.path("delegations")) or ""
+    for number, entry in sorted(delegations(text).items(), reverse=True):
+        fields = {key.lower(): value for key, value in entry["fields"].items()}
+        if entry["title"].strip() == WORKER_DELEGATION and fields.get("status", "").strip() == "in force":
+            match = re.fullmatch(r"\d+", fields.get("limit", "").strip())
+            if match:
+                return int(match.group()), number
+    return WORKER_LIMIT, None
+
+
+def writers_allowed(root, pmap, role, task_id):
+    """How many writing workers the brief of a task allows its owner, with the reason when it allows none."""
+    if not TASK_ID.fullmatch(task_id or ""):
+        return 0, "the %s holds no task with a brief" % role
+    brief = Task.in_worktree(root, pmap, task_id).brief()
+    if brief.get("owner") != role:
+        return 0, "only the owner of %s, the %s, may use writing workers for it" % (task_id, brief.get("owner") or "role its brief names")
+    try:
+        wanted = int(brief.get("workers") or 0)
+    except (TypeError, ValueError):
+        return 0, "the brief of %s has no number under `workers`" % task_id
+    if wanted <= 0:
+        return 0, "the brief of %s allows no writing worker" % task_id
+    limit, source = worker_limit(root, pmap)
+    if wanted > limit:
+        why = not_the_author_s_decision(root, pmap, task_id, str(brief.get("workers_decision") or ""))
+        if why:
+            return 0, ("the brief of %s asks for %d writing workers, above the limit of %d (%s). Above the limit the "
+                       "author decides: %s" % (task_id, wanted, limit, "delegation " + source if source else "the team's own", why))
+    return wanted, None
+
+
+def not_the_author_s_decision(root, pmap, task_id, named):
+    """Why the log entry that a brief names is not the author's decision on this task; None when it is.
+
+    The log is the Coordinator's record, so this holds a brief to an entry that says the right thing:
+    it does not prove that the author said it. The author reads the log at the close of every stage.
+    """
+    if not re.fullmatch(r"D-\d+", named):
+        return "the brief names the log entry of that decision under `workers_decision`"
+    if pmap.data.get("decision_log_form", "default") != "default":
+        return ("this project keeps its own form of decision log, in which the team cannot tell a decision of the "
+                "author from another entry. Here the author raises the limit itself, with `/team-worker-parallel "
+                "<number>` in the Coordinator's session")
+    log = show(root, "HEAD", pmap.path("decision_log")) or ""
+    entry = next((entry for entry in log_entries(log) if entry["id"] == named), None)
+    if entry is None:
+        return "the decision log holds no entry %s, which the brief names under `workers_decision`" % named
+    if entry["class"] != 3 or not entry["fields"].get("Author"):
+        return ("%s, which the brief names under `workers_decision`, is not a decision of the author: that is a "
+                "class 3 entry with the author's words under `Author`" % named)
+    if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(task_id), entry["about"] + "\n" + entry["text"]):
+        return "%s, which the brief names under `workers_decision`, does not name the task %s" % (named, task_id)
+    return None
+
+
+def session_of(root, hook_input):
+    """For a call that comes from a worker: the folder of its session, and whether the worker has a worktree of its own."""
+    if not hook_input.get("agent_id"):
+        return None, False
+    marker = read_marker(root, hook_input.get("session_id", ""))
+    folder = (marker or {}).get("folder")
+    if not folder or not os.path.isdir(folder):
+        return None, False
+    here = project_root(hook_input.get("cwd") or os.getcwd())
+    return Path(folder), bool(here) and os.path.realpath(str(here)) != os.path.realpath(folder)
+
+
+def worker_home(root, hook_input):
+    """The one folder a worker works in: its own worktree, or its session's folder. From its record, which a
+    change of folder inside a command does not move; from the call's folder where no record was written."""
+    record = read_worker(root, hook_input.get("agent_id") or "") or {}
+    home = record.get("worktree") or record.get("folder")
+    return Path(home) if home else project_root(hook_input.get("cwd") or os.getcwd())
+
+
+def map_for(root, hook_input):
+    """The project map a call is judged by: its own worktree's, and for a worker the map of its session's folder.
+
+    A worker in a worktree of its own holds a copy of the map there. What the guards allow it is read
+    from its session's folder, so that its own copy decides nothing (docs/protection.md, Section 7).
+    """
+    folder, _ = session_of(root, hook_input)
+    if folder is not None and (folder / MAP_FILE).is_file() and common_dir(folder) == common_dir(root):
+        return ProjectMap.load(folder)
+    return ProjectMap.load(root)
 
 
 # ---------------------------------------------------------------------------

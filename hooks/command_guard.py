@@ -148,7 +148,8 @@ def check_role_set(call, arguments):
     if role not in teamlib.ROLES:
         raise Refusal("%r is not a role of the team. The roles are: %s" % (role, ", ".join(teamlib.ROLES)))
     if call.input.get("agent_id"):
-        raise Refusal("a worker has the role of the session that started it and sets none; only a session sets a role")
+        raise Refusal("a worker has the role of the session that started it and sets none; only a session sets a role. "
+                      "Nothing is wrong: go on with your work")
     if not call.session:
         raise Refusal("the hook input names no session, so the role cannot be recorded")
     if teamlib.is_main_folder(call.folder):
@@ -386,6 +387,9 @@ def git_subcommand(call, words):
 
 
 def check_push(call, arguments, folder):
+    if call.role and teamlib.session_of(call.root, call.input)[1]:
+        raise Refusal("a worker in a worktree of its own pushes nothing. Its session merges the worker's branch into "
+                      "the task's branch and pushes that. Say in your report what you committed")
     begun = teamlib.unfinished(folder) if call.role else None
     if begun:
         raise Refusal("a %s is unfinished in this worktree: finish it, or go back with `git %s --abort`, and run the "
@@ -418,6 +422,9 @@ def check_push(call, arguments, folder):
         if target == call.pmap.default_branch:
             raise Refusal("nothing is pushed to the default branch, %s. Work reaches it by a pull request"
                           % call.pmap.default_branch)
+        if target == "records" and call.role and call.role != "coordinator":
+            raise Refusal("only the Coordinator pushes the branch `records`, which holds the team's own records. "
+                          "You are the %s: what you have for the records goes to the Coordinator in a message" % call.role)
         if call.role:
             check_holder(call, target, folder)
 
@@ -495,6 +502,42 @@ def check_outside(call, subcommand, rest, assignments):
                           % (subcommand, word.split("=", 1)[0]))
 
 
+BRANCH_FILTERS = ("--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
+BRANCH_SHOWS = BRANCH_FILTERS + ("--show-current", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--format",
+                                 "--sort", "--column", "--no-column", "--color", "--no-color")
+
+
+def only_lists(arguments):
+    """Whether these arguments of `git branch` only list branches."""
+    options = [word.split("=", 1)[0] for word in arguments if word.startswith("-")]
+    names = [word for word in arguments if not word.startswith("-")]
+    return all(option in BRANCH_SHOWS for option in options) and \
+        (not names or any(option in BRANCH_FILTERS for option in options))
+
+
+def check_a_worker_s_place(call, subcommand, rest, folder, words):
+    """A worker's `git` command that runs outside the sandbox acts in the worker's own folder and nowhere else.
+
+    Inside the sandbox a shell command writes only in the folder it runs in. These commands run outside it, and
+    `git -C <another worktree> restore <file>` would change a file of another session.
+    """
+    home = teamlib.worker_home(call.root, call.input)
+    here = teamlib.project_root(folder)
+    named = [word for word in words[1:len(words) - len(rest) - 1] if word.split("=", 1)[0] in ("--work-tree", "--git-dir")]
+    if here is None or home is None or os.path.realpath(str(here)) != os.path.realpath(str(home)) or named:
+        raise Refusal("`git %s` runs outside Claude Code's sandbox, and a worker runs it only in the folder it works in, "
+                      "%s, not %s. Say in your report what is to be done elsewhere"
+                      % (subcommand, home, "with `%s`" % named[0].split("=", 1)[0] if named else "in " + str(here or folder)))
+    if subcommand == "branch" and not only_lists(rest):
+        raise Refusal("`git branch %s`: a worker makes, moves and deletes no branch. Branches are shared by all the "
+                      "worktrees, and another worker's work may lie on one. You work on the branch you were given; "
+                      "your session deletes a worker's branch after it merged it" % " ".join(rest[:2]))
+    if subcommand == "worktree" and rest[:1] != ["list"]:
+        raise Refusal("`git worktree %s`: a worker adds, moves and removes no worktree. Its session closes the "
+                      "worker's own, with the commands that `python3 .claude/team/check.py --workers` prints"
+                      % " ".join(rest[:1]))
+
+
 def check_retry(call):
     """Where the sandbox is on and the map allows no retry, no command is run again outside it."""
     if (call.input.get("tool_input") or {}).get("dangerouslyDisableSandbox") and call.pmap.sandbox_on \
@@ -525,6 +568,8 @@ def check(call, words, assignments):
         subcommand, rest, folder = git_subcommand(call, words)
         if call.pmap.sandbox_on and subcommand in teamlib.GIT_OUTSIDE:
             check_outside(call, subcommand, rest, assignments)
+            if call.role and call.input.get("agent_id"):
+                check_a_worker_s_place(call, subcommand, rest, folder, words)
         if on_team_repository(call, words):
             check_team_repository(call, words)
         elif subcommand == "push":
@@ -540,7 +585,7 @@ def decide(hook_input):
     root = teamlib.project_root(folder)
     if root is None:
         return  # not a project of the team
-    pmap = teamlib.ProjectMap.load(root)
+    pmap = teamlib.map_for(root, hook_input)
     teamlib.check_kind(root, hook_input)
     call = Call(hook_input, root, pmap, folder)
     check_retry(call)

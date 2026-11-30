@@ -75,11 +75,12 @@ def test_case_1_install_into_an_empty_project_puts_every_file_of_section_3_in_pl
     for role in ROLES:
         assert ".claude/agents/%s.md" % role in files
         assert "team/lessons/%s.md" % role in files
-    for skill in ("team-protocol", "team-coordinate", "team-review-code", "team-review-runs", "team-review-results",
+    for skill in ("team-protocol", "team-coordinate", "team-worker-parallel", "team-review-code", "team-review-runs", "team-review-results",
                   "team-review-math", "team-review-card"):
         assert ".claude/skills/%s/SKILL.md" % skill in files
     assert ".claude/skills/team-protocol/reference/handover.md" in files
-    for name in ("write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "lessons.py"):
+    for name in ("write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
+                 "lessons.py"):
         assert ".claude/hooks/team/" + name in files
     for name in ("check.py", "role.py", "teamlib.py", "VERSION"):
         assert ".claude/team/" + name in files
@@ -139,7 +140,8 @@ def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(tea
     assert {key: value for key, value in settings.items() if key not in ("sandbox", "permissions")} == fragment
     assert set(lock["settings_entries"]["settings"]) == {"autoMemoryEnabled", "sandbox"}
     assert [item["event"] for item in lock["settings_entries"]["hooks"]] == \
-        ["PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "SessionStart", "SubagentStart"]
+        ["PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "SessionStart", "SubagentStart",
+         "SubagentStart", "SubagentStop"]
     assert read(project, "CLAUDE.md") == team.read("templates/CLAUDE.block.md").rstrip("\n") + "\n"
 
 
@@ -176,6 +178,7 @@ def test_case_2_a_second_install_is_refused_and_changes_nothing(team, project):
 
 
 CLAUDE_BEFORE = "# Project rules\n\nKeep the logs.\n"
+TEAMS = "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"
 SETTINGS_BEFORE = json.dumps({
     "permissions": {"allow": ["Bash(uv run pytest:*)"], "deny": ["Read(./secrets/**)"]},
     "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "tools/own-guard.sh"}]}]},
@@ -195,10 +198,11 @@ def test_case_3_what_the_project_wrote_in_the_shared_files_is_unchanged(team, li
     assert text[len(CLAUDE_BEFORE):].lstrip("\n").startswith(BEGIN) and text.endswith(END + "\n")
     before, after = json.loads(SETTINGS_BEFORE), json.loads(read(lived_in, SETTINGS))
     assert list(after)[:3] == list(before), "the file is never reordered"
-    assert after["permissions"]["allow"] == before["permissions"]["allow"] and after["env"] == before["env"]
+    assert after["permissions"]["allow"] == before["permissions"]["allow"]
+    assert after["env"] == dict(before["env"], CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS="0"), "the team's variable beside the project's"
     assert after["permissions"]["deny"][0] == "Read(./secrets/**)", "the project's own rule stays, and stays first"
     assert after["hooks"]["PreToolUse"][0] == before["hooks"]["PreToolUse"][0], "the project's own hook stays first"
-    assert len(after["hooks"]["PreToolUse"]) == 5 and after["autoMemoryEnabled"] is False
+    assert len(after["hooks"]["PreToolUse"]) == 6 and after["autoMemoryEnabled"] is False
 
 
 def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_claimed(team, tmp_path):
@@ -209,9 +213,42 @@ def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_clai
     after = json.loads(read(project, SETTINGS))
     assert after["hooks"]["PreToolUse"].count(fragment["hooks"]["PreToolUse"][2]) == 1
     assert "autoMemoryEnabled" not in lock["settings_entries"]["settings"], "the setting was the project's own"
-    assert len(lock["settings_entries"]["hooks"]) == 5
+    assert len(lock["settings_entries"]["hooks"]) == 8
     ok(team.deploy("remove", project))
     assert read(project, SETTINGS) == json.dumps(mine, indent=2) + "\n"
+
+
+def test_case_3_the_team_s_variable_is_one_among_the_project_s_own_and_is_taken_out_alone(team, lived_in):
+    lock = installed(team, lived_in)
+    assert lock["settings_entries"]["env"] == {TEAMS: "0"} and "env" not in lock["settings_entries"]["created"]
+    settings = json.loads(read(lived_in, SETTINGS))
+    settings["env"][TEAMS] = "1"
+    write(lived_in, SETTINGS, json.dumps(settings, indent=2) + "\n")
+    done = team.deploy("status", lived_in)
+    assert done.returncode == 2 and "no longer holds the variable %s under `env`" % TEAMS in done.stdout
+    settings["env"][TEAMS] = "0"
+    write(lived_in, SETTINGS, json.dumps(settings, indent=2) + "\n")
+    ok(team.deploy("remove", lived_in))
+    assert json.loads(read(lived_in, SETTINGS))["env"] == {"PROJECT": "p1"}
+
+
+def test_case_3_a_project_without_variables_gets_the_list_and_loses_it_again(team, project):
+    lock = installed(team, project)
+    assert json.loads(read(project, SETTINGS))["env"] == {TEAMS: "0"} and "env" in lock["settings_entries"]["created"]
+    write(project, ".claude/settings.local.json", json.dumps({"env": {TEAMS: "1"}}) + "\n")
+    done = team.deploy("status", project)
+    assert "note: .claude/settings.local.json sets %s to \"1\" in this folder" % TEAMS in done.stdout
+    (project / ".claude/settings.local.json").unlink()
+    ok(team.deploy("remove", project))
+    assert not (project / SETTINGS).exists() or "env" not in json.loads(read(project, SETTINGS))
+
+
+def test_case_14_install_is_refused_where_the_project_turned_agent_teams_on(team, tmp_path):
+    project = new_project(tmp_path, files={SETTINGS: json.dumps({"env": {TEAMS: "1"}}, indent=2) + "\n"})
+    before = snapshot(project)
+    refused(team.deploy("install", project), "already sets the variable `%s` to \"1\" under `env`" % TEAMS,
+            "the team needs \"0\"", "Nothing is changed")
+    assert snapshot(project) == before
 
 
 # ---------------------------------------------------------------------------
@@ -632,9 +669,12 @@ def test_case_15_install_writes_the_sandbox_whose_boundary_is_the_role_s_own_wor
     assert box["allowUnsandboxedCommands"] is False, "a refused command is not run again outside the sandbox"
     assert box["autoAllowBashIfSandboxed"] is False, "the sandbox does not widen what runs without a question"
     assert box["excludedCommands"] == NINE, "nine git commands run outside, and nothing else in a fresh map"
-    closed = box["filesystem"]["denyWrite"]
-    assert closed == ["./.claude/team", "./.github/workflows/team-ci.yml", "./team/deploy-lock.json", "./team/project.json"], \
-        "only what the sandbox does not close by itself: role files, skills, hooks and the settings it closes always"
+    names = [".claude/team", ".github/workflows/team-ci.yml", "team/deploy-lock.json", "team/project.json"]
+    others = project.resolve().as_posix() + "/.claude/worktrees/*/"
+    assert box["filesystem"]["denyWrite"] == ["./" + name for name in names] + [others + name for name in names], \
+        ("only what the sandbox does not close by itself: role files, skills, hooks and the settings it closes always; "
+         "and the same in every other worktree, where a worker of the session may work")
+    closed = [entry for entry in box["filesystem"]["denyWrite"] if entry.startswith("./")]
     assert "denyRead" not in box["filesystem"], "nothing is sealed in a fresh map"
     assert [Path(path) for path in box["filesystem"]["allowWrite"]] == [project.resolve() / "runs"], \
         "the run folder of the main folder, where the Experimenter keeps raw outputs"
@@ -795,7 +835,7 @@ def test_case_18_the_switch_in_the_map_turns_the_sandbox_off_and_on(team, projec
     ok(team.deploy("update", project))
     settings = json.loads(read(project, SETTINGS))
     assert "sandbox" not in settings and "permissions" not in settings
-    assert settings["autoMemoryEnabled"] is False and len(settings["hooks"]["PreToolUse"]) == 4, "the hooks stay"
+    assert settings["autoMemoryEnabled"] is False and len(settings["hooks"]["PreToolUse"]) == 5, "the hooks stay"
     commit(project, "Team: without the sandbox")
     assert team.deploy("status", project).returncode == 0
     data["sandbox"]["mode"] = "on"
@@ -956,6 +996,16 @@ def test_status_says_when_scratch_is_not_ignored(team, tmp_path):
     project = new_project(tmp_path, files={".gitignore": "*.pyc\n"})
     installed(team, project)
     assert "`.scratch/` is not ignored by git here" in team.deploy("status", project).stdout
+
+
+def test_status_says_when_the_folder_of_workers_worktrees_is_not_ignored(team, tmp_path, project):
+    installed(team, project)
+    assert "is not ignored by git here" not in team.deploy("status", project).stdout
+    bare = new_project(tmp_path, name="bare", files={".gitignore": ".scratch/\n"})
+    installed(team, bare)
+    done = team.deploy("status", bare)
+    assert "note: `.claude/worktrees/` is not ignored by git here" in done.stdout and "`.scratch/`" not in done.stdout
+    assert done.returncode == team.deploy("status", project).returncode
 
 
 # ---------------------------------------------------------------------------

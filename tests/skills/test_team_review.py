@@ -38,7 +38,8 @@ def test_the_mathematics_configuration_holds_the_outer_check_of_section_7():
 
 def test_math_proof_is_run_as_a_separate_process_with_the_statement_only():
     text = _skills.text("team-review-math")
-    assert 'claude -p "/math-proof:solo <statement file>" --plugin-dir <plugin folder>' in spec.fences(text)
+    assert ('claude -p "/math-proof:solo DIR=.scratch/math-proof-<task id> <statement file>" --plugin-dir <plugin folder>'
+            in spec.fences(text)), "with a run folder that git ignores (issue 75)"
     assert "never the Mathematician's proof" in text
     assert "Use only the short form, `solo`" in text
 

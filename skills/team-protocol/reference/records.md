@@ -9,7 +9,7 @@ Every path below is a key of `paths` in the project map. Look the real path up t
 | Governed | Only by the author's decision, with a new version | Research plan, delegations, project map |
 | Log | Lines are added at the end; nothing is rewritten; a correction is a new entry | Decision log, experiment log |
 | Work item | Its state moves forward; finished parts are not rewritten | Board, briefs, reports, reviews, change requests |
-| Knowledge | Edited until checked; then changed only by a new revision that names the old one | Mathematics items, method cards, literature answers, stage notes |
+| Knowledge | Edited until checked; then changed only by a new revision that names the old one. One line is set by a tool and not by an edit: the status of a stage note, which `check.py --accept-note` sets to accepted | Mathematics items, method cards, literature answers, stage notes |
 | Machine-written | Never edited by hand | Run records, raw outputs, frozen configurations |
 | Derived | Never edited; made again by its script | Tables, figures |
 | Frozen | Never changed | Everything under the archive folder |

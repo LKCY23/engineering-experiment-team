@@ -75,7 +75,9 @@ def test_no_role_file_names_a_path_of_a_project(name):
 def test_workers_are_of_the_roles_own_kind_and_one_level_deep(name):
     _, body = role_file(name)
     section = spec.section(body, "Your workers")
-    assert "workers of your own kind" in section and "starts no worker of its own" in section
+    assert "a worker of your own kind" in section and "starts no worker of its own" in section
+    assert "Your session does the work itself" in section, "the scheduling rule: the session first"
+    assert "only where your brief turns it on, under `workers`" in section, "parallel pieces are the exception"
 
 
 @pytest.mark.parametrize("name", [role for role in ROLES if role != "coordinator"])

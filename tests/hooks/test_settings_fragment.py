@@ -30,12 +30,13 @@ def test_every_hook_is_a_script_that_the_team_deploys():
         match = re.fullmatch(r'python3 "\$CLAUDE_PROJECT_DIR"/\.claude/hooks/team/(\w+\.py)', command)
         assert match, command
         used.add(match.group(1))
-    assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "lessons.py"}
+    assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
+                                "lessons.py"}
 
 
 def test_each_guard_sees_the_tools_it_must_judge():
     by_script = {command.rsplit("/", 1)[1]: (event, matcher) for event, matcher, command in commands()
-                 if event == "PreToolUse"}
+                 if event == "PreToolUse" and not command.endswith("worker_life.py")}
     assert by_script["write_guard.py"] == ("PreToolUse", "Edit|Write|NotebookEdit")
     assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Grep|Glob|Bash")
     assert by_script["command_guard.py"] == ("PreToolUse", "Bash")
@@ -57,7 +58,18 @@ def test_the_lessons_hook_runs_after_compaction_and_resume_and_for_every_worker(
 
 
 def test_the_fragment_holds_no_permission_rule_and_sets_no_model_or_effort():
-    assert set(FRAGMENT) == {"autoMemoryEnabled", "hooks"}
+    assert set(FRAGMENT) == {"autoMemoryEnabled", "env", "hooks"}
     text = json.dumps(FRAGMENT)
-    for word in ("model", "effort", "CLAUDE_CODE_"):
+    for word in ("model", "effort"):
         assert word not in text
+
+
+def test_the_fragment_turns_agent_teams_off_and_sets_no_other_variable():
+    """With agent teams on, a worker started by name in a terminal session would be a teammate, with no role file's skills."""
+    assert FRAGMENT["env"] == {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "0"}
+
+
+def test_the_worker_life_hook_runs_at_the_start_and_at_the_end_of_every_worker():
+    life = [(event, matcher) for event, matcher, command in commands() if command.endswith("worker_life.py")]
+    assert life == [("PreToolUse", "SubagentHandback"), ("SubagentStart", None), ("SubagentStop", None)], \
+        "in the desktop app a worker's run ends with its hand-back, and SubagentStop comes after it"

@@ -496,6 +496,48 @@ def test_a_workers_branch_is_its_roles_own(task):
     assert allowed(bash(task, "git push -u origin s1/t3-work-w1", session="session-D", cwd=worker))
 
 
+def test_a_worker_in_a_worktree_of_its_own_pushes_nothing(task):
+    """It is told so at its start; its session merges its branch and pushes the task's."""
+    own = task.worktree("agent-a1", "s1/t3-work-w1", start="origin/s1/t3-work")
+    worker = {"agent_id": "a1", "agent_type": "developer"}
+    for command in ("git push origin HEAD", "git push -u origin s1/t3-work-w1", "git push origin HEAD:s1/t3-work"):
+        assert refused(bash(task, command, session="session-D", cwd=own, **worker),
+                       "a worker in a worktree of its own pushes nothing")
+    assert allowed(bash(task, "git push", session="session-D", cwd=task.tree)), "the session pushes the task's branch"
+
+
+def test_a_worker_s_git_commands_outside_the_sandbox_stay_in_its_own_folder(task):
+    """`git -C <another worktree> restore <file>` would change a file of another session, past the sandbox."""
+    own = task.worktree("agent-a1", "s1/t3-work-w1", start="origin/s1/t3-work")
+    worker = {"agent_id": "a1", "agent_type": "developer"}
+    said = "a worker runs it only in the folder it works in"
+    for elsewhere in (task.tree, task.root):
+        for command in ("git -C %s restore --source=HEAD --worktree src/model.py" % elsewhere,
+                        "git -C %s reset --hard" % elsewhere, "git -C %s checkout -- ." % elsewhere,
+                        "git --work-tree=%s restore src/model.py" % elsewhere, "git --git-dir %s/.git reset" % elsewhere):
+            assert refused(bash(task, command, session="session-D", cwd=own, **worker), said)
+    for command in ("git restore src/model.py", "git switch -c s1/t3-work-w2", "git -C %s reset --hard" % own,
+                    "git -C %s status" % task.tree, "git worktree list"):
+        assert allowed(bash(task, command, session="session-D", cwd=own, **worker))
+    for command in ("git worktree remove %s" % task.tree, "git worktree add ../x"):
+        assert refused(bash(task, command, session="session-D", cwd=own, **worker), "a worker adds, moves and removes no worktree")
+    assert allowed(bash(task, "git -C %s restore src/model.py" % own, session="session-D", cwd=task.tree)), "a session is not a worker"
+    for command in ("git branch -D s1/t3-work-w2", "git branch -d s1/t3-work", "git branch -m other", "git branch new-one",
+                    "git branch -f s1/t3-work HEAD", "git branch --delete --force s1/t3-work-w2"):
+        assert refused(bash(task, command, session="session-D", cwd=own, **worker), "a worker makes, moves and deletes no branch")
+    for command in ("git branch", "git branch --show-current", "git branch -a -vv", "git branch --list 's1/*'",
+                    "git branch --contains HEAD"):
+        assert allowed(bash(task, command, session="session-D", cwd=own, **worker))
+    assert allowed(bash(task, "git branch -d s1/t3-work-w1", session="session-D", cwd=task.tree)), "the session closes it"
+
+
+def test_a_reading_worker_s_git_commands_outside_the_sandbox_stay_in_its_session_s_folder(task):
+    worker = {"agent_id": "a2", "agent_type": "developer"}
+    assert allowed(bash(task, "git restore --staged src/model.py", session="session-D", cwd=task.tree, **worker))
+    assert refused(bash(task, "git -C %s restore src/model.py" % task.root, session="session-D", cwd=task.tree, **worker),
+                   "a worker runs it only in the folder it works in")
+
+
 # --- launching runs ---
 
 @pytest.fixture
@@ -700,3 +742,15 @@ def test_a_worker_of_its_session_s_kind_and_a_built_in_one_act_as_the_session(pr
     for kind in ("coordinator", "general-purpose", "Explore"):
         assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C",
                             agent_id="agent-1", agent_type=kind))
+
+
+# --- the branch `records` is the Coordinator's ---
+
+def test_only_the_coordinator_pushes_the_branch_records(project):
+    """Found by reading the guard: `records` names no task, so the holder's rule passed every role."""
+    as_role(project, "developer", "S1-T3", session="session-D")
+    for command in ("git push origin records", "git push origin HEAD:records", "git push origin --delete records"):
+        assert refused(bash(project, command, session="session-D"), "only the Coordinator pushes the branch `records`")
+    as_role(project, "coordinator", "records", session="session-C")
+    assert allowed(bash(project, "git push origin records", session="session-C"))
+    assert allowed(bash(project, "git push origin records", session="session-none")), "the author's own session"

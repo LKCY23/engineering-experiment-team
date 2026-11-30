@@ -85,6 +85,10 @@ def for_a_role(path, role, task_id, root, pmap):
     if path.startswith(tasks):
         folder, _, name = path[len(tasks):].partition("/")
         if role == "coordinator":
+            if REVIEW_FILES.fullmatch(name) or OWNER_FILES.fullmatch(name):
+                raise Refusal("%s: in a task folder the Coordinator writes the records of a dropped task, and none of "
+                              "the files that the owner or the Reviewer writes. A review counts only from the Reviewer's "
+                              "session, and a report only from the owner's" % path)
             return  # the records of a dropped task are the Coordinator's
         if task_id and folder == task_id and "/" not in name:
             if role == "reviewer" and REVIEW_FILES.fullmatch(name):
@@ -107,15 +111,35 @@ def for_a_role(path, role, task_id, root, pmap):
            "" if task_id else "; this session has set no task"))
 
 
+def for_a_worker(path, root, hook_input):
+    """A worker changes files of the project only in a worktree of its own (docs/DESIGN.md, Section 5.7)."""
+    session, own = teamlib.session_of(root, hook_input)
+    if session is None:
+        return
+    target = os.path.realpath(str(root))
+    if target == os.path.realpath(str(session)):
+        if path.startswith(SCRATCH):
+            return
+        raise Refusal("%s: a worker changes no file of the project in its session's folder, only what lies under %s. "
+                      "It reads, searches and checks there. A worker that writes is started with `isolation: \"worktree\"` "
+                      "and works in a worktree of its own; say in your report what is to be changed" % (path, SCRATCH))
+    if own and target == os.path.realpath(str(teamlib.worker_home(root, hook_input))):
+        return
+    raise Refusal("%s lies in another worktree, %s. A worker changes files only in the worktree it was started in, "
+                  "and under %s of its session's folder; say in your report what is to be changed there" % (path, root, SCRATCH))
+
+
 def decide(hook_input):
     target = target_of(hook_input)
     # A path that runs through a symbolic link is judged under the name that was written and
     # under the name of the file it leads to. Outside every project of the team there is nothing to judge.
     for root, path in teamlib.places(target):
-        pmap = teamlib.ProjectMap.load(root)
+        pmap = teamlib.map_for(root, hook_input)
         for_everyone(path, pmap)
         teamlib.check_kind(root, hook_input)
         role, task_id = teamlib.role_of(root, hook_input)
+        if role is not None:
+            for_a_worker(path, root, hook_input)
         if role is not None:  # a session outside the team is held only by the rules for everyone
             for_a_role(path, role, task_id, root, pmap)
 

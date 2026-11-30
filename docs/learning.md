@@ -1,7 +1,7 @@
 # The learning loop
 
-> **Version 1.1, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: what the trial found for the items of Section 10 (`docs/decision-log.md`, D-40). Changes in 1.0, since draft 0.3: accepted as it stood. No decision is open. Draft 0.3 had decided L2: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks.
+> **Version 1.2, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.1: the learning report shows where parallel work was turned on (Section 8, D-43). Changes in 1.1: what the trial found for the items of Section 10 (`docs/decision-log.md`, D-40). Changes in 1.0, since draft 0.3: accepted as it stood. No decision is open. Draft 0.3 had decided L2: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks.
 > The complete design for decision 11 of `docs/DESIGN.md`: how the team learns from its own work, within a project and across projects, and what keeps that learning from going wrong. It replaces the details of Section 7.5 of the design. Nothing here is built yet.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/learning_ZH.md`, section for section and table for table.
@@ -118,6 +118,7 @@ At every close of a stage, `check.py --learning-report` computes from the record
 | Defects after a pass | Their number in the stage, per kind of work |
 | Blocked tasks | Their number in the stage |
 | Escalations | Their number, per rule |
+| Parallel work | The tasks whose brief turned writing workers on, each with whether it was sent back and its defects after a pass (design, Section 5.7) |
 | Lessons | Added, approved, rejected, retired and promoted in the stage; for each active lesson, how often it was applied, and any defect found despite it; the lessons not applied in two stages |
 
 Second rounds and the raises of an owner's or the Reviewer's work are read from the task folders. A defect found after a pass, a blocked task and a raise by rule E3 are read from the lines `Event:` that the Coordinator writes into the log entries which record them. The author sees the report beside the previous stages' at each stage review. Stages differ in difficulty, so a trend is a signal and not proof.

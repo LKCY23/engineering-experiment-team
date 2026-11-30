@@ -1,7 +1,7 @@
 # Maintaining the team repository
 
-> **Version 1.1, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.0: the Coordinator reads the team's releases and issues (Section 3, D-35). Changes in 1.0, since draft 0.2: T1 is decided as designed in Section 3, and T2 as recorded. No decision is open. Draft 0.2 had designed requests from projects in full.
+> **Version 1.2, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.1: a Chinese version is written only on the author's order; the ten that exist stay in step (Sections 5 and 7, D-46). Changes in 1.1: the Coordinator reads the team's releases and issues (Section 3, D-35). Changes in 1.0, since draft 0.2: T1 is decided as designed in Section 3, and T2 as recorded. No decision is open. Draft 0.2 had designed requests from projects in full.
 > The complete design for decision 13 of `docs/DESIGN.md`: how the team repository itself is changed, tested, versioned and kept current. Nothing here is built yet.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/maintenance_ZH.md`, section for section and table for table.
@@ -155,7 +155,7 @@ Migration:  the note, for a major change
 | Check | What it verifies | Required |
 |---|---|---|
 | tests | Every hook refuses its trial cases; every check of `team check` fails on a fixture built to break it; the cases of Section 10 of the deployment design pass on the fixture project | Yes |
-| documents | Every document and its Chinese version match section for section and table for table, and in their code terms | Yes |
+| documents | Every document that has a Chinese version matches it section for section and table for table, and in their code terms | Yes |
 | role files | Each role file's header parses, its name follows Claude Code's rules, and its description is short | Yes |
 | version | When a file under `agents/`, `skills/`, `hooks/`, `tools/`, `templates/` or `ci/` changes, `VERSION` rises and `CHANGELOG.md` has an entry | Yes |
 | links | Every link between the documents resolves | Yes |
@@ -173,7 +173,7 @@ Migration:  the note, for a major change
 
 | Point | Rule |
 |---|---|
-| The documents in `docs/` | They are the specification. A change of behaviour changes its document in the same pull request, together with the Chinese version |
+| The documents in `docs/` | They are the specification. A change of behaviour changes its document in the same pull request, together with the Chinese version where the document has one. A new document is written in English only; a Chinese version is written when the author orders one |
 | Decisions after the design is accepted | Recorded in `docs/decision-log.md`, append-only, in the form of Section 8 of the decision rights. Section 12 of the design stays as the record of the first round of decisions |
 | What the team depends on in Claude Code | Listed in `docs/dependencies.md`: each field, tool, hook event and behaviour the team relies on, with the page it comes from and the date it was last confirmed |
 

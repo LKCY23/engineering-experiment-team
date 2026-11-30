@@ -1,7 +1,7 @@
 # 决策权
 
-> **版本 1.3，2026 年 11 月 30 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.2 的变化：什么是越界，什么是疏漏（第 4 节，D-34）。1.2 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 4 节和第 5 节，D-33）。1.1 中的变化：向项目自己的远端推送，不算跨越本机边界（`docs/task-workflow_ZH.md` 的 W5）。版本 1.0 已确定了草稿 0.2 的全部事项。
+> **版本 1.4，2026 年 11 月 30 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.3 的变化：并行写入工作单元的上限是一条带数字的授权（第 6 节，D-43）。1.3 中的变化：什么是越界，什么是疏漏（第 4 节，D-34）。1.2 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 4 节和第 5 节，D-33）。1.1 中的变化：向项目自己的远端推送，不算跨越本机边界（`docs/task-workflow_ZH.md` 的 W5）。版本 1.0 已确定了草稿 0.2 的全部事项。
 > 本文件是完整文本。`docs/DESIGN.md` 在其第 3.3 节对它作了概述并指向这里。
 > 第 9 节列出已确定的事项。
 > 英文版为 `docs/decision-rights.md`，两者逐节、逐表对应。
@@ -116,6 +116,19 @@ Evidence:   这些选项所依据的文件、运行或发现项
 | G-1 | 重复一次失败的运行 | 协调者 | 相同的代码、相同的配置、相同的随机种子；每次运行最多重复两次 | 阶段关闭时 |
 | G-2 | 在一个阶段之内调整任务顺序 | 协调者 | 不启动其他阶段的任何任务 | 阶段关闭时 |
 | G-3 | 把一个对比方法记录为失败，并停止在它上面的工作 | 协调者 | 它在小算例上的检查经过三轮审查仍未通过，且原因已记录 | 立即 |
+
+有一条授权带着一个由守卫读取的数字：并行写入工作单元的上限（设计第 5.7 节）。它的条目有固定的标题 "Parallel writing workers"，并多一个字段 `Limit`。在上限之内，协调者在任务书中给任务配置写入工作单元；超出上限，这个选择归作者，随阶段的任务清单一起决定。没有这样一条生效的条目时，上限取团队自己的值 2。作者在协调者的会话中键入 `/team-worker-parallel <number>` 来设定它：协调者写下一条新条目，把作者的原话记在 `Given` 之下，撤回旧条目，作者合并这个保留的拉取请求之后它才生效。守卫按默认分支上的内容读取该条目，因此任何分支都不能放宽自己的上限。
+
+```
+## G-4 · Parallel writing workers
+Kind of decision: how many writing workers one task may use
+Who decides:      Coordinator
+Bounds:           the pieces are independent, each is large beside the cost of a worker, and the gain is significant; the brief names the pieces
+Limit:            2
+Told:             at the close of the stage
+Given:            2026-12-01, "/team-worker-parallel 2"
+Status:           in force
+```
 
 "告知"不是"询问"。授权被使用时，工作继续进行。告知的意思是协调者给作者发一条简短的通知，不需要回复。
 

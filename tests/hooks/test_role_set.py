@@ -201,6 +201,7 @@ def test_a_subagent_sets_no_role(listed):
     assert set_role(listed, "developer", "S1-T3").returncode == 0
     done = set_role(listed, "developer", "S1-T3", agent_id="agent-7", agent_type="developer")
     assert done.returncode == 2 and "has the role of the session that started it and sets none" in done.stderr
+    assert "Nothing is wrong: go on with your work" in done.stderr
 
 
 def test_a_wrong_call_is_refused_and_says_how_to_call(listed):

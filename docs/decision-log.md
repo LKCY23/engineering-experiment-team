@@ -881,3 +881,141 @@ Decision:   Design, Section 13. Confirmed: 1, 2, 3 (from the command line; in th
             1 and 2; 4. Corrected: 2 (D-39). Not testable yet: 1, no lesson was in effect for any report
 Evidence:   the trial session's notes of 30 Nov 2026, read by the maintainer; issues 61 to 67
 ```
+
+```
+D-41 · 2026-11-30 · issues 70 to 73 and 75, from the trial of 0.7.0 · class 3 · decided by the author, as the trial session reports: "File four, fix in 0.7.1 (Recommended)" and, for 75, "File it"
+Trigger:    the trial of 0.7.0 in the fixture experiment and in a throwaway project, 30 Nov 2026 (P4-5).
+            Everything 0.7.0 changed worked: the worker guard, the writing worker's whole path, the leave
+            check's two failures, the sealed stand-in from a worker's worktree, CI with two jobs. Five
+            issues followed. They were first drafted as 0.7.1; the author then asked for the essence behind
+            70 and 71, and they are released with the life of a worker, as 0.8.0
+Decision:   70 and 71 are settled by D-42: the leave check reads the records of a session's workers, a
+            worker that would leave work uncommitted is sent back at its end, and a worker is given its own
+            rules at its start, among them that it sets no role. 72: the check before a push is for the push
+            of a hand-over, not for the first push, which comes before the pull request exists. 73: four
+            places in the texts; one of them is a rule: the Coordinator names its own slip in a line of the
+            decision log. 75: the command line of `math-proof` names a run folder under `.scratch/`, and the
+            review quotes what it rests on. Tests now hold the rules that two texts state to the same words
+Not taken:  70: a check that fails on every worker's worktree whoever started it, as first drafted; the
+            records tell whose it is. 71: letting the guard pass a worker's `role.py set` as a call that
+            does nothing. 72: letting check 1 pass over a missing pull request
+Evidence:   tests/skills/test_one_rule_in_two_places.py; tests/hooks/test_worker_life.py; the trial
+            session's notes of 30 Nov 2026, read in its messages. The `DIR=` form of 75 is read in the
+            plugin's own file and was not run
+```
+
+```
+D-42 · 2026-11-30 · the life of a worker · class 3 · decided by the author: "I approve of this design of yours"
+Trigger:    issues 61 to 64, 70 and 71 are one fault seen from six sides: the team has a complete, enforced
+            path for a session and for a task, and none for a worker. A worker had no record, no rules
+            written for it, no check at its end, and nobody named to clean up after it; and the leave check
+            found a worker's work only where the worker had named its branch as told. The author asked for
+            the essence behind the issues, then for the design, then for its faults
+Decision:   by the author, on the improved design. Wherever the first design told a worker or a session to
+            do something, the system does it or checks it. Where a worker works decides what it may do: in
+            its session's folder it changes no file of the project; in a worktree of its own, which Claude
+            Code makes, it writes. At its start the worker guard checks kind and depth and, for a writing
+            worker, that the brief allows it and that the session's work is committed. At its birth a hook
+            writes a record, puts a writing worker's worktree on its branch, and gives the worker its own
+            rules. At its end the hook saves its last message and what git shows, and sends it back once if
+            work is uncommitted. `check.py --workers` lists a session's workers and prints the commands to
+            merge and close; the leave check reads the records, with the names as a fallback. The team's
+            files are closed for writing in every worktree, and for a worker the guards read the map from
+            its session's folder
+Not taken:  checking whether a worker's report is true: the Reviewer's check stands behind it. Committing or
+            cleaning up for a worker. Records for sub-sessions, which are sessions the author starts.
+            Workers that only read and check, with no writing worker at all: simpler, and set aside because
+            the author keeps parallel writing as a justified exception (D-43)
+Found:      on the way, by a try: until 0.7.0 a worker in its own worktree could change the check tool, the
+            map, the lock and the CI workflow there by a shell command, because the sandbox closed them only
+            in the session's own folder. Nothing of it could reach the default branch unseen
+Evidence:   docs/protection.md, Section 8, the tries of 30 Nov 2026: from the command line, and two sessions
+            of the desktop app. The first app session found that a worker's run ends there with a hand-back
+            call, before the hook at its stop runs; the hook now acts at the hand-back, and the second app
+            session passed. Not tried: the limit above 2 and the command in a session; Linux
+```
+
+```
+D-43 · 2026-11-30 · the scheduling rule: no parallel work unless it is necessary · class 3 · decided by the author
+Trigger:    the author, on approving the worker design: "our principle is no parallelism unless
+            necessary—only turn it on when the task clearly requires it and it can significantly improve
+            efficiency and throughput; otherwise, just do it directly in the session", and "my principle is
+            a scheduling strategy for roles". Until now each role decided alone to start workers "when it
+            helps", and the block in a project's `CLAUDE.md` called parallel pieces the author's standing
+            instruction
+Decision:   by the author. Three levels. 0: a role holds one task and does it in its session; the default.
+            1: within a limit of writing workers for one task, the Coordinator decides in the brief, which
+            names the pieces and the gain, and the Reviewer reads it in the contract check. 2: above the
+            limit, the author decides with the stage's task list. The author's words: "make A the default
+            and set B to a higher permission level". The limit is a delegation with a number; the team ships
+            with 2 (the author's choice); the author sets it with the command `/team-worker-parallel
+            <number>` (the author's name for it), typed in the Coordinator's session, and the merge of the
+            reserved pull request puts it in force. The worker guard enforces it at every start of a writing
+            worker. The inner check and a reading worker are no parallel work and are not counted. A role's
+            worker takes no second task
+Changed:    from what the maintainer first said: the limit lives in the delegations file and not in the
+            project map, because no session can change the map and the Coordinator may write a delegation
+Not taken:  the limit alone, or the author's approval alone; a command that changes the limit with no pull
+            request, which would keep the limit out of the repository's history
+Open:       whether a scheduled prompt can set off the command: not stated in the documentation, not tried.
+            A message from another session cannot, by what was seen for another command (docs/checking-
+            protocol.md, Section 7). That the maintainer reads the principle as leaving the inner check and
+            reading workers alone: put to the author, who approved the design text that says so
+Evidence:   Claude Code's documentation of skills and hooks, read 30 Nov 2026, in part through a summary
+```
+
+```
+D-44 · 2026-11-30 · agent teams are turned off in a project of the team · class 3 · decided by the author: "Into 0.8.0"
+Trigger:    issue 77, filed by the trial session on the author's word. The author's user settings turn Claude
+            Code's experimental agent teams on, and the team set nothing. By the documentation, a worker that
+            an interactive terminal session starts by name, without `isolation` on the call, is then a
+            teammate and not a subagent: it gets none of the skills its role file preloads, and the
+            documentation does not say that the events of a worker's life fire for it
+Decision:   by the author, from three options. The deployed settings set
+            `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` to "0" under `env`. The deployment script adds that one
+            variable among a project's own, records it in the lock, and refuses where the project sets it
+            otherwise; `status` notes a local settings file that sets it otherwise
+Not taken:  a later release. The documents alone, which would have kept agent teams for the author inside a
+            project of the team, and left the gap for terminal sessions
+Cost:       the author uses no agent teams inside a project of the team, unless a local settings file turns
+            them on again
+Evidence:   docs/dependencies.md, entries 70 and 71. Not tried: a teammate itself; no start in the trial was
+            one. Seen: the project's value wins over the user's; a value exported in the shell that starts a
+            session reached that session's shell commands in spite of the setting
+```
+
+```
+D-45 · 2026-11-30 · one planner: no shared pool of work, and no framework for dependencies · class 3 · analysis by the maintainer, kept on the author's word
+Trigger:    the author, after the trial session's comparison of the board with Claude Code's shared task list
+            and with four outside tools: "do you think we really need a dependency framework?", and whether
+            the team would be better as a dynamic, decentralized workflow in which whoever is free takes the
+            next piece of work from a common pool
+Decision:   the maintainer's analysis, which the author asked to keep: "Archive this part of the analysis into
+            the repository—this is a very key piece of knowledge and choice". The team keeps one planner, the
+            Coordinator. It takes no shared pool of work, no dependency graph with a list of ready tasks, and
+            none of the outside tools (Beads, Backlog.md, Vibe Kanban, Task Master). The reasons are the four
+            assumptions of a pool, which do not hold for the team: workers that are alike, many tasks, tasks
+            that can be done again, and rightness that does not depend on who did the work
+Not taken:  a check that refuses "in progress" while a dependency is not merged, and a command that lists the
+            ready tasks, both of which the maintainer had first suggested
+Open:       a column on the board that names what a task waits for. The maintainer put it to the author as
+            "column only, or nothing at all"; the author has not answered
+Again when: a project is one large coding job with a strong test suite; a role needs several sessions at
+            once; a stage has far more than ten tasks
+Evidence:   docs/coordination.md, with its sources. They were read through summaries from a web search on
+            30 Nov 2026 and not in full; no study was found that compares the two designs on research work
+```
+
+```
+D-46 · 2026-11-30 · a Chinese version is written only on the author's order · class 3 · decided by the author
+Trigger:    the maintainer wrote a Chinese copy of docs/coordination.md unasked and said the repository
+            required one. The author: "When did I ever ask for Chinese copy to be a must? Only write ZH
+            version when I order that, It's typically needed for sharing to Chinese professor in NTU". The
+            rule that every document has a Chinese version dates from the first commits of 28 Nov 2026, in
+            docs/maintenance.md and its test; no entry of this log decided it
+Decision:   by the author: "Keep as it is". The ten Chinese versions that exist stay in step with their
+            English documents, as the test holds them. A new document is written in English only, and gets
+            a Chinese version when the author orders one
+Not taken:  to freeze the ten copies, each marked with the version it follows; to remove them
+Done:       the Chinese copy of docs/coordination.md is removed, and that document is listed as English only
+```

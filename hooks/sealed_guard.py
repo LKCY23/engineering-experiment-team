@@ -70,6 +70,13 @@ def holds_sealed(folder_path, sealed):
     return False
 
 
+_CALL = {}  # the hook input of the call in hand: for a worker, the sealed list is that of its session's folder
+
+
+def sealed_of(root):
+    return teamlib.map_for(root, _CALL).sealed
+
+
 def check_read(tool_input, folder):
     path = tool_input.get("file_path")
     if not path:
@@ -77,7 +84,7 @@ def check_read(tool_input, folder):
     target = absolute(path, folder)
     # Under the name that was written, and under the name of the file a symbolic link leads to.
     for root, relative in teamlib.places(target):
-        sealed = teamlib.ProjectMap.load(root).sealed
+        sealed = sealed_of(root)
         if sealed and is_sealed(relative, sealed):
             raise Refusal("%s may not be read. %s" % (relative, WHY))
 
@@ -90,7 +97,7 @@ def check_search(tool_name, tool_input, folder):
 
 
 def search_in(tool_name, tool_input, root, relative):
-    sealed = teamlib.ProjectMap.load(root).sealed
+    sealed = sealed_of(root)
     if not sealed:
         return
     if relative in (".", ""):
@@ -152,14 +159,14 @@ def check_command(command, folder):
     # A path the command names may lead to a sealed one without naming it: through a symbolic link.
     for path in named_paths(command, folder):
         for root, name in teamlib.places(path):
-            sealed = teamlib.ProjectMap.load(root).sealed
+            sealed = sealed_of(root)
             if sealed and is_sealed(name, sealed):
                 raise Refusal("the command names %s, which is or leads to %s. %s"
                               % (os.path.relpath(path, folder), name, WHY))
 
 
 def command_in(command, root, inside):
-    sealed = teamlib.ProjectMap.load(root).sealed
+    sealed = sealed_of(root)
     for pattern in sealed:
         start = teamlib.literal_prefix(pattern)
         if not start:
@@ -178,6 +185,8 @@ def decide(hook_input):
     tool_name = hook_input.get("tool_name")
     tool_input = hook_input.get("tool_input") or {}
     folder = hook_input.get("cwd") or os.getcwd()
+    _CALL.clear()
+    _CALL.update(hook_input)
     if tool_name in ("Read", "NotebookRead"):
         check_read(tool_input, folder)
     elif tool_name in ("Grep", "Glob"):

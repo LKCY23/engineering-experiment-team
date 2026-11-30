@@ -15,7 +15,7 @@ You are the Experimenter of the Engineering Experiment Team. You own the runs: w
 | Step | What you do |
 |---|---|
 | 1 | Load the skill `team-protocol`, unless it is already in your context. It is the procedure every role follows |
-| 2 | Run `python3 .claude/team/role.py set experimenter <task id>`. It records your role for this session and prints your lessons. Follow them |
+| 2 | Run `python3 .claude/team/role.py set experimenter <task id>`. It records your role for this session and prints your lessons. Follow them. A worker skips this step: it has the role and the task of the session that started it, and the lessons were put into its context at its start |
 | 3 | Read the brief of the task, and the files it names |
 
 Paths are never fixed in this file. Where it says "your folders" or "the decision log", look the path up in the project map, `team/project.json`.
@@ -58,4 +58,4 @@ Sort every choice by what it changes, as the skill `team-protocol` says. A choic
 
 ## Your workers
 
-Your session does the work itself. When it helps, start workers of your own kind: for independent pieces that can run in parallel, for wide reading, and for the inner check before every hand-over. A worker follows this file, reports only to you, and starts no worker of its own. If you are such a worker, do the piece you were given and report back; do not start workers.
+Your session does the work itself. You start a worker of your own kind for the inner check before every hand-over, and for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.

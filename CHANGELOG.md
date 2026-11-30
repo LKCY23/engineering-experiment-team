@@ -2,6 +2,43 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.8.0, 30 Nov 2026
+
+The life of a worker, and the scheduling rule (issues 70 to 73, 75 and 77; D-41 to D-44, decided by the author).
+
+The scheduling rule: no parallel work unless it is necessary.
+- A role does its work in its own session. A task uses writing workers only where its brief turns them on, under `workers`, with the pieces named under `Parallel`. Up to a limit the Coordinator decides that in the brief; above it the author does, with the stage's task list, and the brief names the log entry of that decision.
+- The limit is a delegation, "Parallel writing workers", with a number. Where a project has none in force, it is 2. The author sets it by typing `/team-worker-parallel <number>` in the Coordinator's session, and the merge of that reserved pull request puts it in force.
+- The worker guard enforces it at the start of every writing worker: the brief's number, the limit as the default branch has it, how many are running, and that the session's work is committed, new files included. Starts are counted one at a time, so that several started in one step cannot all take the last place. Above the limit it reads the log entry that the brief names, and passes only a class 3 entry that names the task and carries the author's words. In a project that keeps its own form of decision log no entry passes, and the author raises the limit instead. The inner check and a reading worker are not parallel work and are not counted.
+- The learning report shows where parallel work was turned on. The block in `CLAUDE.md` no longer calls parallel pieces the author's standing instruction. A role's worker takes no second task.
+
+The life of a worker:
+- Where a worker works decides what it may do. In its session's folder it changes no file of the project: the write guard refuses it. In a worktree of its own it writes. It changes no file in any other worktree, by the edit tools or by a `git` command that runs outside the sandbox, and it pushes nothing and deletes no branch: its session merges its branch and closes it.
+- At a worker's start a new hook records it, puts a writing worker's worktree on its branch, `<task branch>-w<n>`, before its first step, and gives the worker its own rules, among them that it sets no role (issue 71). At its end the hook saves its last message and what git shows of its worktree, and sends a worker that would leave work uncommitted back once.
+- `check.py --workers` lists the workers of a session with what each left, and prints the commands to merge and close it. The leave check reads those records, whatever a worker called its branch (issue 70).
+
+Protection:
+- Fix: the team's files are closed for writing in every worktree under the main folder. Until 0.7.0 only the session's own was closed: a worker in a worktree of its own could change the check tool, the map, the lock and the CI workflow there by a shell command. Nothing of it could reach the default branch unseen. For a worker the guards now read the map from its session's folder.
+- Fix: only the Coordinator pushes the branch `records`. The holder's rule passed every role there, because the branch names no task.
+- Fix: in a task folder the Coordinator writes none of the files that the owner or the Reviewer writes. Until now it could write a review.
+
+Texts:
+- The check before a push is for the push of a hand-over; the first push of a task comes before its pull request exists (issue 72).
+- Four places where the texts of 0.7.0 did not agree (issue 73), and tests that now hold a rule stated in two texts to the same words.
+- The command line of `math-proof` names a run folder under `.scratch/`; without it the run left an untracked folder in the Reviewer's worktree (issue 75).
+
+Documents:
+- A new document, `docs/coordination.md`, kept on the author's word: why the team is coordinated by one role, and has no shared pool of work and no framework for dependencies between tasks (D-45). It changes nothing in a project.
+- A new document is written in English only, and gets a Chinese version when the author orders one. The ten Chinese versions that exist stay in step (D-46).
+
+Deployment:
+- `status` notes a `.claude/worktrees/` that git does not ignore, as it does for `.scratch/`. Claude Code makes a worker's worktree there, and `git add -A` in the main folder would put it into a commit as a link.
+- The settings turn Claude Code's experimental agent teams off in a project, with the variable `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` set to "0" (issue 77; D-44). With them on, a worker that a terminal session starts by name would be a teammate and not a subagent, without the skills its role file preloads; no worker of the trial was one. The script adds the variable among a project's own, and refuses where the project sets it otherwise.
+
+At this update the settings gain three hook entries, one variable and a wider write block, and a project gains the skill `team-worker-parallel`. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set.
+
+Tried in a fresh project on 30 Nov 2026, from the command line and in two sessions of the desktop app: the guards' refusals, a writing worker's whole path, the send-back, a worker taken up again, the listing and the leave check. The first app session found that a worker's run ends there with a hand-back call, and the hook was moved to it. Not tried in a session: the limit above 2, the command `/team-worker-parallel`, and the new command line of `math-proof`.
+
 ## 0.7.0, 30 Nov 2026
 
 What the trial of the 24 untested assumptions found (issues 61 to 67; D-37 to D-40, decided by the author).

@@ -40,7 +40,8 @@ The task folder is what counts; the board repeats it for the reader.
 | 2 | Send the draft to the Reviewer for the contract check. The Reviewer adds the checks it will run, and flags any condition that no command can test. Repair those conditions |
 | 3 | If the task needs a specification or a method card, the Mathematician's or the Librarian's task comes first, and the brief names its result under `inputs` |
 | 4 | For long or costly work, name earlier hand-over points |
-| 5 | Send the brief and the branch name to the owner's session. Set the board to `in progress` |
+| 5 | Parallel pieces are the exception. Give a task writing workers, under `workers`, only when all three hold: the pieces are independent, with separate folders and none needing another's result; each piece is large beside the cost of starting, merging and closing a worker; and the gain is significant, as with several pieces of the same kind. Name the pieces and the gain under `Parallel`. Up to the limit of the delegation "Parallel writing workers" this is yours to decide, and you log it as a delegated choice. Above it, or for a sub-session, the task list you show the author carries the line, and the brief names the log entry of the author's decision: a class 3 entry that names the task and carries the author's words under `Author`. The worker guard reads that entry, and starts no worker above the limit without it |
+| 6 | Send the brief and the branch name to the owner's session. Set the board to `in progress` |
 
 A brief is never rewritten. A change arrives as `brief-2.md`, which names what it replaces.
 
@@ -51,7 +52,7 @@ A brief is never rewritten. A change arrives as `brief-2.md`, which names what i
 | One session for each role | Started when a stage first needs the role, and kept for the follow-up work. Never a second session of the same role |
 | Who starts it | You, once the author has approved the stage's task list, which names the sessions. Where the app lets a session start only on the author's click, show the card and wait |
 | What it is told | Its role, the task id, and to load the skill `team-protocol` and set its role first |
-| Parallel work | Lives inside a role: its session starts workers of its own kind |
+| Parallel work | The exception, and inside a role: a role's session does its work itself, and uses writing workers only where its brief turns them on (Section 3, step 5) |
 
 ## 5. Your records
 

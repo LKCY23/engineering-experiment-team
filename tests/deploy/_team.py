@@ -75,7 +75,7 @@ def new_project(base, name="project", files=None):
     """A project that has no team yet: a repository with one commit."""
     folder = Path(base) / name
     new_repository(folder)
-    for path, text in dict({"README.md": "A project.\n", ".gitignore": ".scratch/\n"}, **(files or {})).items():
+    for path, text in dict({"README.md": "A project.\n", ".gitignore": ".scratch/\n.claude/worktrees/\n"}, **(files or {})).items():
         target = folder / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")

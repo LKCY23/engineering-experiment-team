@@ -6,6 +6,7 @@
     check.py --task <id> --pr-body           print the body of the task's pull request
     check.py --ci                            the team-check job of CI
     check.py --reserved-gate                 the reserved gate of CI
+    check.py --workers                       list the workers that sessions of this worktree started, and what each left
     check.py --leave [--lessons-sent]        the leave check before a worktree is closed
     check.py --launch <task id>              find and confirm the commit a run is launched at
     check.py --records                       how the branch `records` starts again once its pull request has merged
@@ -37,6 +38,7 @@ import argparse  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
 import subprocess  # noqa: E402
+import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import teamlib  # noqa: E402
@@ -1363,6 +1365,104 @@ def newest_folder(project, task_id):
 AGENT_BRANCH = "worktree-agent-"
 
 
+def locked_worktrees(project):
+    """The worktrees that are locked, by their real paths."""
+    found, current = set(), None
+    for line in teamlib.git(project.root, "worktree", "list", "--porcelain").split("\n"):
+        if line.startswith("worktree "):
+            current = os.path.realpath(line[len("worktree "):])
+        elif line.split(" ")[0] == "locked" and current:
+            found.add(current)
+    return found
+
+
+def all_worker_records(project):
+    """Every worker on record in this repository, whatever session started it."""
+    folder = teamlib.worker_dir(project.root)
+    found = []
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            found.append(json.loads(read(path)))
+        except ValueError:
+            continue
+    return found
+
+
+def workers_here(project):
+    """The workers that sessions of this worktree started, from their records, each with what git shows of it now.
+
+    A record is written when a worker starts and when it ends (hooks/worker_life.py). What is read here is
+    not the record's word but the worktree and the branches as they are.
+    """
+    listed = {os.path.realpath(folder): name for folder, name in worktrees(project)}
+    locked = locked_worktrees(project)
+    head = teamlib.git(project.root, "rev-parse", "HEAD")
+    found = []
+    for record in teamlib.workers_of(project.root):
+        tree = os.path.realpath(record["worktree"]) if record.get("worktree") else None
+        there = bool(tree) and tree in listed and os.path.isdir(tree)
+        unsaved = [line for line in teamlib.git(tree, "status", "--porcelain", check=False).split("\n") if line] if there else []
+        names = {record.get("branch"), (record.get("state") or {}).get("branch"), listed.get(tree) if there else None}
+        unmerged = {}
+        for name in sorted(name for name in names if name):
+            if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/heads/" + name):
+                count = int(teamlib.git(project.root, "rev-list", "--count", head + "..refs/heads/" + name, check=False) or 0)
+                if count:
+                    unmerged[name] = count
+        found.append({"record": record, "there": there, "branch": listed.get(tree) if there else None,
+                      "unsaved": len(unsaved), "unmerged": unmerged, "locked": there and tree in locked})
+    return found
+
+
+def command_workers(project):
+    """List the workers of this worktree's sessions: what each left, and where its report is kept."""
+    workers = workers_here(project)
+    limit, source = teamlib.worker_limit(project.root, project.pmap)
+    lines = ["team check: the workers that sessions of %s started: %d" % (project.root, len(workers)),
+             "The limit of writing workers for one task: %d (%s). A task uses them only where its brief says so."
+             % (limit, "delegation " + source if source else "the team's own; no delegation sets another")]
+    for worker in workers:
+        record = worker["record"]
+        ended = record.get("ended")
+        lines.append("  %s  %s, %s, %d run%s, %s" % (
+            record["agent"], record.get("kind") or "no kind", record.get("task"), record.get("runs") or 1,
+            "" if (record.get("runs") or 1) == 1 else "s",
+            "ended " + time.strftime("%Y-%m-%d %H:%M", time.localtime(ended)) if ended else "not ended"))
+        if not record.get("worktree"):
+            lines.append("      worked in the session's folder")
+        elif worker["there"]:
+            lines.append("      worktree  %s, on %s, %s%s" % (
+                record["worktree"], worker["branch"] or "no branch",
+                "%d uncommitted files" % worker["unsaved"] if worker["unsaved"] else "no uncommitted file",
+                ", locked by Claude Code" if worker["locked"] else ""))
+        else:
+            lines.append("      worktree  gone")
+        if record.get("branch"):
+            left = worker["unmerged"]
+            lines.append("      branch    %s: %s" % (record["branch"], "; ".join(
+                "%d commits on %s not merged into this checkout" % (count, name) for name, count in sorted(left.items()))
+                if left else "nothing left that is not merged into this checkout"))
+        report = teamlib.worker_report(project.root, record["agent"])
+        if report.is_file():
+            lines.append("      report    %s" % report)
+        if worker["there"] and not ended:
+            lines.append("      It has not ended. Wait for its report.")
+        elif worker["there"] and worker["unsaved"]:
+            lines.append("      It left uncommitted files. Take it up again to commit them, or look at them yourself.")
+        elif worker["there"] or worker["unmerged"]:
+            branches = sorted(worker["unmerged"]) or [worker["branch"]]
+            lines.append("      To merge and close it, each as a call of its own, and never with force:")
+            lines += ["        git merge --no-edit %s" % name for name in branches if name in worker["unmerged"]]
+            if worker["there"]:
+                lines.append("        git worktree remove %s" % record["worktree"])
+            lines += ["        git branch -d %s" % name for name in branches if name]
+            first = AGENT_BRANCH + record["agent"]
+            if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/heads/" + first) and first not in branches:
+                lines.append("        git branch -d %s" % first)  # the branch Claude Code made: it holds no commit of its own
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
 def leave_check(project, lessons_sent):
     report = Report("team check: the leave check of %s" % project.root, LEAVE_CHECKS)
     branch = teamlib.git(project.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
@@ -1394,10 +1494,36 @@ def leave_check(project, lessons_sent):
         elif not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", commit, head):
             report.fail(4, "the branch %s, which Claude Code made for a worker, holds %d commits that are neither "
                         "merged nor pushed" % (name, not_on_remote(project, commit)))
+    # The workers that sessions of this worktree started are on record, whatever they called their branches.
+    told = set()
+    for worker in workers_here(project):
+        who = "the worker %s" % worker["record"]["agent"][:9]
+        if worker["there"]:
+            told.add(worker["branch"])
+            report.fail(5, "%s still has its worktree %s, on the branch %s, with %s%s"
+                        % (who, worker["record"]["worktree"], worker["branch"] or "none",
+                           "%d uncommitted files" % worker["unsaved"] if worker["unsaved"] else "no uncommitted file",
+                           "; Claude Code holds it locked" if worker["locked"] else ""))
+        for name, count in sorted(worker["unmerged"].items()):
+            told.add(name)
+            report.fail(5, "%s left %d commits on the branch %s that are not merged into this checkout" % (who, count, name))
+    # A worktree that Claude Code made for a worker of which nothing is on record, in any session: the hook that
+    # writes the record did not run. Whose worker it was cannot be told, so every leave check names it.
+    recorded = {os.path.realpath(record["worktree"]) for record in all_worker_records(project) if record.get("worktree")}
+    here = os.path.realpath(str(project.root))
+    for folder, name in worktrees(project):
+        tree = os.path.realpath(folder)
+        if os.path.basename(tree).startswith("agent-") and tree != here and tree not in recorded:
+            unsaved = [line for line in teamlib.git(tree, "status", "--porcelain", check=False).split("\n") if line]
+            report.fail(5, "the worktree %s, which Claude Code made for a worker, is on no record; it is on the branch "
+                        "%s, with %s" % (folder, name or "none",
+                                         "%d uncommitted files" % len(unsaved) if unsaved else "no uncommitted file"))
+    # A worker branch by its name: one with no record, such as a sub-session's.
     task_branch = named if teamlib.task_of_branch(named or "") and not _WORKER.match(named or "") else None
     for name in sorted(local):
         worker = _WORKER.match(name)
-        if worker and teamlib.task_of_branch(name) and (task_branch is None or worker.group(1) == task_branch):
+        if (worker and name not in told and teamlib.task_of_branch(name)
+                and (task_branch is None or worker.group(1) == task_branch)):
             where = [folder for folder, checked_out in worktrees(project) if checked_out == name]
             report.fail(5, "the worker branch %s is still there%s" % (name, ", with its worktree " + where[0] if where else ""))
     for role, task_id in roles_here(project, named):
@@ -1768,6 +1894,19 @@ def learning_report(project, stage):
         rows.append((rule, len(found), ", ".join(found)))
     lines += table_lines(("Rule", "Tasks", "In"), rows)
 
+    # The scheduling rule (docs/DESIGN.md, Section 5.7): where parallel work was turned on, beside what became of the task.
+    lines += ["## Parallel work", ""]
+    rows = []
+    for item in tasks:
+        brief = teamlib.Task.at(project.root, project.pmap, item["id"], ref).brief()
+        if str(brief.get("workers") or "0").strip() not in ("0", ""):
+            rows.append((item["id"], brief.get("workers"), "yes" if item["sent_back"] else "no",
+                         list(events["defect"]).count(item["id"])))
+    if rows:
+        lines += table_lines(("Task", "Writing workers allowed", "Sent back", "Defects after a pass"), rows)
+    else:
+        lines += ["None: every task of the stage was done in its owner's session.", ""]
+
     now = lessons_at(project, None)
     start = before_stage(project, stage)
     then = lessons_at(project, start) if start else {}
@@ -1920,6 +2059,7 @@ def parser():
     parse.add_argument("--closing", action="store_true", help="at the close of a stage: unmarked entries fail")
     parse.add_argument("--ci", action="store_true", help="the team-check job of CI")
     parse.add_argument("--reserved-gate", action="store_true", help="the reserved gate of CI: list the reserved paths a pull request changes")
+    parse.add_argument("--workers", action="store_true", help="list the workers that sessions of this worktree started")
     parse.add_argument("--leave", action="store_true", help="the leave check before a worktree is closed")
     parse.add_argument("--lessons-sent", action="store_true", help="with --leave: the proposals for lessons are sent")
     parse.add_argument("--launch", metavar="ID", help="find and confirm the commit a run is launched at")
@@ -1969,6 +2109,8 @@ def main(arguments):
             return command_reserved_gate(project)
         if options.ci:
             return command_ci(project)
+        if options.workers:
+            return command_workers(project)
         if options.leave:
             return finish(leave_check(project, options.lessons_sent))
         if options.launch:
