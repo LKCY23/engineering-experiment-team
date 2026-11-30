@@ -983,3 +983,25 @@ Evidence:   docs/dependencies.md, entries 70 and 71. Not tried: a teammate itsel
             one. Seen: the project's value wins over the user's; a value exported in the shell that starts a
             session reached that session's shell commands in spite of the setting
 ```
+
+```
+D-45 · 2026-11-30 · one planner: no shared pool of work, and no framework for dependencies · class 3 · analysis by the maintainer, kept on the author's word
+Trigger:    the author, after the trial session's comparison of the board with Claude Code's shared task list
+            and with four outside tools: "do you think we really need a dependency framework?", and whether
+            the team would be better as a dynamic, decentralized workflow in which whoever is free takes the
+            next piece of work from a common pool
+Decision:   the maintainer's analysis, which the author asked to keep: "Archive this part of the analysis into
+            the repository—this is a very key piece of knowledge and choice". The team keeps one planner, the
+            Coordinator. It takes no shared pool of work, no dependency graph with a list of ready tasks, and
+            none of the outside tools (Beads, Backlog.md, Vibe Kanban, Task Master). The reasons are the four
+            assumptions of a pool, which do not hold for the team: workers that are alike, many tasks, tasks
+            that can be done again, and rightness that does not depend on who did the work
+Not taken:  a check that refuses "in progress" while a dependency is not merged, and a command that lists the
+            ready tasks, both of which the maintainer had first suggested
+Open:       a column on the board that names what a task waits for. The maintainer put it to the author as
+            "column only, or nothing at all"; the author has not answered
+Again when: a project is one large coding job with a strong test suite; a role needs several sessions at
+            once; a stage has far more than ten tasks
+Evidence:   docs/coordination.md, with its sources. They were read through summaries from a web search on
+            30 Nov 2026 and not in full; no study was found that compares the two designs on research work
+```

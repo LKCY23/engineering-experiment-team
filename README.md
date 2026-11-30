@@ -15,6 +15,7 @@ A team of Claude Code agents for planning, building, running and checking engine
 | [Learning loop](docs/learning.md) | Accepted |
 | [Protection](docs/protection.md) | Accepted |
 | [Implementation plan](docs/implementation-plan.md) | Draft |
+| [Coordination](docs/coordination.md) | An analysis: why one planner, and no shared pool of work |
 
 Each has a Chinese version beside it, with `_ZH` in its name. The decisions taken while building are in [docs/decision-log.md](docs/decision-log.md).
 

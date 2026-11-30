@@ -27,6 +27,9 @@ Texts:
 - Four places where the texts of 0.7.0 did not agree (issue 73), and tests that now hold a rule stated in two texts to the same words.
 - The command line of `math-proof` names a run folder under `.scratch/`; without it the run left an untracked folder in the Reviewer's worktree (issue 75).
 
+Documents:
+- A new document, `docs/coordination.md`, kept on the author's word: why the team is coordinated by one role, and has no shared pool of work and no framework for dependencies between tasks (D-45). It changes nothing in a project.
+
 Deployment:
 - `status` notes a `.claude/worktrees/` that git does not ignore, as it does for `.scratch/`. Claude Code makes a worker's worktree there, and `git add -A` in the main folder would put it into a commit as a link.
 - The settings turn Claude Code's experimental agent teams off in a project, with the variable `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` set to "0" (issue 77; D-44). With them on, a worker that a terminal session starts by name would be a teammate and not a subagent, without the skills its role file preloads; no worker of the trial was one. The script adds the variable among a project's own, and refuses where the project sets it otherwise.
