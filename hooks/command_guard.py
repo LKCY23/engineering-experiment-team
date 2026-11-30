@@ -387,6 +387,9 @@ def git_subcommand(call, words):
 
 
 def check_push(call, arguments, folder):
+    if call.role and teamlib.session_of(call.root, call.input)[1]:
+        raise Refusal("a worker in a worktree of its own pushes nothing. Its session merges the worker's branch into "
+                      "the task's branch and pushes that. Say in your report what you committed")
     begun = teamlib.unfinished(folder) if call.role else None
     if begun:
         raise Refusal("a %s is unfinished in this worktree: finish it, or go back with `git %s --abort`, and run the "
@@ -499,6 +502,25 @@ def check_outside(call, subcommand, rest, assignments):
                           % (subcommand, word.split("=", 1)[0]))
 
 
+def check_a_worker_s_place(call, subcommand, rest, folder, words):
+    """A worker's `git` command that runs outside the sandbox acts in the worker's own folder and nowhere else.
+
+    Inside the sandbox a shell command writes only in the folder it runs in. These commands run outside it, and
+    `git -C <another worktree> restore <file>` would change a file of another session.
+    """
+    home = teamlib.worker_home(call.root, call.input)
+    here = teamlib.project_root(folder)
+    named = [word for word in words[1:len(words) - len(rest) - 1] if word.split("=", 1)[0] in ("--work-tree", "--git-dir")]
+    if here is None or home is None or os.path.realpath(str(here)) != os.path.realpath(str(home)) or named:
+        raise Refusal("`git %s` runs outside Claude Code's sandbox, and a worker runs it only in the folder it works in, "
+                      "%s, not %s. Say in your report what is to be done elsewhere"
+                      % (subcommand, home, "with `%s`" % named[0].split("=", 1)[0] if named else "in " + str(here or folder)))
+    if subcommand == "worktree" and rest[:1] != ["list"]:
+        raise Refusal("`git worktree %s`: a worker adds, moves and removes no worktree. Its session closes the "
+                      "worker's own, with the commands that `python3 .claude/team/check.py --workers` prints"
+                      % " ".join(rest[:1]))
+
+
 def check_retry(call):
     """Where the sandbox is on and the map allows no retry, no command is run again outside it."""
     if (call.input.get("tool_input") or {}).get("dangerouslyDisableSandbox") and call.pmap.sandbox_on \
@@ -529,6 +551,8 @@ def check(call, words, assignments):
         subcommand, rest, folder = git_subcommand(call, words)
         if call.pmap.sandbox_on and subcommand in teamlib.GIT_OUTSIDE:
             check_outside(call, subcommand, rest, assignments)
+            if call.role and call.input.get("agent_id"):
+                check_a_worker_s_place(call, subcommand, rest, folder, words)
         if on_team_repository(call, words):
             check_team_repository(call, words)
         elif subcommand == "push":

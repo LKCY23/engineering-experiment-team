@@ -13,7 +13,7 @@ The scheduling rule: no parallel work unless it is necessary.
 - The learning report shows where parallel work was turned on. The block in `CLAUDE.md` no longer calls parallel pieces the author's standing instruction. A role's worker takes no second task.
 
 The life of a worker:
-- Where a worker works decides what it may do. In its session's folder it changes no file of the project: the write guard refuses it. In a worktree of its own it writes. It changes no file in any other worktree.
+- Where a worker works decides what it may do. In its session's folder it changes no file of the project: the write guard refuses it. In a worktree of its own it writes. It changes no file in any other worktree, by the edit tools or by a `git` command that runs outside the sandbox, and it pushes nothing: its session merges its branch.
 - At a worker's start a new hook records it, puts a writing worker's worktree on its branch, `<task branch>-w<n>`, before its first step, and gives the worker its own rules, among them that it sets no role (issue 71). At its end the hook saves its last message and what git shows of its worktree, and sends a worker that would leave work uncommitted back once.
 - `check.py --workers` lists the workers of a session with what each left, and prints the commands to merge and close it. The leave check reads those records, whatever a worker called its branch (issue 70).
 

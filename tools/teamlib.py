@@ -1130,6 +1130,14 @@ def session_of(root, hook_input):
     return Path(folder), bool(here) and os.path.realpath(str(here)) != os.path.realpath(folder)
 
 
+def worker_home(root, hook_input):
+    """The one folder a worker works in: its own worktree, or its session's folder. From its record, which a
+    change of folder inside a command does not move; from the call's folder where no record was written."""
+    record = read_worker(root, hook_input.get("agent_id") or "") or {}
+    home = record.get("worktree") or record.get("folder")
+    return Path(home) if home else project_root(hook_input.get("cwd") or os.getcwd())
+
+
 def map_for(root, hook_input):
     """The project map a call is judged by: its own worktree's, and for a worker the map of its session's folder.
 

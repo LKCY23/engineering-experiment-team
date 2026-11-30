@@ -496,6 +496,41 @@ def test_a_workers_branch_is_its_roles_own(task):
     assert allowed(bash(task, "git push -u origin s1/t3-work-w1", session="session-D", cwd=worker))
 
 
+def test_a_worker_in_a_worktree_of_its_own_pushes_nothing(task):
+    """It is told so at its start; its session merges its branch and pushes the task's."""
+    own = task.worktree("agent-a1", "s1/t3-work-w1", start="origin/s1/t3-work")
+    worker = {"agent_id": "a1", "agent_type": "developer"}
+    for command in ("git push origin HEAD", "git push -u origin s1/t3-work-w1", "git push origin HEAD:s1/t3-work"):
+        assert refused(bash(task, command, session="session-D", cwd=own, **worker),
+                       "a worker in a worktree of its own pushes nothing")
+    assert allowed(bash(task, "git push", session="session-D", cwd=task.tree)), "the session pushes the task's branch"
+
+
+def test_a_worker_s_git_commands_outside_the_sandbox_stay_in_its_own_folder(task):
+    """`git -C <another worktree> restore <file>` would change a file of another session, past the sandbox."""
+    own = task.worktree("agent-a1", "s1/t3-work-w1", start="origin/s1/t3-work")
+    worker = {"agent_id": "a1", "agent_type": "developer"}
+    said = "a worker runs it only in the folder it works in"
+    for elsewhere in (task.tree, task.root):
+        for command in ("git -C %s restore --source=HEAD --worktree src/model.py" % elsewhere,
+                        "git -C %s reset --hard" % elsewhere, "git -C %s checkout -- ." % elsewhere,
+                        "git --work-tree=%s restore src/model.py" % elsewhere, "git --git-dir %s/.git reset" % elsewhere):
+            assert refused(bash(task, command, session="session-D", cwd=own, **worker), said)
+    for command in ("git restore src/model.py", "git switch -c s1/t3-work-w2", "git -C %s reset --hard" % own,
+                    "git -C %s status" % task.tree, "git worktree list"):
+        assert allowed(bash(task, command, session="session-D", cwd=own, **worker))
+    for command in ("git worktree remove %s" % task.tree, "git worktree add ../x"):
+        assert refused(bash(task, command, session="session-D", cwd=own, **worker), "a worker adds, moves and removes no worktree")
+    assert allowed(bash(task, "git -C %s restore src/model.py" % own, session="session-D", cwd=task.tree)), "a session is not a worker"
+
+
+def test_a_reading_worker_s_git_commands_outside_the_sandbox_stay_in_its_session_s_folder(task):
+    worker = {"agent_id": "a2", "agent_type": "developer"}
+    assert allowed(bash(task, "git restore --staged src/model.py", session="session-D", cwd=task.tree, **worker))
+    assert refused(bash(task, "git -C %s restore src/model.py" % task.root, session="session-D", cwd=task.tree, **worker),
+                   "a worker runs it only in the folder it works in")
+
+
 # --- launching runs ---
 
 @pytest.fixture

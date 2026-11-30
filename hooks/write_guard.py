@@ -123,8 +123,7 @@ def for_a_worker(path, root, hook_input):
         raise Refusal("%s: a worker changes no file of the project in its session's folder, only what lies under %s. "
                       "It reads, searches and checks there. A worker that writes is started with `isolation: \"worktree\"` "
                       "and works in a worktree of its own; say in your report what is to be changed" % (path, SCRATCH))
-    here = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
-    if own and target == os.path.realpath(str(here)):
+    if own and target == os.path.realpath(str(teamlib.worker_home(root, hook_input))):
         return
     raise Refusal("%s lies in another worktree, %s. A worker changes files only in the worktree it was started in, "
                   "and under %s of its session's folder; say in your report what is to be changed there" % (path, root, SCRATCH))
