@@ -91,7 +91,7 @@ A session is joined to its role and task by the role marker that `role.py set` w
 |---|---|
 | `stages` | The headings `Stage <n>: <title>` of the plan, and the board: a stage is closed when every task of it is merged, closed or dropped, open when it has other tasks, and ahead when it has none |
 | `tasks` | The board, as the branch that changed it last has it: the Coordinator's `records` or the default branch. For a task in work, its folder on its branch counts before the board: the state, who holds the branch, the round |
-| `tasks[].pr`, `checks` | GitHub, through one `gh pr list` call that the server keeps for 60 seconds |
+| `tasks[].pr`, `checks` | GitHub, through two `gh pr list` calls that the server keeps for 60 seconds: every open pull request with its checks and its text, and every pull request with its number and link |
 | `waiting` | Open pull requests that CI labelled `needs-author`, as "approve" where the records pull request's occasion is a task list or the close of a stage and as "merge" otherwise; and sessions in the state waiting |
 | `roles` | For each role, its newest session that is not long ended, with its state, its task, its whole last message and its workers |
 | `events` | What the recorder saw that is worth a line: a start, a question, the first line of what a role said, a worker |

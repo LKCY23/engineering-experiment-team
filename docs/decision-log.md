@@ -1141,3 +1141,20 @@ Note:       this orders Chinese for the page. Documents stay English only unless
             copy (D-46)
 Evidence:   docs/status.md, Section 8; status/ui/src/words.ts and its tests; tests/status
 ```
+
+```
+D-52 · 2026-12-01 · 0.8.1 and the status tool are one release, 0.9.0; the CI repair is tried before it · class 3 · decided by the author
+Trigger:    the author: "keep pushing, I need to deploy our agent team on IEEE TIA as fast as we can". The
+            two pull requests of 0.8.1 and the one of the status tool were ready at the same time
+Decision:   by the author: "Merge, one release 0.9.0"; the review of the status tool requested at once; the
+            CI repair of D-48 tried in a "Throwaway repository now", in place of the try in the fixture that
+            D-48 names. The level `public` of the status server (D-50) is released untried, on the author's
+            word: "no test for tailscale"
+Not taken:  a tag for 0.8.1 of its own; the try in the fixture after the release
+Done:       the try: docs/dependencies.md, entry 72. Each of its steps held. The repository is private and
+            holds nothing but the two workflow files and stubs; its deletion is the author's
+Evidence:   the try's record of times in docs/dependencies.md, entry 72. The release candidate was also
+            installed into a throwaway copy of the project it is for, whose folder has a space in its name:
+            one session there set its role, edited and committed; four ways of reading a sealed file and
+            two of writing a closed one were refused
+```

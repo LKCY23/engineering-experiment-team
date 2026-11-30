@@ -1,6 +1,7 @@
 """The status tool: from the recorder's lines to a session's state, the record of a project, and the server (docs/status.md)."""
 import json
 import re
+import subprocess
 import sys
 import threading
 import urllib.error
@@ -170,10 +171,30 @@ def test_the_checks_of_a_pull_request_in_one_word(rollup, word):
     assert build.checks_of({"statusCheckRollup": rollup}) == word
 
 
+def test_an_open_pull_request_is_found_however_many_others_there_are(stage):
+    asked = []
+
+    def gh(command, **kwargs):
+        asked.append(command)
+        old = {"number": 3, "headRefName": "records/stage-1", "state": "OPEN", "title": "Task list"}
+        if command[command.index("--state") + 1] == "open":
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps([dict(old, labels=[{"name": "needs-author"}], body="", statusCheckRollup=[])]))
+        merged = [{"number": number, "headRefName": "s1/t%d" % number, "state": "MERGED"} for number in range(4, 704)]
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps([old] + merged))
+    pulls = build.pull_requests(stage.root, run=gh)
+    assert len(pulls) == 701 and [item["pr"] for item in build.waiting_pulls(pulls)] == [3]
+    assert all(int(command[command.index("--limit") + 1]) >= 10000 for command in asked)
+    assert "statusCheckRollup" not in asked[0][-1] and "statusCheckRollup" in asked[1][-1], "the checks of every merged one are not asked for"
+
+
 def test_github_that_does_not_answer_is_said_and_hides_nothing_else(stage):
     def no_answer(*args, **kwargs):
         raise OSError("no gh here")
     assert build.pull_requests(stage.root, run=no_answer) is None
+
+    def half_an_answer(command, **kwargs):
+        return subprocess.CompletedProcess(command, 1 if "open" in command else 0, stdout="[]")
+    assert build.pull_requests(stage.root, run=half_an_answer) is None, "without the open ones nothing would seem to wait"
     record = build.project_record(stage.root, now=NOW, pulls=None, ask_github=False)
     assert record["github"]["ok"] is False and len(record["tasks"]) == 3
 

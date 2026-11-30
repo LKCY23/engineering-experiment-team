@@ -26,7 +26,11 @@ HAPPENINGS = 60                   # lines of the activity list
 STEP = {"proposed": 0, "approved": 1, "in progress": 2, "changes requested": 2, "blocked": 2,
         "handed over": 3, "in review": 3, "passed": 3, "merged": 4, "closed": 4, "dropped": 4}
 NO_GITHUB = {"code": "github", "text": "GitHub did not answer; pull requests and checks are missing"}
-PR_FIELDS = "number,title,headRefName,state,labels,statusCheckRollup,updatedAt,url,body"
+# An open pull request may wait for the author, so every one is asked for, with its checks and its text. Of the others
+# only the number and the link are shown, for the tasks of the board.
+PR_OPEN = ("open", "number,title,headRefName,state,labels,statusCheckRollup,updatedAt,url,body")
+PR_ALL = ("all", "number,title,headRefName,state,labels,updatedAt,url")
+PR_LIMIT = "10000"                # `gh` needs a number: it stops at the last pull request, page by page
 _STAGE_HEADING = re.compile(r"^#{2,4}\s*Stage\s+(\d+)\s*[:.·—-]?\s*(.*?)\s*$", re.M)
 
 
@@ -53,16 +57,19 @@ def newest(root, refs, path):
 
 def pull_requests(root, run=subprocess.run):
     """Every pull request of the project as GitHub has it, by branch; None where GitHub did not answer."""
-    try:
-        done = run(["gh", "pr", "list", "--state", "all", "--limit", "200", "--json", PR_FIELDS],
-                   cwd=str(root), capture_output=True, text=True, timeout=30)
-        found = json.loads(done.stdout) if done.returncode == 0 else None
-    except (OSError, ValueError, subprocess.SubprocessError):
-        found = None
-    if not isinstance(found, list):
-        return None
+    by_number = {}
+    for state, fields in (PR_ALL, PR_OPEN):  # the open ones last: they are the fuller answer
+        try:
+            done = run(["gh", "pr", "list", "--state", state, "--limit", PR_LIMIT, "--json", fields],
+                       cwd=str(root), capture_output=True, text=True, timeout=60)
+            found = json.loads(done.stdout) if done.returncode == 0 else None
+        except (OSError, ValueError, subprocess.SubprocessError):
+            found = None
+        if not isinstance(found, list):
+            return None
+        by_number.update({pull.get("number") or 0: pull for pull in found})
     by_branch = {}
-    for pull in sorted(found, key=lambda pull: pull.get("number") or 0):
+    for _, pull in sorted(by_number.items()):
         by_branch[pull.get("headRefName")] = pull  # the newest pull request of a branch
     return by_branch
 

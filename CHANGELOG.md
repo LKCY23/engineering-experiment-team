@@ -4,7 +4,7 @@ Every change to the team's files has an entry here, newest first. A release turn
 
 ## 0.9.0, 1 Dec 2026
 
-The status tool (D-49 to D-51, decided by the author).
+The status tool (D-49 to D-51, decided by the author). The release holds 0.8.1 as well (D-52).
 
 - A new tool shows the author, on one page, what waits for them, how far each project's plan is, and what each role's session does right now: working, waiting for the author, idle or ended. It reads the board, the task folders, the role markers, the worker records and GitHub's pull requests, and changes nothing (`docs/status.md`).
 - A new hook, the status recorder, writes down what a session does: one line per event and the session's newest last message, in the project's git folder. It is off until the author turns the tool on for the project, it keeps no text of a prompt, and it never refuses or delays anything.
@@ -46,7 +46,9 @@ Texts (issue 82):
 
 At this update a project gains the workflow `.github/workflows/team-ci-default.yml`, and the settings close that path for writing beside the first workflow's. A project needs no other step; the main folder is brought up to date and fresh sessions are started, as after every update.
 
-Not tried on GitHub yet, and to be tried in the fixture before the release: that a push to a task's branch leaves no check named `tests` or `team-check`, and that a new pull request is held until its own run reports.
+Tried on GitHub on 1 Dec 2026, in a throwaway repository with the two workflow files: a push to a task's branch leaves no check named `tests` or `team-check`; a new pull request, and one with a second push, is held until its own run reports; auto-merge switched on at once waits for it.
+
+0.8.1 has no tag of its own: it is released with 0.9.0 (D-52).
 
 ## 0.8.0, 30 Nov 2026
 
