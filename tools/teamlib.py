@@ -906,19 +906,36 @@ def last_marker(folder):
 
 
 def role_of(folder, hook_input):
-    """The role and the task of whoever a hook was called for.
+    """The role and the task of whoever a hook was called for: those its session set.
 
-    A subagent whose type is a role has that role. Anything else has the role its
-    session set, kept under the session's id; the task always comes from there.
+    A worker has the role and the task of the session that started it. The kind it was started
+    as gives it nothing: nobody gains a role by being started (docs/DESIGN.md, Section 5.7).
     """
     marker = read_marker(folder, hook_input.get("session_id", ""))
-    agent_type = hook_input.get("agent_type")
-    if agent_type in ROLES:
-        task = marker["task"] if marker and marker.get("role") == agent_type else None
-        return agent_type, task
     if marker:
         return marker.get("role"), marker.get("task")
     return None, None
+
+
+def not_its_kind(role, kind):
+    """Why a worker of this kind has no place in a session with this role, or None when it has one.
+
+    A worker of a role's kind belongs only in a session that set that role. Any other kind, such as
+    the built-in ones, is held by the role of its session.
+    """
+    if kind not in ROLES or kind == role:
+        return None
+    return ("a worker of the kind `%s` in %s. A session starts workers of its own role's kind only, and nobody "
+            "gains a role by being started. For reading and searching, the built-in read-only kind may be used"
+            % (kind, "the session of the %s" % role if role else "a session that has set no role"))
+
+
+def check_kind(folder, hook_input):
+    """Refuse a call that comes from a worker of a role's kind in a session that is not that role's."""
+    if hook_input.get("agent_id"):
+        why = not_its_kind(role_of(folder, hook_input)[0], hook_input.get("agent_type"))
+        if why:
+            raise Refusal("this call comes from " + why)
 
 
 # ---------------------------------------------------------------------------

@@ -148,7 +148,7 @@ def check_role_set(call, arguments):
     if role not in teamlib.ROLES:
         raise Refusal("%r is not a role of the team. The roles are: %s" % (role, ", ".join(teamlib.ROLES)))
     if call.input.get("agent_id"):
-        raise Refusal("a subagent is recognised by its type and sets no role; only a session sets one")
+        raise Refusal("a worker has the role of the session that started it and sets none; only a session sets a role")
     if not call.session:
         raise Refusal("the hook input names no session, so the role cannot be recorded")
     if teamlib.is_main_folder(call.folder):
@@ -541,6 +541,7 @@ def decide(hook_input):
     if root is None:
         return  # not a project of the team
     pmap = teamlib.ProjectMap.load(root)
+    teamlib.check_kind(root, hook_input)
     call = Call(hook_input, root, pmap, folder)
     check_retry(call)
     call.line = simple_commands(command)

@@ -204,7 +204,7 @@ def test_the_coordinator_keeps_the_records_of_a_dropped_task(task):
 
 # --- who the caller is ---
 
-def test_a_worker_has_the_role_of_its_type_and_the_task_of_its_session(task):
+def test_a_worker_has_the_role_and_the_task_of_its_session(task):
     tree = task.tree
     as_role(task, "developer", "S1-T3", cwd=tree)
     worker = {"agent_id": "agent-1", "agent_type": "developer"}
@@ -216,11 +216,25 @@ def test_a_worker_has_the_role_of_its_type_and_the_task_of_its_session(task):
 def test_a_worker_of_a_built_in_kind_has_the_role_of_its_session(task):
     as_role(task, "developer", "S1-T3", cwd=task.tree)
     assert refused(edit(task, "configs/e1.toml", cwd=task.tree, agent_id="agent-2", agent_type="general-purpose"))
+    assert allowed(edit(task, "src/model.py", cwd=task.tree, agent_id="agent-2", agent_type="general-purpose"))
 
 
-def test_a_worker_of_a_role_is_held_even_when_its_session_set_no_role(project):
-    assert refused(edit(project, "src/model.py", agent_id="agent-3", agent_type="reviewer"))
-    assert allowed(edit(project, "tests/checks/test_x.py", tool="Write", agent_id="agent-3", agent_type="reviewer"))
+@pytest.mark.parametrize("kind", ["coordinator", "reviewer"])
+def test_a_worker_of_another_role_s_kind_gains_nothing_and_writes_nothing(task, kind):
+    """A session cannot make a worker with another role's rights: the kind its caller names gives it no role."""
+    tree = task.tree
+    as_role(task, "developer", "S1-T3", cwd=tree)
+    worker = {"agent_id": "agent-3", "agent_type": kind}
+    said = "a worker of the kind `%s` in the session of the developer" % kind
+    assert refused(edit(task, "team/tasks/S1-T3/review-1.md", tool="Write", cwd=tree, **worker), said)
+    assert refused(edit(task, "src/model.py", cwd=tree, **worker), said), "nor what its session may write"
+    assert refused(edit(task, ".scratch/try.txt", tool="Write", cwd=tree, **worker), said)
+
+
+def test_a_worker_of_a_role_s_kind_is_refused_where_its_session_set_no_role(project):
+    worker = {"agent_id": "agent-3", "agent_type": "reviewer"}
+    assert refused(edit(project, "tests/checks/test_x.py", tool="Write", **worker), "a session that has set no role")
+    assert allowed(edit(project, "tests/checks/test_x.py", tool="Write", agent_id="agent-4", agent_type="Explore"))
 
 
 def test_two_sessions_in_one_folder_are_judged_each_by_its_own_role(project):

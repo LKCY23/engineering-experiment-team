@@ -198,8 +198,9 @@ def test_a_session_takes_a_new_task_but_never_a_second_role(listed):
 
 
 def test_a_subagent_sets_no_role(listed):
+    assert set_role(listed, "developer", "S1-T3").returncode == 0
     done = set_role(listed, "developer", "S1-T3", agent_id="agent-7", agent_type="developer")
-    assert done.returncode == 2 and "recognised by its type" in done.stderr
+    assert done.returncode == 2 and "has the role of the session that started it and sets none" in done.stderr
 
 
 def test_a_wrong_call_is_refused_and_says_how_to_call(listed):

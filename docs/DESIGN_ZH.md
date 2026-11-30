@@ -540,7 +540,7 @@ skills/
                    stage-close、plan-change、关闭工作树
   team-coordinate/ SKILL.md
   team-review-*/   各有 SKILL.md，分别用于 code、runs、results、math 和 card
-hooks/             write_guard.py  sealed_guard.py  command_guard.py  lessons.py
+hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  lessons.py
                    settings-fragment.json
 ci/                team-ci.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
