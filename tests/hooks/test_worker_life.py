@@ -145,7 +145,8 @@ def test_above_the_limit_with_the_log_entry_of_the_author_s_decision(project):
     """An entry of the log counts only if it is the author's decision on this task, not any entry that exists."""
     tree = working(project, workers=3, decision="D-7")
     assert refused(start(project, tree), "above the limit of 2", "the decision log holds no entry D-7")
-    log = project.read("plan/decision-log.md", tree)
+    records = project.worktree("records", "records")
+    log = project.read("plan/decision-log.md", records)
     entry = "\n### D-7 · 2026-12-02 · %s · class %d · decided\nDecision:   three at once\n%s"
     author = "Author:     \"three is fine\"\n"
     for about, kind, field, said in (
@@ -153,12 +154,27 @@ def test_above_the_limit_with_the_log_entry_of_the_author_s_decision(project):
             ("three writing workers for S1-T31", 3, author, "does not name the task S1-T3"),
             ("three writing workers for S1-T3", 2, author, "is not a decision of the author"),
             ("three writing workers for S1-T3", 3, "Delegation: G-2\n", "is not a decision of the author")):
-        project.write("plan/decision-log.md", log + entry % (about, kind, field), tree)
-        project.commit("Records: D-7", tree)
+        project.write("plan/decision-log.md", log + entry % (about, kind, field), records)
+        project.commit("Records: D-7", records)
         assert refused(start(project, tree), "above the limit of 2", "D-7, which the brief names", said)
-    project.write("plan/decision-log.md", log + entry % ("three writing workers for S1-T3", 3, author), tree)
-    project.commit("Records: D-7", tree)
-    assert allowed(start(project, tree))
+    project.write("plan/decision-log.md", log + entry % ("three writing workers for S1-T3", 3, author), records)
+    project.commit("Records: D-7", records)
+    assert allowed(start(project, tree)), "the Coordinator's commit on `records` is enough: no merge and no fetch"
+
+
+def test_above_the_limit_a_task_s_own_branch_does_not_vouch_for_its_workers(project):
+    """The log is read where the Coordinator keeps it. An entry that only the task's branch holds is nobody's record."""
+    tree = working(project, workers=3, decision="D-7")
+    entry = ("\n### D-7 · 2026-12-02 · three writing workers for S1-T3 · class 3 · decided\nDecision:   three at once\n"
+             "Author:     \"three is fine\"\n")
+    project.write("plan/decision-log.md", project.read("plan/decision-log.md", tree) + entry, tree)
+    project.commit("S1-T3: an entry of my own", tree)
+    assert refused(start(project, tree), "the decision log holds no entry D-7, on the default branch or on the branch `records`")
+    project.write("plan/decision-log.md", project.read("plan/decision-log.md") + entry)
+    project.commit("Records: D-7")
+    project.git("push", "-q", "origin", "main")
+    project.git("fetch", "-q", "origin", cwd=tree)
+    assert allowed(start(project, tree)), "merged into the default branch, it counts as well"
 
 
 def test_above_the_limit_in_a_project_that_keeps_its_own_form_of_log(project):
@@ -228,7 +244,7 @@ def test_a_worker_in_its_session_s_folder_is_told_that_it_changes_nothing(projec
     tree = working(project)
     rules = json.loads(life(project, "SubagentStart", tree).stdout)["hookSpecificOutput"]["additionalContext"]
     assert "You change no file of the project there, only what lies under `.scratch/`" in rules
-    assert "git switch" not in rules and "branch" not in rules
+    assert "git switch -c" not in rules and "on the branch" not in rules and "Commit" not in rules
     assert teamlib.read_worker(tree, "a1")["worktree"] is None
 
 
@@ -256,6 +272,69 @@ def test_a_worker_that_would_leave_work_uncommitted_is_sent_back_once(project):
     assert record["ended"] and record["state"]["unsaved"] == ["?? src/piece.py"]
     report = teamlib.worker_report(tree, "a1").read_text()
     assert "I wrote the piece." in report and "I could not commit it." in report
+
+
+def test_a_worker_on_another_branch_is_sent_to_its_own_which_exists(project):
+    """The team makes the worker's branch at its start, so `git switch -c` would fail on it."""
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.git("switch", "-q", "-c", "s1/t3-other", cwd=own)
+    project.write("src/piece.py", "P = 1\n", own)
+    project.commit("S1-T3: a piece", own)
+    reason = json.loads(life(project, "SubagentStop", own, last_assistant_message="Done.").stdout)["reason"]
+    assert "Your work is on the branch `s1/t3-other`, and your session looks for it on `%s-w1`, which exists" % BRANCH in reason
+    assert "`git switch %s-w1`, and `git merge s1/t3-other`" % BRANCH in reason and "switch -c" not in reason
+    project.git("switch", "-q", BRANCH + "-w1", cwd=own)  # what it says works
+    project.git("merge", "-q", "--no-edit", "s1/t3-other", cwd=own)
+    assert life(project, "SubagentStop", own, last_assistant_message="Done, on my branch.").stdout == ""
+    assert teamlib.read_worker(tree, "a1")["state"]["branch"] == BRANCH + "-w1"
+
+
+def as_the_worker(project, own, command, agent="a1"):
+    """The command guard's answer to a call of the worker: the steps of a message are to be ones that it may run."""
+    return project.hook("command_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "agent_id": agent,
+                                             "agent_type": "developer"}, cwd=own)
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_a_worker_on_no_branch_is_sent_to_its_own_with_the_commit_it_then_has(project, committed):
+    """On no branch the last commit has only its id for a name, and the commit that the hook sees is the one from
+    before the worker commits: the steps take the id after the commit, and the work reaches the worker's branch."""
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.git("switch", "-q", "--detach", cwd=own)
+    project.write("src/piece.py", "P = 1\n", own)
+    seen = project.commit("S1-T3: a piece", own) if committed else project.git("rev-parse", "HEAD", cwd=own)
+    reason = json.loads(life(project, "SubagentStop", own, last_assistant_message="Done.").stdout)["reason"]
+    assert "Your work is on no branch, and your session looks for it on `%s-w1`, which exists" % BRANCH in reason
+    assert "`git rev-parse HEAD`, which prints the id of your last commit; `git switch %s-w1`; and `git merge <that id>`" \
+        % BRANCH in reason
+    assert seen[:12] not in reason and "switch -c" not in reason, "no id that a commit of the worker leaves behind"
+    # The steps, to their end, each one a call that the command guard lets a worker run.
+    if not committed:
+        assert allowed(as_the_worker(project, own, "git add src/piece.py"))
+        assert allowed(as_the_worker(project, own, "git commit -m 'S1-T3: a piece'"))
+        project.commit("S1-T3: a piece", own)
+    assert allowed(as_the_worker(project, own, "git rev-parse HEAD"))
+    last = project.git("rev-parse", "HEAD", cwd=own)
+    assert allowed(as_the_worker(project, own, "git switch %s-w1" % BRANCH))
+    project.git("switch", "-q", BRANCH + "-w1", cwd=own)
+    assert allowed(as_the_worker(project, own, "git merge " + last))
+    project.git("merge", "-q", "--no-edit", last, cwd=own)
+    assert project.git("show", "%s-w1:src/piece.py" % BRANCH, cwd=own) == "P = 1", "the work is on the worker's branch"
+    assert life(project, "SubagentStop", own, last_assistant_message="Done, on my branch.").stdout == ""
+    record = teamlib.read_worker(tree, "a1")
+    assert record["ended"] and record["state"] == {"branch": BRANCH + "-w1", "head": last, "unsaved": []}
+
+
+def test_a_worker_whose_branch_was_never_made_is_told_to_make_it(project):
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.git("switch", "-q", "worktree-agent-a1", cwd=own)
+    project.git("branch", "-q", "-D", BRANCH + "-w1", cwd=own)
+    project.write("src/piece.py", "P = 1\n", own)
+    reason = json.loads(life(project, "SubagentStop", own, last_assistant_message="Done.").stdout)["reason"]
+    assert "Run, as a call of its own: `git switch -c %s-w1`" % BRANCH in reason and "which exists" not in reason
 
 
 def test_a_worker_whose_work_is_committed_ends_and_its_state_is_on_record(project):
@@ -352,12 +431,61 @@ def test_the_list_names_each_worker_what_it_left_and_the_commands_to_close_it(pr
     done = project.tool("check.py", "--workers", cwd=tree)
     assert done.returncode == 0, done.stderr
     out = done.stdout
-    assert "started: 1" in out and "The limit of writing workers for one task: 2 (the team's own" in out
+    assert "started: 1" in out and "The limit of writing workers that one task may use at once: 2 (the team's own" in out
     assert "on %s-w1, no uncommitted file" % BRANCH in out and "1 commits on %s-w1 not merged into this checkout" % BRANCH in out
     for command in ("git merge --no-edit %s-w1" % BRANCH, "git worktree remove %s" % own, "git branch -d %s-w1" % BRANCH,
                     "git branch -d worktree-agent-a1"):
         assert command in out, command
-    assert str(teamlib.worker_report(tree, "a1")) in out
+    assert "report    kept by the team: python3 .claude/team/check.py --workers a1" in out
+    given_up = out.split("Or, where you have given this attempt up: do not merge it.")[1]
+    assert "name the attempt in your next report" in given_up and "git merge" not in given_up
+    for command in ("git worktree remove %s" % own, "git branch -D %s-w1" % BRANCH, "git branch -d worktree-agent-a1"):
+        assert command in given_up, command
+    project.git("merge", "-q", "--no-edit", BRANCH + "-w1", cwd=tree)
+    merged = project.tool("check.py", "--workers", cwd=tree).stdout
+    assert "given this attempt up" not in merged and "git branch -d %s-w1" % BRANCH in merged, "nothing is left to give up"
+
+
+def test_a_locked_worktree_is_left_as_it_is_and_named_to_the_coordinator(project):
+    """git removes no locked worktree without force, so the list prints no command that would fail."""
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.write("src/piece.py", "P = 1\n", own)
+    project.commit("S1-T3: a piece", own)
+    life(project, "SubagentStop", own, last_assistant_message="Done.")
+    project.git("worktree", "lock", str(own))
+    out = project.tool("check.py", "--workers", cwd=tree).stdout
+    assert "locked by Claude Code" in out and "git merge --no-edit %s-w1" % BRANCH in out
+    assert "leave the worktree and its branch as they are, and name them to the Coordinator" in out
+    assert "git worktree remove" not in out and "git branch -" not in out
+    project.git("worktree", "unlock", str(own))
+    assert "git worktree remove %s" % own in project.tool("check.py", "--workers", cwd=tree).stdout
+    assert teamlib.MARKER_FOLDER not in out, "no command of a session may name the folder the report lies in"
+
+
+def test_the_check_tool_prints_the_report_that_the_team_kept_of_a_worker(project):
+    """The file lies beside the role markers, where the command guard lets no command of a session look."""
+    tree = working(project, workers=2)
+    for agent, said in (("a1b2c3", "The first piece is on its branch."), ("a1ffff", "The second piece is done.")):
+        own, _ = born(project, tree, agent)
+        life(project, "SubagentStop", own, agent, last_assistant_message=said)
+    done = project.tool("check.py", "--workers", "a1b2c3", cwd=tree)
+    assert done.returncode == 0 and "The first piece is on its branch." in done.stdout and "second" not in done.stdout
+    assert "--- run 1, the last message, " in done.stdout
+    short = project.tool("check.py", "--workers", "a1f", cwd=tree)
+    assert short.returncode == 0 and "The second piece is done." in short.stdout, "the start of an id is enough"
+    both = project.tool("check.py", "--workers", "a1", cwd=tree)
+    assert both.returncode == 2 and "2 workers have an id that begins with 'a1'" in both.stderr
+    none = project.tool("check.py", "--workers", "zz", cwd=tree)
+    assert none.returncode == 2 and "`check.py --workers` lists the workers" in none.stderr
+    assert project.tool("check.py", "--workers", "a1b2c3", cwd=project.root).returncode == 2, "another worktree's session"
+
+
+def test_a_worker_that_said_nothing_has_no_kept_report(project):
+    tree = working(project, workers=1)
+    born(project, tree)
+    done = project.tool("check.py", "--workers", "a1", cwd=tree)
+    assert done.returncode == 2 and "the team kept no report of the worker a1" in done.stderr
 
 
 def test_the_leave_check_reads_the_records_whatever_a_worker_called_its_branch(project):

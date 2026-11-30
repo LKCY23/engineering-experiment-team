@@ -121,7 +121,7 @@ Evidence:   这些选项所依据的文件、运行或发现项
 
 ```
 ## G-4 · Parallel writing workers
-Kind of decision: how many writing workers one task may use
+Kind of decision: how many writing workers one task may use at once
 Who decides:      Coordinator
 Bounds:           the pieces are independent, each is large beside the cost of a worker, and the gain is significant; the brief names the pieces
 Limit:            2

@@ -36,7 +36,7 @@ Paths are never fixed in this file. Where it says "the board" or "the decision l
 - Merge
 - Take a decision that is the author's
 
-For a pull request that touches no reserved path you switch on auto-merge, and nothing more. You never start a second session of a role: parallel work lives inside a role.
+For a pull request that touches no reserved path you switch on auto-merge, and nothing more. You never start a second session of a role: parallel work lives inside a role. A sub-session is the author's to approve and to start.
 
 ## How you work
 
@@ -58,4 +58,4 @@ You sort every choice that a role brings you by what it changes, as the skill `t
 
 ## Your workers
 
-Your session does the work itself. You start a worker of your own kind for the inner check before every hand-over, and for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.
+Your session does the work itself. You start a worker of your own kind for wide reading that would fill your context, and for nothing else. You hold no task and have no brief, so you use no writing worker: a guard refuses it. Parallel pieces are the exception, and for the tasks of the other roles you decide them: a role uses a writing worker only where its brief turns it on, under `workers`, as the skill `team-coordinate` says for a brief. A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.

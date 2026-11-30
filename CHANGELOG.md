@@ -2,6 +2,32 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.8.1, 1 Dec 2026
+
+Fixes from the trial of 0.8.0 (issues 79 to 82; D-47, decided by the author). No new ability.
+
+Tools and guards:
+- Fix: `role.py set` is told of its own session's record. Until now it read a record that all sessions shared, and of two sessions that set a role at the same moment the first was told "The role was NOT set", although the guards held its role (issue 79). The shared record is no longer written; one that an older version left is ignored.
+- Fix: a worker makes no branch with `git switch -c` or `git checkout -b` either, as with `git branch`. The one exception is the worker's own branch where the team could not make it at the worker's start. The rule on a worker's branches and worktrees now holds with the sandbox on or off (issue 80).
+- Fix: a worker that is sent back from another branch is told `git switch <its branch>` and `git merge <the other>`, since its branch exists; `git switch -c` only where it does not. A worker that is on no branch is told to take the id of its last commit with `git rev-parse HEAD`, after it has committed and before it switches, and to merge that id: the commit that the hook sees is the one from before the worker commits (issue 80).
+- Fix: `check.py --workers <worker id>` prints the report that the team kept of a worker, and the list shows that command. Until now the list showed a path in the folder of the role markers, which no command may name. A worker is refused the command (issue 81).
+- Fix: above the limit of writing workers, the worker guard reads the author's decision in the log as the default branch or the branch `records` has it, where the Coordinator writes it, and no longer on the task's own branch (issue 82).
+- Fix: for a worktree that Claude Code holds locked, `check.py --workers` prints the merge and no command that removes it. For a worker's unmerged work it also prints the commands that close an attempt its role has given up (issue 82).
+- Fix: the check tool passes the records of a dropped task that reach `records` in one commit, where the folder holds the note `dropped.md`.
+
+Texts (issue 82):
+- A build that rule E1 raised runs in a writing worker, so the Coordinator sends a new brief with `workers: 1` on the second "changes requested".
+- The limit of writing workers where a project has set none, 2, and how the Coordinator logs its choice then, are said in the texts the roles read. The limit counts the workers of a task that run at once.
+- The Coordinator brings the records of a dropped task to `records` with `git checkout`, and writes only the note.
+- A worker is told of the three refused calls that are its own to put right.
+- The owner files the inner check, as its fresh worker reported it. A report names its writing workers under `Workers`.
+- Setting a new limit: the log entry comes first, the entry is in force by the author's typed command, and its pull request has an occasion that exists.
+- A sub-session is the one second session of a role, and the author's to approve and to start. Parallel pieces are decided before the Reviewer's contract check, and what is the author's goes with the task list.
+- An attempt that a role has given up is deleted by the role, with `git branch -D`, and named in its report.
+- The Coordinator and the Reviewer each have their own paragraph "Your workers": the Coordinator has no brief, and the Reviewer has one only on a check task of its own.
+
+At this update only the team's files change. A project needs no other step; the main folder is brought up to date and fresh sessions are started, as after every update.
+
 ## 0.8.0, 30 Nov 2026
 
 The life of a worker, and the scheduling rule (issues 70 to 73, 75 and 77; D-41 to D-44, decided by the author).

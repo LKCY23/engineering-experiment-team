@@ -5,7 +5,7 @@ The task folder, `<tasks>/<id>/`, holds the records of one task in the order the
 | File | Written by | When |
 |---|---|---|
 | `brief.md` | The owner, word for word as the Coordinator sent it | The first commit of the branch. Never rewritten. A change arrives as `brief-2.md`, which names what it replaces |
-| `inner-<n>.md` | The owner's fresh worker | Before each hand-over |
+| `inner-<n>.md` | The owner, as its fresh worker reported it | Before each hand-over |
 | `report-<n>.md` | The owner | At each hand-over |
 | `review-<n>.md` | The Reviewer | After each outer check |
 
@@ -55,7 +55,7 @@ Hand over:  at the end; a pull request, and report-1.md in this folder
 | `kind` | `code`, `runs`, `results`, `mathematics` or `card` |
 | `owner` | The role that does the work: `developer` for code, `experimenter` for runs, `analyst` for results, `mathematician` for mathematics, `librarian` for a card |
 | `may_write` | Path patterns, besides the role's own folders, that this task may change |
-| `workers` | Only where the task has parallel pieces: the number of writing workers its owner may use at once. A brief without it allows none. The body then names the pieces, their folders and the gain in a line `Parallel:`. Above the limit of the delegation "Parallel writing workers", the header also names the log entry of the author's decision, as `workers_decision: D-<number>` |
+| `workers` | Only where the task has parallel pieces, or a build that rule E1 raised: the number of writing workers its owner may use at once. A brief without it allows none. The body then has a line `Parallel:`, after `May write:`, which names the pieces, their folders and the gain; for a raised build it names the rule in their place. Above the limit of writing workers, which is that of the delegation "Parallel writing workers" or else the team's own, 2, the header also names the log entry of the author's decision, as `workers_decision: D-<number>`. A sub-session has no header field: the line `Parallel:` names it, with the log entry of the author's decision |
 | `Done when` | One condition for each line that begins with `- `, its command in backticks. A line indented under it without a dash continues that condition, such as the output it must print. No command of a condition deletes anything: one that needs an empty folder names a new folder under `.scratch/` |
 | `Hand over` | Names any earlier hand-over point. At such a point the pull request stays a draft |
 
@@ -163,6 +163,7 @@ Models:      build opus/high · inner check opus/high
 | `Done when` | Every command of the brief, as run, with its output |
 | `Inner check` | Every finding of this round's inner check, as `fixed in <commit>` or `open: <why>`. None is dropped |
 | `Review <n-1>` | From round 2 on: every finding of the last review, as `fixed in <commit>`, `disputed: <evidence>`, or `answer: <fact>` |
+| `Workers` | Only where you used writing workers: a field `Workers:` before `Models`, with one line for each, as `<its branch>: <its piece>, merged in <commit>` or `<its branch>: <its piece>, given up` |
 | `Models` | The model and effort of each piece of work, and the rule that raised it, if any, by its name: `E1` to `E5`. Name a rule here only where it raised something: the learning report counts every rule this field names, and the words "raised by E<n>" anywhere else in the file |
 
 ## 6. The review

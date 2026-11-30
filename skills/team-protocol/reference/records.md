@@ -50,7 +50,7 @@ Lists are written on one line, in square brackets, with commas.
 | Decision log | `decision_log` | Coordinator only | `team check`: lines are only added |
 | Experiment log | `experiment_log` | Coordinator only | The Reviewer, in the audit |
 | Board | `board` | Coordinator only | `team check`, against the task folders |
-| Task folder | `tasks` | Brief: Coordinator. Inner check: the owner's fresh worker. Report: owner. Review: Reviewer | `team check`: complete before "passed" |
+| Task folder | `tasks` | Brief: Coordinator. Inner check: the owner, as its fresh worker reported it. Report: owner. Review: Reviewer | `team check`: complete before "passed" |
 | Change request | `changes` | Coordinator | Author |
 | Request to the team | `requests` | Coordinator | Author, at the stage review |
 | Lessons | `lessons` | Coordinator | Author, at the stage review |
