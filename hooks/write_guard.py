@@ -113,12 +113,21 @@ def for_a_role(path, role, task_id, root, pmap):
 
 def for_a_worker(path, root, hook_input):
     """A worker changes files of the project only in a worktree of its own (docs/DESIGN.md, Section 5.7)."""
-    session, _ = teamlib.session_of(root, hook_input)
-    if session is None or os.path.realpath(str(root)) != os.path.realpath(str(session)) or path.startswith(SCRATCH):
+    session, own = teamlib.session_of(root, hook_input)
+    if session is None:
         return
-    raise Refusal("%s: a worker changes no file of the project in its session's folder, only what lies under %s. "
-                  "It reads, searches and checks there. A worker that writes is started with `isolation: \"worktree\"` "
-                  "and works in a worktree of its own; say in your report what is to be changed" % (path, SCRATCH))
+    target = os.path.realpath(str(root))
+    if target == os.path.realpath(str(session)):
+        if path.startswith(SCRATCH):
+            return
+        raise Refusal("%s: a worker changes no file of the project in its session's folder, only what lies under %s. "
+                      "It reads, searches and checks there. A worker that writes is started with `isolation: \"worktree\"` "
+                      "and works in a worktree of its own; say in your report what is to be changed" % (path, SCRATCH))
+    here = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    if own and target == os.path.realpath(str(here)):
+        return
+    raise Refusal("%s lies in another worktree, %s. A worker changes files only in the worktree it was started in, "
+                  "and under %s of its session's folder; say in your report what is to be changed there" % (path, root, SCRATCH))
 
 
 def decide(hook_input):

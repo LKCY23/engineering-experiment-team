@@ -254,6 +254,19 @@ def test_a_worker_in_its_own_worktree_does_not_write_into_its_session_s_folder(t
     assert refused(done, "a worker changes no file of the project in its session's folder")
 
 
+@pytest.mark.parametrize("path", ["src/model.py", ".scratch/notes.txt"])
+def test_a_worker_changes_no_file_in_a_worktree_that_is_neither_its_own_nor_its_session_s(task, path):
+    """A worker has its session's role, and with it would write wherever the role may: it is held to its place."""
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    other = task.worktree("other", "s1/t9-other", start=task.branch_of("S1-T3"))
+    worker = {"agent_id": "agent-1", "agent_type": "developer"}
+    for place in (own_worktree(task), task.tree):
+        for elsewhere in (other, task.root):
+            done = task.hook("write_guard.py", dict(worker, tool_name="Write", tool_input={"file_path": str(elsewhere / path)}),
+                             cwd=place)
+            assert refused(done, "lies in another worktree", "only in the worktree it was started in")
+
+
 def test_a_worker_is_judged_by_the_map_of_its_session_s_folder_not_by_its_own_copy(task):
     """Until 0.7.0 a worker could change the map in its own worktree by a shell command, and be judged by it."""
     as_role(task, "developer", "S1-T3", cwd=task.tree)

@@ -289,7 +289,7 @@ Where a worker works decides what it may do:
 | The session's folder | Read, search and run. It changes no file of the project, only the scratch folder | The inner check; reading |
 | A worktree of its own, which Claude Code makes when the worker is started with `isolation: "worktree"` | Write and commit, on a branch of its own | A parallel piece: a writing worker |
 
-So two writers never share a folder, and a writing worker is known by where it is, not by what it says.
+A worker changes no file in any other worktree, from either place. So two writers never share a folder, and a writing worker is known by where it is, not by what it says.
 
 The life of a worker. Each step is taken at a moment the team can see, and none rests on a name the worker chooses:
 
