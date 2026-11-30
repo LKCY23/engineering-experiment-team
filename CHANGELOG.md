@@ -15,7 +15,7 @@ The status tool (D-47 to D-49, decided by the author).
 
 At this update the settings gain ten hook entries, all for the recorder. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set. A session that is already running sends nothing to the recorder.
 
-Not built yet: open change requests in the inbox. Not tried: a phone on either way, and the private network itself, which needs Tailscale on the computer and the phone; a project with a whole team at work; two sessions that write the events file at the same moment.
+Not built yet: open change requests in the inbox. Not tried: the private network, which needs Tailscale on the computer and the phone; a project with a whole team at work; two sessions that write the events file at the same moment.
 
 ## 0.8.0, 30 Nov 2026
 

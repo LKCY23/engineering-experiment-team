@@ -189,7 +189,7 @@ All words are in `status/ui/src/words.ts`, once per language. A word that one la
 | A try of the events in the desktop app | Done: `docs/dependencies.md`, entry 72 |
 | The recorder, the builder, the server, the text form, with their tests | Built |
 | The page | Built, and seen against the fixture and a throwaway project with one real session recorded. It has tests of its record and of its words in both languages, and none of its screens |
-| The three levels of reach | Built. `local` and `lan` were tried on the author's computer, from its own two addresses; no phone has opened the page yet |
+| The three levels of reach | Built. `local` and `lan` were tried on the author's computer, from its own two addresses, and the author opened the page on a phone at the level `lan` |
 | The phone, from anywhere | Built up to the private network: the server judges the addresses and prints the phone's address. Not tried: Tailscale is not installed on the author's computer |
 | A trial with a live session | Done in a throwaway project, with one role session of the desktop app: it asked for a permission, worked, started a worker, ended its turn while the worker ran, and asked again. The page followed each within seconds. Not yet done in a project with a whole team at work |
 | English and Chinese | Built, and seen in both languages at computer and phone width, in the app's browser pane |
