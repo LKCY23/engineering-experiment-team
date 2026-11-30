@@ -72,7 +72,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `paths` | Where each record lives: `plan`, `decision_log`, `experiment_log`, `board`, `tasks`, `changes`, `delegations`, `math`, `references`, `configs`, `runs`, `results`, `lessons`, `requests`, `archive` |
 | `writes` | For each role, the path patterns it may write. The write guard and the review check both read this |
 | `sealed` | Path patterns that no role may read, such as held-out data |
-| `guarded` | Path patterns that no role may edit, beyond the team's files |
+| `guarded` | Path patterns that no session edits with Claude Code's edit tools, with a role or without one, beyond the team's files. A shell command is held by the sandbox and by the checks before a merge, and not by this field. What the author's own sessions are to edit goes under `reserved` |
 | `reserved` | Path patterns, by class R1 to R6, whose changes only the author may merge (task workflow, Section 13.2). Roles may still edit them in a task |
 | `github_identity` | How the agents sign in to GitHub: `single`, the author's own account, or `machine`, a machine account (task workflow, Section 13.4) |
 | `author_account`, `machine_account` | The GitHub login names. The machine account is used only in `machine` mode |
@@ -327,13 +327,13 @@ What it never does:
 
 A project that already has a plan and logs keeps them. The script creates a template only where the project map's path does not exist yet.
 
-**The author's command.** The steps above are one command, which the author types in any session of Claude Code outside a project that already has the team:
+**The author's command.** The steps above are one command, which the author types in any session of Claude Code whose folder is not the project's:
 
 ```
-/team-deploy "<project folder>" [release]
+/team-deploy "<project folder>" [release, or what to change in the map]
 ```
 
-It checks the project, works in a worktree beside the main folder, drafts the project map and asks for the author's yes, installs or updates, runs the checks, and opens the pull request. After the author's merge it brings the main folder up to date by itself, names the worktrees that are behind, and connects the project to the status page. It asks before every setting on GitHub, and it merges and moves nothing. Its files are in `author/skills/team-deploy/`; they are the author's own and no project receives them. The author installs it once, with a link in the personal skills folder:
+It checks the project, works in a worktree beside the main folder, drafts the project map and asks for the author's yes, or changes what the author named in a map, installs or updates, runs the checks, and opens the pull request. After the author's merge it brings the main folder up to date by itself, names the worktrees that are behind, and connects the project to the status page. It asks before every setting on GitHub, and it merges and moves nothing. Its files are in `author/skills/team-deploy/`; they are the author's own and no project receives them. The author installs it once, with a link in the personal skills folder:
 
 ```
 ln -s <team repository>/author/skills/team-deploy ~/.claude/skills/team-deploy

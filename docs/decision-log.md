@@ -1231,3 +1231,27 @@ Evidence:   tests/deploy/test_deploy.py, the tests of a moved session; a real se
             a copy of the experiment repository: without the change all its calls were refused, with it the
             session set its role, edited and committed, and the guards refused what they refuse
 ```
+
+```
+D-57 · 2026-12-01 · what the first run of /team-deploy showed: the command, and what `guarded` means · class 3 · decided by the author: "Yes, fix them"
+Trigger:    the report of the session that ran the command on the experiment repository, sent on the author's word.
+            The author, at the map: "I don't quite understand what the project map is, and what exactly is question
+            one?" and "I've completely lost track of what's going on!!!!!"
+Decision:   (1) the command is run from outside the project also the first time: the team's guards refuse the
+            settings on GitHub to a session in it. (2) it looks for a branch or a worktree that exists already,
+            and for a branch whose name begins with `records/`, which stops git from making `records`; such a
+            branch was the maintainer's own mistake in preparing that project. (3) at every stop it says where
+            the author is, what the thing is and what a yes does, one question at a time; an approved map is
+            kept only after the yes. (4) it changes named fields of an installed map. (5) the texts follow the
+            code: `guarded` holds the edit tools, for every session
+Not taken:  (1) making `guarded` hold roles only, as the maintainer first proposed: a test expects the stricter
+            rule, which also holds a session that set no role, and `reserved` serves a path that the author's
+            sessions edit. (2) a list of paths closed to shell commands: a role copies the file and changes the
+            copy. (3) a list of the hosts that shell commands may reach, which the maintainer proposed against
+            D-24 and took back when the author asked: "didn't we allow the role to access the network through
+            shell commands? Didn't I make that decision?" D-24 holds: every web host
+Evidence:   the try on a copy of that repository, 1 Dec 2026: the edit tool was refused a guarded file and a shell
+            command changed the worktree's copy. With every host open, a project's own deny rule for one host refused
+            that host to curl and Python, and two others answered. Not tried: whether a changed copy reaches the
+            physical machine
+```
