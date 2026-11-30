@@ -1019,3 +1019,30 @@ Decision:   by the author: "Keep as it is". The ten Chinese versions that exist 
 Not taken:  to freeze the ten copies, each marked with the version it follows; to remove them
 Done:       the Chinese copy of docs/coordination.md is removed, and that document is listed as English only
 ```
+
+```
+D-47 · 2026-12-01 · the status tool: one page for what waits for the author, the plan's progress and the live state of the roles · class 3 · decided by the author
+Trigger:    the author: "we have team orchestration now, but we don't have a easy way to let human supervisor
+            could take a charge of there work, and could see their work easily", and later "I want a new
+            tool, and combine the work state with live session, support both of them"
+Decision:   by the author, step by step, in the author's words: the phone reaches it over a "Private
+            network"; "keep the whole last message; off until start; part of team repo; only show the team
+            project and sessions, and I need the functionality to check different project and different
+            team; start from try"; the look of "Linear", the "Inbox first", a "Coded prototype"; and, on
+            the second prototype with the plan's stages and a board, "Yes, build from it". The tool reads
+            and changes nothing. What is deployed into a project is one hook, the status recorder, which
+            writes only where the author turned the tool on; the server and the page are an app in the
+            team's repository and run from there
+Changed:    from the maintainer's first proposals: a pinned issue on GitHub kept by CI, then one hand-written
+            page; the author asked for one tool with live state, for several projects, and for a design to
+            look at first. The first prototype was plain and had no view of the whole project; the second
+            was built with the real parts and gained the stages and the board on the author's question
+Not taken:  the outside tools Beads, Backlog.md, Vibe Kanban and Task Master (D-45); a hosted service; a
+            database; any request that changes something; a `Depends on` column on the board, which the
+            page does not need
+Open:       the private network for the phone, and a trial in the fixture, are the next steps. The page has
+            no tests of its own beyond its build and one of its record; the server and the recorder have
+Evidence:   docs/status.md; docs/dependencies.md, entries 72 to 74; tests/status and
+            tests/hooks/test_status_recorder.py; the page seen on 1 Dec 2026 against the fixture and the
+            throwaway project, with one real session recorded
+```

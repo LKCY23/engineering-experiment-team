@@ -2,6 +2,19 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.9.0, 1 Dec 2026
+
+The status tool (D-47, decided by the author).
+
+- A new tool shows the author, on one page, what waits for them, how far each project's plan is, and what each role's session does right now: working, waiting for the author, idle or ended. It reads the board, the task folders, the role markers, the worker records and GitHub's pull requests, and changes nothing (`docs/status.md`).
+- A new hook, the status recorder, writes down what a session does: one line per event and the session's newest last message, in the project's git folder. It is off until the author turns the tool on for the project, it keeps no text of a prompt, and it never refuses or delays anything.
+- The server and the page are an app in the team's repository, `status/`, run from there with `python -m status.server` and deployed nowhere. One page serves several projects. The page is written in TypeScript with React and shadcn/ui and needs Node and pnpm to build; a project that takes the team needs neither.
+- The repository's CI builds the page.
+
+At this update the settings gain ten hook entries, all for the recorder. The main folder is brought up to date and fresh sessions are started, as after every update, or no role can be set. A session that is already running sends nothing to the recorder.
+
+Not built yet: reaching the page from a phone over a private network, and a trial in a project with live sessions. Not tried: two sessions that write the events file at the same moment.
+
 ## 0.8.0, 30 Nov 2026
 
 The life of a worker, and the scheduling rule (issues 70 to 73, 75 and 77; D-41 to D-44, decided by the author).

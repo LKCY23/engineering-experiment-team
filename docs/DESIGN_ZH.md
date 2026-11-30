@@ -1,7 +1,7 @@
 # 工程实验团队（Engineering Experiment Team）：设计
 
-> **版本 1.9，2026 年 11 月 30 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.8 的变化：工作单元从启动到关闭的生命周期，以及只在必要时才并行工作的调度规则（第 5.7 节；`docs/decision-log.md`，D-42 和 D-43）；Claude Code 的代理团队在项目中被关闭（第 4.1 和 4.2 节；D-44），第 4.2 节指向关于协调的分析（`docs/coordination.md`，D-45）。1.8 中的变化：工作单元拥有其会话的角色，工作单元守卫拒绝启动属于其他角色类型的工作单元，也拒绝由工作单元发起的启动（第 4.1、4.3、5.7 和 11.4 节；`docs/decision-log.md`，D-37）；负责写入的工作单元在 Claude Code 为它建立的工作树中工作（第 5.7 节，D-38）；试运行已检验第 13 节的各项（D-40）。1.7 中的变化：`check.py --accept-note`（第 9.2 节，`docs/decision-log.md`，D-35）。1.6 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 3.3 节，`docs/decision-log.md`，D-33）。1.5 中的变化：第 7.2 节的类型 `index` 和 `check`（`docs/decision-log.md`，D-30）。1.4 中的变化：`check.py --records`（`docs/decision-log.md`，D-29）。1.3 中的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
+> **版本 1.10，2026 年 12 月 1 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.9 的变化：状态工具，它向作者显示什么在等待作者、每个项目的计划进行到哪里、每个角色的会话此刻在做什么；它的记录器是又一个钩子（第 4.3 和 10 节；`docs/status.md`，D-47）。1.9 中的变化：工作单元从启动到关闭的生命周期，以及只在必要时才并行工作的调度规则（第 5.7 节；`docs/decision-log.md`，D-42 和 D-43）；Claude Code 的代理团队在项目中被关闭（第 4.1 和 4.2 节；D-44），第 4.2 节指向关于协调的分析（`docs/coordination.md`，D-45）。1.8 中的变化：工作单元拥有其会话的角色，工作单元守卫拒绝启动属于其他角色类型的工作单元，也拒绝由工作单元发起的启动（第 4.1、4.3、5.7 和 11.4 节；`docs/decision-log.md`，D-37）；负责写入的工作单元在 Claude Code 为它建立的工作树中工作（第 5.7 节，D-38）；试运行已检验第 13 节的各项（D-40）。1.7 中的变化：`check.py --accept-note`（第 9.2 节，`docs/decision-log.md`，D-35）。1.6 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 3.3 节，`docs/decision-log.md`，D-33）。1.5 中的变化：第 7.2 节的类型 `index` 和 `check`（`docs/decision-log.md`，D-30）。1.4 中的变化：`check.py --records`（`docs/decision-log.md`，D-29）。1.3 中的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
 > 本文描述的内容尚未构建：仓库中只有设计文件和一份 README。
 > 第 12 节列出各项决定，均于 2026 年 11 月 28 日做出。
 > 第 13 节列出仅依据文档、尚未实际验证的内容。
@@ -573,17 +573,18 @@ skills/
   team-worker-parallel/ SKILL.md
   team-review-*/   各有 SKILL.md，分别用于 code、runs、results、math 和 card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-                   lessons.py
+                   lessons.py  status_recorder.py
                    settings-fragment.json
 ci/                team-ci.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block
 tools/             deploy.py  check.py  role.py  teamlib.py
+status/            状态工具：Python 写的 server/ 和页面 ui/；从这里运行，不部署到任何地方
 tests/             钩子、工具和部署的测试，以及它们的测试样例
 migrations/        每个主版本发布一份说明
 docs/              DESIGN.md 和七份分项设计，各附其 _ZH 版本
-                   decision-log.md  dependencies.md  coordination.md
+                   decision-log.md  dependencies.md  coordination.md  status.md
 .github/workflows/ 本仓库自己的 CI
 VERSION  CHANGELOG.md  README.md
 ```
@@ -647,6 +648,7 @@ VERSION  CHANGELOG.md  README.md
 | `worker_guard.py` | PreToolUse，`Agent\|Task` | 会话不启动属于其他角色类型的工作单元，工作单元不启动任何工作单元。写入工作单元只在任务书允许时、在其写明的数量之内、并且从已提交的工作出发才能启动 | 第 5.7 节 |
 | `worker_life.py` | SubagentStart；SubagentStop；PreToolUse，`SubagentHandback` | 在工作单元启动时记录它，把写入工作单元的工作树放到它的分支上，并把它的规则交给它。在它结束时保存最后一条消息和 git 显示的状态，并把留有未提交工作的工作单元送回一次。在桌面应用中，一次运行以工作单元交回报告而结束，因此钩子在该调用之前起作用；从命令行启动时，则在工作单元停止时起作用 | 第 5.7 节 |
 | `lessons.py` | SessionStart（`resume`、`compact`）；SubagentStart | 把角色的经验放进上下文 | 学习设计第 9 节 |
+| `status_recorder.py` | SessionStart；UserPromptSubmit；PostToolBatch；PermissionRequest；Notification；Stop；StopFailure；SubagentStart；SubagentStop；SessionEnd | 为状态工具记下会话在做什么：每个事件一行，以及会话最新的最后一条消息，写在项目的 git 文件夹中。它不拒绝任何东西，在作者没有开启该工具的地方什么也不写 | `docs/status.md` |
 
 ### 11.5 样例实验（已决定，决定 15）
 

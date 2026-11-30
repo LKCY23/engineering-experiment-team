@@ -140,8 +140,8 @@ def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(tea
     assert {key: value for key, value in settings.items() if key not in ("sandbox", "permissions")} == fragment
     assert set(lock["settings_entries"]["settings"]) == {"autoMemoryEnabled", "sandbox"}
     assert [item["event"] for item in lock["settings_entries"]["hooks"]] == \
-        ["PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "SessionStart", "SubagentStart",
-         "SubagentStart", "SubagentStop"]
+        ["PreToolUse"] * 5 + ["SessionStart"] * 2 + ["SubagentStart"] * 3 + ["SubagentStop"] * 2 + \
+        ["UserPromptSubmit", "PostToolBatch", "PermissionRequest", "Notification", "Stop", "StopFailure", "SessionEnd"]
     assert read(project, "CLAUDE.md") == team.read("templates/CLAUDE.block.md").rstrip("\n") + "\n"
 
 
@@ -213,7 +213,7 @@ def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_clai
     after = json.loads(read(project, SETTINGS))
     assert after["hooks"]["PreToolUse"].count(fragment["hooks"]["PreToolUse"][2]) == 1
     assert "autoMemoryEnabled" not in lock["settings_entries"]["settings"], "the setting was the project's own"
-    assert len(lock["settings_entries"]["hooks"]) == 8
+    assert len(lock["settings_entries"]["hooks"]) == 18
     ok(team.deploy("remove", project))
     assert read(project, SETTINGS) == json.dumps(mine, indent=2) + "\n"
 

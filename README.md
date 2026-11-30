@@ -16,6 +16,7 @@ A team of Claude Code agents for planning, building, running and checking engine
 | [Protection](docs/protection.md) | Accepted |
 | [Implementation plan](docs/implementation-plan.md) | Draft |
 | [Coordination](docs/coordination.md) | An analysis, in English only: why one planner, and no shared pool of work |
+| [Status tool](docs/status.md) | Built in part, in English only: the page that shows what waits for the author and what each role does |
 
 Each design has a Chinese version beside it, with `_ZH` in its name. The decisions taken while building are in [docs/decision-log.md](docs/decision-log.md).
 
@@ -27,6 +28,7 @@ Each design has a Chinese version beside it, with `_ZH` in its name. The decisio
 | `skills/` | `team-protocol`, `team-coordinate`, and the Reviewer's five configurations |
 | `hooks/` | The three guards, the lessons hook, and the settings fragment |
 | `tools/` | `teamlib.py`, `role.py` and `check.py`, which a project receives, and `deploy.py`, which is run from here |
+| `status/` | The status tool: a small server and a web page, run from here and deployed nowhere |
 | `templates/` | The files a project receives once |
 | `ci/` | The CI workflow that a project receives |
 | `tests/` | The tests of all of the above; they build small git repositories in a temporary folder and never call GitHub |
