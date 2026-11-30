@@ -218,6 +218,60 @@ def test_a_worker_that_is_taken_up_again_keeps_its_record(project):
     assert len(teamlib.workers_of(tree)) == 1
 
 
+def hand_back(project, folder, message, agent="a1"):
+    return project.hook("worker_life.py", {"hook_event_name": "PreToolUse", "tool_name": "SubagentHandback",
+                                           "tool_input": {"message": message}, "agent_id": agent,
+                                           "agent_type": "developer"}, cwd=folder)
+
+
+def test_in_the_app_a_worker_is_sent_back_at_its_hand_back_and_its_report_is_kept(project):
+    """Tried in the desktop app: the hand-back ends the run, and SubagentStop comes after it, too late to ask anything."""
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.write("src/piece.py", "P = 1\n", own)
+    refused_once = hand_back(project, own, "I wrote the piece.")
+    assert refused_once.returncode == 2 and "src/piece.py" in refused_once.stderr and BRANCH + "-w1" in refused_once.stderr
+    assert teamlib.read_worker(tree, "a1")["ended"] is None
+    project.commit("S1-T3: a piece", own)
+    done = hand_back(project, own, "Committed on the branch.")
+    assert done.returncode == 0, done.stderr
+    record = teamlib.read_worker(tree, "a1")
+    assert record["ended"] and record["state"]["unsaved"] == []
+    report = teamlib.worker_report(tree, "a1").read_text()
+    assert "I wrote the piece." in report and "Committed on the branch." in report and "the report handed back" in report
+    after = life(project, "SubagentStop", own, last_assistant_message="")
+    assert after.stdout == "" and teamlib.read_worker(tree, "a1")["ended"] == record["ended"], "what follows the hand-back changes nothing"
+
+
+def test_a_worker_that_cannot_commit_hands_back_at_the_second_call_and_is_on_record_as_ended(project):
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.write("src/piece.py", "P = 1\n", own)
+    assert hand_back(project, own, "first").returncode == 2
+    assert hand_back(project, own, "I could not commit: the call was refused.").returncode == 0, "once for each run"
+    record = teamlib.read_worker(tree, "a1")
+    assert record["ended"] and record["state"]["unsaved"] == ["?? src/piece.py"]
+    assert allowed(start(project, tree)) is True, "it no longer counts as running"
+
+
+def test_a_stop_that_was_sent_back_and_then_a_hand_back(project):
+    """The order seen in the app when a worker first ends with a plain message."""
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.write("src/piece.py", "P = 1\n", own)
+    assert json.loads(life(project, "SubagentStop", own, last_assistant_message="plain").stdout)["decision"] == "block"
+    assert hand_back(project, own, "the whole report").returncode == 0
+    assert teamlib.read_worker(tree, "a1")["ended"]
+    assert "the whole report" in teamlib.worker_report(tree, "a1").read_text()
+
+
+def test_a_reading_worker_s_report_is_kept_at_its_hand_back(project):
+    tree = working(project)
+    life(project, "SubagentStart", tree)
+    assert hand_back(project, tree, "Nothing found.").returncode == 0
+    assert teamlib.read_worker(tree, "a1")["ended"] and "Nothing found." in teamlib.worker_report(tree, "a1").read_text()
+
+
 def test_the_hook_never_stands_in_the_way(project, tmp_path):
     assert project.hook("worker_life.py", {"hook_event_name": "SubagentStop", "agent_id": "a1"}, cwd=tmp_path).returncode == 0
     tree = working(project)

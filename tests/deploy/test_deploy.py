@@ -140,8 +140,8 @@ def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(tea
     assert {key: value for key, value in settings.items() if key not in ("sandbox", "permissions")} == fragment
     assert set(lock["settings_entries"]["settings"]) == {"autoMemoryEnabled", "sandbox"}
     assert [item["event"] for item in lock["settings_entries"]["hooks"]] == \
-        ["PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "SessionStart", "SubagentStart", "SubagentStart",
-         "SubagentStop"]
+        ["PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "PreToolUse", "SessionStart", "SubagentStart",
+         "SubagentStart", "SubagentStop"]
     assert read(project, "CLAUDE.md") == team.read("templates/CLAUDE.block.md").rstrip("\n") + "\n"
 
 
@@ -200,7 +200,7 @@ def test_case_3_what_the_project_wrote_in_the_shared_files_is_unchanged(team, li
     assert after["permissions"]["allow"] == before["permissions"]["allow"] and after["env"] == before["env"]
     assert after["permissions"]["deny"][0] == "Read(./secrets/**)", "the project's own rule stays, and stays first"
     assert after["hooks"]["PreToolUse"][0] == before["hooks"]["PreToolUse"][0], "the project's own hook stays first"
-    assert len(after["hooks"]["PreToolUse"]) == 5 and after["autoMemoryEnabled"] is False
+    assert len(after["hooks"]["PreToolUse"]) == 6 and after["autoMemoryEnabled"] is False
 
 
 def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_claimed(team, tmp_path):
@@ -211,7 +211,7 @@ def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_clai
     after = json.loads(read(project, SETTINGS))
     assert after["hooks"]["PreToolUse"].count(fragment["hooks"]["PreToolUse"][2]) == 1
     assert "autoMemoryEnabled" not in lock["settings_entries"]["settings"], "the setting was the project's own"
-    assert len(lock["settings_entries"]["hooks"]) == 7
+    assert len(lock["settings_entries"]["hooks"]) == 8
     ok(team.deploy("remove", project))
     assert read(project, SETTINGS) == json.dumps(mine, indent=2) + "\n"
 
@@ -800,7 +800,7 @@ def test_case_18_the_switch_in_the_map_turns_the_sandbox_off_and_on(team, projec
     ok(team.deploy("update", project))
     settings = json.loads(read(project, SETTINGS))
     assert "sandbox" not in settings and "permissions" not in settings
-    assert settings["autoMemoryEnabled"] is False and len(settings["hooks"]["PreToolUse"]) == 4, "the hooks stay"
+    assert settings["autoMemoryEnabled"] is False and len(settings["hooks"]["PreToolUse"]) == 5, "the hooks stay"
     commit(project, "Team: without the sandbox")
     assert team.deploy("status", project).returncode == 0
     data["sandbox"]["mode"] = "on"

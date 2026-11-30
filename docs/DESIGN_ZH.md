@@ -645,7 +645,7 @@ VERSION  CHANGELOG.md  README.md
 | `sealed_guard.py` | PreToolUse，`Read\|Grep\|Glob\|Bash` | 任何角色都不读取、也不提及封存的路径 | 第 4.3 节 |
 | `command_guard.py` | PreToolUse，`Bash` | 在 `role.py set` 时记录会话的角色。启动命令只在位于固定提交上的启动工作树中运行。只有持有者推送，绝不推送到默认分支，绝不强制推送。任务流程第 13.4 节的各项拒绝。在团队仓库上只允许一项已批准请求的议题。项目的 `never` 清单 | 任务流程第 3、10 和 13.4 节；维护设计第 3.5 节 |
 | `worker_guard.py` | PreToolUse，`Agent\|Task` | 会话不启动属于其他角色类型的工作单元，工作单元不启动任何工作单元。写入工作单元只在任务书允许时、在其写明的数量之内、并且从已提交的工作出发才能启动 | 第 5.7 节 |
-| `worker_life.py` | SubagentStart；SubagentStop | 在工作单元启动时记录它，把写入工作单元的工作树放到它的分支上，并把它的规则交给它。在它结束时保存最后一条消息和 git 显示的状态，并把留有未提交工作的工作单元送回一次 | 第 5.7 节 |
+| `worker_life.py` | SubagentStart；SubagentStop；PreToolUse，`SubagentHandback` | 在工作单元启动时记录它，把写入工作单元的工作树放到它的分支上，并把它的规则交给它。在它结束时保存最后一条消息和 git 显示的状态，并把留有未提交工作的工作单元送回一次。在桌面应用中，一次运行以工作单元交回报告而结束，因此钩子在该调用之前起作用；从命令行启动时，则在工作单元停止时起作用 | 第 5.7 节 |
 | `lessons.py` | SessionStart（`resume`、`compact`）；SubagentStart | 把角色的经验放进上下文 | 学习设计第 9 节 |
 
 ### 11.5 样例实验（已决定，决定 15）

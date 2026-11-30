@@ -36,7 +36,7 @@ def test_every_hook_is_a_script_that_the_team_deploys():
 
 def test_each_guard_sees_the_tools_it_must_judge():
     by_script = {command.rsplit("/", 1)[1]: (event, matcher) for event, matcher, command in commands()
-                 if event == "PreToolUse"}
+                 if event == "PreToolUse" and not command.endswith("worker_life.py")}
     assert by_script["write_guard.py"] == ("PreToolUse", "Edit|Write|NotebookEdit")
     assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Grep|Glob|Bash")
     assert by_script["command_guard.py"] == ("PreToolUse", "Bash")
@@ -66,4 +66,5 @@ def test_the_fragment_holds_no_permission_rule_and_sets_no_model_or_effort():
 
 def test_the_worker_life_hook_runs_at_the_start_and_at_the_end_of_every_worker():
     life = [(event, matcher) for event, matcher, command in commands() if command.endswith("worker_life.py")]
-    assert life == [("SubagentStart", None), ("SubagentStop", None)]
+    assert life == [("PreToolUse", "SubagentHandback"), ("SubagentStart", None), ("SubagentStop", None)], \
+        "in the desktop app a worker's run ends with its hand-back, and SubagentStop comes after it"

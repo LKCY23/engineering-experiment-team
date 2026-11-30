@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Worker life of the Engineering Experiment Team: a hook that runs when a worker starts and when it ends.
+"""Worker life of the Engineering Experiment Team: a hook that runs when a worker starts, when it hands its
+report back, and when it ends.
 
 A worker is a subagent that a role's session starts for a piece of its own task
 (docs/DESIGN.md, Section 5.7). A session has a role marker, a role file and a leave
@@ -12,6 +13,12 @@ task's branch, so that the worker's first step already stands on it, and it puts
 worker's rules into its context, with the real names. At its end it saves the worker's
 last message, records what git shows of its worktree, and, once, sends a worker back
 that would leave work uncommitted there.
+
+A worker's run ends in one of two ways. In the desktop app the worker hands its report back
+with the tool `SubagentHandback`, and that call ends the run: the hook runs before it, as a
+PreToolUse hook, where it can still send the worker back. From the command line the worker
+simply stops, and the hook runs as a SubagentStop hook. In the app SubagentStop comes after
+the hand-back, when nothing can be asked of the worker any more.
 
 It never stands in the way for a reason of its own: whatever goes wrong inside it is
 written to standard error, and the worker goes on.
@@ -115,25 +122,49 @@ def to_put_right(record, state):
             % record["branch"])
 
 
-def at_end(hook_input, root):
-    record = teamlib.read_worker(root, hook_input["agent_id"])
-    if record is None:
-        return
-    said = hook_input.get("last_assistant_message")
+class SentBack(Exception):
+    """Raised to refuse a worker's hand-back once, with what it is to put right first."""
+
+
+def keep(root, record, said, what):
     if said:
         with open(teamlib.worker_report(root, record["agent"]), "a", encoding="utf-8") as report:
-            report.write("--- run %d, %s ---\n%s\n\n" % (record.get("runs") or 1, time.strftime("%Y-%m-%d %H:%M:%S"), said))
+            report.write("--- run %d, %s, %s ---\n%s\n\n" % (record.get("runs") or 1, what, time.strftime("%Y-%m-%d %H:%M:%S"), said))
+
+
+def closing(hook_input, root, said, what, may_send_back):
+    """The end of a run: keep what the worker said and what git shows, and say what it is sent back for, if anything."""
+    record = teamlib.read_worker(root, hook_input["agent_id"])
+    if record is None:
+        return None
+    if record.get("ended"):
+        return None  # this run was closed at its hand-back; what comes after it changes nothing
+    keep(root, record, said, what)
     reason = None
     if record.get("worktree"):
         record["state"] = state_of(record)
         sent_back = record.get("sent_back") == record.get("runs")  # once for each run, whatever else says so
-        if not record["state"].get("gone") and not hook_input.get("stop_hook_active") and not sent_back:
+        if not record["state"].get("gone") and may_send_back and not sent_back:
             reason = to_put_right(record, record["state"])
             if reason:
                 record["sent_back"] = record.get("runs")
     if reason is None:
         record["ended"] = int(time.time())
     teamlib.write_worker(root, record)
+    return reason
+
+
+def at_hand_back(hook_input, root):
+    """In the desktop app: before the call that delivers the worker's report and ends its run."""
+    said = (hook_input.get("tool_input") or {}).get("message")
+    reason = closing(hook_input, root, said if isinstance(said, str) else json.dumps(said), "the report handed back", True)
+    if reason:
+        raise SentBack(reason)
+
+
+def at_end(hook_input, root):
+    reason = closing(hook_input, root, hook_input.get("last_assistant_message"), "the last message",
+                     not hook_input.get("stop_hook_active"))
     if reason:
         print(json.dumps({"decision": "block", "reason": reason}))
 
@@ -152,11 +183,16 @@ def main():
         at_start(hook_input, root, marker)
     elif hook_input.get("hook_event_name") == "SubagentStop":
         at_end(hook_input, root)
+    elif hook_input.get("hook_event_name") == "PreToolUse" and hook_input.get("tool_name") == "SubagentHandback":
+        at_hand_back(hook_input, root)
 
 
 if __name__ == "__main__":
     try:
         main()
+    except SentBack as back:
+        sys.stderr.write("[team worker life] " + str(back) + "\n")
+        sys.exit(2)  # the one refusal of this hook: once for each run, and the worker may hand back again
     except Exception as error:  # noqa: BLE001 - this hook records and informs; it must never stand in the way
         sys.stderr.write("[team worker life] nothing was recorded: %s: %s\n" % (type(error).__name__, error))
     sys.exit(0)
