@@ -1066,14 +1066,14 @@ def worker_branch(session_folder, role, task, taken=()):
 
 
 # ---------------------------------------------------------------------------
-# the scheduling rule: how many writing workers one task may use (docs/DESIGN.md, Section 5.7)
+# the scheduling rule: how many writing workers one task may use at once (docs/DESIGN.md, Section 5.7)
 
 WORKER_LIMIT = 2  # the team's own limit, where the project's delegations hold none
 WORKER_DELEGATION = "Parallel writing workers"
 
 
 def worker_limit(root, pmap):
-    """The limit of writing workers for one task, and where it comes from: a delegation in force, or the team's own.
+    """The limit of writing workers that one task may use at once, and where it comes from: a delegation in force, or the team's own.
 
     The delegations file is read as the default branch has it, so that no branch widens its own limit.
     """
@@ -1109,6 +1109,20 @@ def writers_allowed(root, pmap, role, task_id):
     return wanted, None
 
 
+def entry_of_the_log(root, pmap, named):
+    """An entry of the decision log by its number, where the Coordinator keeps the log: the default branch, or `records`.
+
+    The Coordinator writes the log on the branch `records`, and it reaches the default branch at the next
+    records pull request. All worktrees share one git store, so an entry is seen here as soon as it is
+    committed. The copy on a task's own branch is not read: a branch does not vouch for its own workers.
+    """
+    for ref in (pmap.default_ref(), pmap.remote + "/records", "records"):
+        for entry in log_entries(show(root, ref, pmap.path("decision_log")) or ""):
+            if entry["id"] == named:
+                return entry
+    return None
+
+
 def not_the_author_s_decision(root, pmap, task_id, named):
     """Why the log entry that a brief names is not the author's decision on this task; None when it is.
 
@@ -1121,10 +1135,10 @@ def not_the_author_s_decision(root, pmap, task_id, named):
         return ("this project keeps its own form of decision log, in which the team cannot tell a decision of the "
                 "author from another entry. Here the author raises the limit itself, with `/team-worker-parallel "
                 "<number>` in the Coordinator's session")
-    log = show(root, "HEAD", pmap.path("decision_log")) or ""
-    entry = next((entry for entry in log_entries(log) if entry["id"] == named), None)
+    entry = entry_of_the_log(root, pmap, named)
     if entry is None:
-        return "the decision log holds no entry %s, which the brief names under `workers_decision`" % named
+        return ("the decision log holds no entry %s, on the default branch or on the branch `records`; the brief names "
+                "it under `workers_decision`" % named)
     if entry["class"] != 3 or not entry["fields"].get("Author"):
         return ("%s, which the brief names under `workers_decision`, is not a decision of the author: that is a "
                 "class 3 entry with the author's words under `Author`" % named)

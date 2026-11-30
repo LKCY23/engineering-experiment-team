@@ -1420,7 +1420,7 @@ def command_workers(project):
     workers = workers_here(project)
     limit, source = teamlib.worker_limit(project.root, project.pmap)
     lines = ["team check: the workers that sessions of %s started: %d" % (project.root, len(workers)),
-             "The limit of writing workers for one task: %d (%s). A task uses them only where its brief says so."
+             "The limit of writing workers that one task may use at once: %d (%s). A task uses them only where its brief says so."
              % (limit, "delegation " + source if source else "the team's own; no delegation sets another")]
     for worker in workers:
         record = worker["record"]
@@ -1452,14 +1452,26 @@ def command_workers(project):
             lines.append("      It left uncommitted files. Take it up again to commit them, or look at them yourself.")
         elif worker["there"] or worker["unmerged"]:
             branches = sorted(worker["unmerged"]) or [worker["branch"]]
-            lines.append("      To merge and close it, each as a call of its own, and never with force:")
-            lines += ["        git merge --no-edit %s" % name for name in branches if name in worker["unmerged"]]
-            if worker["there"]:
-                lines.append("        git worktree remove %s" % record["worktree"])
-            lines += ["        git branch -d %s" % name for name in branches if name]
+            merges = ["        git merge --no-edit %s" % name for name in branches if name in worker["unmerged"]]
             first = AGENT_BRANCH + record["agent"]
-            if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/heads/" + first) and first not in branches:
-                lines.append("        git branch -d %s" % first)  # the branch Claude Code made: it holds no commit of its own
+            if not teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/heads/" + first) or first in branches:
+                first = None  # else: the branch Claude Code made, which holds no commit of its own
+            if worker["locked"]:
+                # git removes no locked worktree without force, and its branch is checked out there.
+                if merges:
+                    lines.append("      To merge it, as a call of its own:")
+                    lines += merges
+                lines.append("      Claude Code holds its worktree locked: leave the worktree and its branch as they are, "
+                             "and name them to the Coordinator.")
+                continue
+            removal = ["        git worktree remove %s" % record["worktree"]] if worker["there"] else []
+            lines.append("      To merge and close it, each as a call of its own, and never with force:")
+            lines += merges + removal + ["        git branch -d %s" % name for name in branches + [first] if name]
+            if merges:
+                lines.append("      Or, where you have given this attempt up: do not merge it. Each as a call of its own, "
+                             "and name the attempt in your next report:")
+                lines += removal + ["        git branch -%s %s" % ("D" if name in worker["unmerged"] else "d", name)
+                                    for name in branches + [first] if name]
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 

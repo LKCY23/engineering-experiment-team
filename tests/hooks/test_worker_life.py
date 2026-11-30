@@ -145,7 +145,8 @@ def test_above_the_limit_with_the_log_entry_of_the_author_s_decision(project):
     """An entry of the log counts only if it is the author's decision on this task, not any entry that exists."""
     tree = working(project, workers=3, decision="D-7")
     assert refused(start(project, tree), "above the limit of 2", "the decision log holds no entry D-7")
-    log = project.read("plan/decision-log.md", tree)
+    records = project.worktree("records", "records")
+    log = project.read("plan/decision-log.md", records)
     entry = "\n### D-7 · 2026-12-02 · %s · class %d · decided\nDecision:   three at once\n%s"
     author = "Author:     \"three is fine\"\n"
     for about, kind, field, said in (
@@ -153,12 +154,27 @@ def test_above_the_limit_with_the_log_entry_of_the_author_s_decision(project):
             ("three writing workers for S1-T31", 3, author, "does not name the task S1-T3"),
             ("three writing workers for S1-T3", 2, author, "is not a decision of the author"),
             ("three writing workers for S1-T3", 3, "Delegation: G-2\n", "is not a decision of the author")):
-        project.write("plan/decision-log.md", log + entry % (about, kind, field), tree)
-        project.commit("Records: D-7", tree)
+        project.write("plan/decision-log.md", log + entry % (about, kind, field), records)
+        project.commit("Records: D-7", records)
         assert refused(start(project, tree), "above the limit of 2", "D-7, which the brief names", said)
-    project.write("plan/decision-log.md", log + entry % ("three writing workers for S1-T3", 3, author), tree)
-    project.commit("Records: D-7", tree)
-    assert allowed(start(project, tree))
+    project.write("plan/decision-log.md", log + entry % ("three writing workers for S1-T3", 3, author), records)
+    project.commit("Records: D-7", records)
+    assert allowed(start(project, tree)), "the Coordinator's commit on `records` is enough: no merge and no fetch"
+
+
+def test_above_the_limit_a_task_s_own_branch_does_not_vouch_for_its_workers(project):
+    """The log is read where the Coordinator keeps it. An entry that only the task's branch holds is nobody's record."""
+    tree = working(project, workers=3, decision="D-7")
+    entry = ("\n### D-7 · 2026-12-02 · three writing workers for S1-T3 · class 3 · decided\nDecision:   three at once\n"
+             "Author:     \"three is fine\"\n")
+    project.write("plan/decision-log.md", project.read("plan/decision-log.md", tree) + entry, tree)
+    project.commit("S1-T3: an entry of my own", tree)
+    assert refused(start(project, tree), "the decision log holds no entry D-7, on the default branch or on the branch `records`")
+    project.write("plan/decision-log.md", project.read("plan/decision-log.md") + entry)
+    project.commit("Records: D-7")
+    project.git("push", "-q", "origin", "main")
+    project.git("fetch", "-q", "origin", cwd=tree)
+    assert allowed(start(project, tree)), "merged into the default branch, it counts as well"
 
 
 def test_above_the_limit_in_a_project_that_keeps_its_own_form_of_log(project):
@@ -388,12 +404,35 @@ def test_the_list_names_each_worker_what_it_left_and_the_commands_to_close_it(pr
     done = project.tool("check.py", "--workers", cwd=tree)
     assert done.returncode == 0, done.stderr
     out = done.stdout
-    assert "started: 1" in out and "The limit of writing workers for one task: 2 (the team's own" in out
+    assert "started: 1" in out and "The limit of writing workers that one task may use at once: 2 (the team's own" in out
     assert "on %s-w1, no uncommitted file" % BRANCH in out and "1 commits on %s-w1 not merged into this checkout" % BRANCH in out
     for command in ("git merge --no-edit %s-w1" % BRANCH, "git worktree remove %s" % own, "git branch -d %s-w1" % BRANCH,
                     "git branch -d worktree-agent-a1"):
         assert command in out, command
     assert "report    kept by the team: python3 .claude/team/check.py --workers a1" in out
+    given_up = out.split("Or, where you have given this attempt up: do not merge it.")[1]
+    assert "name the attempt in your next report" in given_up and "git merge" not in given_up
+    for command in ("git worktree remove %s" % own, "git branch -D %s-w1" % BRANCH, "git branch -d worktree-agent-a1"):
+        assert command in given_up, command
+    project.git("merge", "-q", "--no-edit", BRANCH + "-w1", cwd=tree)
+    merged = project.tool("check.py", "--workers", cwd=tree).stdout
+    assert "given this attempt up" not in merged and "git branch -d %s-w1" % BRANCH in merged, "nothing is left to give up"
+
+
+def test_a_locked_worktree_is_left_as_it_is_and_named_to_the_coordinator(project):
+    """git removes no locked worktree without force, so the list prints no command that would fail."""
+    tree = working(project, workers=1)
+    own, _ = born(project, tree)
+    project.write("src/piece.py", "P = 1\n", own)
+    project.commit("S1-T3: a piece", own)
+    life(project, "SubagentStop", own, last_assistant_message="Done.")
+    project.git("worktree", "lock", str(own))
+    out = project.tool("check.py", "--workers", cwd=tree).stdout
+    assert "locked by Claude Code" in out and "git merge --no-edit %s-w1" % BRANCH in out
+    assert "leave the worktree and its branch as they are, and name them to the Coordinator" in out
+    assert "git worktree remove" not in out and "git branch -" not in out
+    project.git("worktree", "unlock", str(own))
+    assert "git worktree remove %s" % own in project.tool("check.py", "--workers", cwd=tree).stdout
     assert teamlib.MARKER_FOLDER not in out, "no command of a session may name the folder the report lies in"
 
 
