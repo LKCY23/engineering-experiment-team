@@ -5,7 +5,7 @@
     check.py --task <id>                     the eight checks of one task
     check.py --task <id> --pr-body           print the body of the task's pull request
     check.py --ci                            the team-check job of CI
-    check.py --reserved-gate                 the reserved-gate job of CI
+    check.py --reserved-gate                 the reserved gate of CI
     check.py --leave [--lessons-sent]        the leave check before a worktree is closed
     check.py --launch <task id>              find and confirm the commit a run is launched at
     check.py --records                       how the branch `records` starts again once its pull request has merged
@@ -1918,7 +1918,7 @@ def parser():
     parse.add_argument("--pr-body", action="store_true", help="with --task: print the body of the task's pull request")
     parse.add_argument("--closing", action="store_true", help="at the close of a stage: unmarked entries fail")
     parse.add_argument("--ci", action="store_true", help="the team-check job of CI")
-    parse.add_argument("--reserved-gate", action="store_true", help="the reserved-gate job of CI: list the reserved paths a pull request changes")
+    parse.add_argument("--reserved-gate", action="store_true", help="the reserved gate of CI: list the reserved paths a pull request changes")
     parse.add_argument("--leave", action="store_true", help="the leave check before a worktree is closed")
     parse.add_argument("--lessons-sent", action="store_true", help="with --leave: the proposals for lessons are sent")
     parse.add_argument("--launch", metavar="ID", help="find and confirm the commit a run is launched at")

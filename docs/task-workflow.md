@@ -363,8 +363,7 @@ One workflow, `.github/workflows/team-ci.yml`, one of the team's files. It runs 
 | Job | What it does | Required for the merge |
 |---|---|---|
 | tests | Runs the project's CI test command, `ci_tests` in the project map | Yes |
-| team-check | Runs `check.py --ci`. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind. A deployment may also create the plan and the two logs, where the default branch has none | Yes |
-| reserved-gate | Lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Its command always succeeds; the job fails only when the label or the comment could not be written | No |
+| team-check | First the reserved gate, on a pull request: it lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Then it runs `check.py --ci`, whatever the gate did. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind. A deployment may also create the plan and the two logs, where the default branch has none | Yes |
 
 GitHub's machines have no licences and none of the raw data that git does not hold. So `ci_tests` runs only the tests that need neither. The Reviewer's local check still runs every test and remains the main check; CI is the automatic gate behind it.
 
