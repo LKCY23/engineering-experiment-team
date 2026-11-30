@@ -124,6 +124,18 @@ def test_above_the_limit_with_the_log_entry_of_the_author_s_decision(project):
     assert allowed(start(project, tree))
 
 
+def test_above_the_limit_in_a_project_that_keeps_its_own_form_of_log(project):
+    """There the entry is found by its number and held to naming the task; its class is not read."""
+    tree = working(project, workers=3, decision="D-7")
+    pmap = json.loads(project.read("team/project.json", tree))
+    project.write("team/project.json", json.dumps(dict(pmap, decision_log_form="tags"), indent=2) + "\n", tree)
+    log = project.read("plan/decision-log.md", tree)
+    for about, said in (("the tolerance", "does not name the task S1-T3"), ("three workers for S1-T3", None)):
+        project.write("plan/decision-log.md", log + "\nD-6 · author · S1-T3 gets a new brief\nD-7 · author · %s\nD-8 · claude · S1-T3 goes on\n" % about, tree)
+        project.commit("Records: D-7", tree)
+        assert refused(start(project, tree), "above the limit of 2", said) if said else allowed(start(project, tree))
+
+
 def test_the_limit_is_the_delegation_in_force_on_the_default_branch(project):
     entry = ("\n## G-4 · Parallel writing workers\nKind of decision: how many writing workers one task may use\n"
              "Who decides:      Coordinator\nBounds:           the brief names the pieces\nLimit:            0\n"

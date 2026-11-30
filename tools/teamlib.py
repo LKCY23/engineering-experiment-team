@@ -1060,13 +1060,18 @@ def not_the_author_s_decision(root, pmap, task_id, named):
     if not re.fullmatch(r"D-\d+", named):
         return "the brief names the log entry of that decision under `workers_decision`"
     log = show(root, "HEAD", pmap.path("decision_log")) or ""
-    entry = next((entry for entry in log_entries(log) if entry["id"] == named), None)
-    if entry is None:
+    if pmap.data.get("decision_log_form", "default") == "default":
+        entry = next((entry for entry in log_entries(log) if entry["id"] == named), None)
+        text = entry and entry["about"] + "\n" + entry["text"]
+        if entry and (entry["class"] != 3 or not entry["fields"].get("Author")):
+            return ("%s, which the brief names under `workers_decision`, is not a decision of the author: that is a "
+                    "class 3 entry with the author's words under `Author`" % named)
+    else:  # a log in the project's own form: the entry is found by its number, and its class is not read
+        found = re.search(r"^(?:#+ )?%s\b.*?(?=^(?:#+ )?D-\d+\b|\Z)" % re.escape(named), log, re.M | re.S)
+        text = found and found.group()
+    if not text:
         return "the decision log holds no entry %s, which the brief names under `workers_decision`" % named
-    if entry["class"] != 3 or not entry["fields"].get("Author"):
-        return ("%s, which the brief names under `workers_decision`, is not a decision of the author: that is a "
-                "class 3 entry with the author's words under `Author`" % named)
-    if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(task_id), entry["about"] + "\n" + entry["text"]):
+    if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(task_id), text):
         return "%s, which the brief names under `workers_decision`, does not name the task %s" % (named, task_id)
     return None
 
