@@ -188,7 +188,10 @@ def test_the_author_s_own_commands_come_from_the_copy_then(place):
     link.symlink_to(place.team.root / "author" / "skills" / "team-deploy")
     (place.home / ".claude" / "skills" / "team-dashboard").mkdir()
     place.said("show")
-    assert link.resolve() == (place.copy / "author" / "skills" / "team-deploy").resolve()
+    assert link.resolve() == (place.team.root / "author" / "skills" / "team-deploy").resolve(), "a copy in a try is not the author's"
+    place.said("show", TEAM_INSTALLED="")
+    usual = place.home / ".local" / "share" / "engineering-experiment-team"
+    assert link.resolve() == (usual / "author" / "skills" / "team-deploy").resolve()
     assert not (place.home / ".claude" / "skills" / "team-dashboard").is_symlink(), "a folder of the author's own is left alone"
 
 

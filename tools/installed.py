@@ -111,6 +111,8 @@ def page(here, repository, tag):
 def links(here):
     """Point the author's two personal commands to this copy, where they are missing or links into a team repository."""
     done = []
+    if os.environ.get("TEAM_INSTALLED"):
+        return done  # a copy at another place than the usual one, as in a try, is not the author's
     for name in ("team-dashboard", "team-deploy"):
         link = Path("~/.claude/skills").expanduser() / name
         target = here / "author" / "skills" / name
