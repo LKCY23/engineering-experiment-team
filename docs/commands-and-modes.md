@@ -227,6 +227,7 @@ Evidence:   ...
 | `/team-approve [PR 14 ... \| G-4 ... \| all \| your words]` | Any session of the project | Below | Shows the answer |
 | `/team-worker-parallel [N]` | Any session of the project | Records the number | The Coordinator writes the entry |
 | `/team-dashboard [local \| lan \| public \| stop]` | Any session, in or outside a project | Connects this project, starts or stops the page, gives the addresses | Shows them |
+| `/team-update [show \| migrate \| release]` | Any session of the project | Section 9.4 | Shows the answer |
 | `/team-deploy [release \| what to change in the map \| merge \| settings]` | Any session, in or outside a project | Below | Prepares the map where one is needed |
 
 ### 9.1 `/team-approve`
@@ -248,7 +249,7 @@ A draft or a closed pull request is refused. Where the review is missing, the an
 
 ### 9.2 `/team-dashboard`
 
-The hook finds the team repository through the author's own command link, connects the project in which the command was typed, and starts the page as today: one process in the background, found again by a later call. No exception of the sandbox is made, which D-58 refused. Outside a project the session does it, as today.
+The hook takes the team's installed copy (Section 9.4), connects the project in which the command was typed, and starts the page as today: one process in the background, found again by a later call. No exception of the sandbox is made, which D-58 refused. Outside a project the session does it, as today.
 
 ### 9.3 `/team-deploy` inside the project
 
@@ -262,6 +263,18 @@ The command brings a hook of its own with it, in its header: Claude Code registe
 | GitHub settings | `/team-deploy settings` shows the differences and sets exactly them |
 
 The hook reads the author's last typed line from the session's transcript, which no sandboxed shell writes, before it merges or sets anything.
+
+### 9.4 `/team-update`
+
+The project updates itself, as a package does. The hook brings the newest published release into an installed copy on this computer, checks that its tag lies on the default branch of the team repository and that nobody changed the copy, and starts the new release's own `selfupdate.py`: worktree, update, checks, pull request, merge of exactly that commit once GitHub's checks are green, main folder. The typed command is the author's yes. `show` only tells what is new; `migrate` takes a release that changes a record format.
+
+| Told, without being asked | When |
+|---|---|
+| A newer release exists | In one line at the start of a session of the author's or of the Coordinator's. GitHub is asked at most every twelve hours, beside the session |
+| This session began under an older release | At each turn of a role's session, until it is started fresh |
+| A command of the team stands inside a message, so it did not run | At that turn |
+
+The folder in which the team is developed is used by nothing of this. The status page with its built page, and the author's personal commands, come from the installed copy.
 
 ## 10. An evening, a night, a morning
 

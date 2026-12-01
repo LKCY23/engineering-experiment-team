@@ -960,7 +960,10 @@ def _marker_path(folder, session_id):
 def write_marker(folder, session_id, role, task):
     path = _marker_path(folder, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = {"session": session_id, "role": role, "task": task, "folder": str(folder), "set": int(time.time())}
+    known = read_marker(folder, session_id) or {}
+    # The release that the session began with: what it has read stays what it is, whatever the project holds later.
+    data = {"session": session_id, "role": role, "task": task, "folder": str(folder), "set": int(time.time()),
+            "team": known.get("team") if known else team_version(folder)}
     path.write_text(json.dumps(data), encoding="utf-8")
     return data
 

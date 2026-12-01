@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Mode hook of the Engineering Experiment Team: tells a role's session, at each turn, what mode the project is in.
+"""Mode hook of the Engineering Experiment Team: tells a session what it should know at the start of a turn.
 
-It prints nothing while the author is here, except once after the author has come back, and what the author typed
-elsewhere that the Coordinator still has to enter. It refuses nothing, and whatever goes wrong, it prints nothing.
+A role's session: the mode while the author is away, and once that the author is back; that it began under an older
+release than the project holds now. The Coordinator: what the author typed elsewhere and is still to be entered. A session
+in which a command of the team stands inside a message, where Claude Code runs none: that it did not run. At the start of
+the Coordinator's session, or of one without a role: that a newer release exists. It refuses nothing, and whatever goes
+wrong, it prints nothing.
 """
 from __future__ import annotations
 
@@ -25,6 +28,8 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         break
 
 import json  # noqa: E402
+import re  # noqa: E402
+import subprocess  # noqa: E402
 
 import authorlib  # noqa: E402
 import teamlib  # noqa: E402
@@ -47,33 +52,109 @@ def to_enter(root, pmap):
     return found
 
 
+HEAD = "[Engineering Experiment Team] "
+INSIDE = re.compile(r"(?<![\w/`~.-])/(team-(?:mode|approve|update|worker-parallel|dashboard|deploy|coordinate))\b")
+
+
+def number(text):
+    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", str(text or ""))
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def look_again(root, repository):
+    """Ask GitHub for the newest release, beside the session, for the next time."""
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository or ""):
+        return
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "--look", str(root), repository], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def look(root, repository):
+    done = subprocess.run(["gh", "api", "repos/%s/releases/latest" % repository, "--jq", ".tag_name"], capture_output=True,
+                          text=True, timeout=60)
+    if done.returncode == 0 and number(done.stdout.strip()):
+        authorlib.keep_newest(root, done.stdout.strip())
+
+
+def newer_release(root, pmap):
+    """One line on a newer release than the one that the main folder holds, or None."""
+    tag, again = authorlib.newest(root)
+    if again:
+        look_again(root, pmap.data.get("team_repository"))
+    has = teamlib.team_version(teamlib.main_folder(root))
+    if number(tag) and number(has) and number(tag) > number(has):
+        return "%s of the team is available, and this project has %s. The author updates it by typing /team-update, in any " \
+               "session of this project." % (tag.lstrip("v"), has)
+    return None
+
+
+def begun_under_another(root, hook_input):
+    """One line for a role's session that began under another release than the project holds now, or None."""
+    marker = teamlib.read_marker(root, hook_input.get("session_id", "")) or {}
+    has = teamlib.team_version(teamlib.main_folder(root))
+    if has == "none" or marker.get("team") == has:
+        return None
+    return "This session began under %s of the team, and the project holds %s now. Its guards are the new ones, and the texts it " \
+           "has read are the old ones. Finish the step you are at; then tell the author that this session is to be started " \
+           "fresh (/clear, and the role again)." % (marker.get("team") or "an older release", has)
+
+
+def command_inside(prompt):
+    """One line on a command of the team that stands inside a message of the author's, where it does not run, or None."""
+    text = (prompt or "").lstrip()
+    if text.startswith(("/", "<", "Another Claude session", "[")):
+        return None  # a command that runs, a message of another session, or a notice
+    match = INSIDE.search(text)
+    if not match:
+        return None
+    return "The message holds /%s, and not at its start: Claude Code ran nothing. If the author meant it as a command, tell " \
+           "them to type it alone, as a message of its own, and do not act as if it had run." % match.group(1)
+
+
 def main():
     hook_input = teamlib.read_hook_input()
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
-    if root is None:
+    if root is None or hook_input.get("agent_id"):
         return
+    event = hook_input.get("hook_event_name") or "UserPromptSubmit"
     role, _ = teamlib.role_of(root, hook_input)
-    if not role:
-        return
-    mode, session = authorlib.mode(root), hook_input.get("session_id", "")
-    lines = []
-    if mode.away:
-        lines.append("[Engineering Experiment Team] The mode: %s. Ask the author nothing; what is theirs goes on their list, "
-                     "through the Coordinator." % mode.line())
-    elif authorlib.was_told_away(root, session):
-        lines.append("[Engineering Experiment Team] The author is here again. Questions go to them as before, through the "
-                     "Coordinator.")
-    authorlib.tell(root, session, mode.away)
-    if role == "coordinator":
-        lines += ["[Engineering Experiment Team] To enter: " + line for line in to_enter(root, teamlib.ProjectMap.load(root))]
+    pmap = teamlib.ProjectMap.load(root)
+    lines, shown = [], None
+    if event == "SessionStart":
+        shown = newer_release(root, pmap) if role in (None, "coordinator") else None
+        if shown:
+            lines.append(shown + " Say this to the author in one line, once.")
+    else:
+        lines += [line for line in [command_inside(hook_input.get("prompt"))] if line]
+        if role:
+            lines += role_lines(root, hook_input, role, pmap)
     if lines:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(lines)}},
-                         ensure_ascii=False))
+        answer = {"hookSpecificOutput": {"hookEventName": event, "additionalContext": "\n".join(HEAD + line for line in lines)}}
+        if shown:
+            answer["systemMessage"] = shown
+        print(json.dumps(answer, ensure_ascii=False))
+
+
+def role_lines(root, hook_input, role, pmap):
+    mode, session, lines = authorlib.mode(root), hook_input.get("session_id", ""), []
+    if mode.away:
+        lines.append("The mode: %s. Ask the author nothing; what is theirs goes on their list, through the Coordinator."
+                     % mode.line())
+    elif authorlib.was_told_away(root, session):
+        lines.append("The author is here again. Questions go to them as before, through the Coordinator.")
+    authorlib.tell(root, session, mode.away)
+    lines += [line for line in [begun_under_another(root, hook_input)] if line]
+    if role == "coordinator":
+        lines += ["To enter: " + line for line in to_enter(root, pmap)]
+    return lines
 
 
 if __name__ == "__main__":
     try:
-        main()
+        if sys.argv[1:2] == ["--look"]:
+            look(*sys.argv[2:4])
+        else:
+            main()
     except Exception as error:  # noqa: BLE001 - this hook informs; it must never stand in the way
         sys.stderr.write("[team mode line] nothing was printed: %s: %s\n" % (type(error).__name__, error))
     sys.exit(0)

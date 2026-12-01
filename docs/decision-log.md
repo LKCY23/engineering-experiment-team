@@ -1339,3 +1339,22 @@ Not taken:  a hook in the author's own settings, which works as well and changes
 Evidence:   tests/author/test_team_deploy_act.py; a try of the two mechanisms in a throwaway project, 1 Dec 2026, Claude Code
             2.1.330, from the command line. Not tried: the desktop app
 ```
+
+```
+D-63 · 2026-12-01 · a project updates itself, from an installed copy of a published release · class 3 · decided by the author: "Everything (Recommended)", "One line tells me (Recommended)", "Yes, all of them (Recommended)", "Yes, build it (Recommended)"
+Trigger:    three tries to update a project failed: the personal command was still the old one, and then it stood inside
+            a message and did not run. The author: "I still want to implement a self-update mechanism—I don't want to have
+            to go to the development directory every time; that really doesn't fit the design philosophy of software
+            development"
+Decision:   by the author. `/team-update`, typed in the project, does the whole way; the typed command is the yes to the
+            merge of that release. One line at the start of a session tells of a newer release. The status page, a first
+            installation and the personal commands come from the installed copy as well
+            By the maintainer, within it: the copy is a clone at the tag of a published release, in
+            ~/.local/share/engineering-experiment-team; a tag outside the default branch, a copy that somebody changed and
+            a copy of another repository are not used; the new release's own script does the update; the built page is a
+            file of the release
+Kept:       P2 (28 Nov 2026), that nothing updates by itself: the author was offered an update without asking, and did not
+            take it. The copy into the project, and no plugin (decision 6)
+Not taken:  an update from the folder of development; a hook in the author's own settings
+Evidence:   tests/deploy/test_selfupdate.py; a clone of the repository took 3 seconds and 4.6 MB, 1 Dec 2026
+```

@@ -78,6 +78,20 @@ def behind(folder):
     return found
 
 
+def take_away(folder, place, branch):
+    """Remove the worktree of an update and its local branch, once nothing in it can be lost."""
+    if not place.is_dir():
+        return "%s is gone already" % place
+    if git(place, "status", "--porcelain")[1]:
+        return "%s holds changes that are not committed, and is left" % place
+    code, _, error = git(folder, "worktree", "remove", str(place))
+    if code:
+        return "%s could not be taken away: %s" % (place, error)
+    if branch:
+        git(folder, "branch", "--quiet", "-D", branch)
+    return "%s is taken away" % place
+
+
 def connect(folder):
     """Turn the status tool on for the project, so that its sessions are recorded from their next start."""
     sys.path.insert(0, str(TEAM))
@@ -95,6 +109,8 @@ def main(argv=None):
     parse.add_argument("--remote", default="origin")
     parse.add_argument("--wait", type=float, default=0, help="how many seconds to wait for the merge")
     parse.add_argument("--every", type=float, default=30, help="seconds between two looks")
+    parse.add_argument("--take-away", help="a worktree to remove after the merge, where it holds nothing uncommitted")
+    parse.add_argument("--branch", help="the local branch of that worktree")
     parse.add_argument("--no-dashboard", action="store_true", help="do not connect the status page")
     args = parse.parse_args(argv)
     folder = main_folder(args.project)
@@ -111,6 +127,8 @@ def main(argv=None):
     print("Pull request %d is merged." % args.number)
     moved, said = bring_up_to_date(folder, args.remote, pull["baseRefName"])
     print(said)
+    if args.take_away:
+        print(take_away(folder, Path(args.take_away), args.branch))
     if not moved:
         return IN_THE_WAY
     for path in behind(folder):

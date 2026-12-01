@@ -36,6 +36,7 @@ import subprocess  # noqa: E402
 import time  # noqa: E402
 
 import authorlib  # noqa: E402
+import installed  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -340,19 +341,52 @@ def team_worker_parallel(typed):
 
 
 # ---------------------------------------------------------------------------
-# /team-dashboard: the page is one program in the team repository; a hook may start it, a session's shell may not
+# /team-dashboard and /team-update: both use the installed copy; a hook may, a session's shell may not
 
 REACHES = ("local", "lan", "public")
 
 
-def team_repository():
-    """The team repository, found through the author's own command, which is a link into it."""
-    here = os.path.realpath(os.path.expanduser("~/.claude/skills/team-dashboard"))
-    top = os.path.dirname(os.path.dirname(os.path.dirname(here)))
-    if not os.path.isfile(os.path.join(top, "status", "server", "background.py")):
-        raise Refusal("the author's command /team-dashboard is no link into the team repository, so the page is not found. "
-                      "docs/status.md, Section 6, says how the command is installed. Nothing was changed")
-    return top
+def copy_of(typed, tag=None):
+    """The installed copy of the team at a release, by default the newest, with its page; and what to tell the author."""
+    repository = typed.pmap.data.get("team_repository", "")
+    try:
+        tag = tag or installed.newest(repository)
+        here = installed.bring(repository, tag)
+        said = []
+        why = installed.page(here, repository, tag)
+        if why:
+            said.append(why[0].upper() + why[1:])
+        for name in installed.links(here):
+            said.append("Your command /%s now comes from the installed copy, %s." % (name, here))
+    except installed.Missing as why:
+        raise Refusal("the team's release could not be fetched: %s. Nothing was changed in the project" % why)
+    return here, tag, said
+
+
+# ---------------------------------------------------------------------------
+# /team-update
+
+
+def team_update(typed):
+    words = typed.words.split()
+    wanted = [word if word.startswith("v") else "v" + word for word in words if re.fullmatch(r"v?\d+\.\d+\.\d+", word)]
+    others = [word for word in words if not re.fullmatch(r"v?\d+\.\d+\.\d+", word)]
+    if len(wanted) > 1 or any(word not in ("show", "migrate") for word in others):
+        raise Refusal("`/team-update` takes nothing, `show`, `migrate`, or a release such as v1.2.3. Nothing was changed")
+    here, tag, said = copy_of(typed, wanted[0] if wanted else None)
+    authorlib.keep_newest(typed.root, tag) if not wanted else None
+    args = [sys.executable, os.path.join(str(here), "tools", "selfupdate.py"), "--project", str(teamlib.main_folder(typed.root)),
+            "--to", tag] + ["--" + word for word in others]
+    try:
+        done = subprocess.run(args, cwd=str(here), capture_output=True, text=True, timeout=540)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Refusal("the update could not be run (%s)" % error)
+    lines = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
+    if done.returncode == 3:
+        return ["The update needs the author; nothing has reached the project."] + lines + said, False
+    if done.returncode != 0:
+        raise Refusal("the update was not done, and nothing has reached the project: " + "\n".join(lines))
+    return lines + said, False
 
 
 def page(top, *args):
@@ -372,6 +406,8 @@ def build_page(top):
     for folder, _, names in os.walk(os.path.join(ui, "src")):
         sources += [os.path.join(folder, name) for name in names]
     newest_source = max([os.path.getmtime(name) for name in sources if os.path.isfile(name)] or [0])
+    if os.path.isfile(os.path.join(ui, "dist", ".release")) and os.path.isfile(built):
+        return []  # the page that came with the release
     if os.path.isfile(built) and os.path.getmtime(built) >= newest_source:
         return []
     program = shutil.which("pnpm")
@@ -393,7 +429,11 @@ def build_page(top):
 
 
 def team_dashboard(typed):
-    top = team_repository()
+    top = str(installed.place())
+    said = []
+    if not os.path.isfile(os.path.join(top, "status", "server", "background.py")):
+        here, _, said = copy_of(typed)
+        top = str(here)
     project = str(teamlib.main_folder(typed.root))
     words = typed.words
     given = re.sub(r"""["']""", "", words)
@@ -413,7 +453,7 @@ def team_dashboard(typed):
     code, lines = page(top, "add", project)
     if code != 0:
         raise Refusal("the project was not connected: " + " ".join(lines))
-    lines = built + lines
+    lines = said + built + lines
     code, more = page(top, "start", *(["--reach", order] if order else []))
     lines += more
     if code != 0:
@@ -424,7 +464,7 @@ def team_dashboard(typed):
 
 
 COMMANDS = {"team-mode": team_mode, "team-approve": team_approve, "team-worker-parallel": team_worker_parallel,
-            "team-dashboard": team_dashboard}
+            "team-dashboard": team_dashboard, "team-update": team_update}
 
 
 def decide(hook_input):

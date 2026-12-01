@@ -17,7 +17,8 @@ The source, in this repository:
 ```
 agents/        coordinator.md  developer.md  experimenter.md  reviewer.md
                mathematician.md  librarian.md  analyst.md
-skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team-worker-parallel/
+skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team-update/
+               team-worker-parallel/
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
@@ -25,7 +26,7 @@ hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.p
                mode_line.py
                settings-fragment.json
 ci/            team-ci.yml, team-ci-default.yml
-tools/         deploy.py  check.py  role.py  teamlib.py  authorlib.py
+tools/         deploy.py  selfupdate.py  check.py  role.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
                models.json
@@ -43,7 +44,7 @@ VERSION        CHANGELOG.md
 | `hooks/*.py` | `.claude/hooks/team/*.py` | The team's |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | The team's |
 | `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | The team's |
-| `tools/check.py`, `tools/role.py`, `tools/teamlib.py`, `tools/authorlib.py`, `VERSION` | `.claude/team/` | The team's |
+| `tools/check.py`, `tools/role.py`, `tools/teamlib.py`, `tools/authorlib.py`, `tools/installed.py`, `VERSION` | `.claude/team/` | The team's |
 | `hooks/settings-fragment.json` | Entries inside `.claude/settings.json` | Shared |
 | `templates/CLAUDE.block.md` | One marked block inside `CLAUDE.md` | Shared |
 | `templates/CODEOWNERS.block` | One marked block inside `.github/CODEOWNERS`, in machine-account mode only | Shared |
@@ -62,7 +63,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | Shared | The file is the project's, with a small part that is the team's. The script owns only its own entries or its marked block, and never touches the rest |
 | The project's | The content is entirely the project's. The script creates the file once, only if it does not exist, and never changes or removes it afterwards |
 
-`deploy.py` itself is not copied. It is run from this repository.
+`deploy.py` and `selfupdate.py` are not copied. They are run from this repository, or from the installed copy of a release (Section 8).
 
 ## 4. The project map
 
@@ -204,6 +205,7 @@ The fragment, in outline:
     ],
     "SessionStart": [
       {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/lessons.py; python3 \"$H\""}]},
+      {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/mode_line.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/mode_line.py; python3 \"$H\""}]},
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\""}]}
     ],
     "SubagentStart": [
@@ -216,7 +218,7 @@ The fragment, in outline:
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\"", "async": true}]}
     ],
     "UserPromptExpansion": [
-      {"matcher": "team-mode|team-approve|team-worker-parallel|team-dashboard", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/author_command.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/author_command.py; python3 \"$H\"", "timeout": 600}]}
+      {"matcher": "team-mode|team-approve|team-worker-parallel|team-dashboard|team-update", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/author_command.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/author_command.py; python3 \"$H\"", "timeout": 600}]}
     ],
     "UserPromptSubmit": [
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/mode_line.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/mode_line.py; python3 \"$H\""}]},
@@ -312,7 +314,9 @@ What it never does:
 |---|---|
 | Version number | Three parts, in `VERSION`. The third part rises for wording. The second rises for a new ability that leaves the records as they are. The first rises when a record format or a rule changes; such a release carries a migration note, `migrations/<from>-to-<to>.md` (maintenance design, Section 6) |
 | What a deployment names | The release tag, its version and its commit, in the lock |
-| When a project updates | Only when the author says so. Nothing updates by itself: `update` is run on the author's explicit instruction. The Coordinator may point out, at the close of a stage, that a newer version exists |
+| When a project updates | Only when the author says so. Nothing updates by itself: the author types `/team-update` in any session of the project. A new session says in one line that a newer release exists, as far as GitHub was asked in the last twelve hours; the question is asked beside the session, which waits for nothing |
+| What `/team-update` does | The project's hook fetches the newest published release from GitHub into an installed copy on this computer, `~/.local/share/engineering-experiment-team`, as a package manager does, and uses it only where its tag lies on the default branch and nobody changed the copy. The new release's own `selfupdate.py` then does the rest: a worktree on a branch of its own beside the project's folder, `deploy.py update`, the checks, the pull request, the merge of exactly that commit once GitHub's checks are green, and in the background the main folder. The typed command is the author's yes. It stops before the pull request where a check fails, where the map needs the author, and where the release changes a record format (`/team-update migrate`). `/team-update show` only tells what is new (D-63) |
+| What needs the folder the team is developed in | Nothing that a project or its author uses. The status page, with its built page, and `/team-deploy` come from the installed copy; the author's two personal commands are links into it |
 | Who approves | The author. The team's own rules are a hard limit of the decision rights, so an installation or an update happens only on the author's word. Where the default branch is protected, it arrives by a pull request that the author merges |
 | After every update, and when a project turns the sandbox on | A session keeps the settings it finds when it starts: those of the main folder where the app makes its worktree, and those of its worktree where that exists already. So, after the merge and before any session starts, the author brings the main folder up to date with the default branch (`git pull --ff-only` there), and each worktree that exists, the Coordinator's among them, merges the default branch. The app is then restarted, or fresh sessions are started. Otherwise a session runs with the older rules, perhaps with the sandbox off. While the main folder and a worktree hold the team differently, `role.py set` is refused there |
 | Every open task branch, after every update | GitHub runs a push with the workflow files that the pushed branch holds. A task's branch that was cut before the update still holds the older ones, and a push there runs them, whatever the default branch holds by then. So each open task branch takes in the new default branch before its next push (`git fetch origin`, then `git merge origin/<default branch>`); for a branch that has a worktree, the merge of the row above is this step. Until then an older workflow can still report under the name of a required check |
