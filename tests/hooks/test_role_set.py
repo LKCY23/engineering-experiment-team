@@ -73,7 +73,7 @@ def test_a_role_is_recorded_for_the_session_that_sets_it(listed):
 
 
 def test_no_role_is_set_in_the_main_folder(listed):
-    """docs/protection.md, Section 7: a session in the main folder would have every worktree inside its boundary."""
+    """docs/protection.md, Section 5: every role works in a worktree of its own, and the main folder is no role's own."""
     done = set_role(listed, "coordinator", "records", cwd=listed.root)
     assert done.returncode == 2 and "this is the project's main folder" in done.stderr
     assert teamlib.read_marker(listed.root, "session-1") is None

@@ -1,7 +1,7 @@
 """Rule 4 against the shell itself (docs/protection.md, Section 5, "How a command is read").
 
 Random shell lines are run for real, with a stand-in for `git` that writes down where it ran, and the guard is asked about
-each. The property: no `git` command that ran at home is refused. Lists of shell forms are never
+each. The property: a `git` command that ran at home is not refused. Lists of shell forms are never
 complete; on 2 Dec 2026 the reading before this one refused 290 of 4,000 such lines wrongly.
 
 To run more: RANDOM_LINES=4000 RANDOM_SEED=11 uv run pytest tests/hooks/test_random_lines.py
@@ -9,7 +9,6 @@ To run more: RANDOM_LINES=4000 RANDOM_SEED=11 uv run pytest tests/hooks/test_ran
 import importlib.util
 import os
 import random
-import re
 import shutil
 import subprocess
 import sys
@@ -38,7 +37,7 @@ def world(tmp_path, monkeypatch):
     (base / "bin").mkdir()
     git = base / "bin/git"
     git.write_text('#!/bin/bash\nf="$PWD"\nif [ "$1" = "-C" ]; then f="$(cd "$2" 2>/dev/null && pwd -P)" || exit 1; shift 2; fi\n'
-                   'echo "$f|$1" >> "%s"\n' % (base / "log"))
+                   'echo "$f|$*" >> "%s"\n' % (base / "log"))
     git.chmod(0o755)
     where = importlib.util.spec_from_file_location("command_guard", spec.ROOT / "hooks/command_guard.py")
     guard = importlib.util.module_from_spec(where)
@@ -63,6 +62,16 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(teamlib, "map_for", lambda root, hook_input: Map())
     monkeypatch.setattr(teamlib, "check_kind", lambda root, hook_input: None)
     monkeypatch.setattr(teamlib, "role_of", lambda root, hook_input: ("developer", "S1-T1"))
+    judge, guard.refused = guard.check_another_s_part, []
+
+    def judged(call, words):
+        try:
+            judge(call, words)
+        except teamlib.Refusal:
+            guard.refused.append(words)
+            raise
+
+    guard.check_another_s_part = judged
     guard.another = another
     guard.base, guard.main, guard.trees = base, main, trees
     return guard
@@ -89,7 +98,7 @@ def a_line(pick, number, dev, exp, oth, gone):
 
     def change():
         return pick("git commit -qm 'a; (b)'", "git add -A", "git reset --hard", "git -C {dev} commit -m x", "V={dev}; git -C \"$V\" commit",
-                    "git stash", "git checkout -- f.py", "git merge x", "git -C src commit -m x")
+                    "git stash", "git checkout -- f.py", "git merge x", "git -C src commit -m x") + " --mark=%d" % number(1, 10**9)
 
     def joined(depth):
         parts = []
@@ -122,16 +131,17 @@ def test_no_line_that_changes_nothing_of_another_role_is_refused(world, seed):
             continue  # no line of this shell
         judged += 1
         acts = [act.split("|") for act in log.read_text().splitlines()] if log.exists() else []
-        changed = [act for act in acts if act[1] in world.CHANGES + ("stash",)]
-        elsewhere = [act for act in changed if world.another(act[0] or str(dev), dev, {})]
+        changed = [act for act in acts if act[1].split()[0] in world.CHANGES + ("stash",)]
+        elsewhere = [act for act in changed if world.another(act[0], dev, {})]
+        world.refused.clear()
         try:
             world.decide({"cwd": str(dev), "session_id": "s", "tool_name": "Bash", "tool_input": {"command": line}})
         except teamlib.Refusal as refusal:
             # A command that a condition skipped ran nowhere, and is refused for what it would have changed.
-            command = re.search(r"`git ([\w-]+)`", str(refusal)).group(1)
-            if elsewhere:
-                rightly += 1
-            elif any(act[1] == command for act in changed):
+            mark = next((word for word in world.refused[-1] if word.startswith("--mark=")), "none")
+            at_home = [act for act in changed if act not in elsewhere]
+            rightly += bool(elsewhere)
+            if any(mark in act[1].split() for act in at_home):
                 wrongly.append("%s: %s\n%s\n%s" % (shell, refusal, line, acts))
     assert judged > LINES * 0.9
     assert not wrongly, "\n\n".join(sorted(wrongly, key=len)[:3])

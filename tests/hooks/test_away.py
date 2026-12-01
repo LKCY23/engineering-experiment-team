@@ -321,6 +321,33 @@ def test_the_return_lists_what_was_decided_in_the_author_s_place(team):
     assert text.count("- D-325, A4 (the plan: what it leaves open, or a change of it): the working day before") == 1
 
 
+def earlier(project, seconds):
+    """Move what the author's record holds so far back in time, so that the order is not a matter of one second."""
+    path = authorlib.folder(project.root) / "commands.jsonl"
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    path.write_text("".join(json.dumps(dict(line, t=line["t"] - seconds)) + "\n" for line in lines), encoding="utf-8")
+    authorlib.set_mode(project.root, dict(authorlib.raw_mode(project.root),
+                                          since=authorlib.raw_mode(project.root).get("since", 0) - seconds))
+
+
+def test_the_return_says_nothing_of_the_record_where_nobody_typed_in_between(team):
+    typed(team, "team-approve", "PR 14")
+    earlier(team, 600)
+    said(typed(team, "team-mode", "away 8h"))
+    assert "Typed in the author's name" not in said(typed(team, "team-mode", "here"))
+
+
+def test_the_return_lists_what_the_record_holds_as_typed_while_the_author_was_away(team):
+    typed(team, "team-approve", "PR 14")
+    earlier(team, 600)
+    said(typed(team, "team-mode", "away 8h"))
+    earlier(team, 300)
+    authorlib.typed(team.root, "session-developer", "/team-approve PR 22", "The pull request is merged.")
+    text = said(typed(team, "team-mode", "here"))
+    assert "Typed in the author's name while away: 1\n" in text and "`/team-approve PR 22`" in text
+    assert "`/team-approve PR 14`" not in text
+
+
 def test_a_new_end_keeps_what_was_decided_since_the_hand_over(team):
     said(typed(team, "team-mode", "away"))
     authorlib.set_mode(team.root, dict(authorlib.raw_mode(team.root), since=int(time.time()) - 600))

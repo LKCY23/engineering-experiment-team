@@ -494,7 +494,7 @@ def main_folder_notes(project, pmap):
 
 
 def unignored_sealed(project, pmap):
-    """The sealed patterns inside the project whose folder git does not ignore (docs/protection.md, Section 5)."""
+    """The sealed patterns inside the project whose folder git does not ignore (docs/protection.md, Section 5, rule 2)."""
     found = []
     for pattern in (pmap or {}).get("sealed", []) if isinstance(pmap, dict) else []:
         pattern = str(pattern).strip().rstrip("/")

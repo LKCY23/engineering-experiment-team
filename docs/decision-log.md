@@ -1419,3 +1419,36 @@ Evidence:   tests/hooks/test_session_env.py; the same check outside the sandbox 
             about 15 calls and asking nobody, found a national output of 2024 with its date and the capacity for it, and said
             that no source states the maximum
 ```
+
+```
+D-66 · 2026-12-02 · no system sandbox, and two rules on what is not a role's own · class 3 · proposed by the maintainer, reviewed twice by Gemini at the author's wish; the author: "Build it on a branch (Recommended)", "On top of 96 (Recommended)"; the author's with the merge
+Trigger:    the author: "We introduced the sandbox mechanism mainly for resource isolation within the agent team ... To
+            prevent a role from touching parts that don't belong to it"; "the agent team runs into a lot of sandbox friction
+            while working, including git commands that should be executable and network access that should be available. My
+            protection of shell commands and network access is restrained ... we absolutely must not sacrifice the agent
+            team's usability and efficiency to chase that low-probability security boundary"
+Found:      in 3,411 shell calls of role sessions, part of them with the sandbox off: about 15 refusals of real work, each
+            harmless, and none of a role that reached into another's part. D-15's reason was not role isolation, and the
+            sandbox cannot tell roles apart. It sends every request through a proxy, so the network of D-24 could not be
+            fully open. The guards let an edit and `git reset --hard` in another role's worktree through. Failed
+            connections to GitHub were as frequent in sessions without a sandbox
+Decision:   the five rules of docs/protection.md 2.0, Section 5. No sandbox setting is written, and an update removes it. A
+            role's edit tools and its `git` change only its own worktrees. Sealed paths are closed by `Read` deny rules and,
+            in a shell, by the sealed guard, which also knows places outside the project. An entry of `never` counts where
+            it is run. Where the command guard cannot tell where a command acts, it refuses nothing
+Changes:    D-15, parts (1) and (2). D-24, P1 reversed, P3 and P4 without object. D-18, the forms of push and branch. D-19,
+            D-20, D-26, D-28 and D-31, what they say of the sandbox. D-42, the closing of the team's files in a worker's
+            worktree to shell commands. D-59, what closes the author's record. D-65, part (1), the certificate hook
+Kept:       D-15, part (3), held-out data outside the folder and outside git. D-24, P2, the open network. D-14. D-26, no role
+            in the main folder. D-32. D-38 and the rest of D-42
+Accepts:    a script can write into another role's part, anywhere on this computer, into the role markers and the author's
+            record, and can read a sealed file without naming it. `/team-mode here` lists what the record holds as typed
+            while the author was away
+Not taken:  the sandbox with more exceptions; a switch that is off by default; a wrapper around each shell call that closes
+            other roles' parts, which when missing lets a write through that a guard refuses, against D-14; no edits outside
+            the project for a role, which would have refused 117 of 333 edits in the fixture, all notes and temporary files;
+            a rule on branches, which git has already; `Edit` deny rules, which refuse harmless forms of `sed`
+Evidence:   docs/protection.md, Section 8; tests/hooks/test_own_worktrees.py; tests/hooks/test_random_lines.py, 18,000 lines
+            without a refusal of work at home; tests/deploy/test_deploy.py, cases 15 to 19. Not tried: the desktop app, real
+            workers, `/clear` with a live worker, an ordinary day of a role. They are tried before the release
+```
