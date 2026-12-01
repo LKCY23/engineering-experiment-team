@@ -154,7 +154,9 @@ def look(project, words, typed):
         lines.append("GitHub settings: " + ("; ".join(found) if found else "as the team wants them"))
     except Stop as why:
         lines.append("GitHub settings: not read (%s)" % why)
-    if project.installed is None:
+    if project.worktree(release).exists() and not any(pull["headRefName"] == project.branch(release) for pull in project.pull_requests()):
+        lines.append("So: %s is prepared in %s and not opened; `prepare` shows it again" % (release, project.worktree(release)))
+    elif project.installed is None:
         lines.append("So: a first installation of %s" % release)
     elif version(project.installed) < version(release):
         lines.append("So: an update from %s to %s" % (project.installed, release))

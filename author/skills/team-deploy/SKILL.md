@@ -29,7 +29,7 @@ echo team-deploy look
 echo team-deploy look "/Users/a/a project"
 ```
 
-Its answer stands beside the call and begins with `[team deploy]`. Where no such answer comes, the hook did not run: say so and stop. Where it says `NOT done`, show the author why and stop. Do none of the steps in another way, and do not try to get round a refusal.
+Its answer stands beside the call and begins with `[team deploy]`. Where no such answer comes, the hook is not there any more, as after a restart of the session: ask the author to type the command again, and go on from what `look` then says. Where it says `NOT done`, show the author why and stop. Do none of the steps in another way, and do not try to get round a refusal.
 
 | Step | What it does |
 |---|---|
@@ -46,7 +46,7 @@ Its answer stands beside the call and begins with `[team deploy]`. Where no such
 |---|---|
 | `merge` | The step `merge`, then tell the author that the main folder follows by itself |
 | `settings` | The step `settings` |
-| Anything else | `look`, then by its last line: an open pull request: tell the author its link and that `/team-deploy merge` merges it; a first installation: Sections 3 to 5; an update: Sections 4 and 5; up to date: only a change of the map that the author named, with Sections 4 and 5, or else say so and run `finish` where something is left |
+| Anything else | `look`, then by its last line: prepared and not opened: `prepare` once more, then Section 5, where the author has said yes to the map, or Section 4; an open pull request: tell the author its link and that `/team-deploy merge` merges it; a first installation: Sections 3 to 5; an update: Sections 4 and 5; up to date: only a change of the map that the author named, with Sections 4 and 5, or else say so and run `finish` where something is left |
 
 Where `look` names something in the way, such as a branch under `records/` or changes in the main folder, show it and ask. The steps work beside the main folder, so its changes hold up only the last step.
 

@@ -120,6 +120,7 @@ def test_prepare_updates_in_a_worktree_of_its_own_and_not_in_the_project(place):
     assert json.loads((place.prepared / "team" / "deploy-lock.json").read_text())["team_version"] == "0.2.0"
     assert git(place.prepared, "symbolic-ref", "--short", "HEAD") == "team/deploy-0.2.0"
     assert before == (git(place.project.root, "status", "--porcelain"), git(place.project.root, "symbolic-ref", "--short", "HEAD"))
+    assert "So: v0.2.0 is prepared in" in place.step("look"), "a session that was restarted goes on from here"
     assert "prepare: done" in place.step("prepare"), "a second time goes on with what is there"
 
 
