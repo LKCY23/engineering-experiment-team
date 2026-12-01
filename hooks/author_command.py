@@ -119,12 +119,12 @@ def roles_now(typed):
 # /team-mode
 
 
-def stay_awake():
+def stay_awake(seconds=None):
     """Keep a Mac from sleeping while the author is away; the process that does, or None."""
     program = shutil.which("caffeinate")
     if not program:
         return None
-    return subprocess.Popen([program, "-i"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    return subprocess.Popen([program, "-i"] + (["-t", str(int(seconds))] if seconds else []), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True).pid
 
 
@@ -183,8 +183,10 @@ def team_mode(typed):
         raise Refusal("these words need the Coordinator to read them: type them in its session. Here a plain end works: "
                       "`8h`, `until 08:00`, `stage 3`, or nothing. Nothing was changed")
     may_sleep(old.get("awake"))
-    data = {"mode": "away", "since": int(time.time()), "typed": typed.line, "words": rest, "session": typed.session,
-            "awake": stay_awake()}
+    # Typed again while away, the command changes the end. What was decided since the hand-over stays to be confirmed.
+    since = old.get("since") if mode.away else None
+    data = {"mode": "away", "since": since or int(time.time()), "typed": typed.line, "words": rest, "session": typed.session,
+            "awake": stay_awake(plain["end"] - time.time() if plain and plain.get("end") else None)}
     if plain is None:
         data["unread"] = True
     else:

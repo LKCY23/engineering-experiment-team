@@ -318,6 +318,16 @@ def test_the_return_lists_what_was_decided_in_the_author_s_place(team):
     assert "- D-325, A4 (a gap in the plan): the Reviewer: \"the plan leaves the day open\"" in text
 
 
+def test_a_new_end_keeps_what_was_decided_since_the_hand_over(team):
+    said(typed(team, "team-mode", "away"))
+    authorlib.set_mode(team.root, dict(authorlib.raw_mode(team.root), since=int(time.time()) - 600))
+    bash(team, KEY % ("A4", "yes"), "session-reviewer")
+    since = authorlib.raw_mode(team.root)["since"]
+    said(typed(team, "team-mode", "away 8h"))
+    assert authorlib.raw_mode(team.root)["since"] == since
+    assert "D-325" in said(typed(team, "team-mode", "here"))
+
+
 # --- a reserved path while the author is away ---
 
 MERGE = "gh pr merge 14 --auto --squash --match-head-commit " + HEAD
