@@ -119,12 +119,12 @@ def roles_now(typed):
 # /team-mode
 
 
-def stay_awake():
+def stay_awake(seconds=None):
     """Keep a Mac from sleeping while the author is away; the process that does, or None."""
     program = shutil.which("caffeinate")
     if not program:
         return None
-    return subprocess.Popen([program, "-i"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    return subprocess.Popen([program, "-i"] + (["-t", str(int(seconds))] if seconds else []), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True).pid
 
 
@@ -183,8 +183,10 @@ def team_mode(typed):
         raise Refusal("these words need the Coordinator to read them: type them in its session. Here a plain end works: "
                       "`8h`, `until 08:00`, `stage 3`, or nothing. Nothing was changed")
     may_sleep(old.get("awake"))
-    data = {"mode": "away", "since": int(time.time()), "typed": typed.line, "words": rest, "session": typed.session,
-            "awake": stay_awake()}
+    # Typed again while away, the command changes the end. What was decided since the hand-over stays to be confirmed.
+    since = old.get("since") if mode.away else None
+    data = {"mode": "away", "since": since or int(time.time()), "typed": typed.line, "words": rest, "session": typed.session,
+            "awake": stay_awake(plain["end"] - time.time() if plain and plain.get("end") else None)}
     if plain is None:
         data["unread"] = True
     else:
@@ -337,7 +339,92 @@ def team_worker_parallel(typed):
     return lines, typed.role == "coordinator"
 
 
-COMMANDS = {"team-mode": team_mode, "team-approve": team_approve, "team-worker-parallel": team_worker_parallel}
+# ---------------------------------------------------------------------------
+# /team-dashboard: the page is one program in the team repository; a hook may start it, a session's shell may not
+
+REACHES = ("local", "lan", "public")
+
+
+def team_repository():
+    """The team repository, found through the author's own command, which is a link into it."""
+    here = os.path.realpath(os.path.expanduser("~/.claude/skills/team-dashboard"))
+    top = os.path.dirname(os.path.dirname(os.path.dirname(here)))
+    if not os.path.isfile(os.path.join(top, "status", "server", "background.py")):
+        raise Refusal("the author's command /team-dashboard is no link into the team repository, so the page is not found. "
+                      "docs/status.md, Section 6, says how the command is installed. Nothing was changed")
+    return top
+
+
+def page(top, *args):
+    try:
+        done = subprocess.run([sys.executable, "-m", "status.server"] + list(args), cwd=top, capture_output=True, text=True,
+                              timeout=90)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Refusal("the page's program could not be run (%s)" % error)
+    return done.returncode, [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
+
+
+def build_page(top):
+    """Build the page where it is missing or older than its sources; what to tell the author, if anything."""
+    ui = os.path.join(top, "status", "ui")
+    built = os.path.join(ui, "dist", "index.html")
+    sources = [os.path.join(ui, name) for name in ("index.html", "package.json", "pnpm-lock.yaml")]
+    for folder, _, names in os.walk(os.path.join(ui, "src")):
+        sources += [os.path.join(folder, name) for name in names]
+    newest_source = max([os.path.getmtime(name) for name in sources if os.path.isfile(name)] or [0])
+    if os.path.isfile(built) and os.path.getmtime(built) >= newest_source:
+        return []
+    program = shutil.which("pnpm")
+    failed = "pnpm is not installed"
+    for args in (["install", "--frozen-lockfile"], ["build"]) if program else ():
+        try:
+            done = subprocess.run([program, "--dir", ui] + args, capture_output=True, text=True, timeout=240)
+            failed = "" if done.returncode == 0 else ((done.stdout + done.stderr).strip().splitlines() or ["?"])[-1]
+        except (OSError, subprocess.TimeoutExpired) as error:
+            failed = str(error)
+        if failed:
+            break
+    if not failed:
+        return ["The page was built."]
+    if os.path.isfile(built):
+        return ["The page is older than its sources, and could not be built again (%s). It is started as it is." % failed]
+    raise Refusal("the page is not built, and could not be built (%s). In %s: `pnpm --dir status/ui install "
+                  "--frozen-lockfile`, then `pnpm --dir status/ui build`. Nothing was changed" % (failed, top))
+
+
+def team_dashboard(typed):
+    top = team_repository()
+    project = str(teamlib.main_folder(typed.root))
+    words = typed.words
+    given = re.sub(r"""["']""", "", words)
+    for name in (project, str(typed.root)):
+        given = given.replace(" ".join(name.split()), "")
+    left = given.split()
+    if any(word not in REACHES + ("stop", "forget") for word in left) or len(left) > 1:
+        raise Refusal("inside a project, `/team-dashboard` takes nothing, `local`, `lan`, `public`, `stop` or `forget`. "
+                      "Another project is connected from its own sessions. Nothing was changed")
+    order = left[0] if left else ""
+    if order == "stop":
+        return page(top, "stop")[1], False
+    if order == "forget":
+        return page(top, "forget", project)[1] + ["The recording goes on until the author removes the folder `team-status` "
+                                                  "in the project's git folder."], False
+    built = build_page(top)
+    code, lines = page(top, "add", project)
+    if code != 0:
+        raise Refusal("the project was not connected: " + " ".join(lines))
+    lines = built + lines
+    code, more = page(top, "start", *(["--reach", order] if order else []))
+    lines += more
+    if code != 0:
+        raise Refusal("the page was not started: " + " ".join(more))
+    return lines + ["The part after `k=` is a secret: who has it and reaches this computer reads the page. A session is "
+                    "recorded from its start: one that ran before the project was connected appears after it is started "
+                    "again. The page goes on until the computer restarts."], False
+
+
+COMMANDS = {"team-mode": team_mode, "team-approve": team_approve, "team-worker-parallel": team_worker_parallel,
+            "team-dashboard": team_dashboard}
 
 
 def decide(hook_input):
@@ -355,7 +442,8 @@ def decide(hook_input):
     except Refusal as refusal:
         authorlib.typed(root, typed.session, typed.line, "refused: " + str(refusal)[:300])
         raise
-    authorlib.typed(root, typed.session, typed.line, lines[0][:300])
+    # The page's address holds a secret, which the record does not keep.
+    authorlib.typed(root, typed.session, typed.line, re.sub(r"k=\S+", "k=...", lines[0] if lines else "")[:300])
     told = ["[Engineering Experiment Team] The author typed `%s`. It has been carried out; this is what came of it:" % typed.line]
     told += lines
     told.append("Show the author these lines, without adding to them%s." % (

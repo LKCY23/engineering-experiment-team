@@ -652,7 +652,7 @@ VERSION  CHANGELOG.md  README.md
 | `worker_guard.py` | PreToolUse，`Agent\|Task` | 会话不启动属于其他角色类型的工作单元，工作单元不启动任何工作单元。写入工作单元只在任务书允许时、在其写明的数量之内、并且从已提交的工作出发才能启动 | 第 5.7 节 |
 | `worker_life.py` | SubagentStart；SubagentStop；PreToolUse，`SubagentHandback` | 在工作单元启动时记录它，把写入工作单元的工作树放到它的分支上，并把它的规则交给它。在它结束时保存最后一条消息和 git 显示的状态，并把留有未提交工作的工作单元送回一次。在桌面应用中，一次运行以工作单元交回报告而结束，因此钩子在该调用之前起作用；从命令行启动时，则在工作单元停止时起作用 | 第 5.7 节 |
 | `lessons.py` | SessionStart（`resume`、`compact`）；SubagentStart | 把角色的经验放进上下文 | 学习设计第 9 节 |
-| `author_command.py` | UserPromptExpansion，`team-mode\|team-approve\|team-worker-parallel` | 执行作者键入的命令：模式、批准、写入工作单元的上限。它只对人键入的命令运行，并写入 git 文件夹中的作者记录 | `docs/commands-and-modes.md` |
+| `author_command.py` | UserPromptExpansion，`team-mode\|team-approve\|team-worker-parallel\|team-dashboard` | 执行作者键入的命令：模式、批准、写入工作单元的上限、状态页面。它只对人键入的命令运行，并写入 git 文件夹中的作者记录 | `docs/commands-and-modes.md` |
 | `away_guard.py` | PreToolUse，`AskUserQuestion`；PermissionRequest | 作者不在时，任何角色的会话都不等待回答 | `docs/commands-and-modes.md` |
 | `session_guard.py` | PreToolUse，用于启动会话、发送消息、安排提示和键入的工具 | 没有会话替作者键入团队的命令；没有角色使用应用的终端或控制其他程序 | `docs/commands-and-modes.md` |
 | `mode_line.py` | UserPromptSubmit | 作者不在时告诉角色的会话当前模式，并告诉协调者作者在别处键入了什么 | `docs/commands-and-modes.md` |

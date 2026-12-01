@@ -1314,3 +1314,14 @@ Evidence:   tests/hooks/test_away.py; a try in the desktop app, 1 Dec 2026, in t
             whose whole prompt is a command (the app's tool asked for a background text, which comes first), clearing a
             session, Linux
 ```
+
+```
+D-61 · 2026-12-01 · the status page is started from the project itself · class 2 · by the maintainer, shown to the author; changes D-58 on the author's word ("Why can't team-dashboard be opened in the target session?")
+Trigger:    the command was refused twice in the author's project on the first night
+Decision:   inside a project the hook carries /team-dashboard out: it finds the team repository through the author's own
+            command, which is a link into it, connects the project in which it was typed, and starts the page. Typing it
+            there names the project, so D-49's rule that the tool is off until the author turns it on still holds. Inside
+            a project only this project is connected or taken off. The secret of the address is shown and not kept
+Not taken:  an exception of the sandbox (as D-58); a copy of the page in each project
+Evidence:   tests/hooks/test_away.py; a try in a throwaway project from a session with a role
+```

@@ -1,5 +1,6 @@
 """What the author types, and the two modes (docs/commands-and-modes.md)."""
 import json
+import os
 import sys
 import time
 
@@ -317,6 +318,16 @@ def test_the_return_lists_what_was_decided_in_the_author_s_place(team):
     assert "- D-325, A4 (a gap in the plan): the Reviewer: \"the plan leaves the day open\"" in text
 
 
+def test_a_new_end_keeps_what_was_decided_since_the_hand_over(team):
+    said(typed(team, "team-mode", "away"))
+    authorlib.set_mode(team.root, dict(authorlib.raw_mode(team.root), since=int(time.time()) - 600))
+    bash(team, KEY % ("A4", "yes"), "session-reviewer")
+    since = authorlib.raw_mode(team.root)["since"]
+    said(typed(team, "team-mode", "away 8h"))
+    assert authorlib.raw_mode(team.root)["since"] == since
+    assert "D-325" in said(typed(team, "team-mode", "here"))
+
+
 # --- a reserved path while the author is away ---
 
 MERGE = "gh pr merge 14 --auto --squash --match-head-commit " + HEAD
@@ -475,6 +486,74 @@ def test_the_limit_that_was_typed_merges_itself_and_no_other(team):
         team.fake_gh({"pr view 12 --json headRefOid": HEAD, "pr view": "team/delegations.md\n",
                       "api repos/{owner}/{repo}/contents/team/delegations.md?ref=" + HEAD: text + LIMIT % number})
         assert bash(team, "gh pr merge 12 --auto --squash", "session-coordinator").returncode == wanted, number
+
+
+# --- /team-dashboard ---
+
+@pytest.fixture
+def page(team):
+    """A team repository with a program in place of the page, reached through the author's own command."""
+    home, top = team.base / "home", team.base / "the team"
+    (top / "status" / "server").mkdir(parents=True)
+    (top / "author" / "skills" / "team-dashboard").mkdir(parents=True)
+    (top / "status" / "ui" / "dist").mkdir(parents=True)
+    (top / "status" / "ui" / "dist" / "index.html").write_text("")
+    (top / "status" / "server" / "background.py").write_text("")
+    (top / "status" / "server" / "__main__.py").write_text(
+        "import os, sys\nprint('ran', *sys.argv[1:])\nprint('http://127.0.0.1:8765/?k=secret') if 'start' in sys.argv else None\n"
+        "sys.exit(1 if os.environ.get('PAGE_FAILS') in sys.argv else 0)\n")
+    (home / ".claude" / "skills").mkdir(parents=True)
+    (home / ".claude" / "skills" / "team-dashboard").symlink_to(top / "author" / "skills" / "team-dashboard")
+    team.page_home, team.page_top = home, top
+    return team
+
+
+def dashboard(project, words="", session="session-developer", **env):
+    payload = {"hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command", "command_name": "team-dashboard",
+               "command_args": words, "command_source": "userSettings", "session_id": session}
+    return project.hook("author_command.py", payload, env=dict({"HOME": str(project.page_home)}, **env))
+
+
+def test_the_page_is_started_from_the_project_itself_with_or_without_a_role(page):
+    project = str(page.root)
+    for session in ("session-developer", "session-of-the-author"):
+        text = said(dashboard(page, session=session))
+        assert "ran add " + project in text and "ran start\n" in text and "http://127.0.0.1:8765/?k=secret" in text
+    assert "ran start --reach local" in said(dashboard(page, "local"))
+    assert "ran start --reach lan" in said(dashboard(page, '"%s" lan' % project)), "the folder may be named, as outside"
+    assert "ran stop" in said(dashboard(page, "stop")) and "ran add" not in said(dashboard(page, "stop"))
+    assert "ran forget " + project in said(dashboard(page, "forget"))
+
+
+def test_the_secret_of_the_page_is_not_kept_in_the_author_s_record(page):
+    said(dashboard(page))
+    assert "k=secret" not in (authorlib.folder(page.root) / "commands.jsonl").read_text()
+
+
+@pytest.mark.parametrize("words", ["/another/project", "everywhere", "local stop"])
+def test_anything_else_is_refused_and_starts_nothing(page, words):
+    assert refused(dashboard(page, words), "Nothing was changed")
+
+
+def test_what_goes_wrong_with_the_page_is_said(page):
+    assert refused(dashboard(page, PAGE_FAILS="start"), "the page was not started")
+    assert refused(dashboard(page, PAGE_FAILS="add"), "the project was not connected")
+    (page.page_top / "status" / "ui" / "dist" / "index.html").unlink()
+    pnpm = page.bin / "pnpm"
+    pnpm.write_text("#!/bin/sh\necho no network\nexit 1\n")
+    pnpm.chmod(0o755)
+    assert refused(dashboard(page), "could not be built (no network)", "Nothing was changed")
+    pnpm.write_text("#!/bin/sh\ncase \"$*\" in *build) touch '%s' ;; esac\n" % (page.page_top / "status/ui/dist/index.html"))
+    assert "The page was built." in said(dashboard(page))
+    assert "The page was built." not in said(dashboard(page)), "it is there now"
+    source = page.page_top / "status" / "ui" / "package.json"
+    source.write_text("{}")
+    later = time.time() + 60
+    os.utime(source, (later, later))
+    pnpm.write_text("#!/bin/sh\nexit 1\n")
+    assert "older than its sources" in said(dashboard(page)) and "ran start" in said(dashboard(page))
+    (page.page_home / ".claude" / "skills" / "team-dashboard").unlink()
+    assert refused(dashboard(page), "no link into the team repository")
 
 
 # --- the line at the start of a turn ---

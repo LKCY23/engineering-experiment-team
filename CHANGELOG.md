@@ -2,7 +2,7 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.10.0, not released yet
+## 0.10.0, 1 Dec 2026
 
 Slash commands that act where they are typed, and two modes (`docs/commands-and-modes.md`, D-59). Step 1, the repairs:
 
@@ -22,6 +22,11 @@ Step 2, the commands and the two modes:
 - While the author is away, a role's question and a permission question are refused, so that no session hangs (`away_guard.py`). No session sends, schedules or types a command of the team, and no role uses the app's terminal or controls other programs (`session_guard.py`). A role is told the mode at each turn (`mode_line.py`).
 - `role.py second-key`, `mode-reading` and `approval-reading`; the log's fields `Away` and `Second key`, which `team check` reads.
 - The map has a new field, `away`. A map without it keeps every rule on and no reserved path open.
+
+Step 3, the page:
+
+- `/team-dashboard` works inside a project, in every session, with or without a role: the hook connects the project and starts the page. No exception of the sandbox is made for it.
+- The status page shows whether the author is away, and the rows of the board's list for the author.
 
 At this update the team's hook entries are written again. A project adds `"away": {"merge": [], "off": []}` to its map, and starts fresh sessions.
 

@@ -59,6 +59,7 @@ const en = {
 
   // what waits for the author
   needsYou: 'Needs you', copied: 'Copied', copySession: 'Copy session name', openPull: (number: number) => `Open #${number}`,
+  away: (span: string, end: string | null, stage: number | null) => `You are away, for ${span} now${end ? `, until ${end}` : ''}${stage !== null ? `, to the close of stage ${stage}` : ''}. The Coordinator and the Reviewer decide what can be undone; the rest waits.`,
   reservedPath: 'Reserved path', inSession: (name: string) => `Session “${name}”`,
   asks: (asks: Asks) => asks.what === 'answer' ? 'Your answer' : `A permission${asks.worker ? ' for its worker' : ''}: ${asks.tool ?? 'a tool'}`,
   asksTitle: (role: string, asks: Asks) => asks.what === 'answer' ? `The ${role} asks for your answer` : `The ${role} asks for a permission${asks.worker ? ' for its worker' : ''}: ${asks.tool ?? 'a tool'}`,
@@ -133,6 +134,7 @@ const zh: Words = {
   holder: { owner: '负责人', reviewer: '审查者' },
 
   needsYou: '等你处理', copied: '已复制', copySession: '复制会话名称', openPull: (number) => `打开 #${number}`,
+  away: (span, end, stage) => `你不在，已 ${span}${end ? `，到 ${end} 为止` : ''}${stage !== null ? `，到阶段 ${stage} 关闭为止` : ''}。可以撤回的事由协调者和审查者共同决定，其余的等你。`,
   reservedPath: '保留路径', inSession: (name) => `会话“${name}”`,
   asks: (asks) => asks.what === 'answer' ? '需要你的答复' : `${asks.worker ? '为它的工作者' : ''}请求权限：${asks.tool ?? '某个工具'}`,
   asksTitle: (role, asks) => asks.what === 'answer' ? `${named(ZH_ROLE, role)}需要你的答复` : `${named(ZH_ROLE, role)}${asks.worker ? '为它的工作者' : ''}请求权限：${asks.tool ?? '某个工具'}`,
