@@ -35,6 +35,11 @@ def as_text(record, now=None):
         lines.append("  The tool is not turned on here, so nothing is known of the sessions.")
     for problem in record["problems"]:
         lines.append("  ! " + problem["text"])
+    mode = record.get("mode") or {}
+    if mode.get("away"):
+        lines.append("  You are away, for %s%s%s." % (since(mode["since"], now) or "?",
+                                                        ", until " + mode["end"] if mode.get("end") else "",
+                                                        ", to the close of stage %d" % mode["stage"] if mode.get("stage") is not None else ""))
     lines.append("")
     lines.append("  Needs you: %d" % len(record["waiting"]))
     for item in record["waiting"]:

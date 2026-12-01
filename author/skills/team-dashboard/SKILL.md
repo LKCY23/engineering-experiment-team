@@ -15,7 +15,11 @@ Arguments: `$ARGUMENTS`. A folder is a project to connect. `local`, `lan` or `pu
 
 ## Where this session is
 
-Where this session has set a role, stop: a role does not start the page. Where a project of the team holds this session's folder, its sandbox closes what the page writes and opens, so say that the author types the command in another folder, such as `TEAM`, with the project's folder after it. Do not try to get round a refusal.
+Inside a project of the team, with or without a role, the team's hook has carried the command out before you read this. Its lines stand beside this text and begin with "[Engineering Experiment Team] The author typed". Show the author those lines, the addresses exactly as they are, each on a line of its own; add nothing, run nothing, and go on with what this session was doing. The rest of this text is not for you.
+
+Where no such lines stand here and this session's folder lies in a project of the team, the project holds a release before 0.10.0, or its main folder is behind. Say so, and that until then the author types the command in another folder, such as `TEAM`, with the project's folder after it. Do not try to get round a refusal.
+
+Anywhere else, follow the steps below.
 
 ## What to do
 

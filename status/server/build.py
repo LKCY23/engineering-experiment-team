@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 
 from . import events as live  # noqa: E402
@@ -157,6 +158,29 @@ def waiting_pulls(pulls):
     return found
 
 
+def listed(board, waiting):
+    """The rows of the board's list for the author that no pull request of `waiting` already shows."""
+    shown = {item["pr"] for item in waiting}
+    found = []
+    for row in teamlib.author_list(board) or []:
+        pull = re.search(r"\b(?:PR|pull request)\s*#?(\d+)", " ".join(row.values()), re.I)
+        if pull and int(pull.group(1)) in shown:
+            continue
+        task = teamlib.TASK_ID.search(row.get("Blocks", ""))
+        found.append({"id": "list-%s" % row.get("No."), "kind": "decide", "title": row.get("What") or "",
+                      "where": row.get("Settle it with") or "", "occasion": None, "asks": None, "session": None, "at": None,
+                      "pr": None, "url": None, "task": task.group(0) if task else None, "role": None})
+    return found
+
+
+def mode_of(root):
+    """Whether the author is away, since when, and until when."""
+    mode = authorlib.mode(root)
+    data = mode.data
+    return {"away": mode.away, "since": iso(data["since"]) if data.get("since") else None,
+            "end": iso(data["end"]) if data.get("end") else None, "stage": data.get("last_stage")}
+
+
 def markers_of(root):
     """The role markers of the project: which session is which role, on which task."""
     found = []
@@ -255,6 +279,7 @@ def project_record(root, now=None, pulls=None, ask_github=True):
                             "title": "The %s asks for %s" % (role["role"], asked[0].lower() + asked[1:]),
                             "where": "Session “%s”" % role["session"], "occasion": None, "asks": role["asks"], "session": role["session"], "at": role["since"], "pr": None, "url": None,
                             "task": role["task"], "role": role["role"]})
+    waiting += listed(board, waiting)
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
     happenings = []
@@ -268,7 +293,7 @@ def project_record(root, now=None, pulls=None, ask_github=True):
 
     return {
         "v": VERSION, "label": pmap.data.get("project_label") or root.name, "root": str(root), "team": teamlib.team_version(root),
-        "made_at": iso(now), "turned_on": folder.is_dir(), "board_from": board_ref,
+        "made_at": iso(now), "turned_on": folder.is_dir(), "mode": mode_of(root), "board_from": board_ref,
         "stage": (open_stages[0] if open_stages else (closed[-1] if closed else (stages[0]["n"] if stages else 0))),
         "stages": stages, "waiting": waiting, "roles": roles, "tasks": tasks, "events": happenings,
         "github": {"ok": pulls is not None, "asked": ask_github}, "problems": problems,

@@ -5,6 +5,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +16,7 @@ import spec
 
 sys.path.insert(0, str(spec.ROOT))
 sys.path.insert(0, str(spec.ROOT / "tools"))
+import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 from status.server import background, build, events, web  # noqa: E402
 from status.server.__main__ import as_start, as_text, main  # noqa: E402
@@ -164,6 +166,24 @@ def test_pull_requests_give_the_checks_and_what_waits_for_the_author(stage):
     task = {task["id"]: task for task in record["tasks"]}["S1-T2"]
     assert (task["pr"], task["checks"], task["pr_url"]) == (12, "running", "https://example.invalid/pull/12")
     assert [(item["kind"], item["pr"], item["task"]) for item in record["waiting"]] == [("merge", 14, "S1-T9"), ("approve", 13, None)]
+
+
+def test_the_author_s_list_and_the_mode_are_in_the_record(stage):
+    record = build.project_record(stage.root, now=NOW, pulls={})
+    assert record["mode"] == {"away": False, "since": None, "end": None, "stage": None}
+    board = teamlib.show(stage.root, "records", "team/board.md") or stage.read("team/board.md")
+    rows = ("\n## For the author\n\n| No. | Since | What | Blocks | Settle it with |\n|---|---|---|---|---|\n"
+            "| L-1 | 1 Dec | Four edge cases | S1-T2 | D-325 |\n| L-2 | 1 Dec | Frozen, PR 14 | nothing | /team-approve PR 14 |\n")
+    board = board.partition("\n## For the author")[0] + rows
+    listed = build.listed(board, [{"pr": 14}])
+    assert [(item["id"], item["kind"], item["title"], item["where"], item["task"]) for item in listed] == [
+        ("list-L-1", "decide", "Four edge cases", "D-325", "S1-T2")], "what a pull request shows already is not shown twice"
+    assert build.listed("# Task board\n", []) == [], "a board of an earlier release has no list"
+    authorlib.set_mode(stage.root, {"mode": "away", "since": NOW - 600, "end": time.time() + 3600, "last_stage": 3})
+    mode = build.mode_of(stage.root)
+    assert mode["away"] and mode["stage"] == 3 and mode["since"].endswith("Z") and mode["end"].endswith("Z")
+    text = as_text(build.project_record(stage.root, now=NOW, pulls={}), now=NOW)
+    assert "You are away, for 10m" in text and "to the close of stage 3" in text
 
 
 @pytest.mark.parametrize("rollup, word", [([{"conclusion": "SUCCESS"}, {"conclusion": "SKIPPED"}], "passing"),

@@ -120,7 +120,7 @@ uv run python -m status.server stop                      end the page that runs 
 
 The list of projects and the secret of the page's address are kept in `~/.claude/team-status/`, outside every project. `start` runs the server as a process of its own: it goes on when the terminal or the session is closed, and ends with the computer. What runs is kept in `server.json` beside the list, and what it said in `server.log`, which only the author's account can read. A page of another version is started again. `serve` answers from `status/ui/dist`, which `pnpm --dir status/ui build` makes and git does not keep.
 
-**The author's command.** The same as one command, which the author types in any session of Claude Code whose folder is not a project of the team's, since such a project's sandbox closes what the page writes and opens:
+**The author's command.** The same as one command, which the author types in any session of Claude Code. Inside a project of the team (0.10.0 or later) the project's hook carries it out, whatever the session's role, and connects that project; outside, the session does, and the folder is named (D-61):
 
 ```
 /team-dashboard ["<project folder>"] [local | lan | public | stop | forget]
@@ -208,5 +208,5 @@ All words are in `status/ui/src/words.ts`, once per language. A word that one la
 | The phone, from anywhere | Built up to the private network: the server judges the addresses and prints the phone's address. Not tried: Tailscale is not installed on the author's computer |
 | A trial with a live session | Done in a throwaway project, with one role session of the desktop app: it asked for a permission, worked, started a worker, ended its turn while the worker ran, and asked again. The page followed each within seconds. Not yet done in a project with a whole team at work |
 | English and Chinese | Built, and seen in both languages at computer and phone width, in the app's browser pane |
-| The author's command, and the page in the background | Built, and tried from the command line: started from another folder with a project, refused from inside a project of the team, and stopped |
+| The author's command, and the page in the background | Built, and tried from the command line: started from another folder with a project, and stopped; inside a project of the team by its hook, from a session with a role |
 | Open change requests in the inbox | Not built: a change request has no state the tool can read yet |

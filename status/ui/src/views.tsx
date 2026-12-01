@@ -181,6 +181,7 @@ export function BoardView({ project }: { project: Project }) {
   return (
     <div>
       <StageStrip project={project} shown={shown} show={show} />
+      {project.mode?.away && <p className="px-4 pt-3 text-[12px] font-medium md:px-6">{words.away(span(words, project.mode.since), project.mode.end ? new Date(project.mode.end).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null, project.mode.stage ?? null)}</p>}
       {(project.problems ?? []).map((problem) => <p key={problem.text} className="px-4 pt-3 text-[12px] text-warning md:px-6">{problem.code === 'github' ? words.noGitHub : problem.text}</p>)}
       {shown === project.stage && <NeedsYou project={project} />}
       <SectionTitle count={tasks.length}>{words.stageTasks(shown)}</SectionTitle>

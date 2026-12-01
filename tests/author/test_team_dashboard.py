@@ -22,3 +22,4 @@ def test_every_command_it_names_is_one_of_the_status_tool():
 def test_it_says_what_the_secret_is_and_that_the_session_stays_where_it_is():
     assert "is a secret" in TEXT and "this session stays in its folder" in TEXT
     assert "Do not try to get round a refusal" in TEXT
+    assert "with or without a role, the team's hook has carried the command out" in TEXT
