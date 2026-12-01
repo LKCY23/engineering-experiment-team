@@ -232,7 +232,7 @@ def test_the_delegations_file_is_judged_at_the_commit_that_is_merged_or_not_at_a
 
 def test_in_machine_mode_the_delegations_file_stays_with_the_classes_of_the_map(project):
     merge_setup(project, ["team/delegations.md"])
-    project.set_map(github_identity="machine")
+    project.set_map(github_identity="machine", reserved={"R1": ["team/delegations.md"]})
     project.commit("machine mode")
     project.git("push", "-q", "origin", "HEAD:main")
     project.git("fetch", "-q", "origin")
