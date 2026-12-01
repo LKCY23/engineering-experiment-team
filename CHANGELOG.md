@@ -2,7 +2,7 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.10.0, not released yet
+## 0.10.0, 1 Dec 2026
 
 Slash commands that act where they are typed, and two modes (`docs/commands-and-modes.md`, D-59). Step 1, the repairs:
 

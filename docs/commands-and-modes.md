@@ -303,16 +303,17 @@ The hook finds the team repository through the author's own command link, connec
 
 Unchanged: open network (D-24), no parallelism unless necessary (D-43), one planner (D-45), no exception of the sandbox for the page (D-58), the maintainer's review before merge (D-36).
 
-## 13. To be tried before it is built
+## 13. What was tried
 
-In the desktop app, in the fixture project or a throwaway folder the author opens once:
+| # | Point | Result, 1 Dec 2026 |
+|---|---|---|
+| 1 | The hook on a command typed in the desktop app | Fired on all three, in the automatic mode. Not tried for certain: the phone, and a command in the middle of a turn |
+| 2 | A message, and a started session, whose whole text is the command | The message fired nothing. The app's tool asked for a background text, which comes first, so such a session could not be started; the session guard refuses it as well |
+| 3 | Refusing a question and a permission request | Both refused, and the session went on. A hook sees the app's own tools |
+| 4 | A one-time prompt; starting or clearing a session in a turn the author did not begin | The prompt fired. Starting one at another session's request was refused by the session itself; clearing was not tried. So two spares are all the fresh sessions a night has |
+| 5 | The commands, the closed records and the second key in a project that the deployment script installed | As designed, from the command line: main folder, worktree, a Developer's and a Reviewer's session |
 
-1. The hook on a typed command: idle, while the session works, and from the phone; and what the author sees.
-2. A message and a started session whose whole text is the command.
-3. Refusing a permission request; the guards on the app's own tools.
-4. Starting or clearing a session in a turn the author did not begin, and the hourly check.
-
-If 1 fails, the design falls and I come back. If 2 shows a way to fake the command, nothing is released before it is closed. If 4 fails, two spares are all the fresh sessions a night has.
+Not tried: a night with real roles, the hourly prompt of the Coordinator, Linux.
 
 ## 14. Build order
 
@@ -323,7 +324,7 @@ If 1 fails, the design falls and I come back. If 2 shows a way to fake the comma
 | 3 | `/team-dashboard` and `/team-worker-parallel` in any session; mode and list on the status page |
 | 4 | `/team-deploy` inside the project |
 
-Steps 1 to 3 are one release, 0.10.0. Step 4 is the next: the update to 0.10.0 itself still runs from the team repository, for the last time. Each step is shown before it is merged.
+Steps 1 to 3 are one release, 0.10.0, and are built (D-59 to D-61). Step 4 is the next, and is not built: the update to 0.10.0 itself still runs from the team repository, for the last time. Each step is shown before it is merged.
 
 Each guard gets a test that it refuses and a test that it lets pass; the mode is tested with a missing, a broken and a forged record; the previous-release test covers the new files. A dry night in the fixture project, with made-up gaps and a made-up breach, comes before IEEE TIA.
 
