@@ -23,7 +23,7 @@ skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team
                team-review-math/  team-review-card/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                lessons.py  status_recorder.py  author_command.py  away_guard.py  session_guard.py
-               mode_line.py
+               mode_line.py  session_env.py
                settings-fragment.json
 ci/            team-ci.yml, team-ci-default.yml
 tools/         deploy.py  selfupdate.py  check.py  role.py  teamlib.py  authorlib.py  installed.py
@@ -90,7 +90,7 @@ VERSION        CHANGELOG.md
 | `learning` | `on` 或 `off`：各角色是否阅读它们的经验（学习设计，第 8 节） |
 | `decision_log_form` | `default`：决策日志采用团队自己的形式，`team check` 检查其中的条目。`own`：项目保留它已有的形式；这些检查不运行，`team check` 会说明这一点（决策权第 8 节）对这样的日志，它只检查已写条目的正文保持原样：标题、表格和代码块可以改变，项目可能在其中保存状态或索引（D-53） |
 | `sandbox` | 在钩子之外，Claude Code 自己的沙箱（第 6 节；`docs/protection_ZH.md`）。`mode`：`on`（默认）或 `off`。`outside`：除 `git` 的九条命令之外，项目在沙箱之外运行的命令，例如它自己用于计算主机的命令。`write`：项目的工具必须写入的、工作树之外的文件夹，例如包缓存；主文件夹的运行文件夹会被加到其中。`domains`：shell 命令可以访问的主机，`*` 表示所有主机。`retry`：被拒绝的命令能否在沙箱之外重新运行，默认 `false` |
-| `away` | 作者不在时适用的内容（`docs/commands-and-modes.md`，第 4 节）。`merge`：此期间协调者在审查者通过之后可以合并的保留路径模式；不含任何 R1。`off`：在本项目中不适用的 A2 至 A6 规则。没有该字段的映射：每条规则都适用，且没有保留路径开放 |
+| `away` | 作者不在时适用的内容（`docs/commands-and-modes.md`，第 4 节）。`wait`：此期间拉取请求仍等待作者的保留路径模式；R1 和 R4 始终等待。`off`：在本项目中不适用的 A2 至 A6 规则。没有该字段的映射：每条规则都适用，且没有更多路径等待。较早的条目 `merge` 不起作用 |
 
 安装时由脚本起草这个文件。它查找项目已有的文件，填入找到的内容，无法判断的地方写上 `TODO`。由作者补全并批准。`status` 会报告每一个 `TODO` 以及每一个不存在的路径。
 
@@ -147,7 +147,7 @@ VERSION        CHANGELOG.md
   "learning": "on",
   "decision_log_form": "default",
   "sandbox": {"mode": "on", "outside": [], "write": [], "domains": ["*"], "retry": false},
-  "away": {"merge": [], "off": []}
+  "away": {"wait": [], "off": []}
 }
 ```
 
@@ -200,11 +200,12 @@ VERSION        CHANGELOG.md
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/command_guard.py; python3 \"$H\""}]},
       {"matcher": "Agent|Task", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_guard.py; python3 \"$H\""}]},
       {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_life.py; python3 \"$H\""}]},
-      {"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/away_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/away_guard.py; python3 \"$H\""}]},
+      {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/away_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/away_guard.py; python3 \"$H\""}]},
       {"matcher": "SendMessage|SendToProject|CronCreate|RemoteTrigger|ScheduleWakeup|mcp__ccd_session__start_session|mcp__ccd_session__hand_off_to_session|mcp__ccd_session_mgmt__send_message|mcp__scheduled-tasks__.*|mcp__terminal__.*|mcp__computer-use__.*|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/session_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/session_guard.py; python3 \"$H\""}]}
     ],
     "SessionStart": [
       {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/lessons.py; python3 \"$H\""}]},
+      {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/session_env.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/session_env.py; python3 \"$H\""}]},
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/mode_line.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/mode_line.py; python3 \"$H\""}]},
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\""}]}
     ],

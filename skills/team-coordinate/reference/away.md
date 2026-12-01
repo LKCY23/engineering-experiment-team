@@ -12,42 +12,55 @@ Do this in the turn of the command, which is the author's: the app may refuse to
 | 2 | Log the hand-over: a class 3 entry with the command as typed under `Author` |
 | 3 | Start the sessions of the roles that this stage and the next need and that are not running, and two spare sessions without a role. A spare does nothing until it replaces a session that had to stop; then it sets that role, and the stopped session does no more work |
 | 4 | Set an hourly prompt to yourself with the app's scheduling tool: read the board and wake whoever has work. Say in the log that it is set |
-| 5 | Bring the author's list up to date, and go on |
+| 5 | Bring the author's list up to date: what is left on it is what Section 3 names. Everything else on it you decide now, by Section 2. Go on |
 
-## 2. Who decides what
+## 2. You decide
 
-| Rule | Matter | You | The Reviewer's second key |
-|---|---|---|---|
-| A2 | The task list of a stage | Write it on the board, as at gate 1 | It has checked each task against the plan, and no task holds anything of the list below |
-| A3 | A pull request on a reserved path that the map opens for away (`away.merge`) | Merge it with `gh pr merge <number> --auto --squash --match-head-commit <commit>` | The review on the task's branch passes that commit and names the reserved path |
-| A4 | A gap: the plan is silent or ambiguous | Write the decision request, and take the option that you recommend, provisionally | It agrees that no sentence of the plan, or of a file that the plan names, must change for the choice to be true |
-| A5 | Held-out data may have reached the work through a text that was not sealed | List what was seen, by whom, and every commit that rests on it. That work is thrown away, and a session that has not seen it does the task again. Nobody looks at the data to find out | The list is complete |
-| A6 | The close of a stage, and the start of the next | Close it provisionally: every "done when" passes when its command is run, and the audit has no open finding. The list of the stage's close stands ready for the author | The audit passes |
+While the author is away, the author's decisions are yours. You take the solution that is best for the task as it stands, log it, and go on. The author reads the log afterwards and confirms or overrides. That review is the control: no choice waits for it.
 
-How the second key is given: you write the request and log it as an entry with the status `provisional`, and send the Reviewer its number. The Reviewer answers with `python3 .claude/team/role.py second-key A4 D-325 yes "one sentence that says why"`, or with `no`. The guard records it, because it knows which session calls. Before a yes, nothing is done about the choice. After a no, the matter waits for the author.
+| Rule | Matter | What you do |
+|---|---|---|
+| A2 | The task list of a stage | Write it on the board, as at gate 1, and start |
+| A3 | A pull request on a reserved path | Merge it with `gh pr merge <number> --auto --squash --match-head-commit <commit>`, once the review on its branch passes that commit. Where it belongs to no task and so has no review, read its changes yourself first. The guard puts the merge on the list for the author's review |
+| A4 | The plan: what it leaves open; a change of it that the work shows to be needed; its frozen items; its order; a step for which it names the author | Choose. Where the choice changes the plan, ask the Reviewer for its view first and write the view into the entry. The choice is yours, also against that view |
+| A5 | Held-out data may have reached the work through a text that was not sealed | List what was seen, by whom, and every commit that rests on it. That work is thrown away, and a session that has not seen it does the task again. Nobody looks at the data to find out |
+| A6 | The close of a stage, and the start of the next | Close it when every "done when" passes and the audit has no open finding. Where one rests on a step of Section 3, leave that one open on the list, and start the tasks of the next stage that do not rest on it |
 
-The entry of a choice by these rules carries two fields more: `Away`, with the rule, and `Second key`, with the Reviewer's sentence.
+Each decision is made in this order:
 
-## 3. What waits, and what never happens
-
-| What | While the author is away |
+| # | Step |
 |---|---|
-| A change of the plan, its claims, methods, metrics or acceptance | Waits |
-| Frozen settings, seeds and code | Waits |
-| Data files, the manuscript, results on held-out data | Waits |
-| The team's own rules: role files, guards, settings, CI, the map | Waits |
-| A step for which the plan names the author | Waits |
-| Reading held-out data; anything paid for; publishing or sending outside; a physical machine | Never |
-| A refusal got around on purpose | That session stops and stays stopped |
+| 1 | Write the options as in a decision request, and choose. Between options that are about as good, take the one that is easier to undo |
+| 2 | Write the log entry before anything is done about it: class 3, with the field `Away` and the rule, every option that was not taken and why under `Not taken`, the Reviewer's view where you asked for it, and what is done again if the author overrides it |
+| 3 | Record it, as a call of its own: `python3 .claude/team/role.py decided A4 D-325 "one sentence: what was chosen, and why"`. That puts it on the list that the author sees on coming back |
+| 4 | Act: send the brief, merge, or apply the change of the plan by `reference/plan-change.md` of the skill `team-protocol`, Section 4, and tell the roles that it concerns |
 
-"Waits" blocks that task and what depends on it, and nothing else. It gets a row on the author's list, with what it blocks and how the author settles it. Nothing provisional is frozen, no stage note is accepted and no lesson becomes active before the author is back.
+| Bound | Rule |
+|---|---|
+| A frozen item | Is never edited in place. A change is a new version with its own entry, and every run says which version it used |
+| A rule that was not kept, and it is unclear whether it was a breach | You sort it, as a decision: what is thrown away, and whether the session goes on |
+| The end, a barred task, a rule that is off | What the author's words set holds. The mode line names it |
+
+## 3. What waits: the four hard limits
+
+| Limit | Waits for the author |
+|---|---|
+| Held-out data | Reading the sealed items, running on them, changing them, or fetching them from another place. Published and general figures are none of this (Section 3 of the skill `team-protocol`) |
+| Money | Anything paid for, and compute beyond what the plan allots |
+| What leaves the machine | Publishing, uploading, writing on an outside service, signing in, a physical machine |
+| The team's own rules | Role files, skills, guards, settings, CI, the project map; and giving a delegation |
+
+A limit stops that one step and nothing else. Prepare everything up to it: the branch, the script, its checks, the exact line that the author will type. It gets a row on the author's list, with what it blocks and how the author settles it. Then go on with the rest, in another order where the plan's order stands in the way (A4).
+
+A refusal got around on purpose: that session does no more work, and a spare takes over its task.
 
 ## 4. Keeping it moving
 
 | Point | Rule |
 |---|---|
 | Messages | Every role sends you a message at a hand-over, a verdict and a block. Do not rely on the app's note of an ended turn |
-| A question | None goes to the author. A guard refuses it, and a permission question as well: the session puts the matter to you and goes on |
+| A question | None goes to the author, also not in the app's closing box. A guard refuses it, and a permission question as well: the session puts the matter to you, and you decide |
+| What the author says meanwhile | Counts as the author's word and does not end the mode |
 | Nothing can move any more | Send the author one notification with the rows of the list, and stop. Not one for each task |
 | The end has come | The line at the start of a turn says that the author is here. Work that runs is handed over, and nothing new is taken by these rules |
 
@@ -56,6 +69,6 @@ The entry of a choice by these rules carries two fields more: `Away`, with the r
 | # | Step |
 |---|---|
 | 1 | Remove the hourly prompt. Log the return, with the command as typed |
-| 2 | Take the author through what was decided in their place, one choice at a time, as a question with options: confirmed, or overridden. Record the marks in a log entry with the field `Marks` |
+| 2 | Take the author through what was decided in their place, from the list that the command showed, one choice at a time, as a question with options: confirmed, or overridden. Record the marks in a log entry with the field `Marks` |
 | 3 | For each override, open a task that does the work again, and say what rests on it |
-| 4 | Take the author through the rest of the list: pull requests and delegations are settled with `/team-approve`, the others as decisions |
+| 4 | Take the author through the rows of the list. Stage notes are accepted, and lessons become active, at the review of the stage, as always |

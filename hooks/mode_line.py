@@ -138,8 +138,10 @@ def main():
 def role_lines(root, hook_input, role, pmap):
     mode, session, lines = authorlib.mode(root), hook_input.get("session_id", ""), []
     if mode.away:
-        lines.append("The mode: %s. Ask the author nothing; what is theirs goes on their list, through the Coordinator."
-                     % mode.line())
+        lines.append("The mode: %s. Ask the author nothing. %s" % (mode.line(), (
+            "You decide in the author's place and log each decision for their review (`reference/away.md` of the skill "
+            "`team-coordinate`). Only a hard limit waits." if role == "coordinator" else
+            "What needs a decision goes to the Coordinator, who decides.")))
     elif authorlib.was_told_away(root, session):
         lines.append("The author is here again. Questions go to them as before, through the Coordinator.")
     authorlib.tell(root, session, mode.away)

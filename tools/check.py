@@ -580,7 +580,7 @@ def check_changed_files(project, report):
         archived = set(teamlib.list_files(project.root, branch_point(project) or pmap.default_ref(), archive)) if archive else set()
         for name in changed_files(project):
             if teamlib.matches_any(name, allowed) or teamlib.is_the_plan(pmap, name):
-                continue  # the plan: a change the author decided, applied by the Coordinator; its pull request is reserved
+                continue  # the plan: a change that was decided, applied by the Coordinator; its pull request is reserved
             if archive and name.startswith(archive) and name not in archived:
                 continue  # a new copy of what the change supersedes; check 4 holds what the archive already has
             if teamlib.is_stage_note(pmap, name) and only_accepted(project, name):
@@ -737,16 +737,18 @@ def unmarked(entries):
 
 
 def check_away(project, report, entry):
-    """A class 3 entry that the Coordinator and the Reviewer took while the author was away."""
+    """A class 3 entry that the Coordinator decided while the author was away."""
     rule = entry["fields"]["Away"].strip()[:2]
-    if rule not in authorlib.KEYED:
+    if rule not in authorlib.RULES:
         report.fail(10, "rights check 2: %s names %r under `Away`, which is none of the rules %s"
-                    % (entry["id"], entry["fields"]["Away"], ", ".join(authorlib.KEYED)))
-    elif not entry["fields"].get("Second key"):
-        report.fail(10, "rights check 2: %s was taken while the author was away and names no second key" % entry["id"])
-    elif authorlib.kept(project.root) and not authorlib.has_key(project.root, rule, entry["id"]):
-        # Only the author's computer holds the record; on GitHub the field alone is read.
-        report.fail(10, "rights check 2: %s names a second key, and the Reviewer gave none for %s" % (entry["id"], rule))
+                    % (entry["id"], entry["fields"]["Away"], ", ".join(authorlib.RULES)))
+    elif not entry["fields"].get("Not taken"):
+        report.fail(10, "rights check 2: %s was decided while the author was away and names nothing under `Not taken`, "
+                        "which the author needs to review it" % entry["id"])
+    elif authorlib.kept(project.root) and not authorlib.was_decided(project.root, rule, entry["id"]):
+        # Only the author's computer holds the record; on GitHub the fields alone are read.
+        report.fail(10, "rights check 2: %s was decided while the author was away and is not on the list for the author's "
+                        "review: python3 .claude/team/role.py decided %s %s \"...\"" % (entry["id"], rule, entry["id"]))
 
 
 def check_decisions(project, report, closing):
@@ -1217,7 +1219,7 @@ def command_reserved_gate(project):
         if on_records and teamlib.is_stage_note(reserved, name):
             found.setdefault("The acceptance of a stage note", []).append(name)
     if found:
-        lines = ["**Reserved: the author merges this pull request.**", "",
+        lines = ["**Reserved: the author merges this pull request, or the Coordinator while the author is away.**", "",
                  "It changes paths that are the author's to decide (the protocol, `reference/pull-requests.md`, Section 4):", ""]
         for group in sorted(found):
             names = found[group]

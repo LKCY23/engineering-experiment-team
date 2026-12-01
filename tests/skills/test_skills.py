@@ -79,7 +79,7 @@ def test_every_command_of_a_skill_is_one_the_tools_have(skill):
                 options = set(re.findall(r"--[a-z-]+", command))
                 assert options <= known, f"{path.name}: {command.strip()}"
             for verb in re.findall(r"role\.py (\w+)", line):
-                assert verb in ("set", "second", "mode", "approval"), f"{path.name}: role.py {verb}"
+                assert verb in ("set", "decided", "mode", "approval"), f"{path.name}: role.py {verb}"
 
 
 def test_the_author_s_menu_holds_the_author_s_commands_only():

@@ -222,8 +222,8 @@ def ask(project, session, event="PreToolUse", tool="AskUserQuestion"):
 def test_a_question_waits_for_nobody_while_the_author_is_away(team):
     assert ask(team, "session-coordinator").returncode == 0
     said(typed(team, "team-mode", "away"))
-    assert refused(ask(team, "session-coordinator"), "the author is away")
-    assert refused(ask(team, "session-developer"), "the author's list")
+    assert refused(ask(team, "session-coordinator"), "You decide in the author's place", "Only a hard limit")
+    assert refused(ask(team, "session-developer"), "The Coordinator decides")
     assert ask(team, "session-of-the-author").returncode == 0, "the author's own session asks as it likes"
     said(typed(team, "team-mode", "here"))
     assert ask(team, "session-coordinator").returncode == 0
@@ -276,52 +276,55 @@ def test_no_program_types_a_command_of_the_team(team):
     assert bash(team, "claude -p '/math-proof:solo a statement'", "session-developer").returncode == 0
 
 
-# --- the second key ---
+# --- what the Coordinator decides ---
 
-KEY = "python3 .claude/team/role.py second-key %s D-325 %s 'the plan leaves the day open'"
+DECIDED = "python3 .claude/team/role.py decided %s D-325 'the working day before, since no test day is read'"
 
 
-def test_the_second_key_is_the_reviewers_and_only_while_the_author_is_away(team):
-    assert refused(bash(team, KEY % ("A4", "yes"), "session-reviewer"), "the author is here")
+def test_the_coordinator_decides_and_only_while_the_author_is_away(team):
+    assert refused(bash(team, DECIDED % "A4", "session-coordinator"), "the author is here")
     said(typed(team, "team-mode", "away"))
-    for other in ("session-coordinator", "session-developer", "session-of-the-author"):
-        assert refused(bash(team, KEY % ("A4", "yes"), other), "the second key is the Reviewer's")
-    assert bash(team, KEY % ("A4", "yes"), "session-reviewer").returncode == 0
-    assert authorlib.has_key(team.root, "A4", "D-325") and not authorlib.has_key(team.root, "A6", "D-325")
-    assert bash(team, KEY % ("A4", "no"), "session-reviewer").returncode == 0
-    assert not authorlib.has_key(team.root, "A4", "D-325"), "the last word counts"
+    for other in ("session-reviewer", "session-developer", "session-of-the-author"):
+        assert refused(bash(team, DECIDED % "A4", other), "the Coordinator's session decides")
+    assert bash(team, DECIDED % "A4", "session-coordinator").returncode == 0
+    assert authorlib.was_decided(team.root, "A4", "D-325") and not authorlib.was_decided(team.root, "A6", "D-325")
+    done = team.tool("role.py", "decided", "A4", "D-325", "x")
+    assert done.returncode == 0 and "Recorded for the author's review: D-325, A4" in done.stdout
 
 
-@pytest.mark.parametrize("command", [KEY % ("A3", "yes"), KEY % ("A9", "yes"), KEY % ("A4", "maybe"),
-                                     "python3 .claude/team/role.py second-key A4 D-325 yes",
-                                     "python3 .claude/team/role.py second-key A4 D-325 yes ok"])
-def test_a_second_key_names_rule_entry_answer_and_reason(team, command):
+def test_role_py_says_when_a_decision_was_not_recorded(team):
+    done = team.tool("role.py", "decided", "A4", "D-326", "x")
+    assert done.returncode == 2 and "NOT recorded" in done.stderr
+
+
+@pytest.mark.parametrize("command", [DECIDED % "A9", (DECIDED % "A4").replace("D-325", "325"),
+                                     "python3 .claude/team/role.py decided A4 D-325",
+                                     "python3 .claude/team/role.py decided A4 D-325 ok"])
+def test_a_decision_names_rule_entry_and_reason(team, command):
     said(typed(team, "team-mode", "away"))
-    assert refused(bash(team, command, "session-reviewer"))
-    assert authorlib.keys(team.root) == []
+    assert refused(bash(team, command, "session-coordinator"))
+    assert authorlib.decisions(team.root) == []
 
 
-def test_a_rule_that_is_off_gets_no_second_key(team):
-    team.set_map(away={"merge": [], "off": ["A4"]})
-    team.commit("A4 off")
-    team.git("push", "-q", "origin", "HEAD:main")
-    team.git("fetch", "-q", "origin")
+def test_by_a_rule_that_is_off_nothing_is_decided(team):
+    away_field(team, off=["A4"])
     said(typed(team, "team-mode", "away"))
-    assert refused(bash(team, KEY % ("A4", "yes"), "session-reviewer"), "the project map switches A4 off")
-    assert bash(team, KEY % ("A6", "yes"), "session-reviewer").returncode == 0
+    assert refused(bash(team, DECIDED % "A4", "session-coordinator"), "the project map switches A4 off")
+    assert bash(team, DECIDED % "A6", "session-coordinator").returncode == 0
 
 
 def test_the_return_lists_what_was_decided_in_the_author_s_place(team):
     said(typed(team, "team-mode", "away"))
-    bash(team, KEY % ("A4", "yes"), "session-reviewer")
+    for _ in range(2):  # said twice, it is listed once
+        bash(team, DECIDED % "A4", "session-coordinator")
     text = said(typed(team, "team-mode", "here"))
-    assert "- D-325, A4 (a gap in the plan): the Reviewer: \"the plan leaves the day open\"" in text
+    assert text.count("- D-325, A4 (the plan: what it leaves open, or a change of it): the working day before") == 1
 
 
 def test_a_new_end_keeps_what_was_decided_since_the_hand_over(team):
     said(typed(team, "team-mode", "away"))
     authorlib.set_mode(team.root, dict(authorlib.raw_mode(team.root), since=int(time.time()) - 600))
-    bash(team, KEY % ("A4", "yes"), "session-reviewer")
+    bash(team, DECIDED % "A4", "session-coordinator")
     since = authorlib.raw_mode(team.root)["since"]
     said(typed(team, "team-mode", "away 8h"))
     assert authorlib.raw_mode(team.root)["since"] == since
@@ -333,37 +336,78 @@ def test_a_new_end_keeps_what_was_decided_since_the_hand_over(team):
 MERGE = "gh pr merge 14 --auto --squash --match-head-commit " + HEAD
 
 
-def open_for_away(project, *patterns):
-    project.set_map(away={"merge": list(patterns), "off": []})
-    project.commit("open for away")
+def away_field(project, **fields):
+    project.set_map(away=dict({"wait": [], "off": []}, **fields))
+    project.commit("the field away")
     project.git("push", "-q", "origin", "HEAD:main")
     project.git("fetch", "-q", "origin")
 
 
-def test_a_reserved_path_that_the_map_opens_merges_while_the_author_is_away(team):
-    open_for_away(team, "data/**")
-    pull_request(team, ["data/list.csv", "src/model.py"])
-    assert refused(bash(team, MERGE, "session-coordinator"), "reserved"), "the author is here"
+@pytest.mark.parametrize("files", [["plan/research-plan.md"], ["data/list.csv", "src/model.py"], ["data/list.csv", "plan/research-plan.md"]])
+def test_a_reserved_pull_request_merges_while_the_author_is_away_and_is_listed(team, files):
+    pull_request(team, files)
+    assert refused(bash(team, MERGE, "session-coordinator"), "reserved", "the author is here"), "the author is here"
     said(typed(team, "team-mode", "away"))
     assert refused(bash(team, "gh pr merge 14 --auto --squash", "session-coordinator"), "--match-head-commit " + HEAD)
-    assert refused(bash(team, MERGE[:-1] + "0", "session-coordinator"), "for exactly the commit")
+    assert refused(bash(team, MERGE[:-1] + "0", "session-coordinator"), "at exactly the commit")
+    assert authorlib.decisions(team.root) == []
     assert bash(team, MERGE, "session-coordinator").returncode == 0
     assert refused(bash(team, MERGE, "session-developer"), "No role merges a pull request")
+    text = said(typed(team, "team-mode", "here"))
+    assert "- PR 14, A3 (a pull request on a reserved path): \"A package\" at 0123456; it changes " + files[0] in text
+    assert refused(bash(team, MERGE, "session-coordinator"), "the author is here")
 
 
-@pytest.mark.parametrize("files", [["plan/research-plan.md"], ["data/list.csv", "plan/research-plan.md"]])
-def test_a_reserved_path_that_the_map_does_not_open_waits(team, files):
-    open_for_away(team, "data/**")
-    pull_request(team, files)
+def test_a_map_written_for_an_older_release_closes_nothing(team):
+    away_field(team, merge=["env/**"])
+    pull_request(team, ["plan/research-plan.md"])
     said(typed(team, "team-mode", "away"))
-    assert refused(bash(team, MERGE, "session-coordinator"), "R2", "The author merges it")
+    assert bash(team, MERGE, "session-coordinator").returncode == 0
 
 
-def test_the_teams_own_rules_are_never_open_whatever_the_map_says(team):
-    open_for_away(team, "**")
-    pull_request(team, ["team/project.json"])
+@pytest.mark.parametrize("name, group", [("team/project.json", "R1"), (".claude/agents/developer.md", "R1")])
+def test_the_teams_own_rules_wait_in_every_mode(team, name, group):
+    pull_request(team, ["plan/research-plan.md", name])
     said(typed(team, "team-mode", "away"))
-    assert refused(bash(team, MERGE, "session-coordinator"), "R1", "The author merges it")
+    assert refused(bash(team, MERGE, "session-coordinator"), group, "The author merges it in every mode", name)
+    assert authorlib.decisions(team.root) == []
+
+
+def test_held_out_data_waits_in_every_mode(team):
+    reserved = dict(json.loads(team.read("team/project.json"))["reserved"], R4=["results/final/**"])
+    team.set_map(reserved=reserved, sealed=["sealed/**"], away={"wait": [], "off": []})
+    team.commit("held out")
+    team.git("push", "-q", "origin", "HEAD:main")
+    team.git("fetch", "-q", "origin")
+    said(typed(team, "team-mode", "away"))
+    for name in ("results/final/table.csv", "sealed/days.csv"):
+        pull_request(team, ["plan/research-plan.md", name])
+        assert refused(bash(team, MERGE, "session-coordinator"), "in every mode", name)
+
+
+def test_what_the_map_keeps_waiting_and_a_rule_that_is_off_wait(team):
+    away_field(team, wait=["data/**"])
+    pull_request(team, ["data/list.csv"])
+    said(typed(team, "team-mode", "away"))
+    assert refused(bash(team, MERGE, "session-coordinator"), "R5", "The author merges it")
+    pull_request(team, ["plan/research-plan.md"])
+    assert bash(team, MERGE, "session-coordinator").returncode == 0
+    away_field(team, off=["A3"])
+    assert refused(bash(team, MERGE, "session-coordinator"), "the project map switches A3 off")
+
+
+# --- the closing box of the app ---
+
+def test_the_closing_box_asks_nothing_while_the_author_is_away(team):
+    def box(session, **given):
+        return team.hook("away_guard.py", {"hook_event_name": "PreToolUse", "tool_name": "mcp__ccd_turn__wrap_up",
+                                           "tool_input": dict({"recap": "Done."}, **given), "session_id": session})
+    assert box("session-developer", ask="Go on?").returncode == 0, "the author is here"
+    said(typed(team, "team-mode", "away"))
+    assert box("session-developer").returncode == 0
+    assert refused(box("session-developer", ask="Go on?"), "The Coordinator decides", "the recap alone")
+    assert refused(box("session-coordinator", ask="Go on?"), "You decide in the author's place")
+    assert box("session-of-the-author", ask="Go on?").returncode == 0
 
 
 # --- /team-approve ---
@@ -589,18 +633,18 @@ def test_the_coordinator_is_told_what_the_author_typed_elsewhere_until_it_is_ent
 
 # --- the log ---
 
-def entry(away="A4", key="Reviewer, yes: \"it is open\""):
-    return ("\n### D-325 · 2026-12-01 · a day · class 3 · provisional\nTrigger: x\nDecision: option 1\nNot taken: option 2\n"
-            "Evidence: the plan\nAway: %s\nSecond key: %s\n" % (away, key)).replace("Second key: \n", "")
+def entry(away="A4", left="option 2"):
+    return ("\n### D-325 · 2026-12-01 · a day · class 3 · decided\nTrigger: x\nDecision: option 1\nNot taken: %s\n"
+            "Evidence: the plan\nAway: %s\n" % (left, away)).replace("Not taken: \n", "")
 
 
-@pytest.mark.parametrize("text, given, why", [
-    (entry(), True, None), (entry(), False, "the Reviewer gave none for A4"), (entry(away="A3"), True, "none of the rules"),
-    (entry(key=""), True, "names no second key")])
-def test_an_entry_of_the_away_mode_rests_on_a_second_key_that_was_given(team, text, given, why):
+@pytest.mark.parametrize("text, recorded, why", [
+    (entry(), True, None), (entry(), False, "is not on the list for the author's review"),
+    (entry(away="A9"), True, "none of the rules"), (entry(left=""), True, "names nothing under `Not taken`")])
+def test_an_entry_of_the_away_mode_can_be_reviewed(team, text, recorded, why):
     said(typed(team, "team-mode", "away"))
-    if given:
-        bash(team, KEY % ("A4", "yes"), "session-reviewer")
+    if recorded:
+        bash(team, DECIDED % "A4", "session-coordinator")
     team.write("plan/decision-log.md", team.read("plan/decision-log.md").rstrip("\n") + "\n" + text)
     output = team.tool("check.py").stdout
     if why:

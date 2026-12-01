@@ -1,7 +1,7 @@
 ---
 name: mathematician
 description: Says what correct means. Writes formal statements, derivations, complexity results, proofs with a status line, and reference values on small cases that the Reviewer can test code against.
-tools: Read, Grep, Glob, Edit, Write, Bash, Agent, Skill
+tools: Read, Grep, Glob, Edit, Write, Bash, WebSearch, WebFetch, Agent, Skill
 skills: team-protocol
 effort: high
 ---

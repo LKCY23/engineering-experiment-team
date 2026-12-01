@@ -180,7 +180,7 @@ def check_role_set(call, arguments):
 
 
 # ---------------------------------------------------------------------------
-# role.py second-key, mode-reading and approval-reading: recorded here, because the guard knows which session calls
+# role.py decided, mode-reading and approval-reading: recorded here, because the guard knows which session calls
 
 
 def role_arguments(words, subcommand):
@@ -191,22 +191,22 @@ def role_arguments(words, subcommand):
     return None
 
 
-def check_second_key(call, arguments):
-    if call.role != "reviewer" or call.input.get("agent_id"):
-        raise Refusal("the second key is the Reviewer's, given by its session and by no worker")
-    if len(arguments) != 4:
-        raise Refusal("`role.py second-key` takes the rule, the log entry, yes or no, and one sentence in quotes: "
-                      "role.py second-key A4 D-325 yes \"...\"")
-    rule, entry, answer, sentence = arguments
-    if rule not in authorlib.KEYED:
-        raise Refusal("%r takes no second key. The rules that do: %s" % (rule, ", ".join(authorlib.KEYED)))
-    if not re.fullmatch(r"D-\d+", entry) or answer not in ("yes", "no") or len(sentence.split()) < 4:
-        raise Refusal("the entry is a number such as D-325, the answer is yes or no, and the sentence says why")
+def check_decided(call, arguments):
+    if call.role != "coordinator" or call.input.get("agent_id"):
+        raise Refusal("the Coordinator's session decides in the author's place, and no other and no worker")
+    if len(arguments) != 3:
+        raise Refusal("`role.py decided` takes the rule, the log entry, and one sentence in quotes that says what was "
+                      "chosen and why: role.py decided A4 D-325 \"...\"")
+    rule, entry, sentence = arguments
+    if rule not in authorlib.RULES:
+        raise Refusal("%r is none of the rules of the away mode: %s" % (rule, ", ".join(authorlib.RULES)))
+    if not re.fullmatch(r"D-\d+", entry) or len(sentence.split()) < 4:
+        raise Refusal("the entry is a number such as D-325, and the sentence says what was chosen and why")
     reserved = teamlib.ProjectMap.at(call.root, call.pmap.default_ref())
     why = authorlib.mode(call.root).rule(rule, reserved)
     if why:
-        raise Refusal("no second key is given for %s: %s. The matter waits for the author" % (rule, why))
-    call.actions.append(lambda: authorlib.second_key(call.root, rule, entry, answer, sentence, call.session))
+        raise Refusal("nothing is decided in the author's place by %s: %s. The matter goes to the author" % (rule, why))
+    call.actions.append(lambda: authorlib.decided(call.root, rule, entry, sentence, call.session))
 
 
 def check_mode_reading(call, arguments):
@@ -421,25 +421,33 @@ def check_delegations(call, number, reserved):
 
 
 def check_open_for_away(call, words, number, files, reserved, touched):
-    """Rule A3: while the author is away, the Coordinator merges a reserved pull request whose reserved paths the map
-    opens for that time. The commit is named, so that nothing is merged that was pushed after the review."""
-    opened = authorlib.away_of(reserved).get("merge", [])
-    closed = [name for name in files if reserved.reserved_classes(name)
-              and ("R1" in reserved.reserved_classes(name) or not teamlib.matches_any(name, opened))]
+    """Rule A3: while the author is away, the Coordinator merges a reserved pull request. What waits is what touches a
+    hard limit, the team's own rules and held-out data, and what the project map keeps waiting. The commit is named, so
+    that nothing is merged that was pushed after the review, and the merge is recorded for the author's review."""
+    kept = authorlib.away_of(reserved).get("wait", [])
+    closed = [name for name in files if teamlib.matches_any(name, reserved.sealed) or reserved.reserved_classes(name)
+              and (set(authorlib.NEVER_AWAY) & set(reserved.reserved_classes(name)) or teamlib.matches_any(name, kept))]
     why = "it changes %s" % "; ".join(touched[:8])
-    if closed or authorlib.mode(call.root).rule("A3", reserved):
-        raise Refusal("this pull request is reserved: %s. The author merges it. Put it on the author's "
-                      "list with its classes and the log entries it rests on" % why)
+    here = authorlib.mode(call.root).rule("A3", reserved)
+    if closed or here:
+        raise Refusal("this pull request is reserved: %s. The author merges it%s. Put it on the author's "
+                      "list with its classes and the log entries it rests on"
+                      % (why, " in every mode, because of %s" % ", ".join(sorted(closed)[:4]) if closed else ": " + here))
     commit = option_value(words, "--match-head-commit")
-    head = ask_gh(call, "pr", "view", *(number + ["--json", "headRefOid", "--jq", ".headRefOid"])).strip()
+    pull = json.loads(ask_gh(call, "pr", "view", *(number + ["--json", "number,title,headRefOid"])))
+    head = pull.get("headRefOid", "")
     if not commit or commit != head:
-        raise Refusal("this pull request is reserved: %s. The map opens these paths while the author is away, for exactly the "
-                      "commit that the review passed: add --match-head-commit %s" % (why, head))
+        raise Refusal("this pull request is reserved: %s. While the author is away you merge it at exactly the commit that "
+                      "the review passed: add --match-head-commit %s" % (why, head))
+    call.actions.append(lambda: authorlib.decided(
+        call.root, "A3", "PR %s" % pull.get("number"),
+        "\"%s\" at %s; it changes %s" % (pull.get("title"), head[:7], "; ".join(touched[:4])), call.session))
 
 
 def check_merge(call, words):
-    refusal = ("No role merges a pull request. The one exception: the Coordinator switches on auto-merge for a "
-               "pull request that touches no reserved path, with `gh pr merge <number> --auto --squash`")
+    refusal = ("No role merges a pull request. The one exception: the Coordinator switches on auto-merge with "
+               "`gh pr merge <number> --auto --squash`, for a pull request that touches no reserved path, and while the "
+               "author is away for a reserved one as well")
     if call.role != "coordinator":
         raise Refusal(refusal)
     if "--auto" not in words or "--squash" not in words:
@@ -750,7 +758,7 @@ def check(call, words, assignments):
     if arguments is not None:
         check_role_set(call, arguments)
         return
-    for subcommand, judge in (("second-key", check_second_key), ("mode-reading", check_mode_reading),
+    for subcommand, judge in (("decided", check_decided), ("mode-reading", check_mode_reading),
                               ("approval-reading", check_approval_reading)):
         arguments = role_arguments(words, subcommand)
         if arguments is not None:

@@ -22,7 +22,7 @@
 |---|---|---|
 | 1 | Reviewer | Commits the review with the verdict "pass", and pushes it |
 | 2 | GitHub | Runs CI on that commit. If the pull request touches a reserved path, CI gives it the label `needs-author` and names the paths and their classes |
-| 3 | You | Not reserved: run `gh pr merge <number> --auto --squash`. Reserved: put the pull request on the author's list, with its classes and the log entries it rests on, and tell the author. This is gate 2 |
+| 3 | You | Not reserved: run `gh pr merge <number> --auto --squash`. Reserved: put the pull request on the author's list, with its classes and the log entries it rests on, and tell the author. This is gate 2. While the author is away, merge it yourself by rule A3 of `reference/away.md` |
 | 4 | GitHub, or the author | Not reserved: GitHub merges when the checks pass. If a check fails, nothing is merged, and you send the task back to its owner. Reserved: the author merges, with `/team-approve PR <number>` or on GitHub |
 | 5 | You | Confirm the merge, and start the closing of `reference/closing-worktrees.md` of the skill `team-protocol` |
 
@@ -30,7 +30,7 @@ The map decides what is reserved, and the guard reads it. A pull request that th
 
 The author's list is the section `For the author` of the board: a row for each reserved pull request, each open decision and each step that is the author's, with what it blocks and how the author settles it. A blocked task always has a row. A message to the author names the rows that are new, and does not repeat the list.
 
-You never merge a reserved pull request, never remove the label `needs-author`, and never change a setting of the repository.
+While the author is here you never merge a reserved pull request. In no mode do you merge one that changes the team's own rules or touches held-out data, remove the label `needs-author`, or change a setting of the repository.
 
 ## 3. Other paths
 

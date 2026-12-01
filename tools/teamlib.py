@@ -439,11 +439,14 @@ def is_stage_note(pmap, path):
 
 
 def is_the_plan(pmap, path):
-    """Whether a path is the plan the map names, or a translation of it beside it (`<plan>_<language>.md`).
+    """Whether a path is the plan the map names, a translation of it beside it (`<plan>_<language>.md`), or another
+    document of class R2, which follows a change of the plan in the same step.
 
-    The Coordinator applies a change of the plan that the author decided; the plan stays reserved, so
-    the author merges it (skills/team-protocol/reference/plan-change.md, Section 4).
+    The Coordinator applies a change of the plan: the author's decision, or its own while the author is away. The
+    plan stays reserved (skills/team-protocol/reference/plan-change.md, Section 4).
     """
+    if "R2" in pmap.reserved_classes(path):
+        return True
     plan = pmap.path("plan")
     if not plan:
         return False
