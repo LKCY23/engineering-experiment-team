@@ -271,7 +271,8 @@ def open_pull_request(project, words, typed):
     number = url.rstrip("/").rsplit("/", 1)[-1]
     log = open(place.parent / (place.name + " after-merge.log"), "a", encoding="utf-8")
     with log:
-        subprocess.Popen([sys.executable, str(HERE / "after_merge.py"), str(project.main), number, "--wait", "86400"],
+        subprocess.Popen([sys.executable, str(HERE / "after_merge.py"), str(project.main), number,
+                          "--wait", os.environ.get("TEAM_DEPLOY_WAIT", "86400")],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, cwd=str(TEAM))
     return ["PR %s is open: %s" % (number, url), "After the merge the main folder is brought up to date by itself; this waits up to a day."]
 

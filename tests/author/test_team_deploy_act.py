@@ -55,7 +55,7 @@ class Place:
         payload = dict({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command},
                         "cwd": str(cwd or self.project.root), "session_id": "s1", "transcript_path": str(self.transcript)}, **fields)
         done = subprocess.run([sys.executable, str(self.script)], input=json.dumps(payload), capture_output=True, text=True,
-                              env=self.project.env({"TEAM_STATUS_HOME": str(self.project.base / "home")}))
+                              env=self.project.env({"TEAM_STATUS_HOME": str(self.project.base / "home"), "TEAM_DEPLOY_WAIT": "0"}))
         assert done.returncode == 0, done.stderr
         if not done.stdout:
             return ""
