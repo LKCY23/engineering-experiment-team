@@ -98,7 +98,6 @@ def test_through_a_linked_folder_the_team_s_files_are_as_closed_as_ever(linked):
 
 def test_through_a_linked_folder_sealed_data_is_as_sealed_as_ever(linked):
     assert refused(read_call(linked, "Read", file_path=str(linked.link / "data/test/day1.csv")), "may not be read")
-    assert refused(read_call(linked, "Grep", pattern="x", path=str(linked.link / "data")), "sealed")
     assert allowed(read_call(linked, "Read", file_path=str(linked.link / "data/train/day1.csv")))
 
 
@@ -115,7 +114,6 @@ def test_a_link_to_sealed_data_does_not_open_it(linked):
     os.symlink(linked.root / "data/test", linked.root / "data/shortcut")
     assert refused(read_call(linked, "Read", file_path=str(linked.root / "data/shortcut/day1.csv")),
                    "data/test/day1.csv may not be read")
-    assert refused(read_call(linked, "Grep", pattern="x", path=str(linked.root / "data/shortcut")), "may not be searched")
 
 
 def test_a_link_to_a_sealed_file_does_not_open_it(linked):

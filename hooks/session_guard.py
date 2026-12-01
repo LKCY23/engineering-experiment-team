@@ -3,8 +3,8 @@
 
 It runs before a tool that sends text to another session, starts one, schedules a prompt, or types on the computer. It
 refuses a text with a line that begins with a command of the team, in every session of the project: such a line must
-come from a person (docs/commands-and-modes.md, Section 6). In a role's session it also refuses the tools that act on
-the computer outside the sandbox: the app's terminal, and the control of other programs.
+come from a person (docs/commands-and-modes.md, Section 6). In a role's session it also refuses the tools that act
+where no guard of the team reads what is done: the app's terminal, and the control of other programs.
 
 It reads Claude Code's hook input on standard input. To refuse, it writes the reason to standard error and exits with
 code 2; to allow, it exits with 0.
@@ -60,8 +60,8 @@ def decide(hook_input):
     if tool.startswith(OUTSIDE) and not tool.endswith(("read_terminal", "list_terminal_tabs")):
         role, _ = teamlib.role_of(root, hook_input)
         if role:
-            raise Refusal("%s acts on the computer outside the sandbox, so no role uses it. Use Bash; a need that it does not "
-                          "meet goes to the Coordinator" % tool)
+            raise Refusal("%s acts where no guard of the team reads what is done, so no role uses it. Use Bash; a need that it "
+                          "does not meet goes to the Coordinator" % tool)
 
 
 if __name__ == "__main__":

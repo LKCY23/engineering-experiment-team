@@ -2,7 +2,7 @@
 """Does the steps of the author's command `team-deploy` that a session's shell may not do (docs/deployment.md, Section 9).
 
 It is a hook that the command brings with it: Claude Code registers it when the author types /team-deploy, in any
-session, and it runs outside the sandbox. It acts only on a call of the form `echo team-deploy <step>`, with the steps
+session. It acts only on a call of the form `echo team-deploy <step>`, with the steps
 below and no other, and it tells the session what came of it. So the command works inside a project of the team too.
 
     look        where the project stands, and what would be done
@@ -342,7 +342,7 @@ ACTS = {"look": look, "prepare": prepare, "open": open_pull_request, "merge": me
 
 
 def what_was_typed(hook_input):
-    """The arguments of the author's last /team-deploy in this session, from its transcript, which no sandboxed shell writes.
+    """The arguments of the author's last /team-deploy in this session, from its transcript.
 
     A message of another session is a line of the transcript as well; it always begins with other words."""
     found = ""

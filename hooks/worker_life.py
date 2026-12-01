@@ -59,8 +59,7 @@ def rules(record):
     if record.get("worktree"):
         lines += ["- You work in a worktree of your own, on the branch `%s`, cut from `%s`. It is ready: make no "
                   "other branch." % (record["branch"], record["from"]) if record.get("on_branch") else
-                  "- You work in a worktree of your own. Your first command, as a call of its own: "
-                  "`git switch -c %s %s`." % (record["branch"], record["from"]),
+                  "- You work in a worktree of your own. Your first command: `git switch -c %s %s`." % (record["branch"], record["from"]),
                   "- Commit your work on that branch before you end. Push nothing.",
                   "- Your last message is your whole report: what you did, the branch and its last commit, and "
                   "every call that was refused to you."]
@@ -68,11 +67,8 @@ def rules(record):
         lines += ["- You work in your session's folder, where you read, search and check. You change no file of "
                   "the project there, only what lies under `.scratch/`.",
                   "- Your last message is your whole report: what you found, and every call that was refused to you."]
-    lines += ["- A refused call is not got around, and it is sent again in three cases only: one of the `git` commands "
-              "`merge`, `pull`, `switch`, `checkout`, `restore`, `reset`, `push`, `branch` or `worktree` that you had joined "
-              "with another command, sent again as a call of its own; a read that a permission rule took for a change, "
-              "done with the Read tool, `grep` or `sed -n`; and one more try where Claude Code's automatic permission "
-              "mode says the call may be sent once more. Say every other refused call in your report.",
+    lines += ["- A refused call is not got around. It is sent again in one case only: once, where Claude Code's automatic "
+              "permission mode says the call may be sent once more. Say every other refused call in your report.",
               "- You start no worker, and you report to nobody but your session."]
     return "\n".join(lines)
 
@@ -129,24 +125,24 @@ def to_put_right(record, state):
             # The branch is there, as the team makes it at a worker's start: `git switch -c` would fail on it.
             if state.get("branch"):
                 found.append("Your work is %s, and your session looks for it on `%s`, which exists. Commit your work "
-                             "where you are. Then run, each as a call of its own: `git switch %s`, and `git merge %s`, "
-                             "which brings the commits you made over"
+                             "where you are. Then run `git switch %s`, and `git merge %s`, which brings "
+                             "the commits you made over"
                              % (where, record["branch"], record["branch"], state["branch"]))
             else:
                 # On no branch, a commit has only its id for a name, and the id of the last one is not known before
                 # the worker has committed: the commit that this hook sees is the one from before it.
                 found.append("Your work is %s, and your session looks for it on `%s`, which exists. Commit your work "
-                             "where you are. Then run, each as a call of its own: `git rev-parse HEAD`, which prints "
+                             "where you are. Then run, one after another: `git rev-parse HEAD`, which prints "
                              "the id of your last commit; `git switch %s`; and `git merge <that id>`, which brings "
                              "the commits you made over. Take the id after your last commit and before the switch"
                              % (where, record["branch"], record["branch"]))
         else:
-            found.append("Your work is %s, and your session looks for it on `%s`. Run, as a call of its own: "
+            found.append("Your work is %s, and your session looks for it on `%s`. Run "
                          "`git switch -c %s`" % (where, record["branch"], record["branch"]))
     if not found:
         return None
     return ("[Engineering Experiment Team] Before you end:\n" + "\n".join(found) + "\nYour work is to end committed "
-            "on `%s` (`git add` and `git commit`, each as a call of its own). Then give your whole report again, with "
+            "on `%s` (`git add` and `git commit`). Then give your whole report again, with "
             "the branch and its last commit. If you cannot, say in your report what is left uncommitted and why."
             % record["branch"])
 

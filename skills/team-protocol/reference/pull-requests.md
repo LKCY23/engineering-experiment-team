@@ -19,7 +19,7 @@ There are three kinds. Each has its own title and its own body.
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
 | Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one, or the Coordinator while the author is away. No role merges, except that the Coordinator switches on auto-merge |
 
-Every push and every pull names the remote and the branch, as in the commands below: never `-u`, never a bare `git push` or `git pull`, and a branch made from `origin/...` takes `--no-track`. The form is right with the sandbox on or off.
+The commands below name the remote and the branch, so that each can be run as it stands.
 
 You bring your own worktree up to date yourself: you merge the default branch into your branch, an update of the team included. After every `git switch` and every `git merge`, run `python3 .claude/team/check.py`. If check 8 fails right after it, git could not write the team's files: stop, commit nothing, and tell the Coordinator.
 

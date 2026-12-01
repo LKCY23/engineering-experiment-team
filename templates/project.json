@@ -49,6 +49,5 @@
   "tools": {"math_proof": ""},
   "learning": "on",
   "decision_log_form": "default",
-  "sandbox": {"mode": "on", "outside": [], "write": [], "domains": ["*"], "retry": false},
   "away": {"wait": [], "off": []}
 }

@@ -273,7 +273,7 @@ class Settings:
                 missing.append("the %s hook %s" % (item["event"], command_of(item["entry"])))
         for key, value in entries.get("settings", {}).items():
             if self.data.get(key, None) != value or key not in self.data:
-                missing.append("the setting %s" % key if key == "sandbox" else "the setting %s: %s" % (key, json.dumps(value)))
+                missing.append("the setting %s: %s" % (key, json.dumps(value)))
         env = self.data.get("env") if isinstance(self.data.get("env"), dict) else {}
         for name, value in (entries.get("env") or {}).items():
             if env.get(name) != value:
@@ -293,10 +293,6 @@ class Settings:
             if key in ("hooks", "permissions", "env"):
                 continue
             if key in self.data:
-                if self.data[key] != value and key == "sandbox":
-                    raise Refused("%s already holds a `sandbox` setting that is not the team's. The author decides "
-                                  "which holds: take it out and list what it allowed under `sandbox` in %s, or set "
-                                  "`sandbox.mode` to `off` there. Nothing is changed" % (SETTINGS, MAP))
                 if self.data[key] != value:
                     raise Refused("%s already sets `%s` to %s, and the team needs %s. The author decides which "
                                   "holds; change the setting and run this again. Nothing is changed"
@@ -432,38 +428,6 @@ def owners_block(release, pmap):
     return release.text("templates/CODEOWNERS.block").replace("{entries}", "\n".join(lines)).rstrip("\n") + "\n"
 
 
-def protected_paths(files):
-    """What no shell command and no edit may change: the team's files, the project map, the lock, the settings.
-
-    Returns (path, whether it is a folder) pairs. A folder that holds only the team's files is named whole.
-    """
-    found = {}
-    for path in files:
-        if path.startswith((".claude/hooks/team/", ".claude/team/")):
-            found[path.rsplit("/", 1)[0]] = True
-        elif path.startswith(".claude/skills/"):
-            found["/".join(path.split("/")[:3])] = True
-        else:
-            found[path] = False
-    for path in (MAP, LOCK, SETTINGS):
-        found[path] = False
-    return sorted(found.items())
-
-
-# The `git` commands that run outside the sandbox, as `excludedCommands` patterns: the nine of
-# teamlib.GIT_OUTSIDE, which the command guard reads (docs/protection.md, Section 4). A test compares the two.
-GIT_OUTSIDE = ("git merge *", "git pull *", "git switch *", "git checkout *", "git restore *", "git reset *",
-               "git push", "git push *", "git branch *", "git worktree *")
-
-# What the sandbox closes to every shell command by itself, whatever its settings say (docs/dependencies.md):
-# the team's role files, skills and hooks, and the settings. The rest of the team's files are closed by name.
-CLOSED_BY_THE_SANDBOX = (".claude/agents/", ".claude/skills/", ".claude/hooks/")
-
-
-# What the team's hooks keep in the git folder, closed to every shell: teamlib.RECORD_FOLDERS. A test compares the two.
-RECORD_FOLDERS = ("team-roles", "team-author")
-
-
 def git_folder(root):
     """The git folder that all worktrees of the project share."""
     common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
@@ -543,21 +507,13 @@ def unignored_sealed(project, pmap):
     return found
 
 
-def sandbox_settings(pmap, files, root):
-    """The settings that let Claude Code itself hold what the hooks only watch: (the `sandbox` setting, deny rules).
+def deny_rules(pmap, root):
+    """The deny rules that close the map's sealed paths to Claude Code's own tools, and to the shell commands that it
+    recognises (docs/protection.md, Section 5, rule 2; docs/deployment.md, Section 6).
 
-    The sandbox is enforced by the operating system on every shell command, whatever its text. Its boundary
-    is the session's own worktree: a command writes there, in the repository's git store, in a temporary
-    folder, in the folders the map lists under `write`, and in the run folder of the main folder, and
-    nowhere else. It reads every path but the sealed ones, and reaches every host unless `domains` narrows
-    it. Nine `git` commands run outside it. The deny rules hold the sealed paths and the team's files
-    against Claude's own file tools, which run outside the sandbox. All of it comes from the project map
-    (docs/protection.md, Section 5; docs/deployment.md, Section 6). Nothing is generated unless the map's
-    `sandbox.mode` is `on`.
+    A path inside the project is written for the session's own worktree, for the main folder and for the worktrees
+    under `.claude/worktrees`.
     """
-    box = pmap.get("sandbox")
-    if not isinstance(box, dict) or box.get("mode") != "on":
-        return None, []
     sealed = []
     for given in pmap.get("sealed", []):
         pattern = str(given).rstrip("/")
@@ -566,50 +522,20 @@ def sandbox_settings(pmap, files, root):
             pattern = "/"
         if pattern and pattern not in sealed:
             sealed.append(pattern)
-    deny_read = []
     for pattern in sealed:
         cut = min([pattern.index(char) for char in "*?[" if char in pattern] or [len(pattern)])
         start = pattern if cut == len(pattern) else pattern[:cut].rsplit("/", 1)[0] if "/" in pattern[:cut] else ""
         if start in ("", "~", "/"):
             raise Refused("the sealed pattern %r of %s begins with a wildcard, or names a folder as wide as the home "
-                          "folder or the computer, so the sandbox cannot be told which folder to close. Name the "
-                          "folder first, as in data/test/**. Nothing is changed" % (pattern, MAP))
-        for folder in [start] if outside(start) else everywhere(root, start):
-            if folder not in deny_read:
-                deny_read.append(folder)
-    protected = protected_paths(files)
-    # Closed for writing in the session's own worktree and in every other worktree under the main folder: a
-    # worker's worktree lies there, and `./` does not reach it (docs/protection.md, Section 7).
-    worktrees = main_folder(root).as_posix() + "/.claude/worktrees/*/"
-    closed = [path for path, _ in protected if not path.startswith(CLOSED_BY_THE_SANDBOX) and path != SETTINGS]
-    # The records of the hooks lie in the git folder, which a shell must write in to commit.
-    records = [(git_folder(root) / name).as_posix() for name in RECORD_FOLDERS]
-    filesystem = {"denyWrite": ["./" + path for path in closed] + [worktrees + path for path in closed] + records}
-    if deny_read:
-        filesystem["denyRead"] = deny_read
-    write = [str(path) for path in box.get("write") or []]
-    runs = (pmap.get("paths") or {}).get("runs")
-    if runs:
-        run_folder = str(main_folder(root) / runs.strip("/"))
-        if run_folder not in write:
-            write.append(run_folder)
-    if write:
-        filesystem["allowWrite"] = write
-    setting = {"enabled": True, "allowUnsandboxedCommands": box.get("retry") is True, "autoAllowBashIfSandboxed": False,
-               "excludedCommands": list(GIT_OUTSIDE) + [str(command) for command in box.get("outside") or []],
-               "filesystem": filesystem,
-               "network": {"allowedDomains": [str(domain) for domain in box.get("domains") or ["*"]]}}
-    if box.get("weaker_network_for_gh", True) is not False:
-        setting["enableWeakerNetworkIsolation"] = True
+                          "folder or the computer, so it does not tell which folder to close. Name the folder first, as "
+                          "in data/test/**. Nothing is changed" % (pattern, MAP))
 
-    def file_rule(tool, pattern):
+    def rule(pattern):
         """A permission rule takes `//` for a full path, `~/` for the home folder, `./` for the project."""
-        return "%s(%s)" % (tool, "/" + pattern if pattern.startswith("/") else pattern if outside(pattern) else "./" + pattern)
+        return "Read(%s)" % ("/" + pattern if pattern.startswith("/") else pattern if outside(pattern) else "./" + pattern)
 
-    rules = [file_rule("Read", place) for pattern in sealed
-             for place in ([pattern] if outside(pattern) else [pattern] + everywhere(root, pattern)[1:])]
-    rules += [file_rule("Edit", path + ("/**" if folder else "")) for path, folder in protected]
-    return setting, rules
+    return [rule(place) for pattern in sealed
+            for place in ([pattern] if outside(pattern) else [pattern] + everywhere(root, pattern)[1:])]
 
 
 # ---------------------------------------------------------------------------
@@ -718,7 +644,7 @@ def map_gaps(release, project, pmap):
     for key, value in template.items():
         if key not in pmap:
             absent.append(key)
-        elif isinstance(value, dict) and key in ("paths", "writes", "reserved", "commands", "sandbox") \
+        elif isinstance(value, dict) and key in ("paths", "writes", "reserved", "commands") \
                 and isinstance(pmap[key], dict):
             absent.extend("%s.%s" % (key, inner) for inner in value if inner not in pmap[key])
     paths = pmap.get("paths", {}) if isinstance(pmap.get("paths"), dict) else {}
@@ -782,9 +708,8 @@ def shared_files(plan, project, release, pmap, lock, files):
     settings = Settings(project.text(SETTINGS))
     settings.take_out(old)
     fragment = fragment_of(release, project.root)
-    sandbox, rules = sandbox_settings(pmap, files, project.root)
-    if sandbox is not None:
-        fragment["sandbox"] = sandbox
+    rules = deny_rules(pmap, project.root)
+    if rules:
         fragment.setdefault("permissions", {}).setdefault("deny", []).extend(rules)
     added = settings.add(fragment)
     if "file" in old.get("created", []) and "file" not in added["created"]:
@@ -1087,12 +1012,16 @@ def command_status(project, options):
     lines.append("Team's files:    %d, of which %d edited by hand and %d missing"
                  % (len(lock.get("files", {})), len(edited), len(missing)))
     shared = []
+    own_sandbox = False
     try:
         if not project.exists(SETTINGS):
             shared.append("%s is missing" % SETTINGS)
         else:
-            shared += ["%s no longer holds %s" % (SETTINGS, entry)
-                       for entry in Settings(project.text(SETTINGS)).gone(lock.get("settings_entries"))]
+            settings = Settings(project.text(SETTINGS))
+            shared += ["%s no longer holds %s" % (SETTINGS, entry) for entry in settings.gone(lock.get("settings_entries"))]
+            box = settings.data.get("sandbox")
+            own_sandbox = isinstance(box, dict) and box.get("enabled") is True and \
+                "sandbox" not in (lock.get("settings_entries") or {}).get("settings", {})  # an earlier release wrote one
         block = block_of(project.text(CLAUDE_MD), BLOCK, CLAUDE_MD)
         if block is None:
             shared.append("%s no longer holds the team's block" % CLAUDE_MD)
@@ -1120,10 +1049,8 @@ def command_status(project, options):
             elif owners is not None:
                 shared.append("%s holds the team's block, and the mode is `single`: run `update`" % CODEOWNERS)
             recorded = lock.get("settings_entries") or no_entries()
-            sandbox, rules = sandbox_settings(pmap, lock.get("files", {}), project.root)
-            if recorded.get("settings", {}).get("sandbox") != sandbox or \
-                    [rule for rule in recorded.get("deny", []) if rule.startswith(("Read(", "Edit("))] != rules:
-                shared.append("the sandbox settings no longer match `sandbox` and `sealed` in %s: run `update`" % MAP)
+            if [rule for rule in recorded.get("deny", []) if rule.startswith(("Read(", "Edit("))] != deny_rules(pmap, project.root):
+                shared.append("the deny rules no longer match `sealed` in %s: run `update`" % MAP)
             if release is not None:
                 wanted = [entry for entries in fragment_of(release, project.root).get("hooks", {}).values() for entry in entries]
                 if any(item["entry"] not in wanted for item in recorded.get("hooks", [])):
@@ -1151,9 +1078,14 @@ def command_status(project, options):
         if isinstance(local, dict) and name in local and local[name] != value:
             lines.append("note: .claude/settings.local.json sets %s to %s in this folder, and wins over the team's %s"
                          % (name, json.dumps(local[name]), json.dumps(value)))
+    if pmap is not None and "sandbox" in pmap:
+        lines.append("note: `sandbox` in %s has no effect any more. It can be taken out" % MAP)
+    if own_sandbox:
+        lines.append("note: %s turns Claude Code's sandbox on. That is the project's own setting: the team does not need it, "
+                     "and git, the network and other work of the roles meet what it refuses" % SETTINGS)
     for pattern in unignored_sealed(project, pmap):
         lines.append("note: the sealed path %s is not ignored by git. Add it to .gitignore: held-out data stays "
-                     "out of git, where the sandbox cannot close it" % pattern)
+                     "out of git, where no rule closes it" % pattern)
     for difference in differences:
         lines.append("  difference: " + difference)
     said = "no difference" if not differences else "%d differences" % len(differences)

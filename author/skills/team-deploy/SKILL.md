@@ -22,7 +22,7 @@ Arguments: `$ARGUMENTS`. They may hold a release, such as `v0.10.0`; a change of
 
 ## 1. How the steps are done
 
-A hook that came with this command does the steps, outside the sandbox. You ask for one with a shell call of exactly this form, alone in its call; the folder is added only where this session is not in the project:
+A hook that came with this command does the steps. You ask for one with a shell call of exactly this form, alone in its call; the folder is added only where this session is not in the project:
 
 ```
 echo team-deploy look
@@ -61,11 +61,11 @@ Where `maps/<project's name>.json` lies in the team repository's `.scratch`, beg
 | `paths` | The plan, the two logs, and a results folder with no notes of an earlier design in it: a note without the team's header fails the check |
 | `writes` | Who writes where, from the project's own description of its folders |
 | `sealed` | Held-out data and credentials. Held-out data that lies in the project's folder is a question for the author: name the folders and their sizes, and propose a folder outside the project. Notes that hold statistics of the held-out part belong here as well |
-| `guarded` | What no session edits, the author's own sessions in this project included; also every script that `sandbox.outside` or `commands` names. It holds the edit tools and not a shell command |
+| `guarded` | What no session edits, the author's own sessions in this project included; also every script that `commands` names. It holds the edit tools and not a shell command |
 | `reserved` | What only the author merges: the plan, the settings of the experiments, data, the locked environment, and what the author's own sessions edit, such as a proposal |
 | `away` | What holds while the author is away: the reserved paths the Coordinator may merge then, and rules that are off |
 | `ci_tests` | A command that passes in a fresh clone without licences and data. Run it there before you propose it |
-| `commands`, `sandbox.outside` | Read every script that reaches a compute host before you allow it: one that mirrors with deletion, started from a worktree, deletes what the worktree does not hold. Where in doubt, put it under `never`, with the plain commands that reach the host, such as `ssh`, `scp` and `rsync` |
+| `commands` | Read every script that reaches a compute host before you allow it: one that mirrors with deletion, started from a worktree, deletes what the worktree does not hold. Where in doubt, put it under `never`, with the plain commands that reach the host, such as `ssh`, `scp` and `rsync` |
 | `setup` | What a fresh worktree needs; try it twice: it leaves no broken link, and a second run does no harm |
 | `author_account`, `team_repository`, `project_label`, `code_skill` | As found; confirm them |
 

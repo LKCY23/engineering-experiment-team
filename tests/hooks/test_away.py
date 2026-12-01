@@ -262,10 +262,10 @@ def test_a_command_inside_a_sentence_is_only_a_name(team):
     assert team.hook("session_guard.py", {"tool_name": "SendMessage", "tool_input": given, "session_id": "session-developer"}).returncode == 0
 
 
-def test_a_role_uses_no_tool_that_acts_outside_the_sandbox(team):
+def test_a_role_uses_no_tool_whose_acts_no_guard_reads(team):
     for tool in ("mcp__terminal__run_in_terminal", "mcp__computer-use__app_type"):
         call = {"tool_name": tool, "tool_input": {"command": "ls"}, "session_id": "session-developer"}
-        assert refused(team.hook("session_guard.py", call), "outside the sandbox")
+        assert refused(team.hook("session_guard.py", call), "acts where no guard of the team reads what is done")
         assert team.hook("session_guard.py", dict(call, session_id="session-of-the-author")).returncode == 0
     call = {"tool_name": "mcp__terminal__read_terminal", "tool_input": {}, "session_id": "session-developer"}
     assert team.hook("session_guard.py", call).returncode == 0

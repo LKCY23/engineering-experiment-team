@@ -3,7 +3,7 @@
 
 Claude Code calls it before the session sees the command, and only for a command that a person typed: not for a skill
 that Claude loads, and not for a command inside a message (docs/commands-and-modes.md, Section 2; docs/dependencies.md).
-It runs outside the sandbox, so it works in every session of the project. It acts, keeps the line as typed in the
+It acts, keeps the line as typed in the
 author's record, and tells the session what to show.
 
 Where it cannot act it says so and changes nothing. Exit code 2 stops the command.
@@ -140,8 +140,9 @@ def may_sleep(pid):
         pass
 
 
-def since_then(typed, since):
-    """What happened while the author was away: the merges, and what the Coordinator decided in the author's place."""
+def since_then(typed, since, away=None):
+    """What happened while the author was away: the merges, what the Coordinator decided in the author's place, and what
+    the author's record says was typed, but for the command that began the time away."""
     run(typed, "git", "fetch", "-q", typed.pmap.remote)
     log = run(typed, "git", "log", "--format=%s", "--since=@%d" % (int(since) + 1), typed.pmap.default_ref()).stdout
     merged = [title for title in log.splitlines() if title]
@@ -150,6 +151,10 @@ def since_then(typed, since):
     lines.append("Decided in the author's place, to confirm or override one by one: " + ("" if made else "nothing"))
     lines += ["- %s, %s (%s): %s" % (one.get("entry"), one.get("rule"), authorlib.RULES.get(one.get("rule"), "?"),
                                      one.get("sentence")) for one in made]
+    kept = [one for one in authorlib.commands(typed.root, since) if one.get("typed") != away]
+    if kept:  # nobody should have typed while the author was away: what stands here is the author's to recognise
+        lines.append("Typed in the author's name while away: %d" % len(kept))
+        lines += ["- %s: `%s`" % (authorlib.stamp(one.get("t")), one.get("typed")) for one in kept[:30]]
     return lines
 
 
@@ -167,7 +172,7 @@ def team_mode(typed):
         head = ["The author is here again; the team was told away on %s." % authorlib.stamp(old.get("since"))]
         if mode.ended:
             head.append("Its end had come on %s." % authorlib.stamp(old.get("end")))
-        return head + since_then(typed, old.get("since", 0)) + author_list(typed) + (
+        return head + since_then(typed, old.get("since", 0), old.get("typed")) + author_list(typed) + (
             ["You are the Coordinator: stop the hourly check, log the return, and take the author through the decisions one "
              "by one (`reference/away.md` of the skill `team-coordinate`)."] if typed.role == "coordinator" else []), True
     if first != "away":

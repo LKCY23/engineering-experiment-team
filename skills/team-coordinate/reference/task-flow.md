@@ -41,7 +41,7 @@ While the author is here you never merge a reserved pull request. In no mode do 
 | A dispute the Reviewer does not withdraw | Both positions are on file. You decide; a dispute about what the contract means goes to whoever wrote that part |
 | The list "not checked" of a review is not empty | Accept it in writing, with a log entry, or send the task back |
 | Blocked after three rounds | The pull request stays an open draft. Diagnose the cause as in Section 4, then send a changed brief or drop the task |
-| Dropped | Close the pull request without a merge, and log why. Bring the task folder to the branch `records` as the task's branch has it: after `git fetch origin`, run `git checkout origin/<the task's branch> -- <tasks>/<id>` in your worktree, as a call of its own. You write none of those files yourself: a guard refuses it, since a report counts only from its owner and a review only from the Reviewer. Then write the note `dropped.md` in that folder, and commit both |
+| Dropped | Close the pull request without a merge, and log why. Bring the task folder to the branch `records` as the task's branch has it: after `git fetch origin`, run `git checkout origin/<the task's branch> -- <tasks>/<id>` in your worktree. You write none of those files yourself: a guard refuses it, since a report counts only from its owner and a review only from the Reviewer. Then write the note `dropped.md` in that folder, and commit both |
 | A defect found after a pass | Log it. Open a new task that names the old one; the old folder is not edited. The Reviewer's outer check for that kind of work is raised by one step for the rest of the stage. Ask the roles concerned for a lesson |
 
 ## 4. When work is blocked

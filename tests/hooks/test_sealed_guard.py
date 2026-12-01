@@ -63,29 +63,51 @@ def test_a_relative_path_is_read_from_the_sessions_folder(sealed):
 
 # --- searching ---
 
-def test_a_search_inside_a_sealed_folder_is_refused(sealed):
-    assert refused(call(sealed, "Grep", pattern="load", path=str(sealed.root / "data/test")), "may not be searched")
+def test_a_search_is_left_to_the_deny_rules(sealed):
+    """Claude Code leaves a path of a `Read` deny rule out of Grep and Glob, and refuses a search inside it. The guard refused
+    every search of the whole project beside it."""
+    for tool in ("Grep", "Glob"):
+        assert allowed(call(sealed, tool, pattern="x")) and allowed(call(sealed, tool, pattern="x", path=str(sealed.root / "data")))
 
 
-def test_a_search_of_a_folder_that_holds_a_sealed_path_is_refused_and_names_the_open_folders(sealed):
-    done = call(sealed, "Grep", pattern="load")
-    assert refused(done, "would read the sealed paths below it", "Search a folder that holds none")
-    assert "src" in done.stderr and "tests" in done.stderr
-    assert refused(call(sealed, "Grep", pattern="load", path=str(sealed.root / "data")), "train")
+# --- a sealed place outside the project ---
+
+@pytest.fixture
+def outside(project, tmp_path):
+    place = tmp_path / "vault" / "heldout"
+    place.mkdir(parents=True)
+    (place / "day1.csv").write_text("x\n")
+    (tmp_path / "home" / "held").mkdir(parents=True)
+    project.set_map(sealed=[str(place), "~/held/**", "data/test/**"])
+    project.place, project.home = place, tmp_path / "home"
+    return project
 
 
-def test_a_search_of_a_folder_that_holds_no_sealed_path_is_allowed(sealed):
-    for path in ("src", "data/train", "tests", "data/testing"):
-        assert allowed(call(sealed, "Grep", pattern="load", path=str(sealed.root / path))), path
+def at_home(project, tool, **tool_input):
+    return project.hook("sealed_guard.py", {"tool_name": tool, "tool_input": tool_input}, env={"HOME": str(project.home)})
 
 
-def test_listing_names_is_refused_only_where_the_pattern_names_a_sealed_path(sealed):
-    assert refused(call(sealed, "Glob", pattern="data/test/**/*.csv"), "names a sealed path")
-    assert refused(call(sealed, "Glob", pattern="*.csv", path=str(sealed.root / "data/test")))
-    assert refused(call(sealed, "Glob", pattern="heldout.csv", path=str(sealed.root / "data")))
-    assert allowed(call(sealed, "Glob", pattern="**/*.py"))
-    assert allowed(call(sealed, "Glob", pattern="data/train/*.csv"))
-    assert allowed(call(sealed, "Glob", pattern="data/testing/*.md"))
+def test_a_sealed_place_outside_the_project_is_known_in_every_form(outside):
+    for command in ("cat %s/day1.csv" % outside.place, "python3 -c \"open('%s/day1.csv')\"" % outside.place,
+                    "ls %s" % outside.place.parent.joinpath("..", "vault", "heldout"),
+                    "cat ~/held/a.csv", "cat %s/held/a.csv" % outside.home, "cat $HOME/held/a.csv", "cat ${HOME}/held/a.csv",
+                    "echo x > %s/day1.csv" % outside.place, "rm %s/day1.csv" % outside.place):
+        assert refused(at_home(outside, "Bash", command=command), "It is sealed by the project map"), command
+    for path in (outside.place / "day1.csv", outside.home / "held" / "deep" / "a.csv", "~/held/a.csv"):
+        assert refused(at_home(outside, "Read", file_path=str(path)), "may not be read")
+
+
+def test_a_place_beside_a_sealed_one_outside_the_project_is_open(outside):
+    for command in ("ls", "cat %s-notes.md" % outside.place, "cat /elsewhere%s/day1.csv" % outside.place, "ls ~", "cat ~/held.md",
+                    "ls %s" % outside.place.parent):
+        assert allowed(at_home(outside, "Bash", command=command)), command
+    assert allowed(at_home(outside, "Read", file_path=str(outside.place.parent / "open.csv")))
+
+
+def test_a_link_to_a_sealed_place_outside_the_project_does_not_open_it(outside):
+    (outside.root / "shortcut").symlink_to(outside.place)
+    assert refused(at_home(outside, "Read", file_path=str(outside.root / "shortcut/day1.csv")), "may not be read")
+    assert refused(at_home(outside, "Bash", command="cat shortcut/day1.csv"), "may not be read")
 
 
 # --- shell commands ---
@@ -119,7 +141,6 @@ def test_a_command_run_from_beside_the_sealed_path_is_refused_when_it_names_it(s
 def test_with_nothing_sealed_everything_is_allowed(project):
     project.write("data/test/day1.csv", "x\n")
     assert allowed(read(project, "data/test/day1.csv"))
-    assert allowed(call(project, "Grep", pattern="x"))
     assert allowed(bash(project, "cat data/test/day1.csv"))
 
 

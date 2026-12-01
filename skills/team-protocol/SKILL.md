@@ -32,7 +32,7 @@ A worker skips step 1, and a guard refuses it there: a worker has the role and t
 | Every hand-over passes through the Coordinator | Roles do not message each other. They read each other's files |
 | Deployed files are never edited | Everything under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/`, the project map and the lock |
 | Sealed paths are never read or named | The map lists them under `sealed` |
-| You work in your own worktree | Your session starts in a worktree of its own, never in the project's main folder. Where the project has Claude Code's sandbox on, your shell commands write only there, in the repository's git store, a temporary folder, the run folder of the main folder and the folders the map lists |
+| You work in your own worktree | Your session starts in a worktree of its own, never in the project's main folder. You change files of the project only there, with the edit tools, with `git` and in a shell; raw run outputs go to the run folder of the main folder. Another worktree and the main folder are yours to read and not to change, and a guard refuses it: what has to change there goes to the Coordinator. Reading is open everywhere but on sealed paths |
 | Done is said after the result | A log entry, a board state, a report and a message say that something was done only after you have read its result. Before that they say that it is to be done. A call that was refused was not done |
 | A superseded file is copied, not overwritten | The old file goes to the archive folder with the date in its name, and the new file's header names it |
 | Logs are written only by the Coordinator | You send the text of an entry, wait for its number, and cite the number |
@@ -118,7 +118,7 @@ When you are a worker, the team tells you so at your start, with your rules and 
 | You have your session's role and task | You set no role: do not run `role.py`. A guard refuses it, and nothing is wrong |
 | Where you work | In your session's folder you read, search and check, and change nothing but what lies under `.scratch/`. In a worktree of your own you write, on the branch you were put on, and you commit before you end |
 | Your last message is your whole report | What you did or found; for a writing worker the branch and its last commit; and every call that was refused to you |
-| A refused call | It is not got around, and it is sent again only in the three cases of Section 7 that are yours to put right: one of the nine `git` commands that you had joined with another command, sent again as a call of its own; a read that a permission rule took for a change, done with the Read tool, `grep` or `sed -n`; and one more try where Claude Code's automatic permission mode says the call may be sent once more. Say every other refused call in your report: your session reports it to the Coordinator |
+| A refused call | It is not got around, and it is sent again in one case only: once, where Claude Code's automatic permission mode says the call may be sent once more. Say every other refused call in your report: your session reports it to the Coordinator |
 | You start no worker | A guard refuses it. Say in your report what is still to be done |
 
 ## 6. Model and effort
@@ -143,22 +143,11 @@ A call that is refused says who refused it:
 
 | The message | Who refused | What you do |
 |---|---|---|
-| "Operation not permitted" | Claude Code's sandbox | Report it the same way, with the command and its message. Never run it again outside the sandbox, and never look for another way to the same file. One case is yours to put right and needs no report: one of the nine `git` commands of the table below that you had joined with another command. Send it again as a call of its own |
-| It names a guard, as in `[team command guard]` | One of the team's guards | The same |
-| "Permission to use Bash with command … has been denied." | A permission rule | The rule keeps shell commands from changing the file, and Claude Code takes most forms of `sed` for a change. If you only read, use the Read tool, `grep`, or `sed -n` with line numbers, and go on: there is nothing to report. If the Read tool refuses the file as well, it is closed to you: report it the same way |
+| It names a guard, as in `[team command guard]` | One of the team's guards | Report it, with the command and its message, and go on with what does not need it. Never look for another way to the same end |
+| "Permission to use Bash with command … has been denied.", or a file that is denied by your permission settings | A permission rule, mostly on a sealed path | The same |
 | It names the "auto mode classifier" | Claude Code's automatic permission mode | Do what its text says, and no more. Where it lets the call be sent once more, the agent that was refused sends it, once. Otherwise go on with what does not need the call, and report it |
 
 Nobody runs a command for an agent that was refused it: not its session for a worker, and not another role. A command that your own brief's "done when" names is yours to run in any case; if it is refused to you as well, report it.
-
-What the sandbox refuses, and what to use in its place:
-
-| Refused | Use |
-|---|---|
-| A pipe into `diff -`, and `diff <(…) <(…)` | Write each output to a file in your worktree and compare the files |
-| A tool that keeps its cache in your home folder | Point its cache into your worktree, as `UV_CACHE_DIR=.scratch/uv-cache` |
-| `mktemp -d` with no name | `mktemp -d "$TMPDIR/<name>.XXXXXX"`, or a folder under `.scratch/` |
-| `git init` in a folder of your worktree | Nothing takes its place: no sandboxed command makes a repository. Work without one, or tell the Coordinator |
-| `git merge`, `pull`, `switch`, `checkout`, `restore`, `reset`, `push`, `branch` or `worktree` joined with another command in one call | Send it as a call of its own. Only then does it run outside the sandbox; joined, it fails where it must write what the sandbox closes, such as the team's files in a merge, or a worktree. `git worktree add` to a folder outside your worktree stays inside the sandbox even as a call of its own, and fails |
 
 ## 8. Lessons and requests
 

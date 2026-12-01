@@ -46,29 +46,73 @@ _DESCRIPTOR = re.compile(r"(?<![^\s;|&(])\d+(?=[<>])")
 _WRAPPERS = {"sudo", "command", "env", "time", "nohup", "exec", "builtin"}
 _ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
 
+# A run of shell punctuation is one token to shlex, as `)&&` is; here it becomes its operators.
+_PUNCTUATION = re.compile(r"&>>|&>|>>|>\||>&|<<<|<<|<&|<>|[<>]|&&|\|\||\|&|;;|[;&|()]")
+# A here-document: its end may be written `EOF`, `'EOF'`, `"EOF"` or `\EOF`, and with `<<-` its end may follow tabs.
+_HEREDOC = re.compile(r"(?<!<)<<(?P<tabs>-?)[ \t]*['\"\\]?(?P<end>[A-Za-z_][\w.-]*)['\"]?(?P<rest>[^\n]*)\n"
+                      r"(?P<text>.*?)^(?(tabs)\t*)(?P=end)$", re.S | re.M)
+_A_SHELL_READS = re.compile(r"(^|[\s;|&(])(bash|sh|zsh)\b[^|;&\n]*$")
+_INTO_A_SHELL = re.compile(r"[^\n]*\|\s*(bash|sh|zsh)\b")
+_LINE_END = "\ue000"  # a line break, as a token of its own: a comment ends there
+ENTER, LEAVE = object(), object()
+
+
+def without_heredocs(command):
+    """A shell line without the text of its here-documents, and those texts. One that a shell reads stays in the line."""
+    texts = []
+
+    def without(match):
+        before = command[command.rfind("\n", 0, match.start()) + 1:match.start()]
+        if _A_SHELL_READS.search(before) or _INTO_A_SHELL.match(match.group("rest")):
+            return match.group("rest") + "\n" + match.group("text")
+        texts.append(match.group("text"))
+        return match.group("rest")
+
+    while True:
+        command, found = _HEREDOC.subn(without, command, count=1)
+        if not found:
+            return command, texts
+
 
 def simple_commands(command):
     """The simple commands of a shell line, each as (words, assignments), in order.
 
-    A shell line is split at `;`, `&&`, `||`, `|` and line breaks. Words that set a
-    variable in front of a command are returned apart. A `bash -c "..."` is read through.
+    A shell line is split at `;`, `&&`, `||`, `|` and line breaks. Words that set a variable in front of a command are
+    returned apart. A `bash -c "..."` is read through.
     """
-    command = _DESCRIPTOR.sub("", command)
+    return [item for item in scoped_commands(command) if isinstance(item, tuple)]
+
+
+def scoped_commands(command):
+    """The same, with ENTER and LEAVE around what a subshell or a `bash -c` runs, and the operators between.
+
+    This is no parser of the shell: a quoted bracket counts like any other. So what is found here makes the guard less
+    sure of where a command acts, and never surer (see `placed_commands`).
+    """
+    command = _DESCRIPTOR.sub("", command).replace("\n", " %s " % _LINE_END)
     try:
-        lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
+        lexer.commenters = ""  # shlex would drop everything after a comment; it ends with its line
         tokens = list(lexer)
     except ValueError:
-        tokens = re.split(r"\s+", re.sub(r"(\|\||&&|;|\|)", r" \1 ", command))
-    found = []
-    current = []
-    for token in tokens + [";"]:
-        if token in _OPERATORS:
-            if current:
-                found.extend(_unwrap(current))
-            current = []
-        elif token:
-            current.append(token)
+        tokens = re.sub(r"(\|\||&&|;|\||[()])", r" \1 ", command).split()
+    found, current, comment = [], [], False
+    for token in tokens + [_LINE_END]:
+        if token == _LINE_END:
+            token, comment = ";", False
+        elif comment or token.startswith("#"):
+            comment = True
+            continue
+        punctuation = token and not token.strip("();<>|&")
+        for part in _PUNCTUATION.findall(token) if punctuation else [token.replace(_LINE_END, "\n")]:
+            if part in _OPERATORS:
+                if current:
+                    found.extend(_unwrap(current))
+                current = []
+                found.append(ENTER if part == "(" else LEAVE if part == ")" else part)
+            elif part:
+                current.append(part)
     return found
 
 
@@ -94,7 +138,7 @@ def _unwrap(words):
     if os.path.basename(words[0]) in ("bash", "sh", "zsh") and "-c" in words[1:]:
         inner = words[words.index("-c") + 1:]
         if inner:
-            return [([], assignments)] + simple_commands(inner[0])
+            return [([], assignments), ENTER] + scoped_commands(inner[0]) + [LEAVE]
     return [(words, assignments)]
 
 
@@ -123,6 +167,8 @@ class Call:
         self.session = hook_input.get("session_id", "")
         self.actions = []
         self.line = []
+        self.sure = True        # whether `folder` is where the next command acts, as far as the text tells
+        self.may_be_text = False  # whether what is read may be the text of a here-document
 
     @property
     def project(self):
@@ -156,7 +202,7 @@ def check_role_set(call, arguments):
     if teamlib.is_main_folder(call.folder):
         raise Refusal("this is the project's main folder, and every role's session works in a worktree of its own, "
                       "the Coordinator's included: start this session in its own worktree and set the role there")
-    unlike = teamlib.unlike_the_main_folder(call.root)
+    unlike = teamlib.unlike_the_main_folder(call.project)
     if unlike:
         raise Refusal("no role is set: " + unlike)
     marker = teamlib.read_marker(call.root, call.session)
@@ -176,7 +222,8 @@ def check_role_set(call, arguments):
     barred = authorlib.mode(call.root).bars(task)
     if barred:
         raise Refusal("the task %s is not taken up now: %s" % (task, barred))
-    call.actions.append(lambda: teamlib.write_marker(call.root, call.session, role, task))
+    here = call.project  # of this moment: a later `cd` in the same call does not move it
+    call.actions.append(lambda: teamlib.write_marker(here, call.session, role, task))
 
 
 # ---------------------------------------------------------------------------
@@ -277,22 +324,38 @@ def check_approval_reading(call, arguments):
 # rules for every session
 
 
-def words_in(words, entry):
-    """Whether a command holds the words of an entry of the project map, one after another."""
+# Programs that read, list or keep a file and run nothing that is named behind them. Behind any other word an entry of the
+# map counts wherever it stands, as `timeout 60 bash <entry>` runs it.
+_READERS = ("cat", "grep", "rg", "head", "tail", "less", "more", "sed", "awk", "wc", "ls", "echo", "printf", "diff", "cmp",
+            "file", "stat", "shasum", "md5", "git", "gh", "cp", "mv", "rm", "touch", "chmod", "test", "[", "ruff", "shellcheck")
+
+
+def runs(words, entry):
+    """Whether a command runs an entry of the project map, and does not only read or name it."""
     wanted = shlex.split(entry)
-    if not wanted:
+    if not wanted or not words or os.path.basename(words[0]) in _READERS and words[0] != wanted[0]:
         return False
 
-    def same(word, want):
-        return word == want or os.path.normpath(word) == os.path.normpath(want)
+    def same(word, want, first):
+        return os.path.normpath(word) == os.path.normpath(want) or first and "/" not in want and os.path.basename(word) == want
 
-    for start in range(len(words) - len(wanted) + 1):
-        if all(same(words[start + offset], want) for offset, want in enumerate(wanted)):
-            return True
-    return False
+    return any(all(same(words[start + offset], want, start + offset == 0) for offset, want in enumerate(wanted))
+               for start in range(len(words) - len(wanted) + 1))
 
 
 _MODEL_VARIABLE = re.compile(r"CLAUDE_CODE_(EFFORT_LEVEL|SUBAGENT_EFFORT|SUBAGENT_MODEL)|ANTHROPIC_(DEFAULT_)?[A-Z_]*MODEL")
+
+
+def check_names(words):
+    """No command names what the hooks keep in the git folder, in a here-document either."""
+    for word in words:
+        if teamlib.MARKER_FOLDER in word:
+            raise Refusal("the command names the folder of the role markers, which no command reads or writes. A role is "
+                          "set with `role.py set`. The report that the team kept of a worker is printed by "
+                          "`python3 .claude/team/check.py --workers <worker id>`")
+        if teamlib.AUTHOR_FOLDER in word:
+            raise Refusal("the command names the folder that holds what the author typed, which no command reads or "
+                          "writes")
 
 
 def check_for_everyone(call, words, assignments):
@@ -302,16 +365,9 @@ def check_for_everyone(call, words, assignments):
         if _MODEL_VARIABLE.fullmatch(name):
             raise Refusal("the command sets %s. Model and effort are set through the team's model policy and "
                           "Claude Code's own settings, which only the author changes" % name)
-    for word in words:
-        if teamlib.MARKER_FOLDER in word:
-            raise Refusal("the command names the folder of the role markers, which no command reads or writes. A role is "
-                          "set with `role.py set`. The report that the team kept of a worker is printed by "
-                          "`python3 .claude/team/check.py --workers <worker id>`")
-        if teamlib.AUTHOR_FOLDER in word:
-            raise Refusal("the command names the folder that holds what the author typed, which no command reads or "
-                          "writes")
+    check_names(words)
     for entry in call.pmap.commands("never"):
-        if words_in(words, entry):
+        if runs(words, entry):
             raise Refusal("`%s` is on the project's list of commands that are never run" % entry)
 
 
@@ -487,7 +543,7 @@ def check_gh(call, words):
         return
     group = words[1]
     action = words[2] if len(words) > 2 else ""
-    if group == "auth":
+    if group == "auth" and (action != "status" or any(word in ("-t", "--show-token") for word in words)):
         raise Refusal("`gh auth` changes how this machine signs in to GitHub. Only the author does that")
     if group == "pr" and action == "merge":
         check_merge(call, words)
@@ -514,22 +570,41 @@ def check_gh(call, words):
 # git push
 
 
+def literal(path):
+    """Whether a path in a command is what it says: no variable, no substitution, no wildcard, no option or `-`."""
+    return bool(path) and not path.startswith("-") and not re.search(r"[$`*?\[]", path)
+
+
 def git_subcommand(call, words):
     """The git command and its arguments, with `-C <folder>` followed."""
-    folder = call.folder
+    subcommand, rest, folder, _ = git_acts(call, words)
+    return subcommand, rest, folder
+
+
+def git_acts(call, words):
+    """The git command, its arguments, the folder after `-C`, and every place it surely acts in: that folder, and what
+    `--work-tree` and `--git-dir` name."""
+    folder, sure, named = call.folder, call.sure, []
     index = 1
     while index < len(words):
         word = words[index]
-        if word == "-C" and index + 1 < len(words):
-            folder = os.path.normpath(os.path.join(folder, os.path.expanduser(words[index + 1])))
-            index += 2
-        elif word in ("-c", "--git-dir", "--work-tree") and index + 1 < len(words):
+        option = word.split("=", 1)[0]
+        if option in ("-C", "--git-dir", "--work-tree") and (index + 1 < len(words) or "=" in word):
+            value = word.split("=", 1)[1] if "=" in word else words[index + 1]
+            place = os.path.normpath(os.path.join(folder, os.path.expanduser(value)))
+            certain = literal(value) and (sure or os.path.isabs(os.path.expanduser(value))) and os.path.exists(place)
+            if option == "-C":
+                folder, sure = place, certain
+            elif certain:
+                named.append(os.path.dirname(place) if os.path.basename(place) == ".git" else place)
+            index += 1 if "=" in word else 2
+        elif word == "-c" and index + 1 < len(words):
             index += 2
         elif word.startswith("-"):
             index += 1
         else:
-            return word, words[index + 1:], folder
-    return None, [], folder
+            return word, words[index + 1:], folder, ([folder] if sure and not named else []) + named
+    return None, [], folder, []
 
 
 def check_push(call, arguments, folder):
@@ -630,22 +705,49 @@ def check_launch(call, entry):
 
 
 # ---------------------------------------------------------------------------
-# the `git` commands that run outside the sandbox (docs/protection.md, Sections 4 and 7)
+# another role's worktree, and the main folder (docs/protection.md, Section 5, rule 4)
 
-# Options with which `git pull` and `git push` start a program of the caller's choice.
-STARTS_A_PROGRAM = ("--upload-pack", "--receive-pack", "--exec")
+# The `git` commands that change files, the index or the checkout of the worktree they act in.
+CHANGES = ("add", "am", "apply", "checkout", "cherry-pick", "clean", "commit", "merge", "mv", "pull", "rebase", "reset",
+           "restore", "revert", "rm", "switch")
+STASH_READS = ("list", "show")
 
 
-def check_outside(call, subcommand, rest, assignments):
-    """Where the sandbox is on, one of the nine `git` commands runs outside it, so it may not start another program."""
-    if assignments:
-        raise Refusal("`git %s` runs outside Claude Code's sandbox here, so no variable is set in front of it: "
-                      "a variable such as GIT_SSH_COMMAND would start a program outside the sandbox. Run it without %s"
-                      % (subcommand, ", ".join(name for name, _ in assignments)))
-    for word in rest:
-        if word.split("=", 1)[0] in STARTS_A_PROGRAM:
-            raise Refusal("`git %s %s` would start a program outside Claude Code's sandbox. The protocol never needs it"
-                          % (subcommand, word.split("=", 1)[0]))
+def named_worktree(folder, name):
+    """The worktree that a command names: by its path, or as git allows by the end of its path."""
+    path = os.path.normpath(os.path.join(folder, os.path.expanduser(name)))
+    if os.path.exists(path):
+        return path
+    listed = teamlib.git(folder, "worktree", "list", "--porcelain", check=False) or ""
+    ends = [line[9:] for line in listed.split("\n") if line.startswith("worktree ") and line.endswith("/" + name.strip("/"))]
+    return ends[0] if len(ends) == 1 else path
+
+
+def check_another_s_part(call, words):
+    """No `git` command of a role changes another role's worktree or the main folder. Reading there is open, and where
+    the text does not tell in which worktree a command acts, nothing is refused."""
+    subcommand, rest, folder, places = git_acts(call, words)
+    if call.may_be_text:
+        return
+    if subcommand == "worktree" and rest[:1] in (["remove"], ["move"]):
+        if rest[0] == "remove" and any(word in ("-f", "-ff", "--force") for word in rest):
+            raise Refusal("`git worktree remove --force` throws unsaved work away, and no role runs it. Without --force git "
+                          "removes a worktree that holds nothing unsaved; one that it does not remove goes to the Coordinator")
+        named = next((word for word in rest[1:] if not word.startswith("-")), "")
+        certain = literal(named) and (call.sure or os.path.isabs(os.path.expanduser(named)))
+        there = certain and teamlib.another_s_worktree(named_worktree(folder, named), call.root, call.input)
+        if there:
+            raise Refusal("`git worktree %s` would take away %s, which is not your worktree. A role removes only the worktrees "
+                          "of its own workers; another one goes to the Coordinator" % (rest[0], there))
+    if not (subcommand in CHANGES or subcommand == "stash" and rest[:1] not in [[word] for word in STASH_READS]):
+        return
+    for place in places:
+        there = teamlib.another_s_worktree(place, call.root, call.input)
+        if there:
+            raise Refusal("`git %s` would change %s, which is %s. A role changes files only in its own worktree; reading there "
+                          "is open. What has to change there goes to the Coordinator. Where it is your worktree, set your role "
+                          "in it first: python3 .claude/team/role.py set <role> <task>"
+                          % (subcommand, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree"))
 
 
 BRANCH_FILTERS = ("--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
@@ -659,21 +761,6 @@ def only_lists(arguments):
     names = [word for word in arguments if not word.startswith("-")]
     return all(option in BRANCH_SHOWS for option in options) and \
         (not names or any(option in BRANCH_FILTERS for option in options))
-
-
-def check_a_worker_s_place(call, subcommand, rest, folder, words):
-    """A worker's `git` command that runs outside the sandbox acts in the worker's own folder and nowhere else.
-
-    Inside the sandbox a shell command writes only in the folder it runs in. These commands run outside it, and
-    `git -C <another worktree> restore <file>` would change a file of another session.
-    """
-    home = teamlib.worker_home(call.root, call.input)
-    here = teamlib.project_root(folder)
-    named = [word for word in words[1:len(words) - len(rest) - 1] if word.split("=", 1)[0] in ("--work-tree", "--git-dir")]
-    if here is None or home is None or os.path.realpath(str(here)) != os.path.realpath(str(home)) or named:
-        raise Refusal("`git %s` runs outside Claude Code's sandbox, and a worker runs it only in the folder it works in, "
-                      "%s, not %s. Say in your report what is to be done elsewhere"
-                      % (subcommand, home, "with `%s`" % named[0].split("=", 1)[0] if named else "in " + str(here or folder)))
 
 
 # The options with which `git switch` and `git checkout` make a branch, and those among them that move one that exists.
@@ -702,7 +789,7 @@ def branch_made(subcommand, rest):
 def check_a_worker_s_branches(call, subcommand, rest):
     """A worker works on the one branch it was given: it makes, moves and deletes no branch, and no worktree.
 
-    Branches are shared by all the worktrees of a repository, with the sandbox on or off, and the worker's
+    Branches are shared by all the worktrees of a repository, and the worker's
     session looks for its work on the branch that the team's record names.
     """
     record = teamlib.read_worker(call.root, call.input.get("agent_id") or "") or {}
@@ -719,7 +806,7 @@ def check_a_worker_s_branches(call, subcommand, rest):
         raise Refusal("`git %s %s %s`: a worker makes, moves and deletes no branch. Branches are shared by all the "
                       "worktrees, and your session looks for your work on one branch only. %s"
                       % (subcommand, ("-" if len(option) == 1 else "") + option, made,
-                         "That branch is `%s`, and it exists: `git switch %s`, as a call of its own, puts you on it" % (own, own)
+                         "That branch is `%s`, and it exists: `git switch %s` puts you on it" % (own, own)
                          if there else "That branch is `%s`" % own if own else "You work on the branch you were given"))
     if subcommand == "worktree" and rest[:1] != ["list"]:
         raise Refusal("`git worktree %s`: a worker adds, moves and removes no worktree. Its session closes the "
@@ -736,14 +823,6 @@ def check_a_kept_report(call, words):
             raise Refusal("`check.py --workers <worker id>` prints the report that the team kept of a worker, for the "
                           "session that started it. A worker reads none: work from what your session gave you, and say "
                           "in your report what you lack")
-
-
-def check_retry(call):
-    """Where the sandbox is on and the map allows no retry, no command is run again outside it."""
-    if (call.input.get("tool_input") or {}).get("dangerouslyDisableSandbox") and call.pmap.sandbox_on \
-            and not call.pmap.sandbox.get("retry"):
-        raise Refusal("a command that the sandbox refused is not run again outside it: the project map's "
-                      "`sandbox.retry` is false. Report what was refused, with its message, to the Coordinator")
 
 
 # ---------------------------------------------------------------------------
@@ -775,19 +854,70 @@ def check(call, words, assignments):
     elif program == "git":
         subcommand, rest, folder = git_subcommand(call, words)
         worker = bool(call.role) and bool(call.input.get("agent_id"))
-        if call.pmap.sandbox_on and subcommand in teamlib.GIT_OUTSIDE:
-            check_outside(call, subcommand, rest, assignments)
-            if worker:
-                check_a_worker_s_place(call, subcommand, rest, folder, words)
         if worker:
             check_a_worker_s_branches(call, subcommand, rest)
+        if call.role:
+            check_another_s_part(call, words)
         if on_team_repository(call, words):
             check_team_repository(call, words)
         elif subcommand == "push":
             check_push(call, rest, folder)
     for entry in call.pmap.commands("launch"):
-        if words_in(words, entry):
+        if runs(words, entry):
             check_launch(call, entry)
+
+
+# The words of the shell that stand in front of a command, and the operators beside which a `cd` moves no one else.
+_KEYWORDS = ("if", "then", "elif", "else", "while", "until", "do", "{", "!", "time")
+_ASIDE = ("|", "|&", "&")
+
+
+def change_of_folder(words):
+    """What a command that changes the folder names: its one plain word, or "" where that does not tell the folder.
+    None for a command that changes none."""
+    words = [word for word in without_redirections(words) if word != "--"]
+    plain = list(words)
+    while plain and plain[0] in _KEYWORDS:
+        plain = plain[1:]
+    if not plain or plain[0] not in ("cd", "pushd", "popd", "eval", "source", "."):
+        return None
+    if plain[0] in ("eval", "source", "."):
+        return "" if plain[1:] else None
+    return plain[1] if plain == words and plain[0] == "cd" and len(plain) == 2 else ""
+
+
+def placed_commands(call, parts):
+    """The simple commands of a line, each with `call.folder` and `call.sure` as they are where it stands.
+
+    The guard is sure of a folder where it begins, and after a `cd` to a plain path that exists. It is unsure after every
+    other change of the folder, after the end of a subshell behind any change, and after a `cd` behind `&&` in what is not
+    joined to it by `&&`. A `cd` with a full path makes it sure again. `call.folder` is then its best guess.
+    """
+    call.line = [part for part in parts if isinstance(part, tuple)]
+    outer, changed, before, joined = [], False, ";", False
+    for index, part in enumerate(parts):
+        if part is ENTER:
+            outer.append(call.folder)
+            before = ";"
+        elif part is LEAVE:
+            call.folder = outer.pop() if outer else call.folder
+            call.sure = call.sure and not changed
+        elif isinstance(part, str):
+            call.sure = call.sure and (part == "&&" or not joined)
+            joined = joined and part == "&&"
+            before = part
+        elif change_of_folder(part[0]) is None:
+            yield part
+        else:
+            changed = True
+            named = change_of_folder(part[0])
+            after = next((other for other in parts[index + 1:] if not isinstance(other, tuple)), ";")
+            there = os.path.normpath(os.path.join(call.folder, os.path.expanduser(named))) if literal(named) else ""
+            if there and os.path.isdir(there) and before not in _ASIDE + ("||",) and after not in _ASIDE:
+                call.folder, call.sure = there, call.sure or os.path.isabs(os.path.expanduser(named))
+                joined = joined or before == "&&"
+            else:
+                call.sure = False
 
 
 def decide(hook_input):
@@ -799,13 +929,11 @@ def decide(hook_input):
     pmap = teamlib.map_for(root, hook_input)
     teamlib.check_kind(root, hook_input)
     call = Call(hook_input, root, pmap, folder)
-    check_retry(call)
-    call.line = simple_commands(command)
-    for words, assignments in call.line:
-        plain = without_redirections(words)
-        if plain and plain[0] == "cd" and len(plain) == 2:
-            call.folder = os.path.normpath(os.path.join(call.folder, os.path.expanduser(plain[1])))
-            continue
+    line, texts = without_heredocs(command)
+    for text in texts:
+        check_names(text.split())
+    call.may_be_text = bool(re.search(r"(?<!<)<<(?!<)", line))  # one whose end was not found
+    for words, assignments in placed_commands(call, scoped_commands(line)):
         check(call, words, assignments)
     for action in call.actions:
         action()

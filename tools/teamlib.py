@@ -37,18 +37,13 @@ LOCK_FILE = "team/deploy-lock.json"
 MARKER_FOLDER = "team-roles"
 
 # What the hooks keep in the git folder that all worktrees share: the roles of the sessions with the records of
-# workers, and what the author typed. The sandbox closes these folders to every shell, the write guard to the edit
-# tools, and the command guard refuses a command that names one (docs/commands-and-modes.md, Section 3).
+# workers, and what the author typed. The write guard closes these folders to the edit tools, and the command guard
+# refuses a command that names one (docs/commands-and-modes.md, Section 3).
 AUTHOR_FOLDER = "team-author"
 RECORD_FOLDERS = (MARKER_FOLDER, AUTHOR_FOLDER)
 
 # Claude Code's settings of a project: the team's hooks are entries there, so no session edits them.
 SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
-
-# Where a project has Claude Code's sandbox on, these `git` commands run outside it: each must write what the
-# sandbox closes whatever its settings say, the configuration and the worktrees inside `.git` and the team's files
-# under `.claude` (docs/protection.md, Section 4). Every other `git` command stays inside, `add` and `commit` among them.
-GIT_OUTSIDE = ("merge", "pull", "switch", "checkout", "restore", "reset", "push", "branch", "worktree")
 
 # The deployed files: whatever begins with one of these belongs to the team, and nobody edits it in a project
 # (docs/deployment.md, Section 3). They name places and no single file: an update is judged by the tool that is
@@ -171,7 +166,7 @@ def unlike_the_main_folder(root):
         return None
     return ("the project's main folder and this worktree hold the team differently: team %s there, team %s here; %s. "
             "A session whose worktree the app makes takes its settings, skills and hooks from the main folder, so it "
-            "may run with older rules, or without the sandbox. The author brings the main folder up to date with the "
+            "may run with older rules. The author brings the main folder up to date with the "
             "default branch (`git pull --ff-only` there); this worktree merges the default branch if it is the one "
             "behind. Then the app is restarted, or a fresh session is started, so that the settings are read again"
             % (team_version(main_folder(root)), team_version(root),
@@ -259,16 +254,6 @@ class ProjectMap:
     @property
     def sealed(self):
         return list(self.data.get("sealed", []))
-
-    @property
-    def sandbox(self):
-        """The map's `sandbox` field, or an empty one: a map without it has Claude Code's sandbox off."""
-        box = self.data.get("sandbox")
-        return box if isinstance(box, dict) else {}
-
-    @property
-    def sandbox_on(self):
-        return self.sandbox.get("mode") == "on"
 
     @property
     def guarded(self):
@@ -1239,6 +1224,29 @@ def session_of(root, hook_input):
         return None, False
     here = project_root(hook_input.get("cwd") or os.getcwd())
     return Path(folder), bool(here) and os.path.realpath(str(here)) != os.path.realpath(folder)
+
+
+def own_worktrees(root, hook_input):
+    """The worktrees that are the caller's own: its session's, those of the workers that sessions of it started, and for a
+    worker the one folder it works in. Empty for a session that has set no role."""
+    if hook_input.get("agent_id"):
+        home = worker_home(root, hook_input)
+        return [os.path.realpath(str(home))] if home else []
+    folder = (read_marker(root, hook_input.get("session_id", "")) or {}).get("folder")
+    if not folder or not os.path.isdir(folder):
+        return []
+    workers = [record.get("worktree") for record in workers_of(folder)]
+    return [os.path.realpath(str(worktree_root(folder) or folder))] + [os.path.realpath(path) for path in workers if path]
+
+
+def another_s_worktree(folder, root, hook_input):
+    """The worktree that holds a folder, where it belongs to this project and is not the caller's own; None otherwise."""
+    own = own_worktrees(root, hook_input)
+    there = worktree_root(existing_folder(Path(folder))) if own else None
+    if there is None or common_dir(there).resolve() != common_dir(root).resolve():
+        return None
+    there = os.path.realpath(str(there))
+    return None if any(there == mine or there.startswith(mine + os.sep) for mine in own) else there
 
 
 def worker_home(root, hook_input):

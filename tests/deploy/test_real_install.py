@@ -87,7 +87,7 @@ def test_a_deployment_does_not_change_a_log_that_the_default_branch_already_hold
 
 # --- F2: Section 9 in its order: install, complete the map, status, commit ---
 
-def test_the_map_s_sandbox_fields_can_be_filled_and_applied_before_the_first_commit(team, tmp_path):
+def test_what_the_map_seals_can_be_filled_in_and_applied_before_the_first_commit(team, tmp_path):
     project = Installed(tmp_path / "p", team, branch="deploy/team", commit=False)
     project.set_map(sealed=["data/test/**"])
     status = project.deploy("status")
@@ -255,7 +255,7 @@ def test_a_stage_holds_no_commit_from_before_the_team_was_deployed(team, tmp_pat
     assert done.returncode != 0 and "no commit on" in done.stdout + done.stderr
 
 
-# --- D-18: under the sandbox no session can write `.git/config`, so no branch has an upstream ---
+# --- every command of the protocol can be run as it stands: it needs no upstream ---
 
 def git_commands_of_the_installed_text(project):
     found = []

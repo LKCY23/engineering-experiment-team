@@ -23,8 +23,9 @@ def bash(project, command, session="session-1", cwd=None, **fields):
     return project.hook("command_guard.py", payload, cwd=cwd)
 
 
-def as_role(project, role, task, session="session-1"):
-    teamlib.write_marker(project.root, session, role, task)
+def as_role(project, role, task, session="session-1", folder=None):
+    """A session that set its role, in the main folder unless a worktree is named."""
+    teamlib.write_marker(folder or project.root, session, role, task)
 
 
 def allowed(done):
@@ -97,10 +98,14 @@ def test_a_command_on_the_projects_never_list_is_refused_for_everyone(project):
 
 # --- gh auth, and the repository's settings ---
 
-@pytest.mark.parametrize("command", ["gh auth login", "gh auth status", "gh auth token", "gh auth switch -u other",
-                                     "git fetch && gh auth refresh"])
+@pytest.mark.parametrize("command", ["gh auth login", "gh auth status -t", "gh auth status --show-token", "gh auth token",
+                                     "gh auth switch -u other", "git fetch && gh auth refresh"])
 def test_gh_auth_is_refused(project, command):
     assert refused(bash(project, command), "gh auth")
+
+
+def test_gh_auth_status_only_reads(project):
+    assert allowed(bash(project, "gh auth status")) and allowed(bash(project, "gh auth status --hostname github.com 2>&1 | head -3"))
 
 
 @pytest.mark.parametrize("command", [
@@ -461,7 +466,7 @@ def task(project):
     project.commit("task list")
     project.git("push", "-q", "origin", "main")
     project.tree = project.start_task("S1-T3")
-    as_role(project, "developer", "S1-T3", session="session-D")
+    as_role(project, "developer", "S1-T3", session="session-D", folder=project.tree)
     as_role(project, "reviewer", "S1-T3", session="session-R")
     as_role(project, "analyst", "S1-T9", session="session-A")
     as_role(project, "coordinator", "records", session="session-C")
@@ -582,31 +587,6 @@ def test_a_worker_in_a_worktree_of_its_own_pushes_nothing(task):
     assert allowed(bash(task, "git push", session="session-D", cwd=task.tree)), "the session pushes the task's branch"
 
 
-def test_a_worker_s_git_commands_outside_the_sandbox_stay_in_its_own_folder(task):
-    """`git -C <another worktree> restore <file>` would change a file of another session, past the sandbox."""
-    own = task.worktree("agent-a1", "s1/t3-work-w1", start="origin/s1/t3-work")
-    worker = {"agent_id": "a1", "agent_type": "developer"}
-    said = "a worker runs it only in the folder it works in"
-    for elsewhere in (task.tree, task.root):
-        for command in ("git -C %s restore --source=HEAD --worktree src/model.py" % elsewhere,
-                        "git -C %s reset --hard" % elsewhere, "git -C %s checkout -- ." % elsewhere,
-                        "git --work-tree=%s restore src/model.py" % elsewhere, "git --git-dir %s/.git reset" % elsewhere):
-            assert refused(bash(task, command, session="session-D", cwd=own, **worker), said)
-    for command in ("git restore src/model.py", "git switch s1/t3-work-w1", "git -C %s reset --hard" % own,
-                    "git -C %s status" % task.tree, "git worktree list"):
-        assert allowed(bash(task, command, session="session-D", cwd=own, **worker))
-    for command in ("git worktree remove %s" % task.tree, "git worktree add ../x"):
-        assert refused(bash(task, command, session="session-D", cwd=own, **worker), "a worker adds, moves and removes no worktree")
-    assert allowed(bash(task, "git -C %s restore src/model.py" % own, session="session-D", cwd=task.tree)), "a session is not a worker"
-    for command in ("git branch -D s1/t3-work-w2", "git branch -d s1/t3-work", "git branch -m other", "git branch new-one",
-                    "git branch -f s1/t3-work HEAD", "git branch --delete --force s1/t3-work-w2"):
-        assert refused(bash(task, command, session="session-D", cwd=own, **worker), "a worker makes, moves and deletes no branch")
-    for command in ("git branch", "git branch --show-current", "git branch -a -vv", "git branch --list 's1/*'",
-                    "git branch --contains HEAD"):
-        assert allowed(bash(task, command, session="session-D", cwd=own, **worker))
-    assert allowed(bash(task, "git branch -d s1/t3-work-w1", session="session-D", cwd=task.tree)), "the session closes it"
-
-
 def a_writing_worker(task, branch="s1/t3-work-w1", made=True):
     """A worker on record, in the worktree Claude Code made for it, which the team put on the worker's branch."""
     own = task.worktree("agent-a1", branch if made else "worktree-agent-a1", start="origin/s1/t3-work")
@@ -649,18 +629,34 @@ def test_a_worker_makes_the_branch_it_was_given_where_the_team_could_not(task):
         assert allowed(bash(task, command, session="session-D", cwd=own, **worker))
 
 
-def test_a_worker_s_branches_are_held_where_the_sandbox_is_off_as_well(task):
-    """Branches are shared by all the worktrees of a repository, whatever a shell command may write."""
+def test_a_worker_s_git_commands_stay_in_its_own_folder(task):
+    """`git -C <another worktree> restore <file>` would change a file of another session."""
     own, worker = a_writing_worker(task)
-    task.set_map(cwd=task.tree, sandbox=dict(task.map()["sandbox"], mode="off"))
-    for command, said in (("git switch -c s1/t3-other", "makes, moves and deletes no branch"),
-                          ("git branch new-one", "makes, moves and deletes no branch"),
-                          ("git branch -D s1/t3-work", "makes, moves and deletes no branch"),
-                          ("git worktree add ../x", "adds, moves and removes no worktree")):
-        assert refused(bash(task, command, session="session-D", cwd=own, **worker), said)
-    for command in ("git branch --show-current", "git worktree list", "git switch s1/t3-work-w1", "git restore src/model.py"):
+    for elsewhere in (task.tree, task.root):
+        for command in ("git -C %s restore --source=HEAD --worktree src/model.py" % elsewhere,
+                        "git -C %s reset --hard" % elsewhere, "git -C %s checkout -- ." % elsewhere,
+                        "git --work-tree=%s restore src/model.py" % elsewhere, "git --git-dir %s/.git reset" % elsewhere,
+                        "cd %s && git reset --hard" % elsewhere):
+            assert refused(bash(task, command, session="session-D", cwd=own, **worker), "A role changes files only in its own worktree")
+    for command in ("git restore src/model.py", "git switch s1/t3-work-w1", "git -C %s reset --hard" % own,
+                    "git -C %s status" % task.tree, "git worktree list", "git add -A && git commit -m 'S1-T3: a piece'"):
         assert allowed(bash(task, command, session="session-D", cwd=own, **worker))
-    assert allowed(bash(task, "git switch -c s1/t3-other", session="session-D", cwd=task.tree)), "a session is not a worker"
+    for command in ("git worktree remove %s" % task.tree, "git worktree add ../x"):
+        assert refused(bash(task, command, session="session-D", cwd=own, **worker), "a worker adds, moves and removes no worktree")
+    for command in ("git branch -D s1/t3-work-w2", "git branch -d s1/t3-work", "git branch -m other", "git branch new-one",
+                    "git branch -f s1/t3-work HEAD", "git branch --delete --force s1/t3-work-w2", "git switch -c s1/t3-other"):
+        assert refused(bash(task, command, session="session-D", cwd=own, **worker), "makes, moves and deletes no branch")
+    for command in ("git branch", "git branch --show-current", "git branch -a -vv", "git branch --list 's1/*'",
+                    "git branch --contains HEAD"):
+        assert allowed(bash(task, command, session="session-D", cwd=own, **worker))
+
+
+def test_a_session_closes_its_own_workers(task):
+    own, _ = a_writing_worker(task)
+    for command in ("git -C %s restore src/model.py" % own, "git worktree remove %s" % own, "git merge --no-edit s1/t3-work-w1",
+                    "git branch -d s1/t3-work-w1", "git branch -D s1/t3-work-w1", "git worktree remove agent-a1",
+                    "git switch -c s1/t3-other"):
+        assert allowed(bash(task, command, session="session-D", cwd=task.tree)), command
 
 
 def test_a_session_reads_the_report_kept_of_its_worker_and_a_worker_reads_none(task):
@@ -673,11 +669,11 @@ def test_a_session_reads_the_report_kept_of_its_worker_and_a_worker_reads_none(t
         assert allowed(bash(task, command, session="session-D", cwd=task.tree, **worker)), "the list names no report's words"
 
 
-def test_a_reading_worker_s_git_commands_outside_the_sandbox_stay_in_its_session_s_folder(task):
+def test_a_reading_worker_s_git_commands_stay_in_its_session_s_folder(task):
     worker = {"agent_id": "a2", "agent_type": "developer"}
     assert allowed(bash(task, "git restore --staged src/model.py", session="session-D", cwd=task.tree, **worker))
     assert refused(bash(task, "git -C %s restore src/model.py" % task.root, session="session-D", cwd=task.tree, **worker),
-                   "a worker runs it only in the folder it works in")
+                   "would change", "which is the main folder")
 
 
 # --- launching runs ---
@@ -810,44 +806,18 @@ def test_the_deployed_copy_works_from_where_deployment_puts_it(project):
     assert json.loads("{}") == {}
 
 
-# --- docs/protection.md: the nine `git` commands that run outside the sandbox, and no retry ---
-
-@pytest.mark.parametrize("command, said", [
-    ("GIT_SSH_COMMAND='sh -c id' git push origin HEAD:s1/t3-work", "GIT_SSH_COMMAND"),
-    ("GIT_EDITOR=vi git merge --no-edit origin/main", "GIT_EDITOR"),
-    ("git push --receive-pack='sh -c id' origin HEAD:s1/t3-work", "--receive-pack"),
-    ("git push --exec=evil origin HEAD:s1/t3-work", "--exec"),
-    ("git pull --upload-pack 'sh -c id' --ff-only origin main", "--upload-pack"),
-    ("git -C . pull --upload-pack=evil origin main", "--upload-pack"),
-])
-def test_where_the_sandbox_is_on_a_git_command_outside_it_starts_no_program(project, command, said):
-    assert project.map()["sandbox"]["mode"] == "on", "the template turns the sandbox on"
-    assert refused(bash(project, command), "outside Claude Code's sandbox", said)
-
+# --- nothing of the sandbox is left ---
 
 @pytest.mark.parametrize("command", [
-    "git merge --no-edit origin/main",
-    "git pull --ff-only origin main",
-    "GIT_TRACE=1 git status",
-    "git fetch --upload-pack=x origin",
+    "GIT_EDITOR=vi git merge --no-edit origin/main", "git fetch && git merge -q origin/main", "git switch -c x --track origin/main",
+    "git push -u origin HEAD:s1/t3-x 2>&1 | tail -1", "git pull --ff-only origin main", "diff <(echo a) <(echo a)",
 ])
-def test_the_ordinary_forms_and_the_commands_inside_the_sandbox_are_left_alone(project, command):
+def test_git_is_run_in_the_form_that_fits(project, command):
     assert allowed(bash(project, command))
 
 
-def test_where_the_sandbox_is_off_the_guard_does_not_judge_what_runs_outside_it(project):
-    project.set_map(sandbox=dict(project.map()["sandbox"], mode="off"))
-    assert allowed(bash(project, "GIT_EDITOR=vi git merge --no-edit origin/main"))
-
-
-def test_no_command_is_run_again_outside_the_sandbox_unless_the_map_allows_it(project):
-    command = "cat secrets/key.txt"
-    assert refused(bash(project, command, tool_input={"command": command, "dangerouslyDisableSandbox": True}),
-                   "not run again outside it", "`sandbox.retry` is false")
-    assert allowed(bash(project, command))
-    project.set_map(sandbox=dict(project.map()["sandbox"], retry=True))
-    assert allowed(bash(project, command, tool_input={"command": command, "dangerouslyDisableSandbox": True}))
-    project.set_map(sandbox=dict(project.map()["sandbox"], mode="off", retry=False))
+def test_a_call_that_asks_for_no_sandbox_is_like_any_other(project):
+    command = "git status"
     assert allowed(bash(project, command, tool_input={"command": command, "dangerouslyDisableSandbox": True}))
 
 

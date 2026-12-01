@@ -60,16 +60,6 @@ def is_sealed(path, sealed):
     return False
 
 
-def holds_sealed(folder_path, sealed):
-    """Whether a folder holds a sealed path somewhere below it; `folder_path` is relative to the project."""
-    folder_path = folder_path.strip("/")
-    for pattern in sealed:
-        start = teamlib.literal_prefix(pattern)
-        if folder_path in ("", ".") or start == folder_path or start.startswith(folder_path + "/"):
-            return True
-    return False
-
-
 _CALL = {}  # the hook input of the call in hand: for a worker, the sealed list is that of its session's folder
 
 
@@ -82,6 +72,7 @@ def check_read(tool_input, folder):
     if not path:
         return
     target = absolute(path, folder)
+    check_outside(target, folder)
     # Under the name that was written, and under the name of the file a symbolic link leads to.
     for root, relative in teamlib.places(target):
         sealed = sealed_of(root)
@@ -89,38 +80,26 @@ def check_read(tool_input, folder):
             raise Refusal("%s may not be read. %s" % (relative, WHY))
 
 
-def check_search(tool_name, tool_input, folder):
-    """Grep reads the files under its path; Glob lists their names."""
-    target = absolute(tool_input.get("path") or ".", folder)
-    for root, relative in teamlib.places(target):
-        search_in(tool_name, tool_input, root, relative)
+def outside_sealed(sealed):
+    """The sealed places outside the project, as full paths: a pattern that begins with `~` or `/`."""
+    found = []
+    for pattern in sealed:
+        if pattern.startswith(("~", "/")):
+            start = os.path.normpath(os.path.expanduser(teamlib.literal_prefix(pattern)))
+            found += [form for form in (start, os.path.realpath(start)) if form not in found]
+    return found
 
 
-def search_in(tool_name, tool_input, root, relative):
-    sealed = sealed_of(root)
-    if not sealed:
-        return
-    if relative in (".", ""):
-        relative = ""
-    if is_sealed(relative, sealed):
-        raise Refusal("%s may not be searched. %s" % (relative or "the project", WHY))
-    pattern = tool_input.get("pattern") or ""
-    if tool_name == "Glob":
-        named = (relative + "/" + pattern).strip("/")
-        for start in (teamlib.literal_prefix(entry) for entry in sealed):
-            if teamlib.literal_prefix(named) == start or teamlib.literal_prefix(named).startswith(start + "/"):
-                raise Refusal("the pattern %s names a sealed path. %s" % (pattern, WHY))
-        return
-    if holds_sealed(relative, sealed):
-        glob = tool_input.get("glob") or ""
-        open_folders = sorted(entry for entry in os.listdir(str(root if not relative else root / relative))
-                              if not entry.startswith(".")
-                              and not holds_sealed((relative + "/" + entry).strip("/"), sealed)
-                              and not is_sealed((relative + "/" + entry).strip("/"), sealed))
-        raise Refusal(
-            "a search of %s would read the sealed paths below it (%s)%s. Search a folder that holds none: %s. %s"
-            % (relative or "the whole project", ", ".join(sealed), " even with the glob " + glob if glob else "",
-               ", ".join(open_folders[:12]) or "none here", WHY))
+def lies_in(path, places):
+    forms = (os.path.normpath(path), os.path.realpath(path))
+    return next((place for place in places if any(form == place or form.startswith(place + os.sep) for form in forms)), None)
+
+
+def check_outside(path, folder):
+    root = teamlib.project_root(folder)
+    place = lies_in(path, outside_sealed(sealed_of(root))) if root else None
+    if place:
+        raise Refusal("%s may not be read: it lies in %s. %s" % (path, place, WHY))
 
 
 def named_paths(command, folder):
@@ -157,7 +136,8 @@ def check_command(command, folder):
     for root, inside in teamlib.places(folder):
         command_in(command, root, "" if inside == "." else inside)
     # A path the command names may lead to a sealed one without naming it: through a symbolic link.
-    for path in named_paths(command, folder):
+    for path in named_paths(os.path.expandvars(command), folder):
+        check_outside(path, folder)
         for root, name in teamlib.places(path):
             sealed = sealed_of(root)
             if sealed and is_sealed(name, sealed):
@@ -167,6 +147,10 @@ def check_command(command, folder):
 
 def command_in(command, root, inside):
     sealed = sealed_of(root)
+    spelled = os.path.expandvars(command)
+    for place in outside_sealed(sealed):
+        if re.search(r"(?<![A-Za-z0-9_./-])" + re.escape(place) + r"(?![A-Za-z0-9_.-])", spelled):
+            raise Refusal("the command names %s. %s" % (place, WHY))
     for pattern in sealed:
         start = teamlib.literal_prefix(pattern)
         if not start:
@@ -189,8 +173,6 @@ def decide(hook_input):
     _CALL.update(hook_input)
     if tool_name in ("Read", "NotebookRead"):
         check_read(tool_input, folder)
-    elif tool_name in ("Grep", "Glob"):
-        check_search(tool_name, tool_input, folder)
     elif tool_name == "Bash":
         check_command(tool_input.get("command") or "", folder)
 
