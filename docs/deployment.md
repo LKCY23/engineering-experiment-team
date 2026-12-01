@@ -17,14 +17,15 @@ The source, in this repository:
 ```
 agents/        coordinator.md  developer.md  experimenter.md  reviewer.md
                mathematician.md  librarian.md  analyst.md
-skills/        team-protocol/  team-coordinate/  team-worker-parallel/
+skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team-worker-parallel/
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-               lessons.py  status_recorder.py
+               lessons.py  status_recorder.py  author_command.py  away_guard.py  session_guard.py
+               mode_line.py
                settings-fragment.json
 ci/            team-ci.yml, team-ci-default.yml
-tools/         deploy.py  check.py  role.py  teamlib.py
+tools/         deploy.py  check.py  role.py  teamlib.py  authorlib.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
                models.json
@@ -88,6 +89,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `learning` | `on` or `off`: whether the roles read their lessons (learning design, Section 8) |
 | `decision_log_form` | `default`: the decision log has the team's own form, and `team check` checks its entries. `own`: the project keeps the form it already has; those checks are not run, and `team check` says so (decision rights, Section 8). Of such a log it checks only that the text of a written entry stays as it is: headings, tables and code blocks, where a project may keep a status or an index, may change (D-53) |
 | `sandbox` | Claude Code's own sandbox, beside the hooks (Section 6; `docs/protection.md`). `mode`: `on`, the default, or `off`. `outside`: commands the project runs outside the sandbox, beside the nine of `git`, such as its own command for a compute host. `write`: folders outside the worktree that the project's tools must write, such as a package cache; the run folder of the main folder is added to them. `domains`: the hosts that shell commands may reach, `*` for every host. `retry`: whether a refused command may be run again outside the sandbox, `false` |
+| `away` | What holds while the author is away (`docs/commands-and-modes.md`, Section 4). `merge`: reserved path patterns that the Coordinator may merge then, after the Reviewer's pass; none of R1. `off`: rules of A2 to A6 that do not hold in this project. A map without the field: every rule holds, and no reserved path is open |
 
 At installation the script drafts this file. It looks for files the project already has, fills in what it finds, and writes `TODO` where it cannot tell. The author completes and approves it. `status` reports every `TODO` and every path that does not exist.
 
@@ -143,7 +145,8 @@ At installation the script drafts this file. It looks for files the project alre
   "tools": {"math_proof": ""},
   "learning": "on",
   "decision_log_form": "default",
-  "sandbox": {"mode": "on", "outside": [], "write": [], "domains": ["*"], "retry": false}
+  "sandbox": {"mode": "on", "outside": [], "write": [], "domains": ["*"], "retry": false},
+  "away": {"merge": [], "off": []}
 }
 ```
 
@@ -195,7 +198,9 @@ The fragment, in outline:
       {"matcher": "Read|Grep|Glob|Bash", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/sealed_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/sealed_guard.py; python3 \"$H\""}]},
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/command_guard.py; python3 \"$H\""}]},
       {"matcher": "Agent|Task", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_guard.py; python3 \"$H\""}]},
-      {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_life.py; python3 \"$H\""}]}
+      {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_life.py; python3 \"$H\""}]},
+      {"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/away_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/away_guard.py; python3 \"$H\""}]},
+      {"matcher": "SendMessage|SendToProject|CronCreate|RemoteTrigger|ScheduleWakeup|mcp__ccd_session__start_session|mcp__ccd_session__hand_off_to_session|mcp__ccd_session_mgmt__send_message|mcp__scheduled-tasks__.*|mcp__terminal__.*|mcp__computer-use__.*|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/session_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/session_guard.py; python3 \"$H\""}]}
     ],
     "SessionStart": [
       {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/lessons.py; python3 \"$H\""}]},
@@ -210,13 +215,18 @@ The fragment, in outline:
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_life.py; python3 \"$H\""}]},
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\"", "async": true}]}
     ],
+    "UserPromptExpansion": [
+      {"matcher": "team-mode|team-approve|team-worker-parallel", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/author_command.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/author_command.py; python3 \"$H\"", "timeout": 300}]}
+    ],
     "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/mode_line.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/mode_line.py; python3 \"$H\""}]},
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\"", "async": true}]}
     ],
     "PostToolBatch": [
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\"", "async": true}]}
     ],
     "PermissionRequest": [
+      {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/away_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/away_guard.py; python3 \"$H\""}]},
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\"", "async": true}]}
     ],
     "Notification": [

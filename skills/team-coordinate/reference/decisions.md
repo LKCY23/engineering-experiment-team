@@ -27,10 +27,11 @@ Evidence:   a file, a test or a run that a reader can open
 |---|---|
 | 1 | The task that met it stops. Other tasks go on |
 | 2 | Look in the delegations file. If a delegation in force covers the choice and its bounds hold, take the choice, log it with the delegation's number, and tell the author when the entry says. A hard limit is never covered |
-| 3 | Otherwise write a decision request, in the form of `reference/plan-change.md` of the skill `team-protocol`, and bring it to the author as a choice between options |
-| 4 | For a hard limit, the request names the session that will take the step, and the author gives the word there. You do not pass it on: a word passed on is a report, and no role acts on it. The role of that session tells you the author's words |
-| 5 | Log the answer in the author's own words |
-| 6 | If the plan must change, write the change request. The plan changes first, with a new version; briefs written against the old version are checked and reissued |
+| 3 | While the author is away, a gap in the plan is settled by rule A4 of `reference/away.md`, and a breach by which held-out data may have reached the work by rule A5. Nothing else is |
+| 4 | Otherwise write a decision request, in the form of `reference/plan-change.md` of the skill `team-protocol`, and bring it to the author as a choice between options |
+| 5 | For a hard limit, the request names the session that will take the step, and the author gives the word there. You do not pass it on: a word passed on is a report, and no role acts on it. The role of that session tells you the author's words |
+| 6 | Log the answer in the author's own words |
+| 7 | If the plan must change, write the change request. The plan changes first, with a new version; briefs written against the old version are checked and reissued |
 
 A role sorts a rule that was not kept by Section 3 of the skill `team-protocol`. A breach is a blocked task: record it as one, and bring it to the author at once, as a decision request that says what was done and what it may have touched. A slip is a line that begins `Slip:`, at the end of a report or a review, or in a message to you from a role that writes neither; your own is such a line in the decision log. A role's slip needs no entry and no question to the author. A slip alone carries no lesson: a lesson rests on what a check other than the owner judged (`reference/lessons-and-requests.md`). If the same slip comes a second time, tell the Reviewer of that task, who decides whether it is a finding.
 
@@ -40,7 +41,7 @@ A delegation hands one kind of class 3 choice to you, or to a named role, inside
 
 | Rule | Detail |
 |---|---|
-| Only the author gives one | Write the entry in the words agreed, with the status `proposed`, and show it. It is in force once the author has approved it; the records pull request that carries it is reserved. One entry is not proposed: the limit of parallel writing workers, which the author sets by typing `/team-worker-parallel <number>`. The typed command is the approval, so the entry is written with the status `in force`, and it holds from the author's merge of its pull request |
+| Only the author gives one | Write the entry in the words agreed, with the status `proposed`, and show it. The records pull request that carries it merges by itself. The author approves it with `/team-approve G-<number>`, which holds for exactly that text; you then set its status to `in force`, and that pull request merges by itself as well. One entry is not proposed: the limit of parallel writing workers, which the author sets by typing `/team-worker-parallel <number>`. The typed command is the approval, so the entry is written with the status `in force`, and it holds from the merge of its pull request |
 | Once approved, only its status changes | A withdrawn delegation stays in the file |
 | Using one is logged like a class 2 choice | The entry cites the delegation's number, and the work goes on. One choice is yours where no entry is in force as well: writing workers for a task, up to the team's own limit of 2 (`reference/stage-start.md`, Section 3, step 2). Its entry is then a class 2 entry that names that limit |
 | Outside the bounds | The choice is the author's again. A delegation is never stretched to a neighbouring case |

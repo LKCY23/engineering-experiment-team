@@ -34,6 +34,7 @@ import shlex  # noqa: E402
 import subprocess  # noqa: E402
 from pathlib import Path  # noqa: E402
 
+import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -172,7 +173,104 @@ def check_role_set(call, arguments):
     elif not teamlib.task_on_board(call.folder, call.pmap, task):
         raise Refusal("the task %s is not on the board, on the default branch or on the branch `records`. "
                       "A role is set only for a task the Coordinator has listed" % task)
+    barred = authorlib.mode(call.root).bars(task)
+    if barred:
+        raise Refusal("the task %s is not taken up now: %s" % (task, barred))
     call.actions.append(lambda: teamlib.write_marker(call.root, call.session, role, task))
+
+
+# ---------------------------------------------------------------------------
+# role.py second-key, mode-reading and approval-reading: recorded here, because the guard knows which session calls
+
+
+def role_arguments(words, subcommand):
+    """The words after `role.py <subcommand>`, or None if the command is not that."""
+    for index, word in enumerate(words[:-1]):
+        if os.path.basename(word) == "role.py" and words[index + 1] == subcommand:
+            return words[index + 2:]
+    return None
+
+
+def check_second_key(call, arguments):
+    if call.role != "reviewer" or call.input.get("agent_id"):
+        raise Refusal("the second key is the Reviewer's, given by its session and by no worker")
+    if len(arguments) != 4:
+        raise Refusal("`role.py second-key` takes the rule, the log entry, yes or no, and one sentence in quotes: "
+                      "role.py second-key A4 D-325 yes \"...\"")
+    rule, entry, answer, sentence = arguments
+    if rule not in authorlib.KEYED:
+        raise Refusal("%r takes no second key. The rules that do: %s" % (rule, ", ".join(authorlib.KEYED)))
+    if not re.fullmatch(r"D-\d+", entry) or answer not in ("yes", "no") or len(sentence.split()) < 4:
+        raise Refusal("the entry is a number such as D-325, the answer is yes or no, and the sentence says why")
+    reserved = teamlib.ProjectMap.at(call.root, call.pmap.default_ref())
+    why = authorlib.mode(call.root).rule(rule, reserved)
+    if why:
+        raise Refusal("no second key is given for %s: %s. The matter waits for the author" % (rule, why))
+    call.actions.append(lambda: authorlib.second_key(call.root, rule, entry, answer, sentence, call.session))
+
+
+def check_mode_reading(call, arguments):
+    if call.role != "coordinator" or call.input.get("agent_id"):
+        raise Refusal("the Coordinator's session reads the author's words on the away mode")
+    mode = authorlib.mode(call.root)
+    if not mode.away or not mode.unread:
+        raise Refusal("there are no words of the author to read: %s. An end that stands is changed by the author, who types "
+                      "the command again" % mode.line())
+    try:
+        found = authorlib.reading(arguments)
+    except ValueError as error:
+        raise Refusal(str(error))
+    if not found:
+        raise Refusal("a reading holds at least one part. Words that no part fits are kept with --watch")
+
+    def record():
+        data = dict(authorlib.raw_mode(call.root), **found)
+        data.pop("unread", None)
+        authorlib.set_mode(call.root, data)
+    call.actions.append(record)
+
+
+def check_approval_reading(call, arguments):
+    if call.input.get("agent_id") or not authorlib.words_waiting(call.root, call.session):
+        raise Refusal("there are no words of the author to read in this session: the author types /team-approve with words "
+                      "first, and they wait for an hour")
+    kinds = []
+    numbers = iter(arguments)
+    for word in numbers:
+        if word.upper() == "PR":
+            word = "PR" + next(numbers, "")
+        match = re.fullmatch(r"(?:PR|#)(\d+)|(G-\d+)", word, re.I)
+        if not match:
+            raise Refusal("%r is no item. Items are PR 14 and G-1" % word)
+        kinds.append(("PR", int(match.group(1))) if match.group(1) else ("G", match.group(2).upper()))
+    if not kinds:
+        raise Refusal("a reading names at least one item")
+    board = ""
+    for ref in (call.pmap.remote + "/records", "records", call.pmap.default_ref()):
+        board = teamlib.show(call.root, ref, call.pmap.path("board")) or ""
+        if board:
+            break
+    listed = " ".join(" ".join(row.values()) for row in teamlib.author_list(board) or [])
+    reserved = teamlib.ProjectMap.at(call.root, call.pmap.default_ref())
+    items, shown = [], []
+    for kind, what in kinds:
+        if kind == "G":
+            if not re.search(r"\b%s\b" % what, listed):
+                raise Refusal("%s is not on the author's list, and words select from it alone" % what)
+            items.append({"kind": kind, "what": what})
+            shown.append(what)
+            continue
+        if not re.search(r"(?:\bPR\s*#?|pull request )%d\b" % what, listed, re.I):
+            raise Refusal("PR %d is not on the author's list, and words select from it alone" % what)
+        data = json.loads(ask_gh(call, "pr", "view", str(what), "--json", "title,headRefOid,files"))
+        names = [item.get("path", "") for item in data.get("files") or []]
+        classes = sorted({group for name in names for group in reserved.reserved_classes(name)})
+        if "R1" in classes:
+            raise Refusal("PR %d changes the team's own rules (R1). It is approved by its number, and never by words" % what)
+        items.append({"kind": kind, "what": what, "at": data.get("headRefOid", "")})
+        shown.append("PR %d \"%s\" at commit %s (%s)" % (what, data.get("title"), data.get("headRefOid", "")[:7],
+                                                          ", ".join(classes) or "no reserved path"))
+    call.actions.append(lambda: authorlib.keep_reading(call.root, call.session, items, shown))
 
 
 # ---------------------------------------------------------------------------
@@ -198,6 +296,8 @@ _MODEL_VARIABLE = re.compile(r"CLAUDE_CODE_(EFFORT_LEVEL|SUBAGENT_EFFORT|SUBAGEN
 
 
 def check_for_everyone(call, words, assignments):
+    if words and os.path.basename(words[0]) == "claude" and any(re.match(r"\s*/team-", word) for word in words[1:]):
+        raise Refusal("a command of the team is typed by a person, in a session, and by no program")
     for name, _ in assignments:
         if _MODEL_VARIABLE.fullmatch(name):
             raise Refusal("the command sets %s. Model and effort are set through the team's model policy and "
@@ -314,10 +414,27 @@ def check_delegations(call, number, reserved):
     after = ask_gh(call, "api", "repos/{owner}/{repo}/contents/%s?ref=%s" % (path, head),
                    "-H", "Accept: application/vnd.github.raw+json")
     before = teamlib.show(call.root, call.pmap.default_ref(), path) or ""
-    found = teamlib.delegation_edits(before, after, lambda text: False)
+    found = teamlib.delegation_edits(before, after, lambda text: authorlib.approved(call.root, text))
     if found:
         raise Refusal("this pull request is reserved: in the delegations file, %s. The author merges it. Put it on the "
-                      "author's list" % "; ".join(found[:6]))
+                      "author's list: /team-approve G-<number> approves an entry" % "; ".join(found[:6]))
+
+
+def check_open_for_away(call, words, number, files, reserved, touched):
+    """Rule A3: while the author is away, the Coordinator merges a reserved pull request whose reserved paths the map
+    opens for that time. The commit is named, so that nothing is merged that was pushed after the review."""
+    opened = authorlib.away_of(reserved).get("merge", [])
+    closed = [name for name in files if reserved.reserved_classes(name)
+              and ("R1" in reserved.reserved_classes(name) or not teamlib.matches_any(name, opened))]
+    why = "it changes %s" % "; ".join(touched[:8])
+    if closed or authorlib.mode(call.root).rule("A3", reserved):
+        raise Refusal("this pull request is reserved: %s. The author merges it. Put it on the author's "
+                      "list with its classes and the log entries it rests on" % why)
+    commit = option_value(words, "--match-head-commit")
+    head = ask_gh(call, "pr", "view", *(number + ["--json", "headRefOid", "--jq", ".headRefOid"])).strip()
+    if not commit or commit != head:
+        raise Refusal("this pull request is reserved: %s. The map opens these paths while the author is away, for exactly the "
+                      "commit that the review passed: add --match-head-commit %s" % (why, head))
 
 
 def check_merge(call, words):
@@ -329,15 +446,15 @@ def check_merge(call, words):
         raise Refusal(refusal)
     if any(word in words for word in ("--admin", "--merge", "--rebase", "--disable-auto")):
         raise Refusal(refusal)
-    named = [word for word in words[3:] if not word.startswith("-")]
+    commit = option_value(words, "--match-head-commit")
+    named = [word for word in words[3:] if not word.startswith("-") and word != commit]
     arguments = ["pr", "view"] + named[:1] + ["--json", "files", "--jq", ".files[].path"]
     files = [name for name in ask_gh(call, *arguments).split("\n") if name]
     reserved = teamlib.ProjectMap.at(call.root, call.pmap.default_ref())
     touched = sorted({name + " (" + ", ".join(classes) + ")" for name in files
                       for classes in [reserved.reserved_classes(name)] if classes})
     if touched:
-        raise Refusal("this pull request is reserved: it changes %s. The author merges it. Put it on the author's "
-                      "list with its classes and the log entries it rests on" % "; ".join(touched[:8]))
+        check_open_for_away(call, words, named[:1], files, reserved, touched)
     if reserved.data.get("paths", {}).get("delegations") in files:
         check_delegations(call, named[:1], reserved)
     notes = [name for name in files if teamlib.is_stage_note(reserved, name)]
@@ -633,6 +750,12 @@ def check(call, words, assignments):
     if arguments is not None:
         check_role_set(call, arguments)
         return
+    for subcommand, judge in (("second-key", check_second_key), ("mode-reading", check_mode_reading),
+                              ("approval-reading", check_approval_reading)):
+        arguments = role_arguments(words, subcommand)
+        if arguments is not None:
+            judge(call, arguments)
+            return
     if any(os.path.basename(word) == "check.py" for word in words) and \
             any(word == "--accept-note" or word.startswith("--accept-note=") for word in words):
         check_accept_note(call)

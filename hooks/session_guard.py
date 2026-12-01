@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Session guard of the Engineering Experiment Team: no session types for the author.
+
+It runs before a tool that sends text to another session, starts one, schedules a prompt, or types on the computer. It
+refuses a text with a line that begins with a command of the team, in every session of the project: such a line must
+come from a person (docs/commands-and-modes.md, Section 6). In a role's session it also refuses the tools that act on
+the computer outside the sandbox: the app's terminal, and the control of other programs.
+
+It reads Claude Code's hook input on standard input. To refuse, it writes the reason to standard error and exits with
+code 2; to allow, it exits with 0.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+if sys.version_info < (3, 12):
+    sys.stderr.write("[team session guard] this needs Python 3.12 or later, and was started with %d.%d (%s)\n"
+                     % (sys.version_info[0], sys.version_info[1], sys.executable))
+    sys.exit(2)
+
+# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
+# `teamlib.py`, an untracked file inside the team's own folder.
+sys.dont_write_bytecode = True
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
+    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
+        sys.path.insert(0, os.path.abspath(_folder))
+        break
+
+import re  # noqa: E402
+
+import teamlib  # noqa: E402
+from teamlib import Refusal  # noqa: E402
+
+COMMAND = re.compile(r"(?m)^[\s>*`\"'-]*/team-[a-z]")
+OUTSIDE = ("mcp__terminal__run_in_terminal", "mcp__terminal__open_terminal_tab", "mcp__computer-use__")
+
+
+def texts(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for inner in value.values():
+            yield from texts(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from texts(inner)
+
+
+def decide(hook_input):
+    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    if root is None:
+        return
+    tool = hook_input.get("tool_name") or ""
+    if any(COMMAND.search(text) for text in texts(hook_input.get("tool_input") or {})):
+        raise Refusal("this text has a line that begins with a command of the team, and only a person types those. Where you "
+                      "only mean to name the command, put it inside a sentence")
+    if tool.startswith(OUTSIDE) and not tool.endswith(("read_terminal", "list_terminal_tabs")):
+        role, _ = teamlib.role_of(root, hook_input)
+        if role:
+            raise Refusal("%s acts on the computer outside the sandbox, so no role uses it. Use Bash; a need that it does not "
+                          "meet goes to the Coordinator" % tool)
+
+
+if __name__ == "__main__":
+    sys.exit(teamlib.run_guard(decide, "session guard"))

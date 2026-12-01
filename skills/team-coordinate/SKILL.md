@@ -29,7 +29,7 @@ In this session you are the Coordinator. Your role file, `.claude/agents/coordin
 
 ## 3. The gates
 
-The author is asked at five points, and only by you.
+The author is asked at five points, and only by you. While the author is away (`/team-mode away`), nobody is asked: gates 1, 2, 3 and 5 are held by you and the Reviewer together as `reference/away.md` says, and gate 4 waits.
 
 | Gate | When |
 |---|---|
@@ -49,6 +49,7 @@ At gate 4, and at every other hard limit, you ask, and the author gives the word
 | A task moves: a hand-over, a verdict, a merge, a block, a drop, a defect found after a pass | `reference/task-flow.md` |
 | A role sends a log entry, a choice is class 3, a delegation may apply, or the author must be asked | `reference/decisions.md` |
 | A role proposes a lesson, a lesson must be reviewed, or a change to the team is proposed | `reference/lessons-and-requests.md` |
+| The author has gone away or come back; a decision of the author's meanwhile | `reference/away.md` |
 | A stage is closed | The file `reference/stage-close.md` of the skill `team-protocol` |
 
 ## 5. How you speak to a role

@@ -136,6 +136,7 @@ A role's session starts only when a stage needs it, and is kept for the follow-u
 | Procedures and templates: brief, report, verdict, audit, change request, record headers, close of a stage | One skill, `team-protocol`, with reference files loaded on demand | `skills/team-protocol/` | `.claude/skills/team-protocol/` |
 | Turning the main session into the Coordinator | A thin skill, `team-coordinate` | `skills/team-coordinate/` | `.claude/skills/team-coordinate/` |
 | The author's command for the limit of parallel writing workers | A skill that only the author invokes, `team-worker-parallel` (Section 5.7) | `skills/team-worker-parallel/` | `.claude/skills/team-worker-parallel/` |
+| The author's commands for the mode and for an approval | Two skills that only the author invokes, `team-mode` and `team-approve`; a hook carries them out (`docs/commands-and-modes.md`) | `skills/team-mode/`, `skills/team-approve/` | `.claude/skills/team-mode/`, `.claude/skills/team-approve/` |
 | The Reviewer's configurations, one per kind of work | Five skills: `team-review-code`, `team-review-runs`, `team-review-results`, `team-review-math`, `team-review-card` | `skills/team-review-*/` | `.claude/skills/team-review-*/` |
 | Early enforcement | Hooks that run before a tool call and can refuse it | `hooks/` | `.claude/hooks/team/`, and entries in `.claude/settings.json` |
 | The link from the project's standing rules to the team | A short marked block | `templates/CLAUDE.block.md` | Inside the project's `CLAUDE.md` |
@@ -570,6 +571,8 @@ skills/
   team-protocol/   SKILL.md, and reference files: handover, records, pull-request bodies,
                    stage-close, plan-change, closing worktrees
   team-coordinate/ SKILL.md
+  team-mode/           SKILL.md
+  team-approve/        SKILL.md
   team-worker-parallel/ SKILL.md
   team-review-*/   SKILL.md each, for code, runs, results, math and card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
@@ -615,7 +618,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 |---|---|---|
 | Scaffolding | `VERSION` at 0.1.0, `CHANGELOG.md`, `docs/decision-log.md`, `docs/dependencies.md`, and the repository's CI workflow | Maintenance design, Sections 5 to 7 |
 | Role files | Seven, under `agents/`: name, description, tools, `effort: high`, and the role's rules | Sections 3 and 4.1; models design, Section 4 |
-| Skills | `team-protocol`, `team-coordinate` and `team-worker-parallel`; the five Reviewer configurations, `team-review-code`, `team-review-runs`, `team-review-results`, `team-review-math` and `team-review-card` | Section 5; checking protocol, Section 5 |
+| Skills | `team-protocol`, `team-coordinate`, `team-mode`, `team-approve` and `team-worker-parallel`; the five Reviewer configurations, `team-review-code`, `team-review-runs`, `team-review-results`, `team-review-math` and `team-review-card` | Section 5; checking protocol, Section 5 |
 | Templates | `project.json`, `board.md`, `delegations.md`, `research-plan.md`, `decision-log.md`, `experiment-log.md`, `lessons.md`, `models.json`, `CLAUDE.block.md`, `CODEOWNERS.block` | Sections 6 and 7; deployment design, Sections 4 and 6; learning design, Section 9 |
 | Settings fragment | `hooks/settings-fragment.json` | Deployment design, Section 6 |
 
@@ -649,6 +652,10 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `worker_guard.py` | PreToolUse, `Agent\|Task` | A session starts no worker of another role's kind, and a worker starts none. A writing worker is started only where the brief allows it, within the number it names, and from committed work | Section 5.7 |
 | `worker_life.py` | SubagentStart; SubagentStop; PreToolUse, `SubagentHandback` | Records a worker at its start, puts a writing worker's worktree on its branch, and gives the worker its rules. At its end it saves the last message and what git shows, and sends a worker with uncommitted work back once. In the desktop app a run ends with the worker's hand-back, so the hook acts before that call; from the command line, when the worker stops | Section 5.7 |
 | `lessons.py` | SessionStart (`resume`, `compact`); SubagentStart | Puts the role's lessons into the context | Learning design, Section 9 |
+| `author_command.py` | UserPromptExpansion, `team-mode\|team-approve\|team-worker-parallel` | Carries out what the author types: the mode, an approval, the limit of writing workers. It runs for a command that a person typed, and writes the author's record in the git folder | `docs/commands-and-modes.md` |
+| `away_guard.py` | PreToolUse, `AskUserQuestion`; PermissionRequest | While the author is away, no session of a role waits for an answer | `docs/commands-and-modes.md` |
+| `session_guard.py` | PreToolUse, the tools that start, message, schedule and type | No session types a command of the team for the author; no role uses the app's terminal or controls other programs | `docs/commands-and-modes.md` |
+| `mode_line.py` | UserPromptSubmit | Tells a role's session the mode while the author is away, and the Coordinator what the author typed elsewhere | `docs/commands-and-modes.md` |
 | `status_recorder.py` | SessionStart; UserPromptSubmit; PostToolBatch; PermissionRequest; Notification; Stop; StopFailure; SubagentStart; SubagentStop; SessionEnd | Writes down what a session does, for the status tool: a line per event and the session's newest last message, in the project's git folder. It refuses nothing, and writes nothing where the author has not turned the tool on | `docs/status.md` |
 
 ### 11.5 The fixture experiment *(decided, decision 15)*

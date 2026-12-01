@@ -876,7 +876,8 @@ def delegation_edits(before, after, approved):
                 delegation_text(number, old[number]) != delegation_text(number, entry):
             found.append("%s, which was approved, is changed in more than its status" % number)
         elif status.startswith("in force"):
-            if not was.startswith("in force") and not approved(delegation_text(number, entry)):
+            if not was.startswith("in force") and (
+                    was.startswith("withdrawn") or not approved(delegation_text(number, entry))):
                 found.append("%s is put in force" % number)
         elif not status.startswith(("proposed", "withdrawn on ")):
             found.append("%s has the status \"%s\"" % (number, status))

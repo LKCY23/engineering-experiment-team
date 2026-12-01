@@ -136,6 +136,7 @@
 | 流程与模板：任务书、报告、审查结论、审计、变更请求、记录文件头、阶段关闭 | 一个技能 `team-protocol`，其参考文件按需加载 | `skills/team-protocol/` | `.claude/skills/team-protocol/` |
 | 把主会话变成协调者 | 一个很薄的技能 `team-coordinate` | `skills/team-coordinate/` | `.claude/skills/team-coordinate/` |
 | 作者用来设定并行写入工作单元上限的命令 | 一个只有作者才能调用的技能 `team-worker-parallel`（第 5.7 节） | `skills/team-worker-parallel/` | `.claude/skills/team-worker-parallel/` |
+| 作者用于模式和批准的命令 | 两个只有作者才能调用的技能 `team-mode` 和 `team-approve`；由一个钩子执行（`docs/commands-and-modes.md`） | `skills/team-mode/`、`skills/team-approve/` | `.claude/skills/team-mode/`、`.claude/skills/team-approve/` |
 | 审查者的配置，每种工作一套 | 五个技能：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math`、`team-review-card` | `skills/team-review-*/` | `.claude/skills/team-review-*/` |
 | 早期强制 | 在工具调用之前运行并可拒绝该调用的钩子 | `hooks/` | `.claude/hooks/team/`，以及 `.claude/settings.json` 中的条目 |
 | 从项目常设规则指向团队的链接 | 一小段带标记的文本块 | `templates/CLAUDE.block.md` | 项目的 `CLAUDE.md` 内 |
@@ -570,6 +571,8 @@ skills/
   team-protocol/   SKILL.md，以及参考文件：handover、records、拉取请求正文、
                    stage-close、plan-change、关闭工作树
   team-coordinate/ SKILL.md
+  team-mode/           SKILL.md
+  team-approve/        SKILL.md
   team-worker-parallel/ SKILL.md
   team-review-*/   各有 SKILL.md，分别用于 code、runs、results、math 和 card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
@@ -615,7 +618,7 @@ VERSION  CHANGELOG.md  README.md
 |---|---|---|
 | 基础文件 | `VERSION`（0.1.0）、`CHANGELOG.md`、`docs/decision-log.md`、`docs/dependencies.md`，以及本仓库的 CI 工作流 | 维护设计第 5 至 7 节 |
 | 角色文件 | 七个，在 `agents/` 下：名称、描述、工具、`effort: high`，以及该角色的规则 | 第 3 和 4.1 节；模型设计第 4 节 |
-| 技能 | `team-protocol`、`team-coordinate` 和 `team-worker-parallel`；审查者的五种配置：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math` 和 `team-review-card` | 第 5 节；检查协议第 5 节 |
+| 技能 | `team-protocol`、`team-coordinate`、`team-mode`、`team-approve` 和 `team-worker-parallel`；审查者的五种配置：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math` 和 `team-review-card` | 第 5 节；检查协议第 5 节 |
 | 模板 | `project.json`、`board.md`、`delegations.md`、`research-plan.md`、`decision-log.md`、`experiment-log.md`、`lessons.md`、`models.json`、`CLAUDE.block.md`、`CODEOWNERS.block` | 第 6 和 7 节；部署设计第 4 和 6 节；学习设计第 9 节 |
 | 设置片段 | `hooks/settings-fragment.json` | 部署设计第 6 节 |
 
@@ -649,6 +652,10 @@ VERSION  CHANGELOG.md  README.md
 | `worker_guard.py` | PreToolUse，`Agent\|Task` | 会话不启动属于其他角色类型的工作单元，工作单元不启动任何工作单元。写入工作单元只在任务书允许时、在其写明的数量之内、并且从已提交的工作出发才能启动 | 第 5.7 节 |
 | `worker_life.py` | SubagentStart；SubagentStop；PreToolUse，`SubagentHandback` | 在工作单元启动时记录它，把写入工作单元的工作树放到它的分支上，并把它的规则交给它。在它结束时保存最后一条消息和 git 显示的状态，并把留有未提交工作的工作单元送回一次。在桌面应用中，一次运行以工作单元交回报告而结束，因此钩子在该调用之前起作用；从命令行启动时，则在工作单元停止时起作用 | 第 5.7 节 |
 | `lessons.py` | SessionStart（`resume`、`compact`）；SubagentStart | 把角色的经验放进上下文 | 学习设计第 9 节 |
+| `author_command.py` | UserPromptExpansion，`team-mode\|team-approve\|team-worker-parallel` | 执行作者键入的命令：模式、批准、写入工作单元的上限。它只对人键入的命令运行，并写入 git 文件夹中的作者记录 | `docs/commands-and-modes.md` |
+| `away_guard.py` | PreToolUse，`AskUserQuestion`；PermissionRequest | 作者不在时，任何角色的会话都不等待回答 | `docs/commands-and-modes.md` |
+| `session_guard.py` | PreToolUse，用于启动会话、发送消息、安排提示和键入的工具 | 没有会话替作者键入团队的命令；没有角色使用应用的终端或控制其他程序 | `docs/commands-and-modes.md` |
+| `mode_line.py` | UserPromptSubmit | 作者不在时告诉角色的会话当前模式，并告诉协调者作者在别处键入了什么 | `docs/commands-and-modes.md` |
 | `status_recorder.py` | SessionStart；UserPromptSubmit；PostToolBatch；PermissionRequest；Notification；Stop；StopFailure；SubagentStart；SubagentStop；SessionEnd | 为状态工具记下会话在做什么：每个事件一行，以及会话最新的最后一条消息，写在项目的 git 文件夹中。它不拒绝任何东西，在作者没有开启该工具的地方什么也不写 | `docs/status.md` |
 
 ### 11.5 样例实验（已决定，决定 15）

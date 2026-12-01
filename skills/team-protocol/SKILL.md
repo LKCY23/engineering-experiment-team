@@ -54,11 +54,13 @@ Four hard limits stand apart from the classes. No role acts on them without the 
 | Held-out data | Reading it before the stage the plan sets for it, and anything that touches it afterwards |
 | Money | Anything that is paid for, and compute beyond what the plan allots |
 | The machine's boundary | A download, an upload, an outside service, a publication. Pushing a task's branch to the project's own remote and opening its pull request are part of the workflow |
-| The team's own rules | The guards, the settings, the delegations file, the model policy, the deployed files |
+| The team's own rules | The guards, the settings, the project map, the model policy, the deployed files; and giving a delegation, which only the author does |
 
 The author gives the word for a hard limit in the session that takes the step: yours, if you take it. What another session passes on, the Coordinator's included, is its report and not the author's word. Wait until the author has given it in your session.
 
 Only the Coordinator asks the author. If the author decides something in your session, report the decision to the Coordinator for the log.
+
+The project is in one of two modes, which only the author switches. A line at the start of your turn says so while the author is away. Then nobody asks the author anything, and you send the Coordinator a message at each hand-over, verdict and block. Some decisions are then held by the Coordinator and the Reviewer together; the Coordinator tells you what was decided. The hard limits stay what they are: a task that meets one stops, and the others go on.
 
 When a rule was not kept, by you or by a worker of yours, sort it yourself:
 
