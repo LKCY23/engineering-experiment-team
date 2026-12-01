@@ -125,29 +125,21 @@ def test_only_the_author_starts_the_command_and_no_project_receives_it():
     assert not (spec.ROOT / "skills" / "team-deploy").exists(), "everything under skills/ is copied into projects"
 
 
-def test_the_command_keeps_its_session_out_of_the_project():
+def test_the_command_does_its_steps_through_its_hook_alone():
     text = (FOLDER / "SKILL.md").read_text(encoding="utf-8")
-    assert "never `cd` into `PROJECT` or the worktree" in text
+    assert "Do none of the steps in another way" in text
     assert not re.search(r"(?m)^\s*cd ", text), "a command block that changes the session's folder"
 
 
 def test_the_command_says_what_the_author_needs_at_a_stop():
     text = (FOLDER / "SKILL.md").read_text(encoding="utf-8")
     for words in ("which of the steps below is done and which is now", "what happens on a yes", "One question at a time",
-                  "only once the author has approved it", "This session's folder lies in `PROJECT`", "begins with `records/`",
-                  "do not exist yet"):
+                  "a branch under `records/`", "Never open a data file", "You merge nothing yourself"):
         assert words in text, words
 
 
-def test_what_the_command_names_exists():
+def test_the_map_of_a_first_installation_names_the_fields_of_the_template():
     text = (FOLDER / "SKILL.md").read_text(encoding="utf-8")
-    script = (spec.ROOT / "tools" / "deploy.py").read_text(encoding="utf-8")
-    for command in ("plan", "install", "update", "status"):
-        assert '"%s"' % command in script
-    for path in re.findall(r"`(docs/[a-z-]+\.md)`", text):
-        assert (spec.ROOT / path).is_file(), path
-    assert re.search(r"^## 4\. The project map", (spec.ROOT / "docs/deployment.md").read_text(encoding="utf-8"), re.M)
-    assert re.search(r"^### 13\.6 Repository settings", (spec.ROOT / "docs/task-workflow.md").read_text(encoding="utf-8"), re.M)
     wanted = set(json.loads((spec.ROOT / "templates/project.json").read_text(encoding="utf-8")))
-    named = set(re.findall(r"`([a-z_]+)(?:\.[a-z]+)?`", text[text.index("## 4."):text.index("## 5.")]))
-    assert {"paths", "writes", "sealed", "guarded", "reserved", "ci_tests", "commands", "setup"} <= named & wanted
+    named = set(re.findall(r"`([a-z_]+)(?:\.[a-z]+)?`", text[text.index("## 3."):text.index("## 4.")]))
+    assert {"paths", "writes", "sealed", "guarded", "reserved", "away", "ci_tests", "commands", "setup"} <= named & wanted

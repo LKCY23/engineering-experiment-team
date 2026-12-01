@@ -337,13 +337,13 @@ What it never does:
 
 A project that already has a plan and logs keeps them. The script creates a template only where the project map's path does not exist yet.
 
-**The author's command.** The steps above are one command, which the author types in any session of Claude Code whose folder is not the project's:
+**The author's command.** The steps above are one command, which the author types in any session of Claude Code, in the project itself or anywhere else:
 
 ```
-/team-deploy "<project folder>" [release, or what to change in the map]
+/team-deploy [release | what to change in the map | merge | settings] ["<project folder>"]
 ```
 
-It checks the project, works in a worktree beside the main folder, drafts the project map and asks for the author's yes, or changes what the author named in a map, installs or updates, runs the checks, and opens the pull request. After the author's merge it brings the main folder up to date by itself, names the worktrees that are behind, and connects the project to the status page. It asks before every setting on GitHub, and it merges and moves nothing. Its files are in `author/skills/team-deploy/`; they are the author's own and no project receives them. The author installs it once, with a link in the personal skills folder:
+It looks where the project stands, prepares the installation or the update in a worktree of the project beside its main folder, in the team repository's `.scratch/deploy`, runs the checks, and opens the pull request. The author merges it with `/team-deploy merge`, or on GitHub; the main folder is then brought up to date by itself, the worktrees that are behind are named, and the project is connected to the status page. The steps that a session's shell may not do inside a project are done by a hook that the command brings with it (`author/skills/team-deploy/act.py`; D-62): Claude Code registers it when the author types the command, it runs outside the sandbox, and it does six fixed steps and nothing else. It merges, and sets the repository's settings, only where the author's own typed line says so. It moves no data. The folder is named only where the session is not in the project. Its files are in `author/skills/team-deploy/`; they are the author's own and no project receives them. The author installs it once, with a link in the personal skills folder:
 
 ```
 ln -s <team repository>/author/skills/team-deploy ~/.claude/skills/team-deploy

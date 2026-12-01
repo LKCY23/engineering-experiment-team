@@ -337,13 +337,13 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 
 已有计划和日志的项目保留它们。脚本只在项目映射所写路径尚不存在的地方创建模板。
 
-**作者的命令。** 以上各步是一条命令，作者可以在任何一个 Claude Code 会话中输入它，只要该会话的文件夹不是项目的文件夹：
+**作者的命令。** 以上各步是一条命令，作者可以在任何一个 Claude Code 会话中输入它，在项目本身之中或在其他任何地方：
 
 ```
-/team-deploy "<project folder>" [release, or what to change in the map]
+/team-deploy [release | what to change in the map | merge | settings] ["<project folder>"]
 ```
 
-它检查项目，在主文件夹之外的工作树中工作，起草项目映射并请作者同意，或者改动作者在映射中指明的内容，安装或更新，运行检查，并打开拉取请求。作者合并之后，它自动把主文件夹更新到最新，列出落后的工作树，并把项目接入状态页面。它在改动 GitHub 的每一项设置之前都先询问，自己不合并，也不移动任何东西。它的文件在 `author/skills/team-deploy/`；这些文件属于作者，任何项目都不会得到它们。作者只需安装一次，在个人技能文件夹中建一个链接：
+它查看项目的状况，在主文件夹之外、团队仓库的 `.scratch/deploy` 中的一个项目工作树里准备安装或更新，运行检查，并打开拉取请求。作者用 `/team-deploy merge` 或在 GitHub 上合并它；随后主文件夹自动更新到最新，列出落后的工作树，并把项目接入状态页面。会话的 shell 在项目中不能做的步骤，由该命令自带的一个钩子完成（`author/skills/team-deploy/act.py`；D-62）：作者输入命令时 Claude Code 登记它，它在沙箱之外运行，只做六个固定的步骤。只有作者自己键入的那一行这样说了，它才合并或设置仓库。它不移动任何数据。只有会话不在项目中时才需要写出文件夹。它的文件在 `author/skills/team-deploy/`；这些文件属于作者，任何项目都不会得到它们。作者只需安装一次，在个人技能文件夹中建一个链接：
 
 ```
 ln -s <team repository>/author/skills/team-deploy ~/.claude/skills/team-deploy

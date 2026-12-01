@@ -23,6 +23,8 @@ Step 2, the commands and the two modes:
 - `role.py second-key`, `mode-reading` and `approval-reading`; the log's fields `Away` and `Second key`, which `team check` reads.
 - The map has a new field, `away`. A map without it keeps every rule on and no reserved path open.
 
+For the author: `/team-deploy` works in the project itself, in any session, also where the project holds an older release (D-62). It needs no release.
+
 Step 3, the page:
 
 - `/team-dashboard` works inside a project, in every session, with or without a role: the hook connects the project and starts the page. No exception of the sandbox is made for it.
