@@ -13,6 +13,18 @@ Slash commands that act where they are typed, and two modes (`docs/commands-and-
 - The board has a list for the author, `For the author`, and `team check` fails where a blocked task has no row in it.
 - `/team-protocol` and the five `/team-review-*` are no commands of the author's menu any more. The roles load them as before.
 
+Step 2, the commands and the two modes:
+
+- New: `/team-mode away` and `/team-mode here`. While the author is away, nobody is asked; what can be undone is decided by the Coordinator and confirmed by the Reviewer with a second key, and the rest waits. An end or a limit may be given in the author's own words, which can only narrow the mode.
+- New: `/team-approve PR 14`, `G-1`, `all`, or words of the author's, which are read and confirmed with `yes`. A pull request is merged by the hook, as the author's own act, at exactly the commit that is there.
+- A typed command is carried out by a hook, `author_command.py`, in every session of the project, with or without a role. It runs only for a command that a person typed.
+- `/team-worker-parallel` works in every session, and its entry merges by itself.
+- While the author is away, a role's question and a permission question are refused, so that no session hangs (`away_guard.py`). No session sends, schedules or types a command of the team, and no role uses the app's terminal or controls other programs (`session_guard.py`). A role is told the mode at each turn (`mode_line.py`).
+- `role.py second-key`, `mode-reading` and `approval-reading`; the log's fields `Away` and `Second key`, which `team check` reads.
+- The map has a new field, `away`. A map without it keeps every rule on and no reserved path open.
+
+At this update the team's hook entries are written again. A project adds `"away": {"merge": [], "off": []}` to its map, and starts fresh sessions.
+
 ## Since 0.9.2: for the author, and texts
 
 Nothing that a project receives changes, so there is no release (D-57 and D-58).

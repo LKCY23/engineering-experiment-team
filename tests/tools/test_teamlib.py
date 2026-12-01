@@ -393,7 +393,7 @@ def test_a_deployed_file_uses_only_the_standard_library(path):
             names.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
             names.add(node.module.split(".")[0])
-    assert names <= set(sys.stdlib_module_names) | {"teamlib"}, names - set(sys.stdlib_module_names)
+    assert names <= set(sys.stdlib_module_names) | {"teamlib", "authorlib"}, names - set(sys.stdlib_module_names)
 
 
 def test_the_guard_runner_refuses_on_a_refusal_and_on_any_error(monkeypatch, capsys):

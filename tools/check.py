@@ -42,6 +42,7 @@ import subprocess  # noqa: E402
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
+import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 
 
@@ -731,7 +732,21 @@ def unmarked(entries):
     for entry in entries:
         marked.update(re.findall(r"(D-\d+) (?:confirmed|overridden)", entry["fields"].get("Marks", "")))
     return [entry["id"] for entry in entries
-            if (entry["class"] == 2 or entry["fields"].get("Delegation")) and entry["id"] not in marked]
+            if (entry["class"] == 2 or entry["fields"].get("Delegation") or entry["fields"].get("Away"))
+            and entry["id"] not in marked]
+
+
+def check_away(project, report, entry):
+    """A class 3 entry that the Coordinator and the Reviewer took while the author was away."""
+    rule = entry["fields"]["Away"].strip()[:2]
+    if rule not in authorlib.KEYED:
+        report.fail(10, "rights check 2: %s names %r under `Away`, which is none of the rules %s"
+                    % (entry["id"], entry["fields"]["Away"], ", ".join(authorlib.KEYED)))
+    elif not entry["fields"].get("Second key"):
+        report.fail(10, "rights check 2: %s was taken while the author was away and names no second key" % entry["id"])
+    elif authorlib.kept(project.root) and not authorlib.has_key(project.root, rule, entry["id"]):
+        # Only the author's computer holds the record; on GitHub the field alone is read.
+        report.fail(10, "rights check 2: %s names a second key, and the Reviewer gave none for %s" % (entry["id"], rule))
 
 
 def check_decisions(project, report, closing):
@@ -758,6 +773,9 @@ def check_decisions(project, report, closing):
             cited = entry["fields"].get("Delegation", "")
             number = re.match(r"G-\d+", cited)
             if entry["fields"].get("Author"):
+                continue
+            if entry["fields"].get("Away"):
+                check_away(project, report, entry)
                 continue
             if not number:
                 report.fail(10, "rights check 2: %s is class 3 and cites neither the author's decision nor a delegation" % entry["id"])

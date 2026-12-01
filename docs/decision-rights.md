@@ -1,7 +1,7 @@
 # Decision rights
 
-> **Version 1.4, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.3: the limit of parallel writing workers is a delegation with a number (Section 6, D-43). Changes in 1.3: what a breach is, and what a slip (Section 4, D-34). Changes in 1.2: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
+> **Version 1.5, 1 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.4: a delegation is given by a typed command and no longer by a merge, the delegations file is no hard limit by itself, and some decisions are held by two roles while the author is away (Sections 4, 6 and 10; D-59). Changes in 1.4: the limit of parallel writing workers is a delegation with a number (Section 6, D-43). Changes in 1.3: what a breach is, and what a slip (Section 4, D-34). Changes in 1.2: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
 > This file is the full text. `docs/DESIGN.md` summarises it in its Section 3.3 and points here.
 > Section 9 lists what was settled.
 > The Chinese version is `docs/decision-rights_ZH.md`, section for section and table for table.
@@ -62,7 +62,7 @@ The author gives this word in the session that takes the step: typed there, or c
 | 1 | Held-out data | Reading it before the stage the plan sets for it, and anything that touches it afterwards | It cannot be unread, and the results would no longer be clean |
 | 2 | Money | Anything that is paid for, and compute beyond what the plan allots | It cannot be unspent |
 | 3 | The machine's boundary | Anything that leaves the machine or comes into it: a download, an upload, an outside service, a publication. Not covered: pushing to the project's own remote, named in the project map, and opening pull requests there, which are part of the task workflow | It cannot be recalled |
-| 4 | The team's own rules | This document, the delegations file, and the guards and settings that enforce them | Otherwise a delegation could widen itself |
+| 4 | The team's own rules | This document, the project map, and the guards and settings that enforce them; and the giving of a delegation | Otherwise a delegation could widen itself |
 
 When a rule was not kept, the role sorts it itself. A breach is a step that one of these limits covers, taken without the author's word, or a refusal that was got around on purpose: the task stops, and the Coordinator brings it to the author at once. Anything else is a slip: the role names it in one line of its report or review and goes on, and no question goes to the author. When unsure, it is a breach. While it is open whether a step crossed a limit, nobody takes that step again.
 
@@ -104,7 +104,7 @@ The rules:
 
 | Rule | Detail |
 |---|---|
-| Only the author gives a delegation | The Coordinator writes the entry in the words agreed and shows it. It is in force once the author has approved it |
+| Only the author gives a delegation | The Coordinator writes the entry in the words agreed and shows it. The author approves exactly that text with `/team-approve G-<number>`, typed in any session of the project, and the entry is then put in force |
 | A delegated choice is logged like a class 2 choice | The log entry cites the delegation's number, and the work goes on |
 | Outside the bounds, the choice is the author's again | A delegation is never stretched to a neighbouring case |
 | It can be withdrawn at any time | The entry stays, with its status changed. Nothing is deleted |
@@ -117,7 +117,7 @@ Examples of entries:
 | G-2 | Reordering tasks inside a stage | Coordinator | No task of another stage is started | At the close of the stage |
 | G-3 | Recording a compared method as failing, and stopping work on it | Coordinator | It failed its check on the small instance after three review rounds, and the cause is recorded | At once |
 
-One delegation carries a number that a guard reads: the limit of parallel writing workers (design, Section 5.7). Its entry has the fixed title "Parallel writing workers" and one more field, `Limit`. Within the limit the Coordinator gives a task its writing workers in the brief; above it, the choice is the author's, with the stage's task list. Where no such entry is in force, the limit is the team's own, 2. The author sets it by typing `/team-worker-parallel <number>` in the Coordinator's session: the Coordinator writes a new entry with the author's words under `Given`, withdraws the old one, and the author's merge of that reserved pull request puts it in force. The guard reads the entry as the default branch has it, so no branch widens its own limit.
+One delegation carries a number that a guard reads: the limit of parallel writing workers (design, Section 5.7). Its entry has the fixed title "Parallel writing workers" and one more field, `Limit`. Within the limit the Coordinator gives a task its writing workers in the brief; above it, the choice is the author's, with the stage's task list. Where no such entry is in force, the limit is the team's own, 2. The author sets it by typing `/team-worker-parallel <number>` in any session of the project: the Coordinator writes a new entry with the author's words under `Given` and withdraws the old one, and that pull request merges by itself, because the guard knows the number that was typed. The guard reads the entry as the default branch has it, so no branch widens its own limit.
 
 ```
 ## G-4 · Parallel writing workers
@@ -187,3 +187,15 @@ Settled by the author on 28 Nov 2026:
 | 6 | Pushing to the project's own remote, and opening pull requests there, is part of the task workflow and not a crossing of the machine's boundary |
 
 No decision is open.
+
+## 10. While the author is away
+
+The project is in one of two modes, which only the author switches: `/team-mode here` and `/team-mode away`. The full design is `docs/commands-and-modes.md` (D-59). While the author is away, nobody is asked.
+
+| Matter | Who decides |
+|---|---|
+| The task list of a stage; a gap in the plan, provisionally; held-out data that may have reached the work through a text that was not sealed: thrown away and done again; the close of a stage, provisionally; a reserved path that the project map opens for that time | The Coordinator proposes, and the Reviewer confirms with a second key. Where they differ, it waits for the author |
+| A change of the plan, of frozen items, data files, the manuscript and the team's own rules; a step for which the plan names the author | Waits for the author |
+| Reading held-out data, money, sending outside, a physical machine | Never happens |
+
+When the author is back, they confirm or override each decision that was taken in their place. An override opens a task that does again the work that was built on it.

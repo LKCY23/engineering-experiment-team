@@ -66,7 +66,7 @@ jobs:
           # A pull request is checked by the tool that is already merged, not by its own copy.
           # Only the first deployment has no merged copy yet.
           mkdir -p "$RUNNER_TEMP/team"
-          for name in check.py teamlib.py; do
+          for name in check.py teamlib.py authorlib.py; do
             git show "origin/$DEFAULT_BRANCH:.claude/team/$name" > "$RUNNER_TEMP/team/$name" 2>/dev/null \
               || cp ".claude/team/$name" "$RUNNER_TEMP/team/$name"
           done

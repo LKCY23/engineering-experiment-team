@@ -118,7 +118,7 @@ A project can narrow the mode in its map, without a release:
 "away": { "merge": ["env/**"], "off": ["A4", "A6"] }
 ```
 
-`merge` names reserved paths that the Coordinator may merge while the author is away; the deployment script refuses a path of R1 there. `off` switches rules off. The default is `{"merge": [], "off": []}`: all rules on, no reserved path open.
+`merge` names reserved paths that the Coordinator may merge while the author is away; a path of R1 is never open, whatever the list says. `off` switches rules off. The default is `{"merge": [], "off": []}`: all rules on, no reserved path open.
 
 ### 4.5 An end or a limit in the author's words
 
@@ -162,7 +162,7 @@ While the author is away, every decision that was the author's needs two roles. 
 For A3 the key is the review on the task's branch, as today. For the others the Reviewer gives it with one command:
 
 ```
-python3 .claude/team/role.py second-key D-325 yes "Section 4.2 leaves the non-working days open; option 1 contradicts no sentence"
+python3 .claude/team/role.py second-key A4 D-325 yes "Section 4.2 leaves the non-working days open; option 1 contradicts no sentence"
 ```
 
 The command guard records it, as it records a role: it knows which session calls, so no other role can give the key. The record lies in the git folder, closed as in Section 3. The request has its log number first. The Coordinator copies the sentence into the entry. Without the record the choice is not taken. If the two disagree, it waits.

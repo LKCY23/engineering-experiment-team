@@ -1294,3 +1294,23 @@ Evidence:   docs/commands-and-modes.md; the tries of 1 Dec 2026 with Claude Code
             feeds the engine; not on a command in a message, from the model, from a subagent; a second Claude Code
             started from a sandboxed shell could write nothing. Not tried: the desktop app itself, the phone
 ```
+
+```
+D-60 · 2026-12-01 · how the commands and the modes are built · class 2 · by the maintainer, shown to the author
+Trigger:    building D-59
+Decision:   the hook itself merges what the author approves, so no guard is opened for a role. Approvals of delegations
+            are kept as the sum of the approved text. Words of the author on the end of the mode are read by the
+            Coordinator into fixed parts that can only narrow it, and until then no rule of the mode holds. The second
+            key is recorded by the command guard, which knows the calling session. The limit of writing workers stays an
+            entry on the default branch (D-43); only the second yes goes. A path of R1 is never open, whatever the map
+            says. Two spare sessions are started with the hand-over, because a session refused to start one at another
+            session's request
+Not taken:  approvals that a role may use for itself to merge; a mode that ends by any message of the author's, which a
+            hook cannot tell from a message of another session
+Evidence:   tests/hooks/test_away.py; a try in the desktop app, 1 Dec 2026, in the automatic mode: the hook fired on three
+            typed commands, refused a question and a permission question without hanging, and saw the tools that start
+            and message sessions; a message whose whole text was the command fired nothing; a one-time prompt fired. Not
+            tried: the command typed from a phone for certain, a command typed in the middle of a turn, a started session
+            whose whole prompt is a command (the app's tool asked for a background text, which comes first), clearing a
+            session, Linux
+```

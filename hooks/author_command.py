@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""Carries out what the author types: a hook that runs when a person types a slash command of the team.
+
+Claude Code calls it before the session sees the command, and only for a command that a person typed: not for a skill
+that Claude loads, and not for a command inside a message (docs/commands-and-modes.md, Section 2; docs/dependencies.md).
+It runs outside the sandbox, so it works in every session of the project. It acts, keeps the line as typed in the
+author's record, and tells the session what to show.
+
+Where it cannot act it says so and changes nothing. Exit code 2 stops the command.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+if sys.version_info < (3, 12):
+    sys.stderr.write("[team author command] this needs Python 3.12 or later, and was started with %d.%d (%s)\n"
+                     % (sys.version_info[0], sys.version_info[1], sys.executable))
+    sys.exit(2)
+
+# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
+# `teamlib.py`, an untracked file inside the team's own folder.
+sys.dont_write_bytecode = True
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
+    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
+        sys.path.insert(0, os.path.abspath(_folder))
+        break
+
+import json  # noqa: E402
+import re  # noqa: E402
+import shutil  # noqa: E402
+import signal  # noqa: E402
+import subprocess  # noqa: E402
+import time  # noqa: E402
+
+import authorlib  # noqa: E402
+import teamlib  # noqa: E402
+from teamlib import Refusal  # noqa: E402
+
+CHECKS = ("tests", "team-check")
+
+
+class Typed:
+    """One command: what was typed, in which session, and what the project is."""
+
+    def __init__(self, hook_input, root):
+        self.name = hook_input.get("command_name") or ""
+        self.words = " ".join((hook_input.get("command_args") or "").split())
+        self.session = hook_input.get("session_id", "")
+        self.permission_mode = hook_input.get("permission_mode") or ""
+        self.root = root
+        self.pmap = teamlib.ProjectMap.load(root)
+        self.role, self.task = teamlib.role_of(root, hook_input)
+
+    @property
+    def line(self):
+        return ("/" + self.name + " " + self.words).strip()
+
+
+def run(typed, *args, timeout=60):
+    try:
+        done = subprocess.run(list(args), cwd=str(typed.root), capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Refusal("%s could not be run (%s). Nothing was changed" % (args[0], error))
+    return done
+
+
+def gh(typed, *args):
+    done = run(typed, "gh", *args)
+    if done.returncode != 0:
+        raise Refusal("GitHub could not be asked (gh %s: %s). Nothing was changed"
+                      % (" ".join(args[:3]), done.stderr.strip() or "exit code %d" % done.returncode))
+    return done.stdout
+
+
+# ---------------------------------------------------------------------------
+# what is shown
+
+
+def newest(typed, key):
+    """A record as the Coordinator has it: on the branch `records`, or on the default branch where that is further."""
+    path = typed.pmap.path(key)
+    for ref in (typed.pmap.remote + "/records", "records", typed.pmap.default_ref()):
+        text = teamlib.show(typed.root, ref, path)
+        if text is not None:
+            return text
+    return ""
+
+
+def author_list(typed):
+    rows = teamlib.author_list(newest(typed, "board"))
+    if rows is None:
+        return ["The board has no list for the author yet."]
+    if not rows:
+        return ["Nothing waits for the author."]
+    return ["Waiting for the author:"] + [
+        "- %s, since %s: %s. Blocks: %s. Settle it with: %s" % tuple(
+            row.get(name, "?") for name in ("No.", "Since", "What", "Blocks", "Settle it with")) for row in rows]
+
+
+def roles_now(typed):
+    """The sessions that set a role, newest first, one line for each role."""
+    found = {}
+    place = teamlib.marker_dir(typed.root)
+    for path in place.glob("*.json") if place.is_dir() else []:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("role") and data.get("set", 0) >= found.get(data["role"], {}).get("set", 0):
+            found[data["role"]] = data
+    return ["Roles that were set: " + (", ".join("%s (%s, %s)" % (role, data.get("task"), authorlib.stamp(data.get("set")))
+                                                 for role, data in sorted(found.items())) or "none")]
+
+
+# ---------------------------------------------------------------------------
+# /team-mode
+
+
+def stay_awake():
+    """Keep a Mac from sleeping while the author is away; the process that does, or None."""
+    program = shutil.which("caffeinate")
+    if not program:
+        return None
+    return subprocess.Popen([program, "-i"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True).pid
+
+
+def may_sleep(pid):
+    if not pid:
+        return
+    try:
+        name = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True).stdout
+        if "caffeinate" in name:  # the number may be another program's by now
+            os.kill(int(pid), signal.SIGTERM)
+    except (OSError, ValueError):
+        pass
+
+
+def since_then(typed, since):
+    """What happened while the author was away: the merges, and what the two roles decided in the author's place."""
+    run(typed, "git", "fetch", "-q", typed.pmap.remote)
+    log = run(typed, "git", "log", "--format=%s", "--since=@%d" % (int(since) + 1), typed.pmap.default_ref()).stdout
+    merged = [title for title in log.splitlines() if title]
+    lines = ["Merged: " + (str(len(merged)) if merged else "nothing")] + ["- " + title for title in merged[:30]]
+    given = [key for key in authorlib.keys(typed.root, since) if key.get("answer") == "yes"]
+    lines.append("Decided in the author's place, to confirm or override one by one: " + ("" if given else "nothing"))
+    lines += ["- %s, %s (%s): the Reviewer: \"%s\"" % (key.get("entry"), key.get("rule"),
+                                                       authorlib.RULES.get(key.get("rule"), "?"), key.get("sentence"))
+              for key in given]
+    return lines
+
+
+def team_mode(typed):
+    old = authorlib.raw_mode(typed.root)
+    mode = authorlib.mode(typed.root)
+    first, _, rest = typed.words.partition(" ")
+    if not typed.words:
+        return ["The mode: %s." % mode.line()] + roles_now(typed) + author_list(typed), False
+    if first == "here" and not rest:
+        may_sleep(old.get("awake"))
+        authorlib.set_mode(typed.root, {"mode": "here", "since": int(time.time())})
+        if old.get("mode") != "away":
+            return ["The author is here. The mode was here before as well."] + author_list(typed), False
+        head = ["The author is here again; the team was told away on %s." % authorlib.stamp(old.get("since"))]
+        if mode.ended:
+            head.append("Its end had come on %s." % authorlib.stamp(old.get("end")))
+        return head + since_then(typed, old.get("since", 0)) + author_list(typed) + (
+            ["You are the Coordinator: stop the hourly check, log the return, and take the author through the decisions one "
+             "by one (`reference/away.md` of the skill `team-coordinate`)."] if typed.role == "coordinator" else []), True
+    if first != "away":
+        raise Refusal("`/team-mode` takes nothing, `here`, or `away` with an end or a limit in your words after it. "
+                      "Nothing was changed")
+    if typed.pmap.default_ref() is None:
+        raise Refusal("the project has no default branch to read. Nothing was changed")
+    try:
+        plain = authorlib.plain_end(rest)
+    except ValueError as error:
+        raise Refusal("%s. Nothing was changed" % error)
+    if plain is None and typed.role != "coordinator":
+        raise Refusal("these words need the Coordinator to read them: type them in its session. Here a plain end works: "
+                      "`8h`, `until 08:00`, `stage 3`, or nothing. Nothing was changed")
+    may_sleep(old.get("awake"))
+    data = {"mode": "away", "since": int(time.time()), "typed": typed.line, "words": rest, "session": typed.session,
+            "awake": stay_awake()}
+    if plain is None:
+        data["unread"] = True
+    else:
+        data.update(plain)
+    authorlib.set_mode(typed.root, data)
+    lines = ["The mode: %s." % authorlib.mode(typed.root).line()]
+    if typed.permission_mode not in ("auto", "bypassPermissions"):
+        lines.append("This session is in the permission mode \"%s\". What it would ask the author is refused while the "
+                     "author is away; the automatic mode asks less." % typed.permission_mode)
+    if typed.role == "coordinator":
+        lines.append("You are the Coordinator: go on in this turn with `reference/away.md` of the skill `team-coordinate`%s."
+                     % (", beginning with the author's words" if plain is None else ""))
+    else:
+        lines += roles_now(typed)
+        lines.append("The sessions of the roles that are missing are started by the Coordinator, in a turn the author "
+                     "begins there: say so where a role is missing.")
+    return lines, typed.role == "coordinator"
+
+
+# ---------------------------------------------------------------------------
+# /team-approve
+
+_ITEM = re.compile(r"(?:PR\s*#?|#)(\d+)|(G-\d+)", re.I)
+
+
+def items_of(words):
+    """The items that words name exactly, or None where they hold more than items."""
+    found = [("PR", int(match.group(1))) if match.group(1) else ("G", match.group(2).upper())
+             for match in _ITEM.finditer(words)]
+    left = re.sub(r"[\s,;]+|\band\b", "", _ITEM.sub("", words), flags=re.I)
+    return found if found and not left else None
+
+
+def pull_request(typed, number):
+    data = json.loads(gh(typed, "pr", "view", str(number), "--json",
+                         "number,title,state,isDraft,headRefOid,headRefName,files,statusCheckRollup"))
+    names = [item.get("path", "") for item in data.get("files") or []]
+    reserved = teamlib.ProjectMap.at(typed.root, typed.pmap.default_ref())
+    classes = sorted({group for name in names for group in reserved.reserved_classes(name)})
+    results = {}
+    for check in data.get("statusCheckRollup") or []:
+        results[check.get("name") or check.get("context")] = (check.get("conclusion") or check.get("state") or "").upper()
+    green = all(results.get(name) == "SUCCESS" for name in CHECKS)
+    return data, names, classes, green
+
+
+def merge(typed, number):
+    data, names, classes, green = pull_request(typed, number)
+    if data.get("state") != "OPEN" or data.get("isDraft"):
+        return "PR %d is %s: not merged" % (number, "a draft" if data.get("isDraft") else data.get("state", "?").lower())
+    commit = data.get("headRefOid", "")
+    gh(typed, "pr", "merge", str(number), "--squash", "--auto", "--match-head-commit", commit)
+    state = json.loads(gh(typed, "pr", "view", str(number), "--json", "state")).get("state")
+    return "PR %d \"%s\" at %s (%s; %s): %s" % (
+        number, data.get("title"), commit[:7], ", ".join(classes) or "no reserved path",
+        ", ".join(names[:4]) + (" and %d more" % (len(names) - 4) if len(names) > 4 else ""),
+        "merged" if state == "MERGED" else "approved; GitHub merges it once its checks are green" + (
+            "" if green else ", and a check is not green yet"))
+
+
+def delegation_text(typed, number):
+    run(typed, "git", "fetch", "-q", typed.pmap.remote)
+    path = typed.pmap.path("delegations")
+    for ref in (typed.pmap.remote + "/records", typed.pmap.default_ref()):
+        entry = teamlib.delegations(teamlib.show(typed.root, ref, path) or "").get(number)
+        if entry is not None:
+            return teamlib.delegation_text(number, entry), entry["fields"].get("Status", "")
+    raise Refusal("%s is not in the delegations file, on `records` or on the default branch. Nothing was approved" % number)
+
+
+def approve(typed, kind, what):
+    if kind == "PR":
+        return merge(typed, what)
+    text, status = delegation_text(typed, what)
+    if not status.startswith("proposed"):
+        return "%s is %s already" % (what, status)
+    authorlib.approve_delegation(typed.root, what, text)
+    return "%s is approved as it stands: \"%s\". The Coordinator puts it in force with its next records pull request" % (
+        what, text.split("\n", 1)[0].lstrip("# "))
+
+
+def waiting_pull_requests(typed):
+    numbers = []
+    for row in teamlib.author_list(newest(typed, "board")) or []:
+        for match in re.finditer(r"\bPR\s*#?(\d+)|pull request (\d+)", " ".join(row.values()), re.I):
+            number = int(match.group(1) or match.group(2))
+            if number not in numbers:
+                numbers.append(number)
+    return numbers
+
+
+def team_approve(typed):
+    words = typed.words
+    if not words:
+        authorlib.drop_reading(typed.root)
+        return author_list(typed), False
+    if words.lower() == "yes":
+        items = authorlib.take_reading(typed.root, typed.session)
+        if not items:
+            raise Refusal("there is no reading to confirm in this session, or it is older than an hour. Nothing was approved")
+        for item in items:
+            if item["kind"] == "PR" and pull_request(typed, item["what"])[0].get("headRefOid") != item["at"]:
+                raise Refusal("PR %d has changed since it was shown. Nothing was approved" % item["what"])
+        return [approve(typed, item["kind"], item["what"]) for item in items], False
+    authorlib.drop_reading(typed.root)
+    if words.lower() == "all":
+        lines = []
+        for number in waiting_pull_requests(typed):
+            data, _, classes, green = pull_request(typed, number)
+            if "R1" in classes:
+                lines.append("PR %d changes the team's own rules (R1): approve it by its number" % number)
+            elif data.get("state") != "OPEN" or data.get("isDraft") or not green:
+                lines.append("PR %d is left: %s" % (number, "a check is not green" if data.get("state") == "OPEN"
+                                                    and not data.get("isDraft") else "it is not open, or a draft"))
+            else:
+                lines.append(merge(typed, number))
+        return lines or ["No pull request is on the author's list."], False
+    items = items_of(words)
+    if items is not None:
+        return [approve(typed, kind, what) for kind, what in items], False
+    if re.fullmatch(r"[\d\s,]+", words):
+        raise Refusal("a bare number is not taken: write `PR %s` for a pull request, or `G-%s` for a delegation. Nothing "
+                      "was approved" % (words.split()[0].strip(","), words.split()[0].strip(",")))
+    authorlib.keep_words(typed.root, typed.session, words)
+    return ["Nothing is approved yet: the author's words \"%s\" need a reading." % words] + author_list(typed) + [
+        "Read the words against this list and nothing else, and record the items with `python3 .claude/team/role.py "
+        "approval-reading PR 14 G-1`, as a call of its own. Show the author the items as that command prints them, and say "
+        "that `/team-approve yes` approves exactly these. Where the words set a condition, record nothing and tell the author "
+        "that a condition is no approval."], True
+
+
+# ---------------------------------------------------------------------------
+# /team-worker-parallel
+
+
+def team_worker_parallel(typed):
+    if not typed.words:
+        limit, source = teamlib.worker_limit(typed.root, typed.pmap)
+        return ["The limit of writing workers that one task may use: %d (%s). Nothing is changed."
+                % (limit, "delegation " + source if source else "the team's own")], False
+    if not typed.words.isdigit():
+        raise Refusal("`/team-worker-parallel` takes one whole number. Nothing was changed")
+    authorlib.set_workers(typed.root, int(typed.words))
+    lines = ["The author set the limit of writing workers to %s. It holds once the entry is on the default branch, which "
+             "needs no further yes." % typed.words]
+    if typed.role == "coordinator":
+        lines.append("You are the Coordinator: write the entry now, as the skill says.")
+    else:
+        lines.append("The Coordinator is told at its next turn and writes the entry. This session changes nothing.")
+    return lines, typed.role == "coordinator"
+
+
+COMMANDS = {"team-mode": team_mode, "team-approve": team_approve, "team-worker-parallel": team_worker_parallel}
+
+
+def decide(hook_input):
+    if hook_input.get("hook_event_name") != "UserPromptExpansion" or hook_input.get("expansion_type") != "slash_command":
+        return
+    act = COMMANDS.get(hook_input.get("command_name") or "")
+    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    if act is None or root is None:
+        return
+    if hook_input.get("agent_id"):
+        raise Refusal("a worker types no command of the author's")
+    typed = Typed(hook_input, root)
+    try:
+        lines, goes_on = act(typed)
+    except Refusal as refusal:
+        authorlib.typed(root, typed.session, typed.line, "refused: " + str(refusal)[:300])
+        raise
+    authorlib.typed(root, typed.session, typed.line, lines[0][:300])
+    told = ["[Engineering Experiment Team] The author typed `%s`. It has been carried out; this is what came of it:" % typed.line]
+    told += lines
+    told.append("Show the author these lines, without adding to them%s." % (
+        ", and go on as they say" if goes_on else ". Then go on with what this session was doing, if anything"))
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptExpansion",
+                                             "additionalContext": "\n".join(told)[:9500]}}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    sys.exit(teamlib.run_guard(decide, "author command"))

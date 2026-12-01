@@ -1,0 +1,346 @@
+"""What the author typed, kept for the guards: the mode, the approvals, and the second keys of the Reviewer.
+
+The records lie in the git folder that all worktrees share, in `team-author`, and only the team's hooks write them
+(docs/commands-and-modes.md, Sections 2 and 6). A record that is missing or cannot be read means the strict case: the
+author is here, and nothing is approved.
+"""
+from __future__ import annotations
+
+import datetime
+import hashlib
+import json
+import os
+import re
+import time
+
+import teamlib
+from teamlib import AUTHOR_FOLDER, TASK_ID, common_dir
+
+# What the Coordinator and the Reviewer decide together while the author is away, and what each rule is.
+RULES = {
+    "A2": "the task list of a stage",
+    "A3": "a pull request on a reserved path that the map opens for away",
+    "A4": "a gap in the plan",
+    "A5": "held-out data that may have reached the work through a text that was not sealed",
+    "A6": "the close of a stage, and the start of the next",
+}
+KEYED = ("A2", "A4", "A5", "A6")  # A3 is confirmed by the review on the task's branch
+READING_WAIT = 3600  # how long a shown reading of an approval in free words can be confirmed
+
+
+def folder(root):
+    return common_dir(root) / AUTHOR_FOLDER
+
+
+def _read(root, name):
+    try:
+        data = json.loads((folder(root) / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write(root, name, data):
+    place = folder(root)
+    place.mkdir(parents=True, exist_ok=True)
+    partial = place / (name + ".partial")
+    partial.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(partial, place / name)
+
+
+def _append(root, name, entry):
+    place = folder(root)
+    place.mkdir(parents=True, exist_ok=True)
+    with open(place / name, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(dict(entry, t=int(time.time())), ensure_ascii=False) + "\n")
+
+
+def _lines(root, name):
+    try:
+        text = (folder(root) / name).read_text(encoding="utf-8")
+    except OSError:
+        return []
+    found = []
+    for line in text.splitlines():
+        try:
+            found.append(json.loads(line))
+        except ValueError:
+            continue
+    return found
+
+
+def typed(root, session, command, result):
+    """Keep one command as the author typed it, and what came of it."""
+    _append(root, "commands.jsonl", {"session": session, "typed": command, "result": result})
+
+
+# ---------------------------------------------------------------------------
+# the mode
+
+
+class Mode:
+    """The mode of the project as the record says it, read anew at each use."""
+
+    def __init__(self, data, now=None):
+        now = time.time() if now is None else now
+        self.data = data if data.get("mode") == "away" else {}
+        self.ended = bool(self.data) and bool(self.data.get("end")) and now >= self.data["end"]
+        if self.ended:
+            self.data = {}
+
+    @property
+    def away(self):
+        return bool(self.data)
+
+    @property
+    def unread(self):
+        """The author's words on the end that the Coordinator has not read into a fixed form yet."""
+        return bool(self.data.get("unread"))
+
+    def rule(self, name, pmap):
+        """Why a rule of the away mode does not hold now, or None where it does."""
+        if not self.away:
+            return "the author is here"
+        if self.unread:
+            return "the author's words on the end of the away mode are not read into a fixed form yet"
+        if name in self.data.get("off", []):
+            return "the author switched %s off for this time" % name
+        if name in away_of(pmap).get("off", []):
+            return "the project map switches %s off" % name
+        return None
+
+    def bars(self, task):
+        """Why a task may not be taken up while this mode lasts, or None."""
+        match = TASK_ID.fullmatch(task or "")
+        if not self.away or not match:
+            return None
+        last = self.data.get("last_stage")
+        if last is not None and int(match.group(1)) > last:
+            return "the author's away mode ends with stage %d" % last
+        for barred in self.data.get("barred", []):
+            if task == barred or barred == "stage " + match.group(1):
+                return "the author barred %s while away" % barred
+        return None
+
+    def line(self):
+        if not self.away:
+            return "the author is here"
+        parts = ["away since " + stamp(self.data.get("since"))]
+        if self.unread:
+            parts.append("the author's words are not read into a fixed form yet: \"%s\"" % self.data.get("words", ""))
+        if self.data.get("end"):
+            parts.append("until " + stamp(self.data["end"]))
+        if self.data.get("last_stage") is not None:
+            parts.append("to the close of stage %d" % self.data["last_stage"])
+        if self.data.get("barred"):
+            parts.append("not started: " + ", ".join(self.data["barred"]))
+        if self.data.get("off"):
+            parts.append("switched off: " + ", ".join(self.data["off"]))
+        if self.data.get("watched"):
+            parts.append("watched by the Coordinator alone: \"%s\"" % self.data["watched"])
+        return "; ".join(parts)
+
+
+def stamp(seconds):
+    return datetime.datetime.fromtimestamp(seconds).strftime("%d %b %H:%M").lstrip("0") if seconds else "?"
+
+
+def mode(root, now=None):
+    return Mode(_read(root, "mode.json"), now)
+
+
+def raw_mode(root):
+    return _read(root, "mode.json")
+
+
+def set_mode(root, data):
+    _write(root, "mode.json", data)
+
+
+def away_of(pmap):
+    """The map's field `away`, or the default: every rule holds, and no reserved path is open."""
+    data = pmap.data.get("away")
+    return data if isinstance(data, dict) else {}
+
+
+_CLOCK = re.compile(r"(?:until|till)?\s*(\d{4}-\d\d-\d\d)?[ T]?(\d{1,2}):(\d\d)", re.I)
+_FOR = re.compile(r"(?:for\s+)?(\d+)\s*(h|hours?|m|min|minutes?|d|days?)", re.I)
+_STAGE = re.compile(r"(?:until\s+|through\s+)?stage\s+(\d+)(?:\s+is\s+done)?", re.I)
+
+
+def plain_end(words, now=None):
+    """The end that a plain form means, as fields of the mode; None where the words need a reader."""
+    now = time.time() if now is None else now
+    text = " ".join(words.split()).strip(" .")
+    if not text:
+        return {}
+    match = _FOR.fullmatch(text)
+    if match:
+        unit = {"h": 3600, "m": 60, "d": 86400}[match.group(2)[0].lower()]
+        return {"end": now + int(match.group(1)) * unit}
+    match = _STAGE.fullmatch(text)
+    if match:
+        return {"last_stage": int(match.group(1))}
+    match = _CLOCK.fullmatch(text)
+    if match:
+        return {"end": clock(match, now)}
+    return None
+
+
+def clock(match, now):
+    day = datetime.datetime.fromtimestamp(now)
+    hour, minute = int(match.group(2)), int(match.group(3))
+    if hour > 23 or minute > 59:
+        raise ValueError("%s is no time of day" % match.group(0).strip())
+    if match.group(1):
+        then = datetime.datetime.strptime(match.group(1), "%Y-%m-%d").replace(hour=hour, minute=minute)
+    else:
+        then = day.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if then.timestamp() <= now:
+            then += datetime.timedelta(days=1)
+    if then.timestamp() <= now:
+        raise ValueError("%s is past" % match.group(0).strip())
+    return then.timestamp()
+
+
+def reading(arguments, now=None):
+    """The fixed form of the author's words, from the arguments of `role.py mode-reading`:
+    `--end "2026-12-02 08:00"`, `--stage 3`, `--bar S4-T1`, `--bar "stage 4"`, `--off A4`, `--watch "..."`."""
+    now = time.time() if now is None else now
+    found, index = {}, 0
+    while index < len(arguments):
+        name, value = arguments[index], arguments[index + 1] if index + 1 < len(arguments) else None
+        if name not in ("--end", "--stage", "--bar", "--off", "--watch") or value is None:
+            raise ValueError("`mode-reading` takes --end \"2026-12-02 08:00\", --stage 3, --bar S4-T1 or \"stage 4\", "
+                             "--off A4, --watch \"...\", and nothing else")
+        if name == "--end":
+            match = _CLOCK.fullmatch(value.strip())
+            if not match:
+                raise ValueError("%r is no time, such as \"2026-12-02 08:00\"" % value)
+            found["end"] = clock(match, now)
+        elif name == "--stage":
+            if not value.isdigit():
+                raise ValueError("%r is no number of a stage" % value)
+            found["last_stage"] = int(value)
+        elif name == "--bar":
+            if not TASK_ID.fullmatch(value) and not re.fullmatch(r"stage \d+", value):
+                raise ValueError("%r is no task id and no stage" % value)
+            found.setdefault("barred", []).append(value)
+        elif name == "--off":
+            if value not in RULES:
+                raise ValueError("%r is none of the rules %s" % (value, ", ".join(RULES)))
+            found.setdefault("off", []).append(value)
+        else:
+            found["watched"] = value
+        index += 2
+    return found
+
+
+# ---------------------------------------------------------------------------
+# approvals
+
+
+def _sum(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def approve_delegation(root, number, text):
+    data = _read(root, "approvals.json")
+    data.setdefault("delegations", {})[number] = _sum(text)
+    _write(root, "approvals.json", data)
+
+
+def set_workers(root, number):
+    data = _read(root, "approvals.json")
+    data["workers"] = number
+    _write(root, "approvals.json", data)
+
+
+def workers(root):
+    """The limit of writing workers that the author typed last, or None."""
+    number = _read(root, "approvals.json").get("workers")
+    return number if isinstance(number, int) else None
+
+
+def approved(root, text):
+    """Whether the author approved this text of a delegation, or typed the limit that it sets."""
+    data = _read(root, "approvals.json")
+    if _sum(text) in (data.get("delegations") or {}).values():
+        return True
+    found = teamlib.delegations(text + "\nStatus: in force\n")
+    entry = next(iter(found.values()), None)
+    if entry is None or entry["title"] != teamlib.WORKER_DELEGATION:
+        return False
+    limit = entry["fields"].get("Limit", "").strip()
+    return limit.isdigit() and data.get("workers") == int(limit)
+
+
+def keep_reading(root, session, items, shown=()):
+    """The reading of an approval in free words, shown to the author, who confirms it with `/team-approve yes`."""
+    _write(root, "reading.json", {"session": session, "items": items, "shown": list(shown), "t": int(time.time())})
+
+
+def shown_reading(root, within):
+    """What a reading that was kept a moment ago shows to the author, or None."""
+    data = _read(root, "reading.json")
+    return data.get("shown") if time.time() - data.get("t", 0) <= within else None
+
+
+def take_reading(root, session, now=None):
+    data = _read(root, "reading.json")
+    (folder(root) / "reading.json").unlink(missing_ok=True)
+    now = time.time() if now is None else now
+    if data.get("session") != session or now - data.get("t", 0) > READING_WAIT:
+        return None
+    return data.get("items")
+
+
+def drop_reading(root):
+    (folder(root) / "reading.json").unlink(missing_ok=True)
+
+
+def keep_words(root, session, words):
+    _write(root, "words.json", {"session": session, "words": words, "t": int(time.time())})
+
+
+def words_waiting(root, session):
+    data = _read(root, "words.json")
+    return data.get("words") if data.get("session") == session and time.time() - data.get("t", 0) < READING_WAIT else None
+
+
+# ---------------------------------------------------------------------------
+# second keys
+
+
+def second_key(root, rule, entry, answer, sentence, session):
+    _append(root, "keys.jsonl", {"rule": rule, "entry": entry, "answer": answer, "sentence": sentence, "session": session})
+
+
+def keys(root, since=0):
+    return [key for key in _lines(root, "keys.jsonl") if key.get("t", 0) >= since]
+
+
+def has_key(root, rule, entry):
+    """Whether the Reviewer's last word on this entry is yes."""
+    given = [key for key in keys(root) if key.get("rule") == rule and key.get("entry") == entry]
+    return bool(given) and given[-1].get("answer") == "yes"
+
+
+def kept(root):
+    """Whether this computer holds the author's record at all."""
+    return folder(root).is_dir()
+
+
+# ---------------------------------------------------------------------------
+# which sessions were told that the author is away
+
+
+def was_told_away(root, session):
+    return session in _read(root, "told.json").get("away", [])
+
+
+def tell(root, session, away):
+    if not session or was_told_away(root, session) == away:
+        return
+    known = [name for name in _read(root, "told.json").get("away", []) if name != session]
+    _write(root, "told.json", {"away": known + [session] if away else known})

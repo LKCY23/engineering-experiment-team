@@ -206,7 +206,7 @@ class Project:
 
     def copy_deployed_files(self, cwd=None):
         """The team's files, as a deployment puts them into a project, with the lock."""
-        for name in ("check.py", "role.py", "teamlib.py"):
+        for name in ("authorlib.py", "check.py", "role.py", "teamlib.py"):
             if (ROOT / "tools" / name).exists():
                 self.write(".claude/team/" + name, (ROOT / "tools" / name).read_text(encoding="utf-8"), cwd)
         self.write(".claude/team/VERSION", (ROOT / "VERSION").read_text(encoding="utf-8"), cwd)

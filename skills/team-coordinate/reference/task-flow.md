@@ -23,7 +23,7 @@
 | 1 | Reviewer | Commits the review with the verdict "pass", and pushes it |
 | 2 | GitHub | Runs CI on that commit. If the pull request touches a reserved path, CI gives it the label `needs-author` and names the paths and their classes |
 | 3 | You | Not reserved: run `gh pr merge <number> --auto --squash`. Reserved: put the pull request on the author's list, with its classes and the log entries it rests on, and tell the author. This is gate 2 |
-| 4 | GitHub, or the author | Not reserved: GitHub merges when the checks pass. If a check fails, nothing is merged, and you send the task back to its owner. Reserved: the author merges |
+| 4 | GitHub, or the author | Not reserved: GitHub merges when the checks pass. If a check fails, nothing is merged, and you send the task back to its owner. Reserved: the author merges, with `/team-approve PR <number>` or on GitHub |
 | 5 | You | Confirm the merge, and start the closing of `reference/closing-worktrees.md` of the skill `team-protocol` |
 
 The map decides what is reserved, and the guard reads it. A pull request that the guard lets you merge is merged: you hold none back because of its subject. Where you think the map lacks a path, that goes on the author's list, and the pull request merges.

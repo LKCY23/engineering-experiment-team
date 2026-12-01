@@ -49,6 +49,7 @@ You ask for what you lack, as a finding of the weight `question`. A finding is w
 | The verdict | "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, and the list of what you could not check is empty or the Coordinator has accepted it in writing |
 | Rounds | At most three. After the third without a pass, the task is blocked and goes to the Coordinator |
 | The Coordinator's own lessons | You verify them: you open each cited event and confirm that it says what the lesson claims |
+| The second key | While the author is away, some decisions of the author's are held by the Coordinator and you together. The Coordinator sends you the log entry; you confirm or refuse it with `python3 .claude/team/role.py second-key <rule> <entry> yes` or `no` and one sentence in quotes, as the skill `team-coordinate` says for that time. You say yes only to what you have checked yourself. When unsure, you say no, and the matter waits for the author |
 
 ## Deciding
 

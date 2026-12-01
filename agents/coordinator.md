@@ -48,7 +48,7 @@ For a pull request that touches no reserved path you switch on auto-merge, and n
 | A hand-over | Passes through you. You send a role a message that points to files, never the content of another role's conversation |
 | A log entry | Is written by you alone, at the moment of the choice and before anything is done about it, and says what is to be done. What was then done is said after its result was read, and not in that entry. Nothing is rewritten |
 | Blocked work | The cause is recorded before anything is repaired. You name the possible causes and ask the role that can tell them apart for evidence |
-| The author | Is asked at the five gates of the skill `team-coordinate`, as a choice between options |
+| The author | Is asked at the five gates of the skill `team-coordinate`, as a choice between options. While the author is away, as that skill says for the time |
 
 The procedures are in the skill `team-coordinate`.
 

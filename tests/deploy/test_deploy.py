@@ -76,14 +76,14 @@ def test_case_1_install_into_an_empty_project_puts_every_file_of_section_3_in_pl
     for role in ROLES:
         assert ".claude/agents/%s.md" % role in files
         assert "team/lessons/%s.md" % role in files
-    for skill in ("team-protocol", "team-coordinate", "team-worker-parallel", "team-review-code", "team-review-runs", "team-review-results",
+    for skill in ("team-protocol", "team-coordinate", "team-mode", "team-approve", "team-worker-parallel", "team-review-code", "team-review-runs", "team-review-results",
                   "team-review-math", "team-review-card"):
         assert ".claude/skills/%s/SKILL.md" % skill in files
     assert ".claude/skills/team-protocol/reference/handover.md" in files
     for name in ("write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
-                 "lessons.py"):
+                 "lessons.py", "status_recorder.py", "author_command.py", "away_guard.py", "session_guard.py", "mode_line.py"):
         assert ".claude/hooks/team/" + name in files
-    for name in ("check.py", "role.py", "teamlib.py", "VERSION"):
+    for name in ("authorlib.py", "check.py", "role.py", "teamlib.py", "VERSION"):
         assert ".claude/team/" + name in files
     for path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml", SETTINGS, "CLAUDE.md", "team/project.json", "team/board.md",
                  "team/delegations.md", "team/lessons/all.md", "team/models.json", "plan/research-plan.md",
@@ -154,8 +154,9 @@ def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(tea
     assert {key: value for key, value in settings.items() if key not in ("sandbox", "permissions")} == fragment
     assert set(lock["settings_entries"]["settings"]) == {"autoMemoryEnabled", "sandbox"}
     assert [item["event"] for item in lock["settings_entries"]["hooks"]] == \
-        ["PreToolUse"] * 5 + ["SessionStart"] * 2 + ["SubagentStart"] * 3 + ["SubagentStop"] * 2 + \
-        ["UserPromptSubmit", "PostToolBatch", "PermissionRequest", "Notification", "Stop", "StopFailure", "SessionEnd"]
+        ["PreToolUse"] * 7 + ["SessionStart"] * 2 + ["SubagentStart"] * 3 + ["SubagentStop"] * 2 + \
+        ["UserPromptExpansion"] + ["UserPromptSubmit"] * 2 + ["PostToolBatch"] + ["PermissionRequest"] * 2 + \
+        ["Notification", "Stop", "StopFailure", "SessionEnd"]
     assert read(project, "CLAUDE.md") == team.read("templates/CLAUDE.block.md").rstrip("\n") + "\n"
 
 
@@ -275,7 +276,7 @@ def test_case_3_what_the_project_wrote_in_the_shared_files_is_unchanged(team, li
     assert after["env"] == dict(before["env"], CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS="0"), "the team's variable beside the project's"
     assert after["permissions"]["deny"][0] == "Read(./secrets/**)", "the project's own rule stays, and stays first"
     assert after["hooks"]["PreToolUse"][0] == before["hooks"]["PreToolUse"][0], "the project's own hook stays first"
-    assert len(after["hooks"]["PreToolUse"]) == 6 and after["autoMemoryEnabled"] is False
+    assert len(after["hooks"]["PreToolUse"]) == 8 and after["autoMemoryEnabled"] is False
 
 
 def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_claimed(team, tmp_path):
@@ -288,7 +289,7 @@ def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_clai
     after = json.loads(read(project, SETTINGS))
     assert after["hooks"]["PreToolUse"].count(fragment["hooks"]["PreToolUse"][2]) == 1
     assert "autoMemoryEnabled" not in lock["settings_entries"]["settings"], "the setting was the project's own"
-    assert len(lock["settings_entries"]["hooks"]) == 18
+    assert len(lock["settings_entries"]["hooks"]) == 23
     ok(team.deploy("remove", project))
     assert read(project, SETTINGS) == json.dumps(mine, indent=2) + "\n"
 
@@ -912,7 +913,7 @@ def test_case_18_the_switch_in_the_map_turns_the_sandbox_off_and_on(team, projec
     ok(team.deploy("update", project))
     settings = json.loads(read(project, SETTINGS))
     assert "sandbox" not in settings and "permissions" not in settings
-    assert settings["autoMemoryEnabled"] is False and len(settings["hooks"]["PreToolUse"]) == 5, "the hooks stay"
+    assert settings["autoMemoryEnabled"] is False and len(settings["hooks"]["PreToolUse"]) == 7, "the hooks stay"
     commit(project, "Team: without the sandbox")
     assert team.deploy("status", project).returncode == 0
     data["sandbox"]["mode"] = "on"

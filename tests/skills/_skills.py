@@ -8,7 +8,7 @@ import yaml
 import spec
 
 SKILLS = spec.ROOT / "skills"
-NAMES = ("team-protocol", "team-coordinate", "team-worker-parallel", "team-review-code", "team-review-runs",
+NAMES = ("team-protocol", "team-coordinate", "team-mode", "team-approve", "team-worker-parallel", "team-review-code", "team-review-runs",
          "team-review-results", "team-review-math", "team-review-card")
 
 
