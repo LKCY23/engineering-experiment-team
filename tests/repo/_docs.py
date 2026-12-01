@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 
 # Written in English only (docs/DESIGN.md, Section 10).
-ENGLISH_ONLY = {"decision-log.md", "dependencies.md", "coordination.md", "status.md"}
+ENGLISH_ONLY = {"decision-log.md", "dependencies.md", "coordination.md", "status.md", "commands-and-modes.md"}
 
 _CODE_TERM = re.compile(r"`[^`]+`")
 _UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")

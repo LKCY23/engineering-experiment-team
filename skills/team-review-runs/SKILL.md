@@ -1,6 +1,7 @@
 ---
 name: team-review-runs
 description: The Reviewer's configuration for runs. Load it when a review request names the kind "runs", before a launch and again after the runs have ended.
+user-invocable: false
 ---
 
 # Outer check: runs

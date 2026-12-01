@@ -81,6 +81,11 @@ def test_no_command_names_the_folder_of_the_role_markers(project, command):
     assert refused(bash(project, command), "role markers", "`python3 .claude/team/check.py --workers <worker id>`")
 
 
+@pytest.mark.parametrize("command", ["echo '{}' > .git/team-author/mode.json", "cat .git/team-author/commands.jsonl"])
+def test_no_command_names_the_folder_of_what_the_author_typed(project, command):
+    assert refused(bash(project, command), "holds what the author typed")
+
+
 def test_a_command_on_the_projects_never_list_is_refused_for_everyone(project):
     project.set_map(commands={"launch": [], "never": ["tools/remote.sh stop", "rm -rf data"]})
     assert refused(bash(project, "tools/remote.sh stop r-0001"), "never run")
@@ -153,7 +158,7 @@ def test_the_coordinator_switches_on_auto_merge_for_a_pull_request_that_touches_
 
 
 @pytest.mark.parametrize("files, classes", [
-    ([".claude/agents/developer.md"], "R1"), (["src/model.py", "team/delegations.md"], "R1"),
+    ([".claude/agents/developer.md"], "R1"), (["src/model.py", "team/models.json"], "R1"),
     (["plan/research-plan.md"], "R2"), (["data/train/day1.csv"], "R5"), (["CLAUDE.md"], "R1"),
     ([".github/workflows/ci.yml"], "R1"), (["team/models.json"], "R1"),
 ])
@@ -161,6 +166,77 @@ def test_a_reserved_pull_request_is_never_merged_by_a_role(project, files, class
     merge_setup(project, files)
     assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
                    "reserved", classes, "The author merges it")
+
+
+DELEGATIONS = """# Delegations
+
+Only the author gives one.
+
+```
+## G-9 · an example in a fence
+Status: in force
+```
+
+## Entries
+"""
+
+
+def delegation(number, status, bounds="the same code", title="Repeating a failed run"):
+    return "\n## G-%d · %s\nKind of decision: repeating a run\nBounds: %s\nStatus: %s\n" % (number, title, bounds, status)
+
+
+def delegations_pull_request(project, before, after):
+    project.write("team/delegations.md", before)
+    project.commit("the delegations file")
+    project.git("push", "-q", "origin", "HEAD:main")
+    project.git("fetch", "-q", "origin")
+    merge_setup(project, ["team/delegations.md", "team/board.md"])
+    project.fake_gh({"pr view 12 --json headRefOid": "abc123\n", "pr view": "team/delegations.md\nteam/board.md\n",
+                     "api repos/{owner}/{repo}/contents/team/delegations.md?ref=abc123": after})
+
+
+@pytest.mark.parametrize("before, after", [
+    (DELEGATIONS, DELEGATIONS + delegation(1, "proposed")),
+    (DELEGATIONS + delegation(1, "proposed"), DELEGATIONS + delegation(1, "proposed", "another bound")),
+    (DELEGATIONS + delegation(1, "proposed"), DELEGATIONS + delegation(1, "withdrawn on 2026-12-01")),
+    (DELEGATIONS + delegation(1, "proposed"), DELEGATIONS),
+    (DELEGATIONS + delegation(1, "in force"), DELEGATIONS + delegation(1, "withdrawn on 2026-12-01")),
+    (DELEGATIONS + delegation(1, "in force"), DELEGATIONS + delegation(1, "in force") + delegation(2, "proposed")),
+])
+def test_a_records_pull_request_that_proposes_or_withdraws_a_delegation_merges_itself(project, before, after):
+    """The map of the project still lists the file under R1: what is changed in the file decides."""
+    delegations_pull_request(project, before, after)
+    assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C"))
+
+
+@pytest.mark.parametrize("before, after, why", [
+    (DELEGATIONS, DELEGATIONS + delegation(1, "in force"), "G-1 is put in force"),
+    (DELEGATIONS + delegation(1, "proposed"), DELEGATIONS + delegation(1, "in force"), "G-1 is put in force"),
+    (DELEGATIONS + delegation(1, "withdrawn on 2026-12-01"), DELEGATIONS + delegation(1, "in force"), "G-1 is put in force"),
+    (DELEGATIONS + delegation(1, "withdrawn on 2026-12-01"), DELEGATIONS + delegation(1, "proposed"), "back to proposed"),
+    (DELEGATIONS + delegation(1, "in force"), DELEGATIONS + delegation(1, "in force", "any code"), "more than its status"),
+    (DELEGATIONS + delegation(1, "in force"), DELEGATIONS, "G-1, which was approved, is gone"),
+    (DELEGATIONS, DELEGATIONS + delegation(1, "valid"), 'G-1 has the status "valid"'),
+    (DELEGATIONS, DELEGATIONS.replace("Only the author gives one.", "The Coordinator gives them."), "the text around the entries"),
+])
+def test_a_records_pull_request_that_gives_or_changes_a_delegation_is_the_author_s(project, before, after, why):
+    delegations_pull_request(project, before, after)
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "reserved", why, "The author merges it")
+
+
+def test_the_delegations_file_is_judged_at_the_commit_that_is_merged_or_not_at_all(project):
+    delegations_pull_request(project, DELEGATIONS, DELEGATIONS + delegation(1, "proposed"))
+    project.fake_gh({"pr view 12 --json headRefOid": "abc123\n", "pr view": "team/delegations.md\n"})
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "could not ask GitHub")
+
+
+def test_in_machine_mode_the_delegations_file_stays_with_the_classes_of_the_map(project):
+    merge_setup(project, ["team/delegations.md"])
+    project.set_map(github_identity="machine")
+    project.commit("machine mode")
+    project.git("push", "-q", "origin", "HEAD:main")
+    project.git("fetch", "-q", "origin")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "reserved", "R1")
 
 
 def test_the_reserved_paths_are_read_from_the_default_branch_not_from_the_pull_request(project):

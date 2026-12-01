@@ -23,7 +23,7 @@ def test_the_header_parses_and_names_the_skill(skill):
     header = _skills.header(skill)
     assert header["name"] == skill
     assert 40 <= len(header["description"]) <= 1536
-    assert set(header) <= {"name", "description", "allowed-tools", "disable-model-invocation"}
+    assert set(header) <= {"name", "description", "allowed-tools", "disable-model-invocation", "user-invocable"}
 
 
 @pytest.mark.parametrize("skill", BUILT)
@@ -80,3 +80,12 @@ def test_every_command_of_a_skill_is_one_the_tools_have(skill):
                 assert options <= known, f"{path.name}: {command.strip()}"
             for verb in re.findall(r"role\.py (\w+)", line):
                 assert verb == "set", f"{path.name}: role.py {verb}"
+
+
+def test_the_author_s_menu_holds_the_author_s_commands_only():
+    """docs/commands-and-modes.md, Section 3: a skill that only roles load is not in the menu, and stays open to them."""
+    hidden = {skill for skill in _skills.NAMES if _skills.header(skill).get("user-invocable") is False}
+    assert hidden == {"team-protocol", "team-review-card", "team-review-code", "team-review-math",
+                      "team-review-results", "team-review-runs"}
+    for skill in hidden:
+        assert "disable-model-invocation" not in _skills.header(skill), skill

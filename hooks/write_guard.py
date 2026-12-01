@@ -53,8 +53,11 @@ def target_of(hook_input):
 
 def for_everyone(path, pmap):
     """The rules that hold for every session, with or without a role."""
-    if path.startswith(".git/" + teamlib.MARKER_FOLDER + "/") or "/" + teamlib.MARKER_FOLDER + "/" in "/" + path:
-        raise Refusal("%s is a role marker. A role is set with `role.py set`, never by editing a marker" % path)
+    for folder in teamlib.RECORD_FOLDERS:
+        if "/" + folder + "/" in "/" + path:
+            raise Refusal("%s is kept by the team's hooks, and no session edits it. %s" % (path, {
+                teamlib.MARKER_FOLDER: "It is a role marker: a role is set with `role.py set`",
+                teamlib.AUTHOR_FOLDER: "It holds what the author typed"}[folder]))
     if teamlib.is_deployed(path):
         raise Refusal("%s is one of the team's deployed files. It is never edited in a project: a fault in it, "
                       "or an improvement, goes to the Coordinator as a request to the team" % path)

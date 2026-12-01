@@ -1,6 +1,7 @@
 ---
 name: team-review-code
 description: The Reviewer's configuration for a code task. Load it when a review request names the kind "code", before the outer check of a Developer's pull request.
+user-invocable: false
 ---
 
 # Outer check: code
@@ -31,6 +32,7 @@ Run everything yourself. A command that the report says passed counts only once 
 | 5 | Confirms the same seed gives the same output twice | Run the same command twice with one seed and compare the outputs |
 | 6 | Reads the inner-check file | Every finding of `inner-<n>.md` is fixed or listed as open in the report |
 | 7 | Looks for anything else that makes the result wrong | A case the tests do not cover; a path around a rule; a data file read that should not be |
+| 8 | Where the task changes code that keeps held-out data from being read: confirms that every held-out item is still refused, and that nothing new is opened | Try each held-out item by its name or date, made up where the real one may not be read, and each way into the code. Read no held-out data. Write under `Checks run` what was tried |
 
 A check of your own that should stay, such as a hand-built case, is written as a test in the folder the project map gives you, and named in the review.
 

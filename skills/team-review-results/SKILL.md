@@ -1,6 +1,7 @@
 ---
 name: team-review-results
 description: The Reviewer's configuration for results. Load it when a review request names the kind "results", before the outer check of the Analyst's stage note and its tables, and to write the audit of a stage.
+user-invocable: false
 ---
 
 # Outer check: results

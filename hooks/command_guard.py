@@ -207,6 +207,9 @@ def check_for_everyone(call, words, assignments):
             raise Refusal("the command names the folder of the role markers, which no command reads or writes. A role is "
                           "set with `role.py set`. The report that the team kept of a worker is printed by "
                           "`python3 .claude/team/check.py --workers <worker id>`")
+        if teamlib.AUTHOR_FOLDER in word:
+            raise Refusal("the command names the folder that holds what the author typed, which no command reads or "
+                          "writes")
     for entry in call.pmap.commands("never"):
         if words_in(words, entry):
             raise Refusal("`%s` is on the project's list of commands that are never run" % entry)
@@ -303,6 +306,20 @@ def ask_gh(call, *arguments):
     return done.stdout
 
 
+def check_delegations(call, number, reserved):
+    """A pull request that changes the delegations file: the author's, where it does more than propose, withdraw, or
+    put in force what the author approved."""
+    path = reserved.path("delegations")
+    head = ask_gh(call, "pr", "view", *(number + ["--json", "headRefOid", "--jq", ".headRefOid"])).strip()
+    after = ask_gh(call, "api", "repos/{owner}/{repo}/contents/%s?ref=%s" % (path, head),
+                   "-H", "Accept: application/vnd.github.raw+json")
+    before = teamlib.show(call.root, call.pmap.default_ref(), path) or ""
+    found = teamlib.delegation_edits(before, after, lambda text: False)
+    if found:
+        raise Refusal("this pull request is reserved: in the delegations file, %s. The author merges it. Put it on the "
+                      "author's list" % "; ".join(found[:6]))
+
+
 def check_merge(call, words):
     refusal = ("No role merges a pull request. The one exception: the Coordinator switches on auto-merge for a "
                "pull request that touches no reserved path, with `gh pr merge <number> --auto --squash`")
@@ -321,6 +338,8 @@ def check_merge(call, words):
     if touched:
         raise Refusal("this pull request is reserved: it changes %s. The author merges it. Put it on the author's "
                       "list with its classes and the log entries it rests on" % "; ".join(touched[:8]))
+    if reserved.data.get("paths", {}).get("delegations") in files:
+        check_delegations(call, named[:1], reserved)
     notes = [name for name in files if teamlib.is_stage_note(reserved, name)]
     if notes:
         head = ask_gh(call, "pr", "view", *(named[:1] + ["--json", "headRefName", "--jq", ".headRefName"])).strip()

@@ -585,7 +585,7 @@ author/            作者自己的命令，team-deploy 和 team-dashboard；不�
 tests/             钩子、工具和部署的测试，以及它们的测试样例
 migrations/        每个主版本发布一份说明
 docs/              DESIGN.md 和七份分项设计，各附其 _ZH 版本
-                   decision-log.md  dependencies.md  coordination.md  status.md
+                   decision-log.md  dependencies.md  coordination.md  status.md  commands-and-modes.md
 .github/workflows/ 本仓库自己的 CI
 VERSION  CHANGELOG.md  README.md
 ```

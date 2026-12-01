@@ -460,10 +460,19 @@ GIT_OUTSIDE = ("git merge *", "git pull *", "git switch *", "git checkout *", "g
 CLOSED_BY_THE_SANDBOX = (".claude/agents/", ".claude/skills/", ".claude/hooks/")
 
 
+# What the team's hooks keep in the git folder, closed to every shell: teamlib.RECORD_FOLDERS. A test compares the two.
+RECORD_FOLDERS = ("team-roles", "team-author")
+
+
+def git_folder(root):
+    """The git folder that all worktrees of the project share."""
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
+    return Path(common.decode().strip()) if common else Path(root) / ".git"
+
+
 def main_folder(root):
     """The main folder of the repository, also when the script is run on a linked worktree."""
-    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
-    return Path(common.decode().strip()).parent if common else Path(root)
+    return git_folder(root).parent
 
 
 def outside(pattern):
@@ -573,7 +582,9 @@ def sandbox_settings(pmap, files, root):
     # worker's worktree lies there, and `./` does not reach it (docs/protection.md, Section 7).
     worktrees = main_folder(root).as_posix() + "/.claude/worktrees/*/"
     closed = [path for path, _ in protected if not path.startswith(CLOSED_BY_THE_SANDBOX) and path != SETTINGS]
-    filesystem = {"denyWrite": ["./" + path for path in closed] + [worktrees + path for path in closed]}
+    # The records of the hooks lie in the git folder, which a shell must write in to commit.
+    records = [(git_folder(root) / name).as_posix() for name in RECORD_FOLDERS]
+    filesystem = {"denyWrite": ["./" + path for path in closed] + [worktrees + path for path in closed] + records}
     if deny_read:
         filesystem["denyRead"] = deny_read
     write = [str(path) for path in box.get("write") or []]

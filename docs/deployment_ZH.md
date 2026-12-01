@@ -122,7 +122,7 @@ VERSION        CHANGELOG.md
   "sealed": [],
   "guarded": ["team/project.json", "team/deploy-lock.json"],
   "reserved": {
-    "R1": [".claude/**", ".github/**", "CLAUDE.md", "team/project.json", "team/delegations.md", "team/models.json"],
+    "R1": [".claude/**", ".github/**", "CLAUDE.md", "team/project.json", "team/models.json"],
     "R2": ["plan/research-plan.md"],
     "R3": [],
     "R4": [],

@@ -379,7 +379,18 @@ def board(project):
     return teamlib.board_tasks(read(path)) if path is not None and path.is_file() else {}
 
 
+def check_author_list(project, report):
+    path = folder_of(project, "board")
+    listed = teamlib.author_list(read(path)) if path is not None and path.is_file() else None
+    if listed is None:
+        return  # a board of an earlier release: the Coordinator adds the section
+    for task_id, row in sorted(board(project).items()):
+        if row.get("State") == "blocked" and not any(re.search(r"\b%s\b" % task_id, " ".join(entry.values())) for entry in listed):
+            report.fail(2, "%s is blocked, and the board's list for the author does not name it" % task_id)
+
+
 def check_board(project, report):
+    check_author_list(project, report)
     for task_id, row in sorted(board(project).items()):
         state = row.get("State", "")
         this = task(project, task_id)
@@ -1799,6 +1810,8 @@ def command_reserved_merges(project, stage):
         for name in names.split("\n"):
             for group in reserved.reserved_classes(name) if name else []:
                 found.setdefault(group, []).append(name)
+            if name and name == reserved.data.get("paths", {}).get("delegations") and not reserved.reserved_classes(name):
+                found.setdefault("delegations", []).append(name)  # merges by itself where it may; the author sees it here
         if not found:
             continue
         touched += 1

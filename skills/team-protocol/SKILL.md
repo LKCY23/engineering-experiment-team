@@ -1,6 +1,7 @@
 ---
 name: team-protocol
 description: The common procedure of the Engineering Experiment Team. Load it before any work as a team role. It says how a task starts, how work is handed over and checked, how choices are sorted, and how each record is written.
+user-invocable: false
 ---
 
 # Team protocol

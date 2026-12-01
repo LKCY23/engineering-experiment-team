@@ -1,6 +1,7 @@
 ---
 name: team-review-math
 description: The Reviewer's configuration for mathematics. Load it when a review request names the kind "mathematics", before the outer check of a mathematics item of the Mathematician.
+user-invocable: false
 ---
 
 # Outer check: mathematics

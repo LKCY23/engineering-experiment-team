@@ -2,6 +2,17 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.10.0, not released yet
+
+Slash commands that act where they are typed, and two modes (`docs/commands-and-modes.md`, D-59). Step 1, the repairs:
+
+- Fix: the records of the team's hooks in the git folder, the roles of the sessions among them, are closed to every shell by the sandbox. The git folder was open there, so a command that did not name the folder could reach them.
+- The delegations file is in no reserved class. A records pull request that proposes or withdraws a delegation merges by itself; one that puts an entry in force, changes or removes an approved one, or changes the text around the entries stays the author's. In machine mode nothing changes.
+- Code that keeps held-out data from being read is ordinary code, with one check more in its review.
+- The map alone reserves: no role holds back a pull request by its own reading of a class.
+- The board has a list for the author, `For the author`, and `team check` fails where a blocked task has no row in it.
+- `/team-protocol` and the five `/team-review-*` are no commands of the author's menu any more. The roles load them as before.
+
 ## Since 0.9.2: for the author, and texts
 
 Nothing that a project receives changes, so there is no release (D-57 and D-58).

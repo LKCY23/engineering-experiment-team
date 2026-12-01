@@ -684,7 +684,7 @@ def test_merges_of_a_stage_that_touched_a_reserved_path(two_stages):
     code, titles, output, _ = merges(two_stages, 1)
     assert code == 0
     assert titles == ["start", "Records: the close of stage 1", "S1-T1: a late fix of stage 1 (#10)"]
-    assert "      R1  team/delegations.md" in output
+    assert "      delegations  team/delegations.md" in output, "it merges by itself, and the author sees it here"
     assert "      R2  plan/research-plan.md" in output
     assert "3 of the 5 merges of stage 1 touched a reserved path" in output
 
