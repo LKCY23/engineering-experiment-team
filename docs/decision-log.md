@@ -1450,5 +1450,6 @@ Not taken:  the sandbox with more exceptions; a switch that is off by default; a
             a rule on branches, which git has already; `Edit` deny rules, which refuse harmless forms of `sed`
 Evidence:   docs/protection.md, Section 8; tests/hooks/test_own_worktrees.py; tests/hooks/test_random_lines.py, 18,000 lines
             without a refusal of work at home; tests/deploy/test_deploy.py, cases 15 to 19. Not tried: the desktop app, real
-            workers, `/clear` with a live worker, an ordinary day of a role. They are tried before the release
+            workers, `/clear` with a live worker, an ordinary day of a role. Asked when to try them, the author on 2 Dec 2026:
+            "no trial, we are working on optimizing the framework"
 ```

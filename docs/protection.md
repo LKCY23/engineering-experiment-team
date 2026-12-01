@@ -137,7 +137,7 @@ On Claude Code 2.1.330 on macOS, on 1 and 2 Dec 2026, in throwaway projects.
 | git, on a branch or a worktree of another | Refused: `branch -D`, `branch -f`, `switch -C`, `checkout -B` and a fetch into a branch that another worktree has checked out, and the removal of a worktree with unsaved work. Not refused: `branch -m`, `update-ref`, the removal of a clean worktree |
 | Three live sessions from the command line, in the automatic permission mode, two on the prototype and one on the built version | Ordinary work ran: joined `git` commands, `push -u`, `diff <(…)`, a Python process pool, `curl` to a host that had failed on its certificate, `mktemp -d`, `git init`. Refused: changes of another worktree and its removal, reads of a sealed file, a new file beside it, a push to the default branch |
 
-Not tried: a session of the desktop app; a worker from its start to its end in a live session, and one that a session before `/clear` had started; a launch with raw outputs; an ordinary day of a role; Linux. These are tried before the release (D-66); a refusal of ordinary work stops it.
+Not tried: a session of the desktop app; a worker from its start to its end in a live session, and one that a session before `/clear` had started; a launch with raw outputs; an ordinary day of a role; Linux. No trial of them was made, on the author's word (D-66).
 
 ## 9. Decisions
 
