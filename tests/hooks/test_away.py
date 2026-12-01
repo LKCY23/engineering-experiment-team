@@ -262,10 +262,10 @@ def test_a_command_inside_a_sentence_is_only_a_name(team):
     assert team.hook("session_guard.py", {"tool_name": "SendMessage", "tool_input": given, "session_id": "session-developer"}).returncode == 0
 
 
-def test_a_role_uses_no_tool_that_acts_outside_the_sandbox(team):
+def test_a_role_uses_no_tool_whose_acts_no_guard_reads(team):
     for tool in ("mcp__terminal__run_in_terminal", "mcp__computer-use__app_type"):
         call = {"tool_name": tool, "tool_input": {"command": "ls"}, "session_id": "session-developer"}
-        assert refused(team.hook("session_guard.py", call), "outside the sandbox")
+        assert refused(team.hook("session_guard.py", call), "acts where no guard of the team reads what is done")
         assert team.hook("session_guard.py", dict(call, session_id="session-of-the-author")).returncode == 0
     call = {"tool_name": "mcp__terminal__read_terminal", "tool_input": {}, "session_id": "session-developer"}
     assert team.hook("session_guard.py", call).returncode == 0
@@ -319,6 +319,33 @@ def test_the_return_lists_what_was_decided_in_the_author_s_place(team):
         bash(team, DECIDED % "A4", "session-coordinator")
     text = said(typed(team, "team-mode", "here"))
     assert text.count("- D-325, A4 (the plan: what it leaves open, or a change of it): the working day before") == 1
+
+
+def earlier(project, seconds):
+    """Move what the author's record holds so far back in time, so that the order is not a matter of one second."""
+    path = authorlib.folder(project.root) / "commands.jsonl"
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    path.write_text("".join(json.dumps(dict(line, t=line["t"] - seconds)) + "\n" for line in lines), encoding="utf-8")
+    authorlib.set_mode(project.root, dict(authorlib.raw_mode(project.root),
+                                          since=authorlib.raw_mode(project.root).get("since", 0) - seconds))
+
+
+def test_the_return_says_nothing_of_the_record_where_nobody_typed_in_between(team):
+    typed(team, "team-approve", "PR 14")
+    earlier(team, 600)
+    said(typed(team, "team-mode", "away 8h"))
+    assert "Typed in the author's name" not in said(typed(team, "team-mode", "here"))
+
+
+def test_the_return_lists_what_the_record_holds_as_typed_while_the_author_was_away(team):
+    typed(team, "team-approve", "PR 14")
+    earlier(team, 600)
+    said(typed(team, "team-mode", "away 8h"))
+    earlier(team, 300)
+    authorlib.typed(team.root, "session-developer", "/team-approve PR 22", "The pull request is merged.")
+    text = said(typed(team, "team-mode", "here"))
+    assert "Typed in the author's name while away: 1\n" in text and "`/team-approve PR 22`" in text
+    assert "`/team-approve PR 14`" not in text
 
 
 def test_a_new_end_keeps_what_was_decided_since_the_hand_over(team):

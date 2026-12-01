@@ -38,7 +38,7 @@ def test_every_hook_is_a_script_that_the_team_deploys():
         used.add(match.group(1))
     assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
                                 "lessons.py", "status_recorder.py", "author_command.py", "away_guard.py",
-                                "session_guard.py", "mode_line.py", "session_env.py"}
+                                "session_guard.py", "mode_line.py"}
 
 
 def test_each_guard_sees_the_tools_it_must_judge():
@@ -49,9 +49,9 @@ def test_each_guard_sees_the_tools_it_must_judge():
         "SendMessage", "CronCreate", "mcp__ccd_session__start_session", "mcp__ccd_session_mgmt__send_message", "mcp__terminal__.*"}
     assert ("UserPromptExpansion", "team-mode|team-approve|team-worker-parallel|team-dashboard|team-update", "author_command.py") in scripts()
     assert ("PermissionRequest", None, "away_guard.py") in scripts() and ("UserPromptSubmit", None, "mode_line.py") in scripts()
-    assert ("SessionStart", None, "mode_line.py") in scripts() and ("SessionStart", None, "session_env.py") in scripts()
+    assert ("SessionStart", None, "mode_line.py") in scripts()
     assert by_script["write_guard.py"] == ("PreToolUse", "Edit|Write|NotebookEdit")
-    assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Grep|Glob|Bash")
+    assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Bash"), "the deny rules hold Grep and Glob"
     assert by_script["command_guard.py"] == ("PreToolUse", "Bash")
     assert by_script["worker_guard.py"] == ("PreToolUse", "Agent|Task"), "the tool that starts a worker, under both its names"
 

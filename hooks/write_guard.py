@@ -145,6 +145,13 @@ def decide(hook_input):
         role, task_id = teamlib.role_of(root, hook_input)
         if role is not None:
             for_a_worker(path, root, hook_input)
+        if role is not None and not hook_input.get("agent_id"):
+            there = teamlib.another_s_worktree(root, root, hook_input)
+            if there:
+                raise Refusal("%s lies in %s, which is %s. A role edits project files only in its own worktree; reading there "
+                              "is open. What has to change there goes to the Coordinator. Where it is your worktree, set your role in "
+                              "it first: python3 .claude/team/role.py set <role> <task>"
+                              % (path, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree"))
         if role is not None:  # a session outside the team is held only by the rules for everyone
             for_a_role(path, role, task_id, root, pmap)
 

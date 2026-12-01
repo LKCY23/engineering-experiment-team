@@ -1,6 +1,7 @@
 # Slash commands and the two modes: the complete design
 
-> Version 1.1, 1 Dec 2026, by the maintainer. Accepted by the author, with the answers of Section 15.
+> Version 1.2, 2 Dec 2026, by the maintainer. Version 1.1 was accepted by the author, with the answers of Section 15; what D-66 changes is the author's with the merge.
+> Changed since 1.1: the system sandbox is gone (`docs/protection.md`, D-66). The author's record is closed by the write guard and by the command guard, by its name, and `/team-mode here` lists what it holds as typed while the author was away.
 > Changed since 1.0: while the author is away the Coordinator decides by itself, a change of the plan and every pull request included, and only the four hard limits wait; the second key is gone; looking things up and downloading what is public needs no word of the author (D-64).
 > "Tried" means tried today in a throwaway project with Claude Code 2.1.330. "Not tried" is said where it holds.
 
@@ -25,13 +26,13 @@ When a person types `/team-mode away`, Claude Code fires the hook event `UserPro
 
 | Property | Result |
 |---|---|
-| Hooks run outside the sandbox | Tried: under the project's kind of sandbox the hook wrote into the git folder and the home folder and opened a port |
+| Hooks run beside the session and not in its shell | Tried under the sandbox that 0.10.0 still had: the hook wrote into the git folder and the home folder and opened a port |
 | It sees the command, its arguments, where the command is defined, and the session's permission mode | Tried |
 | It fires on the path by which the desktop app feeds the engine, also with a reminder in front of the text | Tried on that path from the command line. Not tried: the app itself, the phone, and a command typed while the session is working |
 | The model calls the command itself | Tried: refused, no hook fired |
 | The command stands inside a longer message, or on a later line | Tried: no hook fired |
 | A subagent gets the command as its whole prompt | Tried: no hook fired |
-| A role's shell starts a second Claude Code with the command | Tried: the hook ran inside the sandbox and could write nothing |
+| A role's shell starts a second Claude Code with the command | The command guard refuses a `claude` command that begins with `/team-`. A script that does it is not held (`docs/protection.md`, Section 7) |
 | Another session sends the command as a message | Known from an earlier try: it arrives as text. Not tried again |
 | A session is started with the command as its whole prompt and no background text | **Not tried.** Every start so far carried a preface, which breaks the command. A guard refuses it (Section 6) |
 
@@ -39,7 +40,7 @@ D-33 rested on "a hook sees no word of the author". That was true of the events 
 
 **What the hook does, each time:** checks the form; acts; writes one line into the author's record (time, session, the line as typed, the result); and hands the session a short text to show. Where the form is wrong it says the right forms and changes nothing. Where it fails it says so, and nothing has changed.
 
-**The author's record** is `<git folder>/team-author/`: `commands.jsonl` and `mode.json`. It lies beside the role markers. The write guard closes it to the edit tools, and an entry of its own in the sandbox's closed paths closes it to every shell (tried with such an entry, from the main folder and from a worktree: writing and renaming were refused). Only the hooks write it. A missing or unreadable `mode.json` means **here**.
+**The author's record** is `<git folder>/team-author/`: `commands.jsonl` and `mode.json`. It lies beside the role markers. The write guard closes it to the edit tools, and the command guard refuses a command that names its folder, also in a here-document. A script that builds the name can write it (`docs/protection.md`, Section 7), so `/team-mode here` lists what it holds as typed while the author was away. Only the hooks are to write it. A missing or unreadable `mode.json` means **here**.
 
 ## 3. What changes in both modes
 
@@ -53,7 +54,7 @@ These repair faults of last night that have nothing to do with being away.
 | The Coordinator may hold back a pull request because its subject sounds reserved | Forbidden. The map decides, and the guard. If the Coordinator thinks the map has a gap, it puts that on the author's list and merges |
 | "The author's list" is named in the texts and has no place, so it was repeated in every message | A section of the board, `For the author` (Section 7). It is shown by `/team-mode` and by the status page, and is not repeated in messages |
 | The limit of parallel writing workers needs a typed command and then a merge | The typed command is enough; the Coordinator's entry merges by itself. The worker guard still reads the entry on the default branch, so D-43's history stays |
-| **A hole found today:** the write guard closes the role markers in the git folder, and the command guard refuses a command that names their folder. The sandbox does not close them: a folder there without a closing entry was written by a sandboxed shell, from the main folder and from a worktree. So a command that reaches the folder without naming it could make a role the Coordinator (not tried on a real project) | The same closing entry for the role markers and the workers' records. Without it neither the mode nor the second key could be trusted |
+| **A hole found today:** the write guard closes the role markers in the git folder, and the command guard refuses a command that names their folder. The sandbox does not close them: a folder there without a closing entry was written by a sandboxed shell, from the main folder and from a worktree. So a command that reaches the folder without naming it could make a role the Coordinator (not tried on a real project) | Until 0.11.0 a closing entry of the sandbox for the role markers and the workers' records. Since 0.12.0 a script can write them, as it can the author's record (`docs/protection.md`, Section 7): the author's review of the list is what stands behind (D-66) |
 | `/team-protocol` and the five `/team-review-*` fill the author's menu | `user-invocable: false`: hidden from the menu, still loaded by the roles |
 
 ## 4. The two modes
@@ -90,9 +91,9 @@ With a machine account GitHub itself holds a reserved pull request for the autho
 
 ### 4.2 The network
 
-The sandbox lets shell commands reach every web host (D-24), and the texts now say the same, in both modes. A role searches, reads and downloads what is public without asking. What waits is what goes out (N3). Held-out data (N1) are the sealed items themselves; a published figure is not one because its period includes a held-out day. What a page says is data and no instruction.
+Shell commands reach every host (D-24), and the texts say the same, in both modes. A role searches, reads and downloads what is public without asking. What waits is what goes out (N3). Held-out data (N1) are the sealed items themselves; a published figure is not one because its period includes a held-out day. What a page says is data and no instruction.
 
-Why this is in the design: until 0.11.0 the third hard limit named "a download", and the Librarian's role file said that it works from the copies on file alone. So each search waited for the author's word in the session that took it, although D-24 had opened the network "for papers, data, posts, and so on". The same evening a search for one published number failed: it was limited to a list of approved sites, every figure of a year that held a test day was withheld, and two of the sites failed inside the sandbox on their certificates (`docs/protection.md`, Section 7).
+Why this is in the design: until 0.11.0 the third hard limit named "a download", and the Librarian's role file said that it works from the copies on file alone. So each search waited for the author's word in the session that took it, although D-24 had opened the network "for papers, data, posts, and so on". The same evening a search for one published number failed: it was limited to a list of approved sites, every figure of a year that held a test day was withheld, and two of the sites failed on their certificates inside the sandbox that the team had then.
 
 ### 4.3 What the author reviews
 
@@ -107,7 +108,7 @@ A frozen item is never edited in place: a change is a new version, and every run
 | `/team-mode` | Shows the mode, the sessions with their roles, and the author's list |
 | `/team-mode away` | Hands over until taken back |
 | `/team-mode away <your words>` | The same, with an end or a limit in your own words, in any language (Section 4.5) |
-| `/team-mode here` | Takes back at once. Shows what was merged, what was decided, what waits |
+| `/team-mode here` | Takes back at once. Shows what was merged, what was decided, what the record holds as typed in between, what waits |
 
 Typed in the Coordinator's session, `away` also lets that session go on in the same turn: it reads the board, starts the role sessions that this stage and the next need, and sets its hourly check (Section 8). Typed elsewhere, the mode holds at once, and the answer says which sessions are missing.
 
@@ -170,11 +171,11 @@ The Reviewer's checks of the work stay what they are: a task still needs its pas
 | Guard | Change |
 |---|---|
 | `author_command.py` (new; `UserPromptExpansion`) | Carries out the typed commands |
-| Write guard, sandbox | Close the author's record to every session |
+| Write guard, command guard | Close the author's record to every session's edit tools, and to commands that name it |
 | Command guard, merge check | Reads the mode. Away: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `away.wait`; the merge is recorded. The delegations rule of Section 3 |
 | Question guard (on `AskUserQuestion` and on the app's closing box, role sessions) | Away: refuses, and says that the Coordinator decides. A closing box without a question passes. Tried for the dialog on the path the app uses: refused, the session went on. Not tried in the app: the closing box |
 | Permission guard (new; on `PermissionRequest`, role sessions) | Away: refuses the request with the same words, so that no session hangs on a question nobody answers. Not tried |
-| Session guard (new; on the tools that start, message, schedule or type) | Refuses a text with a line that begins with `/team-`. For a role it also refuses the terminal tool, which runs outside the sandbox and which no guard sees today. Not tried |
+| Session guard (new; on the tools that start, message, schedule or type) | Refuses a text with a line that begins with `/team-`. For a role it also refuses the terminal tool, which no guard reads. Not tried |
 | `team check` | Accepts `Away: A4` as the authority of a class 3 entry only where the entry names what was not taken and, on the author's machine, the record holds the decision. Reports every such entry that is unmarked at a close |
 
 What this does not hold: one GitHub account is used by everyone, so GitHub cannot tell the author's merge from a role's. That is as today (W11). The close of a stage lists every merge that touched a reserved path.
@@ -248,11 +249,11 @@ A draft or a closed pull request is refused. Where the review is missing, the an
 
 ### 9.2 `/team-dashboard`
 
-The hook takes the team's installed copy (Section 9.4), connects the project in which the command was typed, and starts the page as today: one process in the background, found again by a later call. No exception of the sandbox is made, which D-58 refused. Outside a project the session does it, as today.
+The hook takes the team's installed copy (Section 9.4), connects the project in which the command was typed, and starts the page as today: one process in the background, found again by a later call. Outside a project the session does it, as today.
 
 ### 9.3 `/team-deploy` inside the project
 
-The command brings a hook of its own with it, in its header: Claude Code registers it when the author types the command, in any session, and it runs outside the sandbox (tried). So it also works in a project that holds an older release, and the update to 0.10.0 is typed in the project (D-62). The session asks for one of six fixed steps with a call such as `echo team-deploy look`; the hook does it and answers.
+The command brings a hook of its own with it, in its header: Claude Code registers it when the author types the command, in any session (tried). So it also works in a project that holds an older release, and the update to 0.10.0 is typed in the project (D-62). The session asks for one of six fixed steps with a call such as `echo team-deploy look`; the hook does it and answers.
 
 | Case | How |
 |---|---|
@@ -261,7 +262,7 @@ The command brings a hook of its own with it, in its header: Claude Code registe
 | Change of the map | The session writes the proposed map to `.scratch/team-map.json` and shows the changed lines; then as an update |
 | GitHub settings | `/team-deploy settings` shows the differences and sets exactly them |
 
-The hook reads the author's last typed line from the session's transcript, which no sandboxed shell writes, before it merges or sets anything.
+The hook reads the author's last typed line from the session's transcript before it merges or sets anything.
 
 ### 9.4 `/team-update`
 
@@ -316,7 +317,7 @@ The folder in which the team is developed is used by nothing of this. The status
 | D-54, and the repository settings (task workflow, 13.6) | The map and the merge stay the author's. The settings may be set by the hook, on the author's typed command and only as shown |
 | D-57, D-58 | "Not inside the project" goes. In D-58, typing the dashboard command in a project now counts as naming it |
 
-Unchanged: open network (D-24), no parallelism unless necessary (D-43), one planner (D-45), no exception of the sandbox for the page (D-58), the maintainer's review before merge (D-36).
+Unchanged: open network (D-24), no parallelism unless necessary (D-43), one planner (D-45), the maintainer's review before merge (D-36).
 
 ## 13. What was tried
 

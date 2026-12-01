@@ -74,6 +74,11 @@ def typed(root, session, command, result):
     _append(root, "commands.jsonl", {"session": session, "typed": command, "result": result})
 
 
+def commands(root, since=0):
+    """The commands that the record holds as typed since then, refused ones too."""
+    return [one for one in _lines(root, "commands.jsonl") if one.get("t", 0) >= since]
+
+
 # ---------------------------------------------------------------------------
 # the mode
 

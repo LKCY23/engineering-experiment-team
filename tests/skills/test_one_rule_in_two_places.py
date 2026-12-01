@@ -92,13 +92,12 @@ def test_a_worker_sets_no_role_wherever_a_role_is_set():
 
 
 def test_which_refused_calls_a_worker_sends_again():
-    """The protocol's Section 7 has three cases that are the caller's to put right; a worker is told of the same three."""
+    """The protocol's Section 7 has one case that is the caller's to put right; a worker is told of the same one."""
     for place in (sentence(PROTOCOL, "| A refused call |"), code(WORKER_LIFE)):
-        for words in ("not got around", "joined", "as a call of its own", "the Read tool, `grep` or `sed -n`",
-                      "automatic permission mode", "once more", "every other refused call in your report"):
+        for words in ("not got around", "in one case only: once", "automatic permission mode", "once more",
+                      "every other refused call in your report"):
             assert words in place, words
-    for case in ("you had joined with another command", "use the Read tool, `grep`, or `sed -n`", "lets the call be sent once more"):
-        assert case in spec.section(PROTOCOL, "7. When work is blocked"), case
+    assert "lets the call be sent once more" in spec.section(PROTOCOL, "7. When work is blocked")
 
 
 def test_who_files_the_inner_check():

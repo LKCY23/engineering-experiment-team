@@ -81,7 +81,7 @@ def test_case_1_install_into_an_empty_project_puts_every_file_of_section_3_in_pl
         assert ".claude/skills/%s/SKILL.md" % skill in files
     assert ".claude/skills/team-protocol/reference/handover.md" in files
     for name in ("write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
-                 "lessons.py", "status_recorder.py", "author_command.py", "away_guard.py", "session_guard.py", "mode_line.py", "session_env.py"):
+                 "lessons.py", "status_recorder.py", "author_command.py", "away_guard.py", "session_guard.py", "mode_line.py"):
         assert ".claude/hooks/team/" + name in files
     for name in ("authorlib.py", "installed.py", "check.py", "role.py", "teamlib.py", "VERSION"):
         assert ".claude/team/" + name in files
@@ -151,10 +151,10 @@ def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(tea
     lock = installed(team, project)
     fragment = fragment_for(team, project)
     settings = json.loads(read(project, SETTINGS))
-    assert {key: value for key, value in settings.items() if key not in ("sandbox", "permissions")} == fragment
-    assert set(lock["settings_entries"]["settings"]) == {"autoMemoryEnabled", "sandbox"}
+    assert {key: value for key, value in settings.items() if key != "permissions"} == fragment
+    assert set(lock["settings_entries"]["settings"]) == {"autoMemoryEnabled"} and "sandbox" not in settings
     assert [item["event"] for item in lock["settings_entries"]["hooks"]] == \
-        ["PreToolUse"] * 7 + ["SessionStart"] * 4 + ["SubagentStart"] * 3 + ["SubagentStop"] * 2 + \
+        ["PreToolUse"] * 7 + ["SessionStart"] * 3 + ["SubagentStart"] * 3 + ["SubagentStop"] * 2 + \
         ["UserPromptExpansion"] + ["UserPromptSubmit"] * 2 + ["PostToolBatch"] + ["PermissionRequest"] * 2 + \
         ["Notification", "Stop", "StopFailure", "SessionEnd"]
     assert read(project, "CLAUDE.md") == team.read("templates/CLAUDE.block.md").rstrip("\n") + "\n"
@@ -289,7 +289,7 @@ def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_clai
     after = json.loads(read(project, SETTINGS))
     assert after["hooks"]["PreToolUse"].count(fragment["hooks"]["PreToolUse"][2]) == 1
     assert "autoMemoryEnabled" not in lock["settings_entries"]["settings"], "the setting was the project's own"
-    assert len(lock["settings_entries"]["hooks"]) == 25
+    assert len(lock["settings_entries"]["hooks"]) == 24
     ok(team.deploy("remove", project))
     assert read(project, SETTINGS) == json.dumps(mine, indent=2) + "\n"
 
@@ -721,133 +721,85 @@ def test_settings_that_are_not_valid_json_stop_the_install(team, tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# cases 15 to 19: the sandbox and the deny rules, written from the project map
+# cases 15 to 19: the deny rules, written from the project map, and no sandbox
 
 
-def sandbox_of(project):
-    return json.loads(read(project, SETTINGS)).get("sandbox")
+def settings_of(project):
+    return json.loads(read(project, SETTINGS))
 
 
 def rules_of(project):
-    return json.loads(read(project, SETTINGS)).get("permissions", {}).get("deny", [])
+    return settings_of(project).get("permissions", {}).get("deny", [])
 
 
-NINE = ["git merge *", "git pull *", "git switch *", "git checkout *", "git restore *", "git reset *",
-        "git push", "git push *", "git branch *", "git worktree *"]
-
-
-def test_case_15_install_writes_the_sandbox_whose_boundary_is_the_role_s_own_worktree(team, project):
-    """docs/protection.md, Sections 4 and 5, as tried in sessions of the command line and of the desktop app."""
+def test_case_15_install_writes_no_sandbox_and_with_nothing_sealed_no_deny_rule(team, project):
+    """docs/protection.md, Section 5, rules 1 and 2: the write guard holds the team's files, and no deny rule beside it."""
     lock = installed(team, project)
-    box = sandbox_of(project)
-    assert box["enabled"] is True
-    assert box["allowUnsandboxedCommands"] is False, "a refused command is not run again outside the sandbox"
-    assert box["autoAllowBashIfSandboxed"] is False, "the sandbox does not widen what runs without a question"
-    assert box["excludedCommands"] == NINE, "nine git commands run outside, and nothing else in a fresh map"
-    names = [".claude/team", ".github/workflows/team-ci-default.yml", ".github/workflows/team-ci.yml",
-             "team/deploy-lock.json", "team/project.json"]
-    others = project.resolve().as_posix() + "/.claude/worktrees/*/"
-    records = [(project.resolve() / ".git" / name).as_posix() for name in ("team-roles", "team-author")]
-    assert box["filesystem"]["denyWrite"] == ["./" + name for name in names] + [others + name for name in names] + records, \
-        ("only what the sandbox does not close by itself: role files, skills, hooks and the settings it closes always; "
-         "and the same in every other worktree, where a worker of the session may work")
-    closed = [entry for entry in box["filesystem"]["denyWrite"] if entry.startswith("./")]
-    assert "denyRead" not in box["filesystem"], "nothing is sealed in a fresh map"
-    assert [Path(path) for path in box["filesystem"]["allowWrite"]] == [project.resolve() / "runs"], \
-        "the run folder of the main folder, where the Experimenter keeps raw outputs"
-    assert box["network"] == {"allowedDomains": ["*"]}
-    assert box["enableWeakerNetworkIsolation"] is True
-    rules = rules_of(project)
-    assert "Edit(./team/project.json)" in rules and "Edit(./.claude/hooks/team/**)" in rules
-    assert "Edit(./.claude/agents/developer.md)" in rules and "Edit(./.claude/settings.json)" in rules, \
-        "Claude's file tools run outside the sandbox, so the deny rules still name every file of the team"
-    assert not [rule for rule in rules if rule.startswith("Read(")]
-    for path in lock["files"]:
-        assert any(path == entry[2:] or path.startswith(entry[2:] + "/") for entry in closed) or \
-            path.startswith((".claude/agents/", ".claude/skills/", ".claude/hooks/")), path
-    assert lock["settings_entries"]["settings"]["sandbox"] == box and lock["settings_entries"]["deny"] == rules
+    assert "sandbox" not in settings_of(project) and rules_of(project) == []
+    assert "sandbox" not in json.loads(read(project, "team/project.json"))
+    assert lock["settings_entries"]["deny"] == [] and "sandbox" not in lock["settings_entries"]["settings"]
 
 
-def test_case_15_the_nine_commands_are_those_the_command_guard_reads():
-    sys.path.insert(0, str(spec.ROOT / "tools"))
-    import deploy
-    import teamlib
-    assert list(deploy.GIT_OUTSIDE) == NINE
-    assert list(deploy.RECORD_FOLDERS) == list(teamlib.RECORD_FOLDERS)
-    assert sorted({pattern.split()[1] for pattern in NINE}) == sorted(teamlib.GIT_OUTSIDE)
+def test_case_15_no_deployed_file_speaks_of_the_sandbox(team, project):
+    lock = installed(team, project)
+    found = [path for path in lock["files"] if "sandbox" in (project / path).read_text(encoding="utf-8").lower()]
+    assert found == [], "nothing in a project is built for it any more"
 
 
-def with_sealed(team, tmp_path, sealed, **sandbox):
+def with_map(team, tmp_path, **fields):
     data = json.loads(team.read("templates/project.json"))
-    data["sealed"] = sealed
-    data["sandbox"].update(sandbox)
+    data.update(fields)
     return new_project(tmp_path, files={"team/project.json": json.dumps(data, indent=2) + "\n"})
 
 
-def everywhere(project, path, rule=False):
-    """Where a sealed path is closed: the session's worktree, the main folder, the other worktrees."""
-    main = ("/" if rule else "") + project.resolve().as_posix()
-    return ["./" + path, main + "/" + path, main + "/.claude/worktrees/*/" + path]
+def everywhere(project, path):
+    """Where a sealed path inside the project is closed: the session's worktree, the main folder, the other worktrees."""
+    main = "/" + project.resolve().as_posix()
+    return ["Read(%s)" % place for place in ("./" + path, main + "/" + path, main + "/.claude/worktrees/*/" + path)]
 
 
 def test_case_16_the_sealed_paths_of_the_map_are_closed_to_reading(team, tmp_path):
-    project = with_sealed(team, tmp_path, ["data/test/**", "data/heldout.csv", "results/final/*/raw/**"])
-    installed(team, project)
-    assert sandbox_of(project)["filesystem"]["denyRead"] == \
-        everywhere(project, "data/test") + everywhere(project, "data/heldout.csv") + everywhere(project, "results/final")
-    rules = rules_of(project)
-    assert rules[:9] == ["Read(%s)" % place for pattern in ("data/test/**", "data/heldout.csv", "results/final/*/raw/**")
-                         for place in everywhere(project, pattern, rule=True)]
+    patterns = ["data/test/**", "data/heldout.csv", "results/final/*/raw/**"]
+    project = with_map(team, tmp_path, sealed=patterns)
+    lock = installed(team, project)
+    assert rules_of(project) == [rule for pattern in patterns for rule in everywhere(project, pattern)]
+    assert lock["settings_entries"]["deny"] == rules_of(project)
 
 
 def test_case_16_a_sealed_path_is_closed_in_the_main_folder_also_when_update_runs_on_a_worktree(team, tmp_path):
     """`./` means the session's own worktree, and a file that git ignores lies in the main folder (issue 39)."""
-    project = with_sealed(team, tmp_path, ["data/test/**"])
+    project = with_map(team, tmp_path, sealed=["data/test/**"])
     installed(team, project)
     other = tmp_path / "other"
     git(project, "worktree", "add", "-q", str(other), "-b", "other")
     set_map(other, sealed=["data/held/**"])
     commit(other, "another sealed path")
     ok(team.deploy("update", other))
-    assert sandbox_of(other)["filesystem"]["denyRead"] == everywhere(project, "data/held"), \
+    assert rules_of(other) == everywhere(project, "data/held/**"), \
         "the main folder is the project's, and not the worktree that the script was run on"
 
 
 def test_case_16_a_sealed_pattern_that_names_no_folder_is_refused(team, tmp_path):
-    project = with_sealed(team, tmp_path, ["**/heldout/**"])
+    project = with_map(team, tmp_path, sealed=["**/heldout/**"])
     before = snapshot(project)
     refused(team.deploy("install", project), "begins with a wildcard", "Nothing is changed")
     assert snapshot(project) == before
 
 
-def test_case_16_what_the_map_lists_for_the_project_s_tools_is_let_through(team, tmp_path):
-    project = with_sealed(team, tmp_path, [], write=["~/.cache/uv"], domains=["github.com", "pypi.org"],
-                          outside=["rsync *"], retry=True, weaker_network_for_gh=False)
-    installed(team, project)
-    box = sandbox_of(project)
-    assert box["filesystem"]["allowWrite"][0] == "~/.cache/uv" and len(box["filesystem"]["allowWrite"]) == 2
-    assert box["network"] == {"allowedDomains": ["github.com", "pypi.org"]}
-    assert box["excludedCommands"] == NINE + ["rsync *"]
-    assert box["allowUnsandboxedCommands"] is True
-    assert "enableWeakerNetworkIsolation" not in box
-
-
 def test_case_16_a_sealed_folder_outside_the_project_is_closed_by_its_full_path(team, tmp_path):
-    project = with_sealed(team, tmp_path, ["~/heldout/p1/**", "/Volumes/vault/p1"])
+    project = with_map(team, tmp_path, sealed=["~/heldout/p1/**", "/Volumes/vault/p1"])
     installed(team, project)
-    assert sandbox_of(project)["filesystem"]["denyRead"] == ["~/heldout/p1", "/Volumes/vault/p1"]
-    assert rules_of(project)[:2] == ["Read(~/heldout/p1/**)", "Read(//Volumes/vault/p1)"], \
-        "a permission rule names a full path with //, the sandbox with /"
+    assert rules_of(project) == ["Read(~/heldout/p1/**)", "Read(//Volumes/vault/p1)"], "a permission rule names a full path with //"
 
 
 @pytest.mark.parametrize("pattern", ["~/**", "/**", "~"])
 def test_case_16_a_sealed_pattern_as_wide_as_the_home_folder_or_the_computer_is_refused(team, tmp_path, pattern):
-    project = with_sealed(team, tmp_path, [pattern])
+    project = with_map(team, tmp_path, sealed=[pattern])
     refused(team.deploy("install", project), "begins with a wildcard, or names a folder as wide as", "Nothing is changed")
 
 
 def test_case_17_status_names_a_sealed_path_that_git_does_not_ignore(team, tmp_path):
-    project = with_sealed(team, tmp_path, ["data/test/**"])
+    project = with_map(team, tmp_path, sealed=["data/test/**"])
     installed(team, project)
     said = "note: the sealed path data/test/** is not ignored by git"
     assert said in team.deploy("status", project).stdout
@@ -883,81 +835,79 @@ def test_case_17_a_change_of_what_is_sealed_is_reported_and_then_written(team, p
     commit(project, "the test data is sealed")
     done = team.deploy("status", project)
     assert done.returncode == 2
-    assert "the sandbox settings no longer match `sandbox` and `sealed` in team/project.json: run `update`" in done.stdout
+    assert "the deny rules no longer match `sealed` in team/project.json: run `update`" in done.stdout
     ok(team.deploy("update", project))
-    assert sandbox_of(project)["filesystem"]["denyRead"] == everywhere(project, "data/test")
-    assert "Read(./data/test/**)" in rules_of(project)
-    commit(project, "Team: the sandbox follows the map")
+    assert rules_of(project) == everywhere(project, "data/test/**")
+    commit(project, "Team: the deny rules follow the map")
     assert team.deploy("status", project).returncode == 0
 
 
-def test_case_17_status_names_a_sandbox_that_was_changed_in_the_settings(team, project):
+def test_case_17_status_names_a_deny_rule_that_was_taken_out_of_the_settings(team, tmp_path):
+    project = with_map(team, tmp_path, sealed=["data/test/**"])
     installed(team, project)
-    settings = json.loads(read(project, SETTINGS))
-    settings["sandbox"]["allowUnsandboxedCommands"] = True
-    settings["permissions"]["deny"].remove("Edit(./team/project.json)")
+    settings = settings_of(project)
+    settings["permissions"]["deny"].remove("Read(./data/test/**)")
     write(project, SETTINGS, json.dumps(settings, indent=2) + "\n")
     done = team.deploy("status", project)
-    assert done.returncode == 2
-    assert "no longer holds the setting sandbox" in done.stdout
-    assert "no longer holds the deny rule Edit(./team/project.json)" in done.stdout
+    assert done.returncode == 2 and "no longer holds the deny rule Read(./data/test/**)" in done.stdout
 
 
-def test_case_18_the_switch_in_the_map_turns_the_sandbox_off_and_on(team, project):
+# What a release before 0.12.0 wrote into the settings, and noted in the lock, beside the hooks.
+THE_OLD_SANDBOX = {"enabled": True, "allowUnsandboxedCommands": False, "excludedCommands": ["git merge *"],
+                   "filesystem": {"denyWrite": ["./.claude/team"], "denyRead": ["./data/test"]}}
+
+
+def as_an_older_release_left_it(project):
+    settings, lock = settings_of(project), json.loads(read(project, LOCK))
+    settings["sandbox"] = THE_OLD_SANDBOX
+    settings["permissions"]["deny"].append("Edit(./.claude/team/**)")
+    lock["settings_entries"]["settings"]["sandbox"] = THE_OLD_SANDBOX
+    lock["settings_entries"]["deny"].append("Edit(./.claude/team/**)")
+    write(project, SETTINGS, json.dumps(settings, indent=2) + "\n")
+    write(project, LOCK, json.dumps(lock, indent=2) + "\n")
+    commit(project, "as an older release left it")
+
+
+def test_case_18_an_update_takes_out_the_sandbox_and_the_edit_rules_of_an_older_release(team, tmp_path):
+    old = {"mode": "on", "outside": [], "write": ["~/.cache/uv"], "domains": ["*"], "retry": False}
+    project = with_map(team, tmp_path, sealed=["data/test/**"], sandbox=old)
     installed(team, project)
-    data = json.loads(read(project, "team/project.json"))
-    data["sandbox"]["mode"] = "off"
-    write(project, "team/project.json", json.dumps(data, indent=2) + "\n")
-    commit(project, "the sandbox, off")
-    assert team.deploy("status", project).returncode == 2
+    as_an_older_release_left_it(project)
+    done = team.deploy("status", project)
+    assert done.returncode == 2 and "the deny rules no longer match `sealed`" in done.stdout
+    assert "turns Claude Code's sandbox on" not in done.stdout, "it is the team's own, of an older release"
     ok(team.deploy("update", project))
-    settings = json.loads(read(project, SETTINGS))
-    assert "sandbox" not in settings and "permissions" not in settings
-    assert settings["autoMemoryEnabled"] is False and len(settings["hooks"]["PreToolUse"]) == 7, "the hooks stay"
-    commit(project, "Team: without the sandbox")
-    assert team.deploy("status", project).returncode == 0
-    data["sandbox"]["mode"] = "on"
-    write(project, "team/project.json", json.dumps(data, indent=2) + "\n")
-    commit(project, "the sandbox, on")
-    ok(team.deploy("update", project))
-    assert sandbox_of(project)["enabled"] is True
+    assert "sandbox" not in settings_of(project) and rules_of(project) == everywhere(project, "data/test/**")
+    assert "sandbox" not in json.loads(read(project, LOCK))["settings_entries"]["settings"]
+    assert json.loads(read(project, "team/project.json"))["sandbox"] == old, "the map is the project's: nothing is taken out of it"
 
 
-def test_case_18_a_map_without_the_field_gets_no_sandbox_and_the_field_is_reported(team, tmp_path):
-    data = json.loads(team.read("templates/project.json"))
-    del data["sandbox"]
-    project = new_project(tmp_path, files={"team/project.json": json.dumps(data, indent=2) + "\n"})
-    output = ok(team.deploy("install", project))
-    assert sandbox_of(project) is None and rules_of(project) == []
-    assert "fields to add by hand: sandbox" in output
-
-
-def test_case_18_a_map_of_the_first_design_keeps_its_values_and_is_told_the_new_fields(team, tmp_path):
-    """The fixture experiment's map, as 0.1.x drafted it: GitHub's hosts only, a full path to write, no `outside`."""
-    data = json.loads(team.read("templates/project.json"))
-    data["sandbox"] = {"mode": "on", "write": ["/opt/cache"], "domains": ["github.com", "api.github.com"],
-                       "weaker_network_for_gh": True}
-    project = new_project(tmp_path, files={"team/project.json": json.dumps(data, indent=2) + "\n"})
+def test_case_18_the_map_s_old_field_has_no_effect_and_status_says_so(team, tmp_path):
+    project = with_map(team, tmp_path, sandbox={"mode": "on"})
     installed(team, project)
-    box = sandbox_of(project)
-    assert box["network"] == {"allowedDomains": ["github.com", "api.github.com"]}
-    assert box["filesystem"]["allowWrite"][0] == "/opt/cache" and box["excludedCommands"] == NINE
-    assert box["allowUnsandboxedCommands"] is False
-    assert "fields to add by hand: sandbox.outside, sandbox.retry" in team.deploy("status", project).stdout
+    assert "sandbox" not in settings_of(project)
+    done = team.deploy("status", project)
+    assert "note: `sandbox` in team/project.json has no effect any more" in done.stdout
+    assert "fields to add by hand" not in done.stdout, "a note, and nothing to add"
 
 
-def test_case_19_a_sandbox_setting_of_the_project_s_own_stops_the_install(team, tmp_path):
-    project = new_project(tmp_path, files={SETTINGS: json.dumps({"sandbox": {"enabled": False}}, indent=2) + "\n"})
-    before = snapshot(project)
-    refused(team.deploy("install", project), "already holds a `sandbox` setting that is not the team's",
-            "set `sandbox.mode` to `off`", "Nothing is changed")
-    assert snapshot(project) == before
+def test_case_19_a_sandbox_setting_of_the_project_s_own_stays_and_status_names_it(team, tmp_path):
+    project = new_project(tmp_path, files={SETTINGS: json.dumps({"sandbox": {"enabled": True}}, indent=2) + "\n"})
+    lock = installed(team, project)
+    assert settings_of(project)["sandbox"] == {"enabled": True} and "sandbox" not in lock["settings_entries"]["settings"]
+    assert "note: .claude/settings.json turns Claude Code's sandbox on. That is the project's own setting" in \
+        team.deploy("status", project).stdout
+    ok(team.deploy("remove", project))
+    assert settings_of(project) == {"sandbox": {"enabled": True}}
 
 
-def test_case_19_the_project_s_own_deny_rules_stay_beside_the_team_s_and_after_it(team, lived_in):
+def test_case_19_the_project_s_own_deny_rules_stay_beside_the_team_s_and_before_them(team, lived_in):
     installed(team, lived_in)
-    rules = rules_of(lived_in)
-    assert rules[0] == "Read(./secrets/**)" and "Edit(./team/project.json)" in rules
+    set_map(lived_in, sealed=["data/test/**"])
+    commit(lived_in, "the test data is sealed")
+    ok(team.deploy("update", lived_in))
+    assert rules_of(lived_in) == ["Read(./secrets/**)"] + everywhere(lived_in, "data/test/**")
+    commit(lived_in, "Team: the deny rules")
     ok(team.deploy("remove", lived_in))
     assert read(lived_in, SETTINGS) == SETTINGS_BEFORE
 

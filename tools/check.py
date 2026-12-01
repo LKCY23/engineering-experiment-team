@@ -1514,17 +1514,17 @@ def command_workers(project):
             if worker["locked"]:
                 # git removes no locked worktree without force, and its branch is checked out there.
                 if merges:
-                    lines.append("      To merge it, as a call of its own:")
+                    lines.append("      To merge it:")
                     lines += merges
                 lines.append("      Claude Code holds its worktree locked: leave the worktree and its branch as they are, "
                              "and name them to the Coordinator.")
                 continue
             removal = ["        git worktree remove %s" % record["worktree"]] if worker["there"] else []
-            lines.append("      To merge and close it, each as a call of its own, and never with force:")
+            lines.append("      To merge and close it, never with force:")
             lines += merges + removal + ["        git branch -d %s" % name for name in branches + [first] if name]
             if merges:
-                lines.append("      Or, where you have given this attempt up: do not merge it. Each as a call of its own, "
-                             "and name the attempt in your next report:")
+                lines.append("      Or, where you have given this attempt up: do not merge it, and name the attempt in your "
+                             "next report:")
                 lines += removal + ["        git branch -%s %s" % ("D" if name in worker["unmerged"] else "d", name)
                                     for name in branches + [first] if name]
     sys.stdout.write("\n".join(lines) + "\n")
@@ -1643,8 +1643,7 @@ def command_launch(project, task_id):
              "Pinned commit:  %s  (the merge commit of %s on %s)" % (pinned, task_id, project.pmap.default_ref()),
              "Passed commit:  %s  (the Reviewer's pass; code and configurations are identical)" % passed,
              "Launch only from a worktree at the pinned commit, detached, that nobody edits. In the launch session,",
-             "which starts in a worktree that Claude Code made for it (never `git worktree add`: the sandbox refuses a "
-             "worktree outside your own):",
+             "which starts in a worktree that Claude Code made for it:",
              "  git fetch %s" % project.pmap.remote,
              "  git switch --detach %s" % pinned]
     setup = project.pmap.data.get("setup")

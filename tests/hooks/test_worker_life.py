@@ -334,7 +334,7 @@ def test_a_worker_whose_branch_was_never_made_is_told_to_make_it(project):
     project.git("branch", "-q", "-D", BRANCH + "-w1", cwd=own)
     project.write("src/piece.py", "P = 1\n", own)
     reason = json.loads(life(project, "SubagentStop", own, last_assistant_message="Done.").stdout)["reason"]
-    assert "Run, as a call of its own: `git switch -c %s-w1`" % BRANCH in reason and "which exists" not in reason
+    assert "Run `git switch -c %s-w1`" % BRANCH in reason and "which exists" not in reason
 
 
 def test_a_worker_whose_work_is_committed_ends_and_its_state_is_on_record(project):
@@ -437,7 +437,7 @@ def test_the_list_names_each_worker_what_it_left_and_the_commands_to_close_it(pr
                     "git branch -d worktree-agent-a1"):
         assert command in out, command
     assert "report    kept by the team: python3 .claude/team/check.py --workers a1" in out
-    given_up = out.split("Or, where you have given this attempt up: do not merge it.")[1]
+    given_up = out.split("Or, where you have given this attempt up: do not merge it,")[1]
     assert "name the attempt in your next report" in given_up and "git merge" not in given_up
     for command in ("git worktree remove %s" % own, "git branch -D %s-w1" % BRANCH, "git branch -d worktree-agent-a1"):
         assert command in given_up, command
