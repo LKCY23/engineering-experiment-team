@@ -1325,3 +1325,17 @@ Decision:   inside a project the hook carries /team-dashboard out: it finds the 
 Not taken:  an exception of the sandbox (as D-58); a copy of the page in each project
 Evidence:   tests/hooks/test_away.py; a try in a throwaway project from a session with a role
 ```
+
+```
+D-62 · 2026-12-01 · /team-deploy works inside the project · class 3 · ordered by the author; by the maintainer, shown to the author; changes D-54 and D-57
+Trigger:    the author, on being told to type the command in the team repository "for the last time": "what are you
+            [...] telling"; and that morning: "Having to go back to the agent team's dev session to open it"
+Decision:   the command brings a hook in its header, which Claude Code registers when the author types it and runs outside
+            the sandbox. The hook does six fixed steps on a fixed form of call: look, prepare, open, merge, settings,
+            finish. So the command works in every session, also in a project with an older release, whose own hooks know
+            nothing of it. Merging and setting need the author's typed line, read from the session's transcript
+Not taken:  a hook in the author's own settings, which works as well and changes them; a script that the command's text
+            runs (Claude Code runs it inside the sandbox, as tried); an exception of the project's sandbox
+Evidence:   tests/author/test_team_deploy_act.py; a try of the two mechanisms in a throwaway project, 1 Dec 2026, Claude Code
+            2.1.330, from the command line. Not tried: the desktop app
+```

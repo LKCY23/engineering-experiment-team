@@ -227,7 +227,7 @@ Evidence:   ...
 | `/team-approve [PR 14 ... \| G-4 ... \| all \| your words]` | Any session of the project | Below | Shows the answer |
 | `/team-worker-parallel [N]` | Any session of the project | Records the number | The Coordinator writes the entry |
 | `/team-dashboard [local \| lan \| public \| stop]` | Any session, in or outside a project | Connects this project, starts or stops the page, gives the addresses | Shows them |
-| `/team-deploy [release \| map]` | Any session, in or outside a project | Below | Prepares the map where one is needed |
+| `/team-deploy [release \| what to change in the map \| merge \| settings]` | Any session, in or outside a project | Below | Prepares the map where one is needed |
 
 ### 9.1 `/team-approve`
 
@@ -252,13 +252,16 @@ The hook finds the team repository through the author's own command link, connec
 
 ### 9.3 `/team-deploy` inside the project
 
+The command brings a hook of its own with it, in its header: Claude Code registers it when the author types the command, in any session, and it runs outside the sandbox (tried). So it also works in a project that holds an older release, and the update to 0.10.0 is typed in the project (D-62). The session asks for one of six fixed steps with a call such as `echo team-deploy look`; the hook does it and answers.
+
 | Case | How |
 |---|---|
-| First installation | As today; the team's guards are not there yet |
-| Update to a new release | Needs no judgement, so the hook runs it: separate worktree in the team repository, `deploy.py update`, all checks, pull request, the summary as answer. The author types `/team-approve PR <number>`; the hook merges, updates the main folder and removes the worktree |
-| Change of the map | The session writes the proposed map to `.scratch/team-map.json` and shows it. `/team-deploy map` makes it a pull request, after the checks |
-| GitHub settings | Compared at each run and shown. `/team-deploy settings` sets exactly the differences shown |
-| Away | Refused: take back first |
+| First installation | `look`, `prepare`, the map with the author, `prepare`, `open` |
+| Update to a new release | `look`, `prepare`, `open`. The author types `/team-deploy merge`; the main folder follows by itself; `finish` takes the worktree away |
+| Change of the map | The session writes the proposed map to `.scratch/team-map.json` and shows the changed lines; then as an update |
+| GitHub settings | `/team-deploy settings` shows the differences and sets exactly them |
+
+The hook reads the author's last typed line from the session's transcript, which no sandboxed shell writes, before it merges or sets anything.
 
 ## 10. An evening, a night, a morning
 
@@ -324,7 +327,7 @@ Not tried: a night with real roles, the hourly prompt of the Coordinator, Linux.
 | 3 | `/team-dashboard` and `/team-worker-parallel` in any session; mode and list on the status page |
 | 4 | `/team-deploy` inside the project |
 
-Steps 1 to 3 are one release, 0.10.0, and are built (D-59 to D-61). Step 4 is the next, and is not built: the update to 0.10.0 itself still runs from the team repository, for the last time. Each step is shown before it is merged.
+Steps 1 to 3 are one release, 0.10.0, and are built (D-59 to D-61). Step 4 is built as well (D-62) and is no part of a release: the author's own command lies in the team repository. Each step is shown before it is merged.
 
 Each guard gets a test that it refuses and a test that it lets pass; the mode is tested with a missing, a broken and a forged record; the previous-release test covers the new files. A dry night in the fixture project, with made-up gaps and a made-up breach, comes before IEEE TIA.
 
