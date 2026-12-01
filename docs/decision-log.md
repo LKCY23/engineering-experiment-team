@@ -1358,3 +1358,64 @@ Kept:       P2 (28 Nov 2026), that nothing updates by itself: the author was off
 Not taken:  an update from the folder of development; a hook in the author's own settings
 Evidence:   tests/deploy/test_selfupdate.py; a clone of the repository took 3 seconds and 4.6 MB, 1 Dec 2026
 ```
+
+```
+D-64 · 2026-12-01 · while the author is away the Coordinator decides; the network in the texts · class 3 · decided by the author: "Only hard limits (Recommended)", "Coordinator decides (Recommended)"
+Trigger:    the first evening with the away mode of D-59 in a project. In 25 minutes nothing had been decided in the
+            author's place: none of six open questions was a gap in the plan, so each waited. A pull request that only
+            wrote in what the author had decided waited for a typed command, after the author had written "fix PR 14, then
+            merge when pass CI test". The author: "in away mode, the coordinator has to be able to choose the ideal solution
+            on its own based on the task situation ... limited to things within its permissions, but that obviously should
+            include PRs, and also plan changes during execution. Otherwise, what did I design that decision log for? It's so
+            the agent can record the decisions it makes, and then I can review and check them"; and: "how exactly do you
+            define network connectivity in the framework? ... Why are there still so many restrictions on reasonable network
+            connectivity?"
+Decision:   by the author, to the question what stays outside the Coordinator's permissions while away: the four hard limits
+            and nothing else, frozen settings included in what is the Coordinator's; and public web sources are the
+            Coordinator's. Built as: every class 3 decision is the Coordinator's, logged with what was not taken, recorded
+            with `role.py decided` and listed at the return; a reserved pull request merges at the named commit, R1, R4 and
+            sealed paths excepted; the Reviewer's view is asked before a change of the plan and holds nothing; a closing box
+            with a question is refused like a question. Looking up and downloading what is public needs no word in either
+            mode, which is D-24 carried into the texts
+Changes:    D-59: the list of what waits (W1 to W5), the second key, `away.merge`, and "a mode that also changes the plan ...
+            frozen settings or data" under its Not taken; the team's rules stay out. D-34, for the time away: an unclear case
+            is sorted by the Coordinator. Decision rights, limit 3: "a download" goes
+Kept:       D-33 for held-out data, money and what leaves the machine: the word is given in the session that takes the step.
+            D-43, D-45. The author's review of stage notes and lessons
+Found:      the network was open in the settings since D-24 (in the project, every host and no refusal by the list of hosts),
+            and closed in three sentences: limit 3, the protocol's table, and the Librarian's "copies on file"
+Not taken:  frozen settings waiting as well, which was offered; the narrower list of six rules that the maintainer proposed
+            the same evening; a guard on what a role may look up
+Limits:     with a machine account GitHub holds a reserved pull request in every mode. A change of the project map that
+            freezes paths (R3) is R1 and waits
+Evidence:   tests/hooks/test_away.py; tests/hooks/test_write_guard.py. A real Coordinator session from the command line in a
+            throwaway project, 1 Dec 2026: told `/team-mode away`, it settled the task list and filled a gap in the plan;
+            given two sentences of the plan that contradict each other, it wrote a new version of the plan with a change
+            request and the archive copy; given a wish to upload, it let that wait, and the download beside it not. Each
+            decision was logged, recorded and listed at `/team-mode here`. Not tried: the desktop app, the closing box, a
+            merge on GitHub, a Reviewer that answers, a night
+```
+
+```
+D-65 · 2026-12-01 · protection that stood in the way: certificates in the sandbox, what held-out data are, where a role looks · class 3 for (3), class 2 for the rest · proposed by the maintainer; the author's with the merge
+Trigger:    the author: "your earlier setup even messed with the agent's normal work. Didn't I keep reminding you that the
+            sandbox design must be rigorous? Don't let the protection work get in the way of normal work-data that even
+            Gemini can find, our agent team can't find". A search of the Librarian for one published number had ended with
+            nothing
+Found:      every refusal that the roles of the project met from 30 Nov 20:30 to 1 Dec 12:23 UTC: 14 calls, of which 6
+            by the app's own permission check, 4 by a guard or a check of the team, 3 on certificates, 1 by the sandbox. In the
+            search itself: (1) two hosts failed on their certificates inside the sandbox and answered outside it; a like
+            case stood in docs/protection.md as "not explained". (2) All of its 33 searches were limited to lists of
+            named sites. (3) Its brief withheld every figure of a period that holds a test day
+Decision:   (1) a hook at the start of a session writes the Mac's own roots to a file that no sandboxed shell can write,
+            and names it to the programs of the session. (2) A brief says what a statement must rest on and does not
+            narrow where a role looks. (3) Held-out data are the sealed items and what is taken from them; a published
+            figure is not, unless its value is known to be of a held-out item. The project's author had decided the
+            same for its own notes
+Not taken:  the sandbox off, or `curl` outside it (D-24 keeps it on); certificates unchecked; GIT_SSL_CAINFO as well,
+            since git reaches its hosts and a company's own root may be set there
+Evidence:   tests/hooks/test_session_env.py; the same check outside the sandbox and inside it, before and after, in a
+            project the deployment script installed, 1 Dec 2026. A real Librarian session there, asked the same question in
+            about 15 calls and asking nobody, found a national output of 2024 with its date and the capacity for it, and said
+            that no source states the maximum
+```

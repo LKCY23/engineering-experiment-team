@@ -2,7 +2,7 @@
 """Says which role a session works as, and keeps what only a session of one role may say.
 
     role.py set <role> <task id>                           the session's role
-    role.py second-key <rule> <entry> yes|no "<sentence>"  the Reviewer's word while the author is away
+    role.py decided <rule> <entry> "<sentence>"            what the Coordinator decides while the author is away
     role.py mode-reading [--end ..] [--stage ..] [--bar ..] [--off ..] [--watch ..]
                                                            the author's words on the away mode, read by the Coordinator
     role.py approval-reading PR 14 G-1                     the author's words after /team-approve, read in that session
@@ -44,12 +44,11 @@ def recorded(arguments):
     if root is None:
         sys.stderr.write("this folder is not inside a project of the team: no team/project.json above it\n")
         return 2
-    if arguments[0] == "second-key":
-        given = authorlib.keys(root)
-        if len(arguments) != 5 or not given or [given[-1].get(name) for name in ("rule", "entry", "answer")] != arguments[1:4]:
+    if arguments[0] == "decided":
+        if len(arguments) != 4 or not authorlib.was_decided(root, *arguments[1:3]):
             sys.stderr.write(NOT_RECORDED)
             return 2
-        print("Second key recorded: %s, %s: %s" % (arguments[2], arguments[1], arguments[3]))
+        print("Recorded for the author's review: %s, %s (%s)" % (arguments[2], arguments[1], authorlib.RULES[arguments[1]]))
         return 0
     if arguments[0] == "mode-reading":
         mode = authorlib.mode(root)
@@ -68,7 +67,7 @@ def recorded(arguments):
 
 
 def main(arguments):
-    if arguments[:1] and arguments[0] in ("second-key", "mode-reading", "approval-reading"):
+    if arguments[:1] and arguments[0] in ("decided", "mode-reading", "approval-reading"):
         return recorded(arguments)
     if len(arguments) != 3 or arguments[0] != "set":
         sys.stderr.write("usage: role.py set <role> <task id>\n")

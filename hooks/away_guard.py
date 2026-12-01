@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Away guard of the Engineering Experiment Team: no session of a role waits for an author who is away.
 
-It runs before a question to the author and when Claude Code asks for a permission. While the author is away it refuses
-both in a role's session, so that the session puts the matter on the author's list and goes on with other work
-(docs/commands-and-modes.md, Section 6). While the Coordinator is still to read the author's words on the end of the
-mode, the author is there, and it may ask.
+It runs before a question to the author, before the app's closing box where that holds a question, and when Claude Code
+asks for a permission. While the author is away it refuses them in a role's session, so that the Coordinator decides the
+matter and the work goes on (docs/commands-and-modes.md, Section 6). While the Coordinator is still to read the author's
+words on the end of the mode, the author is there, and it may ask.
 
 It reads Claude Code's hook input on standard input.
 """
@@ -34,8 +34,10 @@ import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
-SAID = ("the author is away and answers nothing now. Put it on the author's list, through the Coordinator, with what it "
-        "blocks, and go on with work that does not need it")
+SAID = ("the author is away and answers nothing now. The Coordinator decides in the author's place: send it the matter with "
+        "the options, and go on with work that does not need it")
+TO_THE_COORDINATOR = ("the author is away and answers nothing now. You decide in the author's place and log it, as "
+                      "`reference/away.md` of the skill `team-coordinate` says. Only a hard limit goes on the author's list")
 
 
 def decide(hook_input):
@@ -52,7 +54,11 @@ def decide(hook_input):
         return
     if mode.unread and role == "coordinator":
         return
-    raise Refusal(SAID)
+    box = not str(hook_input.get("tool_name", "")).startswith("AskUserQuestion")
+    if box and not (hook_input.get("tool_input") or {}).get("ask"):
+        return
+    raise Refusal((TO_THE_COORDINATOR if role == "coordinator" else SAID)
+                  + (". Send the closing box again with the recap alone" if box else ""))
 
 
 if __name__ == "__main__":

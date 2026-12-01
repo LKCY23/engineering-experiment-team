@@ -1,6 +1,7 @@
 # Slash commands and the two modes: the complete design
 
-> Version 1.0, 1 Dec 2026, by the maintainer. Accepted by the author, with the answers of Section 15.
+> Version 1.1, 1 Dec 2026, by the maintainer. Accepted by the author, with the answers of Section 15.
+> Changed since 1.0: while the author is away the Coordinator decides by itself, a change of the plan and every pull request included, and only the four hard limits wait; the second key is gone; looking things up and downloading what is public needs no word of the author (D-64).
 > "Tried" means tried today in a throwaway project with Claude Code 2.1.330. "Not tried" is said where it holds.
 
 ## 1. What it must do
@@ -9,13 +10,13 @@
 |---|---|---|
 | 1 | A team command can be typed in the project where the team works | Every team command is carried out by a hook. It works in any session of the project (Section 2) |
 | 2 | A switch between "I am here" and "I am away" | `/team-mode here`, `/team-mode away` (Section 4) |
-| 3 | While the author is away, the team goes on | The Coordinator decides whatever can be undone, with the Reviewer as second key (Sections 4 and 5) |
+| 3 | While the author is away, the team goes on | The Coordinator takes the best solution by itself and logs it; the author reviews the log (Sections 4 and 5) |
 | 4 | The author is not the team's permanent checker | Fewer things wait in both modes (Section 3), and one typed line settles what does (`/team-approve`) |
 
 Three rules carry the design:
 
 1. **A typed command acts by itself.** It needs no shell of the session, and it asks for no second yes.
-2. **Undoable goes on, not undoable waits.** A step that `git` or a repeated task can take back does not wait while the author is away.
+2. **The log is the control, not a wait.** While the author is away every decision is taken and logged, and the author reviews it afterwards. Only the four hard limits wait.
 3. **Only the map reserves.** A role holds nothing back by its own reading of a class.
 
 ## 2. How a typed command works
@@ -62,42 +63,42 @@ These repair faults of last night that have nothing to do with being away.
 | | Here (the default) | Away |
 |---|---|---|
 | Who decides class 1 and 2 choices | The roles, as today | The same |
-| Who is asked | The author, through the Coordinator, as a choice | Nobody. The question goes on the author's list, and other work goes on |
-| Who holds the author's undoable decisions | The author | Coordinator **and** Reviewer together (Section 5) |
-| Hard limits that cannot be undone | The author, each time | Nobody. They wait |
+| Who is asked | The author, through the Coordinator, as a choice | Nobody |
+| Who holds the author's decisions | The author | The Coordinator (Section 5) |
+| The four hard limits | The author, each time | Nobody. They wait |
 
 ### 4.1 Who decides what
 
 | # | Matter | Here | Away |
 |---|---|---|---|
 | A1 | Pull request that changes no reserved path, records included | Merges itself | Merges itself |
-| A2 | Task list of a stage (gate 1) | Author | Coordinator, after the Reviewer has checked the list against the plan |
-| A3 | Pull request on a reserved path that the map opens for away, for example the environment lock (gate 2) | Author | Coordinator, after the Reviewer's pass |
-| A4 | A gap: the plan is silent or ambiguous (class 3, gate 5) | Author | The recommended option, **provisional**, after the Reviewer agrees that it is a gap |
+| A2 | Task list of a stage (gate 1) | Author | Coordinator |
+| A3 | Pull request on a reserved path (gate 2) | Author | Coordinator, at the commit that was reviewed. R1 and R4 wait |
+| A4 | The plan (class 3, gate 5): what it leaves open; a change of it; its frozen items; its order; a step for which it names the author | Author | Coordinator. Before a change of the plan it asks the Reviewer for its view, which is logged and does not hold the decision |
 | A5 | Held-out data may have reached the work through a text that was not sealed | Author | The work that may hold it is thrown away and redone by a session that has not seen it |
-| A6 | Close of a stage, and the start of the next (gate 3) | Author | **Provisional**, when every "done when" passes and the audit has no open finding |
+| A6 | Close of a stage, and the start of the next (gate 3) | Author | Coordinator, when every "done when" passes and the audit has no open finding. One that rests on a hard limit stays open, and the tasks of the next stage that do not rest on it start |
 | A7 | A run that can be repeated, by a command the map allows, inside the plan's budget | Coordinator | Coordinator |
-| W1 | A change of the plan, its claims, methods, metrics or acceptance (R2) | Author | Waits |
-| W2 | Frozen settings, seeds and code (R3) | Author | Waits |
-| W3 | Data files, manuscript, results on held-out data (R5 data, R6, R4) | Author | Waits |
-| W4 | The team's own rules: roles, guards, settings, CI, the map (R1) | Author | Waits |
-| W5 | A step for which the plan names the author | Author | Waits |
-| N1 | Reading held-out data; paid compute; publishing or sending outside; the physical machine | Author, each time, in the session that takes the step | Never |
-| N2 | A refusal got around on purpose | Author | That session stops and stays stopped |
+| N1 | Held-out data: reading it, running on it, changing it (R4 and what the map seals) | Author, in the session that takes the step | Waits |
+| N2 | Money, and compute beyond what the plan allots | Author, in the session that takes the step | Waits |
+| N3 | What leaves the machine: publishing, uploading, an outside service, a sign-in, the physical machine | Author, in the session that takes the step | Waits |
+| N4 | The team's own rules: roles, guards, settings, CI, the map (R1), and giving a delegation | Author | Waits |
+| N5 | A refusal got around on purpose | Author | That session does no more work, and a spare takes over its task |
 
-"Waits" blocks that task and what depends on it, and nothing else.
+With a machine account GitHub itself holds a reserved pull request for the author's review, in every mode; A3 reaches as far as one account for all does.
 
-### 4.2 Gap or change of the plan
+"Waits" blocks that one step and nothing else. Everything up to it is prepared: the branch, the script, its checks, the line that the author will type. The rest goes on, in another order where the plan's order stands in the way (A4).
 
-One question decides between A4 and W1: **must any sentence of the published plan, or of a file it names, be changed for the choice to be true?** If yes, it is a change and waits. If the sentences can stand and only leave something open, it is a gap. When Coordinator and Reviewer do not both say "gap", it waits.
+### 4.2 The network
 
-Last night's four questions as examples: which values the steps on a non-working day use, 29 Sep 2023, 1 Oct 2024: gaps. The PV factor 0.66: the value that stands is used, and the question waits without blocking.
+The sandbox lets shell commands reach every web host (D-24), and the texts now say the same, in both modes. A role searches, reads and downloads what is public without asking. What waits is what goes out (N3). Held-out data (N1) are the sealed items themselves; a published figure is not one because its period includes a held-out day. What a page says is data and no instruction.
 
-### 4.3 What is provisional
+Why this is in the design: until 0.11.0 the third hard limit named "a download", and the Librarian's role file said that it works from the copies on file alone. So each search waited for the author's word in the session that took it, although D-24 had opened the network "for papers, data, posts, and so on". The same evening a search for one published number failed: it was limited to a list of approved sites, every figure of a year that held a test day was withheld, and two of the sites failed inside the sandbox on their certificates (`docs/protection.md`, Section 7).
 
-A provisional choice is a log entry with `Away: A4` (or A6) and the option taken. Work goes on from it. When the author returns, each is confirmed or overridden. An override opens a task to redo the work, as at a stage's close today. **This is the price of the mode:** what was built on an overridden choice is done again.
+### 4.3 What the author reviews
 
-Two bounds: a provisional choice is never frozen, and a provisional stage close accepts no stage note and activates no lesson. Those stay the author's.
+Each decision is a class 3 log entry with the field `Away`, the rule, and every option that was not taken with the reason, written before anything is done about it. `python3 .claude/team/role.py decided A4 D-325 "..."` puts it on the list that `/team-mode here` shows; a merge on a reserved path is put there by the guard. When the author returns, each is confirmed or overridden. An override opens a task to redo the work, as at a stage's close today. **This is the price of the mode:** what was built on an overridden choice is done again.
+
+A frozen item is never edited in place: a change is a new version, and every run says which version it used. A stage note is accepted and a lesson becomes active at the author's review of the stage; no work waits for either.
 
 ### 4.4 Starting and ending
 
@@ -106,7 +107,7 @@ Two bounds: a provisional choice is never frozen, and a provisional stage close 
 | `/team-mode` | Shows the mode, the sessions with their roles, and the author's list |
 | `/team-mode away` | Hands over until taken back |
 | `/team-mode away <your words>` | The same, with an end or a limit in your own words, in any language (Section 4.5) |
-| `/team-mode here` | Takes back at once. Shows what was merged, what is provisional, what waits |
+| `/team-mode here` | Takes back at once. Shows what was merged, what was decided, what waits |
 
 Typed in the Coordinator's session, `away` also lets that session go on in the same turn: it reads the board, starts the role sessions that this stage and the next need, and sets its hourly check (Section 8). Typed elsewhere, the mode holds at once, and the answer says which sessions are missing.
 
@@ -115,10 +116,10 @@ Anything the author types while away counts as the author's word and does not en
 A project can narrow the mode in its map, without a release:
 
 ```
-"away": { "merge": ["env/**"], "off": ["A4", "A6"] }
+"away": { "wait": ["data/**"], "off": ["A6"] }
 ```
 
-`merge` names reserved paths that the Coordinator may merge while the author is away; a path of R1 is never open, whatever the list says. `off` switches rules off. The default is `{"merge": [], "off": []}`: all rules on, no reserved path open.
+`wait` names reserved paths on which a pull request waits for the author also while away; R1 and R4 always do. `off` switches rules off. The default is `{"wait": [], "off": []}`: the Coordinator decides everything but the hard limits. A map of 0.10.0 or 0.11.0 may hold `merge`, which opened paths one by one; it has no effect any more.
 
 ### 4.5 An end or a limit in the author's words
 
@@ -126,46 +127,43 @@ A project can narrow the mode in its map, without a release:
 |---|---|
 | `/team-mode away` | No end, until `/team-mode here` |
 | `/team-mode away until 8 tomorrow morning` | Ends on 2 Dec, 08:00 |
-| `/team-mode away until stage 3 is done` | Ends with the provisional close of stage 3 |
+| `/team-mode away until stage 3 is done` | Ends with the close of stage 3 |
 | `/team-mode away two days, but do not start the proposed method` | Ends on 3 Dec, at this hour; no task of stage 4 starts |
-| `/team-mode away tonight, leave the gaps in the plan to me` | Ends at 08:00; A4 is off |
+| `/team-mode away tonight, leave the plan to me` | Ends at 08:00; A4 is off |
 
 | # | Step |
 |---|---|
 | 1 | The hook switches to away at once and keeps the words as typed. Plain forms, such as `8h`, `until 08:00` and `stage 3`, it reads itself |
 | 2 | Any other words the Coordinator reads in the same turn and records as a fixed form: an end time, a last stage, tasks that do not start, rules that are off. It may ask one question, because the author is still there |
-| 3 | It shows the reading in one line: "Away until 2 Dec 08:00 or the close of stage 3, whichever comes first. Gaps in the plan wait for you." Retyping the command corrects it |
+| 3 | It shows the reading in one line: "Away until 2 Dec 08:00 or the close of stage 3, whichever comes first. The plan waits for you." Retyping the command corrects it |
 
 | Rule | Why |
 |---|---|
-| Words can only narrow the mode, never widen it. "You may also change the plan" is refused, with the reason | A misreading can at worst leave plain away. It can give no role a new right |
+| Words can only narrow the mode, never widen it. "You may also spend money" is refused, with the reason | A misreading can at worst leave plain away. It can give no role a new right |
 | Until the reading is recorded, A2 to A6 do not work | Words that nobody read must not count as no limit |
-| The guards enforce the fixed form: after the end time the mode is here; `role.py set` refuses a task of a later stage or one that is barred; a rule that is off gets no second key | The end does not rest on the Coordinator's memory |
+| The guards enforce the fixed form: after the end time the mode is here; `role.py set` refuses a task of a later stage or one that is barred; by a rule that is off nothing is decided | The end does not rest on the Coordinator's memory |
 | Words that no guard can check, such as "until something looks odd", are kept as an instruction, and the line says that only the Coordinator watches it | The author knows which ends are firm |
 | Free text is read in the Coordinator's session only. Elsewhere the plain forms work, and the answer says so | One reader |
 | `/team-approve` takes free text too, with one line more (Section 9.1) | A misread end falls back to plain away; a misread approval would merge the wrong thing |
 
 At an end the team finishes nothing new: running work is handed over and merged where it needs no away rule, and the rest waits.
 
-## 5. The second key
+## 5. How the Coordinator decides
 
-While the author is away, every decision that was the author's needs two roles. The Coordinator proposes in writing; the Reviewer, who did not plan the work, confirms or refuses.
-
-| Rule | Coordinator writes | Reviewer answers |
-|---|---|---|
-| A2 | The task list on the board | Each task cites the plan; nothing in it belongs to W1 to W5 or N1 |
-| A3 | The pull request, with the classes it touches | A pass that names the reserved path and why it is safe |
-| A4 | The decision request in its usual form: question, options, recommendation, evidence | "Gap" or "change", and whether the option contradicts a written sentence |
-| A5 | What was seen, by whom, and which commits rest on it | Whether the list of what is thrown away is complete |
-| A6 | The "done when" commands with their output | The audit, with no open finding |
-
-For A3 the key is the review on the task's branch, as today. For the others the Reviewer gives it with one command:
+| # | Step |
+|---|---|
+| 1 | It writes the options as in a decision request, and takes the one that is best for the task as it stands. Between options about as good, the one that is easier to undo |
+| 2 | It writes the log entry, with every option not taken and why, and with the Reviewer's view where it asked for one |
+| 3 | It records the decision with one command, as a call of its own |
+| 4 | It acts: the brief, the merge, or the change of the plan with its new version and the archive copy of the old one |
 
 ```
-python3 .claude/team/role.py second-key A4 D-325 yes "Section 4.2 leaves the non-working days open; option 1 contradicts no sentence"
+python3 .claude/team/role.py decided A4 D-325 "non-working days use the working day before, since no test day is read"
 ```
 
-The command guard records it, as it records a role: it knows which session calls, so no other role can give the key. The record lies in the git folder, closed as in Section 3. The request has its log number first. The Coordinator copies the sentence into the entry. Without the record the choice is not taken. If the two disagree, it waits.
+The command guard records it, as it records a role: it knows which session calls, so no other role decides. The record lies in the git folder, closed as in Section 3. Without it `team check` fails on the entry, on the author's machine, so the list that the author reviews is complete.
+
+The Reviewer's checks of the work stay what they are: a task still needs its pass before it merges. What is gone is the Reviewer's yes to a decision.
 
 ## 6. What holds it
 
@@ -173,11 +171,11 @@ The command guard records it, as it records a role: it knows which session calls
 |---|---|
 | `author_command.py` (new; `UserPromptExpansion`) | Carries out the typed commands |
 | Write guard, sandbox | Close the author's record to every session |
-| Command guard, merge check | Reads the mode. Away: a reserved pull request merges only if every reserved path is under `away.merge`, with the exact commit named. The delegations rule of Section 3. Nothing else is loosened |
-| Question guard (new; on `AskUserQuestion`, role sessions) | Away: refuses, and says to put the question on the list. Tried on the path the app uses: refused, the session went on |
+| Command guard, merge check | Reads the mode. Away: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `away.wait`; the merge is recorded. The delegations rule of Section 3 |
+| Question guard (on `AskUserQuestion` and on the app's closing box, role sessions) | Away: refuses, and says that the Coordinator decides. A closing box without a question passes. Tried for the dialog on the path the app uses: refused, the session went on. Not tried in the app: the closing box |
 | Permission guard (new; on `PermissionRequest`, role sessions) | Away: refuses the request with the same words, so that no session hangs on a question nobody answers. Not tried |
 | Session guard (new; on the tools that start, message, schedule or type) | Refuses a text with a line that begins with `/team-`. For a role it also refuses the terminal tool, which runs outside the sandbox and which no guard sees today. Not tried |
-| `team check` | Accepts `Away: A4` as the authority of a class 3 entry only where the log holds the author's hand-over before it and the entry names the second key; on the author's machine it also compares the key with the record. Reports every provisional entry that is unmarked at a close |
+| `team check` | Accepts `Away: A4` as the authority of a class 3 entry only where the entry names what was not taken and, on the author's machine, the record holds the decision. Reports every such entry that is unmarked at a close |
 
 What this does not hold: one GitHub account is used by everyone, so GitHub cannot tell the author's merge from a role's. That is as today (W11). The close of a stage lists every merge that touched a reserved path.
 
@@ -190,20 +188,21 @@ What this does not hold: one GitHub account is used by everyone, so GitHub canno
 | No. | Since | What | Blocks | Settle it with |
 |---|---|---|---|---|
 | L-4 | 1 Dec 05:53 | Made-up example: a new package, pull request 14, changes env/ (R5) | S2-T3 | /team-approve PR 14 |
-| L-5 | 1 Dec 05:14 | Four edge cases of the specification | nothing: provisional, D-325 | confirm or override |
+| L-5 | 1 Dec 05:14 | The split script is ready: you run it on the raw files (held-out data) | the close of stage 1 | the line in its report |
 ```
 
 `team check` fails a records pull request in which a blocked task has no row.
 
-**The log.** The hand-over and the return are entries with the command as typed. A provisional choice:
+**The log.** The hand-over and the return are entries with the command as typed. A decision taken meanwhile:
 
 ```
-D-325 · 2026-12-01 · non-working days in the horizon · class 3 · provisional
+D-325 · 2026-12-01 · non-working days in the horizon · class 3 · decided
 Trigger:    ...
 Decision:   option 1, by the Coordinator
 Not taken:  ...
 Away:       A4, since D-309 ("/team-mode away")
-Second key: Reviewer, yes: "Section 4.2 leaves the non-working days open; option 1 contradicts no sentence"
+Reviewer:   "option 1 contradicts no sentence of Section 4.2"
+Undo:       the reference values of M-001 are computed again
 Evidence:   ...
 ```
 
@@ -241,7 +240,7 @@ Evidence:   ...
 | `yes` | Approves the reading that was shown last, and only within the hour and in the same session |
 | `all` | Every pull request on the list that has the Reviewer's pass and green checks. Never one that changes the team's rules (R1): that is approved by its number |
 
-Words select from the author's list and nothing else. They never reach a pull request that changes the team's rules (R1), and never the four N1 matters. A condition is no approval: with `PR 14, but only if it has a test` nothing is merged, and the task goes back to its owner with the condition.
+Words select from the author's list and nothing else. They never reach a pull request that changes the team's rules (R1), and never N1 to N4. A condition is no approval: with `PR 14, but only if it has a test` nothing is merged, and the task goes back to its owner with the condition.
 
 Every item carries its kind: `PR 14` a pull request, `G-1` a delegation. `pr14` and `#14` are read as `PR 14`. A bare `14` is refused, and the answer says what it could mean.
 
@@ -281,12 +280,12 @@ The folder in which the team is developed is used by nothing of this. The status
 | Time | What happens |
 |---|---|
 | 23:10 | The author types `/team-mode away` in the Coordinator's session, at the Mac or from the phone. Four role sessions and two spares start |
-| 23:20 | The task list has its second key. Briefs go out |
-| 01:05 | The specification meets four open edges. Reviewer: three gaps, one value that stands. Work goes on, provisional |
+| 23:20 | The Coordinator settles the task list. Briefs go out |
+| 01:05 | The specification meets four open edges. The Coordinator decides all four, one of them a change of the plan, and logs them |
 | 01:40 | A role finds that a note it read holds a whole-period statistic. Its commits are thrown away, a spare redoes the task |
 | 02:30 | The test-day guard passes and merges. The loaders start |
-| 05:50 | Only the split script's run is left: the plan names the author. One notification. The other tasks go on |
-| 08:30 | `/team-mode here`: 6 merged, 4 provisional, 2 waiting. The author confirms 3, overrides 1, types `/team-approve PR 14` |
+| 05:50 | The split script waits for the author, since it reads held-out data. It is ready, with the line to type. The tasks of stage 2 that need no data start |
+| 08:30 | `/team-mode here`: 8 merged, 6 decided, 1 waiting. The author confirms 5, overrides 1, runs the split script |
 
 ## 11. Last night under this design
 
@@ -296,7 +295,7 @@ The folder in which the team is developed is used by nothing of this. The status
 | Pull request 7, three messages and a merge by hand | Merges itself. `/team-approve G-1 G-2 G-3` once |
 | Pull request 11 waited 7.5 hours | Merges itself at 05:53 |
 | Tasks S1-T3 and S1-T4 stopped | A5: redone by a spare |
-| Four specification questions | A4: three provisional, one standing value |
+| Four specification questions | A4: decided and logged |
 | Task list started on "I trust your choice", and asked again afterwards | A2 |
 | Records held behind the delegations file | Merge themselves |
 | Raw files still in `data/`, split script run by the author | **Still the author's.** The plan says so, and they are data |
@@ -308,11 +307,11 @@ The folder in which the team is developed is used by nothing of this. The status
 |---|---|
 | Decision rights, Section 4, limit 4 | The delegations file leaves it; an entry takes effect by the typed command. Roles, guards, settings and map stay |
 | Decision rights, Section 4, limit 1 | Code that guards held-out data leaves it. Reading them, and results on them, stay |
-| Decision rights, Section 4, limit 3 | Packages in a path that the map opens for away are covered by A3 |
-| Design, gates 1, 2, 3 and 5 | Held by two roles while the author is away. Gate 4 is unchanged |
+| Decision rights, Section 4, limit 3 | What is public may be looked up and downloaded without a word, in both modes; what leaves the machine stays (D-64, after D-24) |
+| Design, gates 1, 2, 3 and 5 | The Coordinator's while the author is away (D-64). Gate 4 is unchanged |
 | Reserved classes (28 Nov 2026, W10) | R1 without the delegations file; R4 without guard code |
-| D-33 | Its ground "a hook sees no word of the author" no longer holds. Its rule stays for N1: the word is given in the session that takes the step |
-| D-34 | A breach of the kind A5 is settled by two roles while the author is away. N2 is unchanged |
+| D-33 | Its ground "a hook sees no word of the author" no longer holds. Its rule stays for N1 to N3: the word is given in the session that takes the step |
+| D-34 | A breach of the kind A5, and a case in which it is unclear whether there was one, is settled by the Coordinator while the author is away. N5 is unchanged |
 | D-43 | "A command that changes the limit with no pull request" stays refused; only the second yes goes |
 | D-54, and the repository settings (task workflow, 13.6) | The map and the merge stay the author's. The settings may be set by the hook, on the author's typed command and only as shown |
 | D-57, D-58 | "Not inside the project" goes. In D-58, typing the dashboard command in a project now counts as naming it |
@@ -329,7 +328,7 @@ Unchanged: open network (D-24), no parallelism unless necessary (D-43), one plan
 | 4 | A one-time prompt; starting or clearing a session in a turn the author did not begin | The prompt fired. Starting one at another session's request was refused by the session itself; clearing was not tried. So two spares are all the fresh sessions a night has |
 | 5 | The commands, the closed records and the second key in a project that the deployment script installed | As designed, from the command line: main folder, worktree, a Developer's and a Reviewer's session |
 
-Not tried: a night with real roles, the hourly prompt of the Coordinator, Linux.
+Not tried: a night with real roles under these rules, the hourly prompt of the Coordinator, Linux.
 
 ## 14. Build order
 
@@ -344,7 +343,7 @@ Steps 1 to 3 are one release, 0.10.0, and are built (D-59 to D-61). Step 4 is bu
 
 Each guard gets a test that it refuses and a test that it lets pass; the mode is tested with a missing, a broken and a forged record; the previous-release test covers the new files. A dry night in the fixture project, with made-up gaps and a made-up breach, comes before IEEE TIA.
 
-For IEEE TIA after the release: the update; `"away": {"merge": ["env/**"], "off": []}` in its map; fresh sessions.
+For IEEE TIA after a release: the update, and fresh sessions. Its map needs no change.
 
 ## 15. What the author decided, 1 Dec 2026
 
@@ -354,3 +353,10 @@ For IEEE TIA after the release: the update; `"away": {"merge": ["env/**"], "off"
 | 2 | The next stage after a clean stage while away (A6) | "Start it (Recommended)" |
 | 3 | New Python packages in IEEE TIA while away (`env/**`) | "Yes, after review (Recommended)" |
 | 4 | Build | "Yes, build it (Recommended)" |
+
+The author on the evening of the same day, with release 0.11.0 at work: "in away mode, the coordinator has to be able to choose the ideal solution on its own based on the task situation", within its permissions, which "obviously should include PRs, and also plan changes during execution. Otherwise, what did I design that decision log for? It's so the agent can record the decisions it makes, and then I can review and check them." Then:
+
+| # | Question | Answer |
+|---|---|---|
+| 5 | What stays outside the Coordinator's permissions while away | "Only hard limits (Recommended)" |
+| 6 | Web pages and downloads from public sources while away | "Coordinator decides (Recommended)"; then, on the network in general: "Why are there still so many restrictions on reasonable network connectivity?" |

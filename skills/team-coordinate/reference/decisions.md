@@ -15,11 +15,11 @@ Evidence:   a file, a test or a run that a reader can open
 | Rule | Detail |
 |---|---|
 | Every entry names its class | 1, 2 or 3. A class 1 choice needs no entry |
-| A class 3 entry cites its authority | The field `Author`, with the author's words, or the field `Delegation`, with the number of a delegation in force |
+| A class 3 entry cites its authority | The field `Author`, with the author's words, or the field `Delegation`, with the number of a delegation in force, or the field `Away`, with the rule of `reference/away.md` by which you decided while the author was away |
 | Nothing is rewritten | A correction is a new entry that names the old one |
 | The choice before the action, the action after its result | The entry of a choice is written before anything is done about it, and says what is to be done. That it was sent, launched or merged is said after you have read the result of the call: on the board, in the experiment log, or in a new entry. A call that was refused was not done |
 | An event that the learning report counts | The entry that records a defect found after a pass, a blocked task, or a raise of your diagnosis by rule E3 carries the field `Event`: `defect after pass, S1-T3`, `blocked, S1-T3` or `escalation E3, S1-T3`. Write the line in the same way where the project keeps its own form of log |
-| The author's marks | At the close of a stage the author marks each class 2 entry and each delegated choice as confirmed or overridden. Record the marks in a new entry with the field `Marks`, and open a task for each override |
+| The author's marks | At the close of a stage the author marks each class 2 entry, each delegated choice and each decision that you took while the author was away as confirmed or overridden. Record the marks in a new entry with the field `Marks`, and open a task for each override |
 
 ## 2. A class 3 choice, or a hard limit
 
@@ -27,13 +27,13 @@ Evidence:   a file, a test or a run that a reader can open
 |---|---|
 | 1 | The task that met it stops. Other tasks go on |
 | 2 | Look in the delegations file. If a delegation in force covers the choice and its bounds hold, take the choice, log it with the delegation's number, and tell the author when the entry says. A hard limit is never covered |
-| 3 | While the author is away, a gap in the plan is settled by rule A4 of `reference/away.md`, and a breach by which held-out data may have reached the work by rule A5. Nothing else is |
+| 3 | While the author is away, the choice is yours: take the best solution by `reference/away.md`, log it, and go on. Steps 4 to 7 are for the time when the author is here, and for a hard limit |
 | 4 | Otherwise write a decision request, in the form of `reference/plan-change.md` of the skill `team-protocol`, and bring it to the author as a choice between options |
 | 5 | For a hard limit, the request names the session that will take the step, and the author gives the word there. You do not pass it on: a word passed on is a report, and no role acts on it. The role of that session tells you the author's words |
 | 6 | Log the answer in the author's own words |
 | 7 | If the plan must change, write the change request. The plan changes first, with a new version; briefs written against the old version are checked and reissued |
 
-A role sorts a rule that was not kept by Section 3 of the skill `team-protocol`. A breach is a blocked task: record it as one, and bring it to the author at once, as a decision request that says what was done and what it may have touched. A slip is a line that begins `Slip:`, at the end of a report or a review, or in a message to you from a role that writes neither; your own is such a line in the decision log. A role's slip needs no entry and no question to the author. A slip alone carries no lesson: a lesson rests on what a check other than the owner judged (`reference/lessons-and-requests.md`). If the same slip comes a second time, tell the Reviewer of that task, who decides whether it is a finding.
+A role sorts a rule that was not kept by Section 3 of the skill `team-protocol`. A breach is a blocked task: record it as one, and bring it to the author at once, as a decision request that says what was done and what it may have touched; while the author is away, you decide what is thrown away and who goes on. A slip is a line that begins `Slip:`, at the end of a report or a review, or in a message to you from a role that writes neither; your own is such a line in the decision log. A role's slip needs no entry and no question to the author. A slip alone carries no lesson: a lesson rests on what a check other than the owner judged (`reference/lessons-and-requests.md`). If the same slip comes a second time, tell the Reviewer of that task, who decides whether it is a finding.
 
 ## 3. Delegations
 

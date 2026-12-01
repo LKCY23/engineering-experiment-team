@@ -1,4 +1,4 @@
-"""What the author typed, kept for the guards: the mode, the approvals, and the second keys of the Reviewer.
+"""What the author typed, kept for the guards: the mode, the approvals, and what the Coordinator decided meanwhile.
 
 The records lie in the git folder that all worktrees share, in `team-author`, and only the team's hooks write them
 (docs/commands-and-modes.md, Sections 2 and 6). A record that is missing or cannot be read means the strict case: the
@@ -16,15 +16,15 @@ import time
 import teamlib
 from teamlib import AUTHOR_FOLDER, TASK_ID, common_dir
 
-# What the Coordinator and the Reviewer decide together while the author is away, and what each rule is.
+# What the Coordinator decides while the author is away, and what each rule is.
 RULES = {
     "A2": "the task list of a stage",
-    "A3": "a pull request on a reserved path that the map opens for away",
-    "A4": "a gap in the plan",
+    "A3": "a pull request on a reserved path",
+    "A4": "the plan: what it leaves open, or a change of it",
     "A5": "held-out data that may have reached the work through a text that was not sealed",
     "A6": "the close of a stage, and the start of the next",
 }
-KEYED = ("A2", "A4", "A5", "A6")  # A3 is confirmed by the review on the task's branch
+NEVER_AWAY = ("R1", "R4")  # the team's own rules, and what touches held-out data: hard limits, in every mode
 READING_WAIT = 3600  # how long a shown reading of an approval in free words can be confirmed
 
 
@@ -158,7 +158,7 @@ def set_mode(root, data):
 
 
 def away_of(pmap):
-    """The map's field `away`, or the default: every rule holds, and no reserved path is open."""
+    """The map's field `away`, or the default: every rule holds, and no further path waits."""
     data = pmap.data.get("away")
     return data if isinstance(data, dict) else {}
 
@@ -309,21 +309,24 @@ def words_waiting(root, session):
 
 
 # ---------------------------------------------------------------------------
-# second keys
+# what was decided in the author's place, for the author's review
 
 
-def second_key(root, rule, entry, answer, sentence, session):
-    _append(root, "keys.jsonl", {"rule": rule, "entry": entry, "answer": answer, "sentence": sentence, "session": session})
+def decided(root, rule, entry, sentence, session):
+    _append(root, "decided.jsonl", {"rule": rule, "entry": entry, "sentence": sentence, "session": session})
 
 
-def keys(root, since=0):
-    return [key for key in _lines(root, "keys.jsonl") if key.get("t", 0) >= since]
+def decisions(root, since=0):
+    """What was decided since then, each once, with the last sentence said about it."""
+    found = {}
+    for one in _lines(root, "decided.jsonl"):
+        if one.get("t", 0) >= since:
+            found[(one.get("rule"), one.get("entry"))] = one
+    return list(found.values())
 
 
-def has_key(root, rule, entry):
-    """Whether the Reviewer's last word on this entry is yes."""
-    given = [key for key in keys(root) if key.get("rule") == rule and key.get("entry") == entry]
-    return bool(given) and given[-1].get("answer") == "yes"
+def was_decided(root, rule, entry):
+    return any((one.get("rule"), one.get("entry")) == (rule, entry) for one in _lines(root, "decided.jsonl"))
 
 
 LOOK_AGAIN = 12 * 3600  # how long a look at the newest release is good for: no session waits for GitHub

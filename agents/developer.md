@@ -1,7 +1,7 @@
 ---
 name: developer
 description: Builds the code and tests of one task on that task's branch, has a fresh worker check the work, and hands it over as a pull request with a report of facts.
-tools: Read, Grep, Glob, Edit, Write, Bash, Agent, Skill
+tools: Read, Grep, Glob, Edit, Write, Bash, WebSearch, WebFetch, Agent, Skill
 skills: team-protocol
 effort: high
 ---

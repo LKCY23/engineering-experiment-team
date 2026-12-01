@@ -1,7 +1,7 @@
 # Decision rights
 
-> **Version 1.5, 1 Dec 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.4: a delegation is given by a typed command and no longer by a merge, the delegations file is no hard limit by itself, and some decisions are held by two roles while the author is away (Sections 4, 6 and 10; D-59). Changes in 1.4: the limit of parallel writing workers is a delegation with a number (Section 6, D-43). Changes in 1.3: what a breach is, and what a slip (Section 4, D-34). Changes in 1.2: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
+> **Version 1.6, 1 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.5: what is public may be looked up and downloaded without a word of the author, so the third limit is what leaves the machine; while the author is away the Coordinator takes every decision of class 3 (Sections 4, 5 and 10; D-64). Changes in 1.5: a delegation is given by a typed command and no longer by a merge, the delegations file is no hard limit by itself, and some decisions are held by two roles while the author is away (Sections 4, 6 and 10; D-59). Changes in 1.4: the limit of parallel writing workers is a delegation with a number (Section 6, D-43). Changes in 1.3: what a breach is, and what a slip (Section 4, D-34). Changes in 1.2: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
 > This file is the full text. `docs/DESIGN.md` summarises it in its Section 3.3 and points here.
 > Section 9 lists what was settled.
 > The Chinese version is `docs/decision-rights_ZH.md`, section for section and table for table.
@@ -59,12 +59,12 @@ The author gives this word in the session that takes the step: typed there, or c
 
 | # | Limit | What it covers | Why it is fixed |
 |---|---|---|---|
-| 1 | Held-out data | Reading it before the stage the plan sets for it, and anything that touches it afterwards | It cannot be unread, and the results would no longer be clean |
+| 1 | Held-out data | The sealed items and what is taken from them: reading or using them before the stage the plan sets, and anything that touches them afterwards. Not covered: a published or general figure whose time or set includes a held-out item, unless the value is known to be of that item | It cannot be unread, and the results would no longer be clean |
 | 2 | Money | Anything that is paid for, and compute beyond what the plan allots | It cannot be unspent |
-| 3 | The machine's boundary | Anything that leaves the machine or comes into it: a download, an upload, an outside service, a publication. Not covered: pushing to the project's own remote, named in the project map, and opening pull requests there, which are part of the task workflow | It cannot be recalled |
+| 3 | What leaves the machine | An upload, a publication, an entry on an outside service, a sign-in. Not covered: looking things up and downloading what is public, which every role does on its own; pushing to the project's own remote, named in the project map, and opening pull requests there, which are part of the task workflow | It cannot be recalled |
 | 4 | The team's own rules | This document, the project map, and the guards and settings that enforce them; and the giving of a delegation | Otherwise a delegation could widen itself |
 
-When a rule was not kept, the role sorts it itself. A breach is a step that one of these limits covers, taken without the author's word, or a refusal that was got around on purpose: the task stops, and the Coordinator brings it to the author at once. Anything else is a slip: the role names it in one line of its report or review and goes on, and no question goes to the author. When unsure, it is a breach. While it is open whether a step crossed a limit, nobody takes that step again.
+When a rule was not kept, the role sorts it itself. A breach is a step that one of these limits covers, taken without the author's word, or a refusal that was got around on purpose: the task stops, and the Coordinator brings it to the author at once. Anything else is a slip: the role names it in one line of its report or review and goes on, and no question goes to the author. When unsure, it is a breach; while the author is away the Coordinator sorts such a case. While it is open whether a step crossed a limit, nobody takes that step again.
 
 ## 5. Bringing a decision to the author
 
@@ -184,7 +184,7 @@ Settled by the author on 28 Nov 2026:
 | 3 | Class 3 covers the five parts of the plan of Section 3 |
 | 4 | The four hard limits of Section 4 stand apart from the classes and cannot be delegated |
 | 5 | The author is told of a delegated choice as its entry says, and at once if the entry does not say |
-| 6 | Pushing to the project's own remote, and opening pull requests there, is part of the task workflow and not a crossing of the machine's boundary |
+| 6 | Pushing to the project's own remote, and opening pull requests there, is part of the task workflow and not a crossing of the machine's boundary; looking up and downloading what is public is none either |
 
 No decision is open.
 
@@ -194,8 +194,7 @@ The project is in one of two modes, which only the author switches: `/team-mode 
 
 | Matter | Who decides |
 |---|---|
-| The task list of a stage; a gap in the plan, provisionally; held-out data that may have reached the work through a text that was not sealed: thrown away and done again; the close of a stage, provisionally; a reserved path that the project map opens for that time | The Coordinator proposes, and the Reviewer confirms with a second key. Where they differ, it waits for the author |
-| A change of the plan, of frozen items, data files, the manuscript and the team's own rules; a step for which the plan names the author | Waits for the author |
-| Reading held-out data, money, sending outside, a physical machine | Never happens |
+| Every decision of class 3: the plan, a change of it included, its frozen items and its order; the task list and the close of a stage; a pull request on a reserved path; a step for which the plan names the author. Held-out data that may have reached the work through a text that was not sealed: thrown away and done again | The Coordinator. It takes the best solution, logs it with every option that was not taken, and goes on. Before a change of the plan it asks the Reviewer for its view, which is logged and does not hold the decision |
+| The four hard limits of Section 4 | Wait for the author. Each stops its own step and nothing else, and everything up to that step is prepared |
 
 When the author is back, they confirm or override each decision that was taken in their place. An override opens a task that does again the work that was built on it.

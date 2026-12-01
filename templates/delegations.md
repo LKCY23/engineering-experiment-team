@@ -1,6 +1,6 @@
 # Delegations
 
-A delegation hands one kind of class 3 choice to the Coordinator, or to a named role, inside stated bounds. Only the author gives one: the Coordinator writes the entry in the words agreed, with the status `proposed`, and it is in force once the author has approved it. A delegation never covers a hard limit: held-out data, money, the machine's boundary, or the team's own rules.
+A delegation hands one kind of class 3 choice to the Coordinator, or to a named role, inside stated bounds. Only the author gives one: the Coordinator writes the entry in the words agreed, with the status `proposed`, and it is in force once the author has approved it. A delegation never covers a hard limit: held-out data, money, what leaves the machine, or the team's own rules.
 
 Once an entry is approved, only its status changes. A delegation that is withdrawn stays in this file.
 

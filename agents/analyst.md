@@ -1,7 +1,7 @@
 ---
 name: analyst
 description: Says what the results mean. Does data analysis and statistical analysis of the run records, and writes the stage note with its explanation, conclusions, tables, figures and a comparison with the author's hypotheses.
-tools: Read, Grep, Glob, Edit, Write, Bash, Agent, Skill
+tools: Read, Grep, Glob, Edit, Write, Bash, WebSearch, WebFetch, Agent, Skill
 skills: team-protocol
 effort: high
 ---

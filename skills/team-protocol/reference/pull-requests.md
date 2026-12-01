@@ -17,7 +17,7 @@ There are three kinds. Each has its own title and its own body.
 | The body is produced, not typed | `python3 .claude/team/check.py --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
 | `team-check` before the pass | GitHub's check `team-check` stays red on a task's pull request until a review passes. Before that, what counts is `python3 .claude/team/check.py --task <id>`, run by you before the push of every hand-over: its eight checks pass. The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
-| Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one. No role merges, except that the Coordinator switches on auto-merge |
+| Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one, or the Coordinator while the author is away. No role merges, except that the Coordinator switches on auto-merge |
 
 Every push and every pull names the remote and the branch, as in the commands below: never `-u`, never a bare `git push` or `git pull`, and a branch made from `origin/...` takes `--no-track`. The form is right with the sandbox on or off.
 
@@ -81,7 +81,7 @@ Requests:        TR-3, drafted, for your approval
 Asked of you:    approve the task list of stage 1
 ```
 
-A records pull request merges by itself, unless it changes the plan, sets a stage note to accepted, or changes the delegations file in more than a proposal or a withdrawal; then it is reserved, and the author merges it.
+A records pull request merges by itself, unless it changes the plan, sets a stage note to accepted, or changes the delegations file in more than a proposal or a withdrawal; then it is reserved, and the author merges it. A change of the plan the Coordinator merges while the author is away.
 
 ## 3. The body of a deployment pull request
 
@@ -100,7 +100,7 @@ A deployment is always reserved: the author merges it.
 
 ## 4. What is reserved
 
-A pull request that changes a path of one of six classes is reserved: CI gives it the label `needs-author`, and only the author merges it.
+A pull request that changes a path of one of six classes is reserved: CI gives it the label `needs-author`, and the author merges it. While the author is away the Coordinator merges it at the commit that was reviewed, and the merge stands on the list for the author's review; R1 and R4 wait in every mode.
 
 | Class | The pull request changes... |
 |---|---|

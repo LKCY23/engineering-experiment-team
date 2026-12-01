@@ -345,6 +345,15 @@ def test_the_coordinator_writes_the_plan_its_translation_and_a_new_archive_copy(
     assert allowed(edit(project, "archive/2026-12-01_research-plan-1.0.md", tool="Write"))
 
 
+def test_the_coordinator_writes_the_documents_of_the_plan_that_follow_a_change(project):
+    reserved = dict(json.loads(project.read("team/project.json"))["reserved"], R2=["plan/research-plan.md", "claims/**"])
+    project.set_map(reserved=reserved)
+    as_role(project, "coordinator", "records")
+    assert allowed(edit(project, "claims/proposal.md", tool="Write"))
+    as_role(project, "developer", "S1-T3")
+    assert refused(edit(project, "claims/proposal.md", tool="Write"))
+
+
 def test_the_coordinator_changes_no_archive_copy_and_writes_nothing_else_of_the_plan_folder(project):
     project.write("archive/2026-12-01_e0.toml", "seed = 0\n")
     as_role(project, "coordinator", "records")

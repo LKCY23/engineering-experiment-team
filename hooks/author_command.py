@@ -141,16 +141,15 @@ def may_sleep(pid):
 
 
 def since_then(typed, since):
-    """What happened while the author was away: the merges, and what the two roles decided in the author's place."""
+    """What happened while the author was away: the merges, and what the Coordinator decided in the author's place."""
     run(typed, "git", "fetch", "-q", typed.pmap.remote)
     log = run(typed, "git", "log", "--format=%s", "--since=@%d" % (int(since) + 1), typed.pmap.default_ref()).stdout
     merged = [title for title in log.splitlines() if title]
     lines = ["Merged: " + (str(len(merged)) if merged else "nothing")] + ["- " + title for title in merged[:30]]
-    given = [key for key in authorlib.keys(typed.root, since) if key.get("answer") == "yes"]
-    lines.append("Decided in the author's place, to confirm or override one by one: " + ("" if given else "nothing"))
-    lines += ["- %s, %s (%s): the Reviewer: \"%s\"" % (key.get("entry"), key.get("rule"),
-                                                       authorlib.RULES.get(key.get("rule"), "?"), key.get("sentence"))
-              for key in given]
+    made = authorlib.decisions(typed.root, since)
+    lines.append("Decided in the author's place, to confirm or override one by one: " + ("" if made else "nothing"))
+    lines += ["- %s, %s (%s): %s" % (one.get("entry"), one.get("rule"), authorlib.RULES.get(one.get("rule"), "?"),
+                                     one.get("sentence")) for one in made]
     return lines
 
 

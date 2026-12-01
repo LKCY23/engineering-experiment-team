@@ -27,8 +27,7 @@ def test_exactly_the_seven_roles_exist():
 def test_the_header_gives_tools_skills_and_the_default_effort(name):
     header, _ = role_file(name)
     tools = {tool.strip() for tool in header["tools"].split(",")}
-    assert tools == {"Read", "Grep", "Glob", "Edit", "Write", "Bash", "Agent", "Skill"}
-    assert not tools & {"WebFetch", "WebSearch"}, "reaching outside the machine is a hard limit"
+    assert tools == {"Read", "Grep", "Glob", "Edit", "Write", "Bash", "WebSearch", "WebFetch", "Agent", "Skill"}
     skills = [skill.strip() for skill in header["skills"].split(",")]
     assert skills[0] == "team-protocol"
     assert ("team-coordinate" in skills) == (name == "coordinator")
@@ -134,7 +133,7 @@ def test_the_mathematicians_item_is_the_item_of_the_design():
     assert "math-proof" in body
 
 
-def test_the_librarian_never_reaches_outside_the_machine():
+def test_the_librarian_finds_the_sources_itself():
     _, body = role_file("librarian")
-    assert "copies on file" in body and "machine's boundary" in body
+    assert "search, open and download what is public" in body and "keep a copy of each source" in body
     assert "not found" in body

@@ -2,6 +2,22 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.12.0, 1 Dec 2026
+
+While the author is away the Coordinator decides, and the network is open in the texts as well (`docs/commands-and-modes.md`, D-64).
+
+- While the author is away, the Coordinator takes every decision that is the author's: the task list, the plan and a change of it, frozen items, the close of a stage, and a pull request on a reserved path. It takes the best solution, logs it with every option that was not taken, and goes on. The author reviews the list on coming back. The Reviewer gives its view of a change of the plan; the second key is gone.
+- What waits is the four hard limits: held-out data, money, what leaves the machine, and the team's own rules. Each stops its own step and nothing else, and everything up to that step is prepared.
+- New: `role.py decided`, by which the Coordinator puts a decision on the author's list. A merge on a reserved path puts itself there. `role.py second-key` is gone.
+- A role's session asks nothing in the app's closing box while the author is away.
+- Every role searches, reads and downloads what is public without a word of the author, in both modes; the third hard limit is what leaves the machine. A worker has the web tools as well.
+- Fix: on a Mac, public hosts with a newer certificate failed inside the sandbox. A hook now gives a session the Mac's own list of roots.
+- Held-out data are the sealed items and what is taken from them. A published figure is not held-out data because its period includes a held-out item, and a brief does not narrow where a role looks.
+- The Coordinator writes every document of class R2, which follows a change of the plan.
+- The map's `away` takes `wait`, reserved paths on which a pull request waits for the author also while away. `merge` has no effect any more.
+
+At this update the team's hook entries are written again. A project needs no step beside those of every update, and its map needs no change.
+
 ## 0.11.0, 1 Dec 2026
 
 A project updates itself (`docs/deployment.md`, Section 8; D-63).

@@ -80,7 +80,7 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
           gh label create needs-author --repo "$GITHUB_REPOSITORY" --color B60205 \
-            --description "Reserved: only the author merges this pull request" 2>/dev/null || true
+            --description "Reserved: the author's, or the Coordinator's while the author is away" 2>/dev/null || true
           gh pr edit "$NUMBER" --repo "$GITHUB_REPOSITORY" --add-label needs-author
           # One comment for each pull request: a later push edits it.
           gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none --body-file "$RUNNER_TEMP/gate.md"
