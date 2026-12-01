@@ -26,6 +26,10 @@
 | 4 | GitHub, or the author | Not reserved: GitHub merges when the checks pass. If a check fails, nothing is merged, and you send the task back to its owner. Reserved: the author merges |
 | 5 | You | Confirm the merge, and start the closing of `reference/closing-worktrees.md` of the skill `team-protocol` |
 
+The map decides what is reserved, and the guard reads it. A pull request that the guard lets you merge is merged: you hold none back because of its subject. Where you think the map lacks a path, that goes on the author's list, and the pull request merges.
+
+The author's list is the section `For the author` of the board: a row for each reserved pull request, each open decision and each step that is the author's, with what it blocks and how the author settles it. A blocked task always has a row. A message to the author names the rows that are new, and does not repeat the list.
+
 You never merge a reserved pull request, never remove the label `needs-author`, and never change a setting of the repository.
 
 ## 3. Other paths

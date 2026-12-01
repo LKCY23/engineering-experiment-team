@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.11, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.10: parallel work follows the scheduling rule of the design, Section 5.7, and a role's worker takes no second task (Section 9, D-42 and D-43); the leave check reads the records of a session's workers (Sections 12.3 and 12.6, D-42). Changes in 1.10: a subagent has the role of its session (Sections 3 and 14, D-37); a writing worker's worktree is the one Claude Code makes, and the leave check sees its branch (Sections 9 and 12, D-38); the reserved gate runs inside the job `team-check` (Section 13.3, D-39); the trial tried the items of Section 13.7 (D-40). Changes in 1.9: merged work is recognized by its content (Section 12.6); a stage note is set to accepted by the Coordinator's command, and that pull request is reserved (Section 13.2); the Coordinator reads the team's releases and issues (Section 13.4); D-35. Changes in 1.8: no role is set while the main folder and the worktree hold the team differently (Section 3, D-32). Changes in 1.7: `records` starts again from the default branch after each merge, and records pull requests are opened at the gates (D-29). Changes in 1.6: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24); the role markers are no longer removed at the close of a stage (D-27). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> **Version 1.12, 1 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.11: the map alone reserves, the delegations file is judged by what changes in it, and code that guards held-out data is ordinary code (Sections 7, 8 and 13.2, D-59). Changes in 1.11: parallel work follows the scheduling rule of the design, Section 5.7, and a role's worker takes no second task (Section 9, D-42 and D-43); the leave check reads the records of a session's workers (Sections 12.3 and 12.6, D-42). Changes in 1.10: a subagent has the role of its session (Sections 3 and 14, D-37); a writing worker's worktree is the one Claude Code makes, and the leave check sees its branch (Sections 9 and 12, D-38); the reserved gate runs inside the job `team-check` (Section 13.3, D-39); the trial tried the items of Section 13.7 (D-40). Changes in 1.9: merged work is recognized by its content (Section 12.6); a stage note is set to accepted by the Coordinator's command, and that pull request is reserved (Section 13.2); the Coordinator reads the team's releases and issues (Section 13.4); D-35. Changes in 1.8: no role is set while the main folder and the worktree hold the team differently (Section 3, D-32). Changes in 1.7: `records` starts again from the default branch after each merge, and records pull requests are opened at the gates (D-29). Changes in 1.6: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24); the role markers are no longer removed at the close of a stage (D-27). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge. Nothing here is built yet.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -177,13 +177,15 @@ status:          no difference
 | Round | 1, 2 or 3 |
 | Log entries | The numbers that belong to the task |
 
+Below the tasks the board holds the author's list, `For the author`: one row for each thing that only the author can settle, with its number, since when, what, what it blocks, and how it is settled. It is the one place for it, and a blocked task always has a row, which `team check` confirms (D-59).
+
 ## 8. The Coordinator's records
 
 The board, the two logs, the change requests, the drafts of delegations, the lessons and the requests to the team are not part of any task. The Coordinator commits them on the `records` branch.
 
 | Point | Rule |
 |---|---|
-| How they reach the default branch | By a records pull request. It merges automatically, unless it changes the delegations file, which makes it reserved (Section 13.2) |
+| How they reach the default branch | By a records pull request. It merges automatically, unless it changes the delegations file in more than a proposal or a withdrawal, which makes it reserved (Section 13.2) |
 | When one is opened | At each gate: when a stage's task list is ready for approval, when the plan changes, and at the close of a stage. Between gates only when something must take effect: a lesson or a delegation. Every other record is committed and pushed to `records`, and goes with the next one: each merge moves the default branch under the tasks in work (D-29) |
 | After it merges | `records` starts again from the default branch, and the commits that are newer than the merged ones are replayed on it. `check.py --records` compares by content what the merge carried, prints the commands, and refuses when someone else changed a record. Nothing is force-pushed (D-29) |
 | Conflicts with task pull requests | None. They touch different files |
@@ -343,14 +345,16 @@ A pull request is reserved when merging it would put into the default branch a c
 
 | Class | The pull request changes... | From the decision rights |
 |---|---|---|
-| R1. The team's rules and guards | Role files, skills, hooks and settings; the CI workflows; the project map; the delegations file; the model policy; `CLAUDE.md`; any other guard the project names. Every deployment | Hard limit 4 |
+| R1. The team's rules and guards | Role files, skills, hooks and settings; the CI workflows; the project map; the model policy; `CLAUDE.md`; any other guard the project names. Every deployment | Hard limit 4 |
 | R2. The plan and the claims | The research plan, and the documents that state the claims | Class 3 |
 | R3. Frozen items | Frozen configurations and seeds. While the plan's frozen period lasts, also all code and configurations | Class 3 |
-| R4. Held-out data | The sealed data, the code that guards it, and results computed on it | Hard limit 1 |
+| R4. Held-out data | The sealed data, and results computed on it | Hard limit 1 |
 | R5. What comes in from outside | Data files and their checksums; new packages in the environment lock | Hard limit 3 |
 | R6. What enters the paper | The manuscript | The checking protocol |
 
 R3 is kept as a list of paths too: the freeze is itself an R1 pull request that adds the code and configuration folders to `reserved`, and the end of the freeze removes them.
+
+The map alone decides: a pull request that touches no listed path is not held back because of its subject (D-59). The delegations file is in no class, whatever the map lists: the command guard reads what a records pull request changes in it. A new proposal and a withdrawal merge; an entry that is put in force, an approved entry that is changed or gone, and a change of the text around the entries are the author's. In machine mode GitHub holds the paths and cannot read that, so there the file stays reserved where the map lists it. Code that keeps held-out data from being read is ordinary code, with one check more in its review.
 
 A records pull request that sets a stage note to accepted is reserved as well, whatever the map lists. The Coordinator sets that one line with `check.py --accept-note`, which the check allows on `records` and nowhere else, and the author's merge is the acceptance.
 
@@ -504,7 +508,7 @@ Decisions:
 | W1 | Where the review lives | **Decided, 28 Nov 2026:** a file on the task's branch, committed by the Reviewer. The team-check job of Section 13 reads it | — |
 | W2 | How a task is merged | **Decided, 28 Nov 2026:** squash only, enforced by the repository setting that allows no other merge method | — |
 | W3 | When the pull request is opened | **Decided, 28 Nov 2026:** as a draft at the first push; switched to ready the first time the owner says the whole task is done (Section 6) | — |
-| W4 | The Coordinator's records | **Decided, 28 Nov 2026, and changed on 29 Nov 2026 (D-29):** a `records` branch, merged by a records pull request at each gate and when a lesson or a delegation must take effect, and started again from the default branch after each merge. It merges automatically, unless it changes the delegations file | A permanent branch, merged whenever there are new records, as decided first |
+| W4 | The Coordinator's records | **Decided, 28 Nov 2026, and changed on 29 Nov 2026 (D-29):** a `records` branch, merged by a records pull request at each gate and when a lesson or a delegation must take effect, and started again from the default branch after each merge. It merges automatically, unless it is reserved (Section 13.2; D-59) | A permanent branch, merged whenever there are new records, as decided first |
 | W6 | The bodies of pull requests | **Decided, 28 Nov 2026:** three kinds, as in Section 6. A task's body is produced by the check tool. No pull-request template is installed under `.github/` | — |
 | W5 | Pushing to the project's own remote | **Decided, 28 Nov 2026:** pushing a task's branch there and opening its pull request are part of the workflow, not a crossing of the machine's boundary. Any other remote is | — |
 | W7 | The transcripts of sessions | **Dropped, 28 Nov 2026:** not archived. The records hold everything that matters, and the app keeps its own history for 30 days by default | — |

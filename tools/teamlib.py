@@ -36,6 +36,12 @@ MAP_FILE = "team/project.json"
 LOCK_FILE = "team/deploy-lock.json"
 MARKER_FOLDER = "team-roles"
 
+# What the hooks keep in the git folder that all worktrees share: the roles of the sessions with the records of
+# workers, and what the author typed. The sandbox closes these folders to every shell, the write guard to the edit
+# tools, and the command guard refuses a command that names one (docs/commands-and-modes.md, Section 3).
+AUTHOR_FOLDER = "team-author"
+RECORD_FOLDERS = (MARKER_FOLDER, AUTHOR_FOLDER)
+
 # Claude Code's settings of a project: the team's hooks are entries there, so no session edits them.
 SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
 
@@ -295,7 +301,11 @@ class ProjectMap:
         return self.default_branch
 
     def reserved_classes(self, path):
-        """The classes R1 to R6 whose patterns this path matches."""
+        """The classes R1 to R6 whose patterns this path matches. The delegations file is in none, whatever the map
+        lists: its pull requests are judged by what they change in it (`delegation_edits`). In machine mode GitHub
+        itself holds the reserved paths and cannot read that, so there the file stays as the map has it."""
+        if path == self.data.get("paths", {}).get("delegations") and self.data.get("github_identity") != "machine":
+            return []
         return [name for name, patterns in sorted(self.reserved.items()) if matches_any(path, patterns)]
 
     def to_fill(self):
@@ -732,7 +742,7 @@ def table_rows(text):
 
 def board_tasks(text):
     """The tasks of a board: id mapped to its row, as a mapping from column name to cell."""
-    rows = table_rows(text)
+    rows = table_rows(text.split(AUTHOR_LIST, 1)[0])
     if not rows:
         return {}
     columns = rows[0]
@@ -743,6 +753,17 @@ def board_tasks(text):
         if match:
             tasks[match.group(0)] = cells
     return tasks
+
+
+AUTHOR_LIST = "## For the author"
+
+
+def author_list(text):
+    """The rows of the board's list for the author, as mappings from column name to cell; None where it has no list."""
+    if AUTHOR_LIST not in text:
+        return None
+    rows = table_rows(text.split(AUTHOR_LIST, 1)[1].split("\n## ", 1)[0])
+    return [dict(zip(rows[0], row)) for row in rows[1:]] if rows else []
 
 
 def task_on_board(root, pmap, task_id):
@@ -812,6 +833,55 @@ def delegations(text):
             current["lines"].append(line.rstrip())
     for entry in found.values():
         entry["fields"] = labelled("\n".join(entry["lines"]))
+    return found
+
+
+def _outside_the_entries(text):
+    """A delegations file without its entries and without empty lines."""
+    kept, inside, in_fence = [], False, False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            in_fence = not in_fence
+        elif not in_fence and _DELEGATION.match(line):
+            inside = True
+        elif not in_fence and line.startswith("#"):
+            inside = False
+        if not inside and line.strip():
+            kept.append(line.rstrip())
+    return kept
+
+
+def delegation_text(number, entry):
+    """An entry without its status: what the author approves, and what stays as it is afterwards."""
+    return "\n".join(["## %s · %s" % (number, entry["title"])]
+                     + [line for line in entry["lines"] if not line.startswith("Status:")])
+
+
+def delegation_edits(before, after, approved):
+    """What a change of the delegations file does that is the author's to do, one line for each; none where it only
+    proposes, withdraws, or puts in force what the author approved.
+
+    `approved` says whether the author approved a text (`delegation_text`)."""
+    found = []
+    if _outside_the_entries(before) != _outside_the_entries(after) and before.strip():
+        found.append("the text around the entries")
+    old, new = delegations(before), delegations(after)
+    for number in old:
+        if number not in new and not old[number]["fields"].get("Status", "").startswith("proposed"):
+            found.append("%s, which was approved, is gone" % number)
+    for number, entry in new.items():
+        status = entry["fields"].get("Status", "")
+        was = old.get(number, {}).get("fields", {}).get("Status", "")
+        if was and not was.startswith("proposed") and \
+                delegation_text(number, old[number]) != delegation_text(number, entry):
+            found.append("%s, which was approved, is changed in more than its status" % number)
+        elif status.startswith("in force"):
+            if not was.startswith("in force") and not approved(delegation_text(number, entry)):
+                found.append("%s is put in force" % number)
+        elif not status.startswith(("proposed", "withdrawn on ")):
+            found.append("%s has the status \"%s\"" % (number, status))
+        elif status.startswith("proposed") and was and not was.startswith("proposed"):
+            found.append("%s goes back to proposed" % number)
     return found
 
 

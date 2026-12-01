@@ -585,7 +585,7 @@ author/            the author's own commands, team-deploy and team-dashboard; de
 tests/             tests of the hooks, the tools and the deployment, with their fixtures
 migrations/        one note for each major release
 docs/              DESIGN.md and the seven part designs, each with its _ZH version
-                   decision-log.md  dependencies.md  coordination.md  status.md
+                   decision-log.md  dependencies.md  coordination.md  status.md  commands-and-modes.md
 .github/workflows/ the repository's own CI
 VERSION  CHANGELOG.md  README.md
 ```

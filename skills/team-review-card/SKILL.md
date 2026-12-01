@@ -1,6 +1,7 @@
 ---
 name: team-review-card
 description: The Reviewer's configuration for a method card. Load it when a review request names the kind "card", before the outer check of a method card of the Librarian.
+user-invocable: false
 ---
 
 # Outer check: method card

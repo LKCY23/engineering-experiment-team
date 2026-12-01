@@ -244,7 +244,8 @@ class Project:
         row = "| %s %s | %s | %s | %s | %s | — | %s | — | 1 | — |\n" % (
             task_id, title, stage, kind, owner.capitalize(), branch, state)
         board = self.read("team/board.md", cwd)
-        self.write("team/board.md", board + row, cwd)
+        tasks, mark, rest = board.partition("\n## For the author")
+        self.write("team/board.md", tasks + row + mark + rest, cwd)
         return branch
 
     def set_state(self, task_id, state, cwd=None):

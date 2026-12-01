@@ -604,8 +604,7 @@ def test_case_11_the_code_owners_follow_the_identity_mode_and_the_reserved_paths
     assert text.startswith("# engineering-experiment-team: begin") and text.endswith("# engineering-experiment-team: end\n")
     entries = [line for line in text.splitlines() if not line.startswith("#")]
     assert entries == ["/.claude/ @the-author", "/.github/ @the-author", "/CLAUDE.md @the-author",
-                       "/team/project.json @the-author", "/team/delegations.md @the-author",
-                       "/team/models.json @the-author", "/plan/research-plan.md @the-author", "/data/ @the-author"]
+                       "/team/project.json @the-author", "/team/models.json @the-author", "/plan/research-plan.md @the-author", "/data/ @the-author"]
     assert len(entries) == sum(len(patterns) for patterns in reserved.values())
     commit(project, "Team: the code owners")
     assert team.deploy("status", project).returncode == 0
@@ -747,7 +746,8 @@ def test_case_15_install_writes_the_sandbox_whose_boundary_is_the_role_s_own_wor
     names = [".claude/team", ".github/workflows/team-ci-default.yml", ".github/workflows/team-ci.yml",
              "team/deploy-lock.json", "team/project.json"]
     others = project.resolve().as_posix() + "/.claude/worktrees/*/"
-    assert box["filesystem"]["denyWrite"] == ["./" + name for name in names] + [others + name for name in names], \
+    records = [(project.resolve() / ".git" / name).as_posix() for name in ("team-roles", "team-author")]
+    assert box["filesystem"]["denyWrite"] == ["./" + name for name in names] + [others + name for name in names] + records, \
         ("only what the sandbox does not close by itself: role files, skills, hooks and the settings it closes always; "
          "and the same in every other worktree, where a worker of the session may work")
     closed = [entry for entry in box["filesystem"]["denyWrite"] if entry.startswith("./")]
@@ -772,6 +772,7 @@ def test_case_15_the_nine_commands_are_those_the_command_guard_reads():
     import deploy
     import teamlib
     assert list(deploy.GIT_OUTSIDE) == NINE
+    assert list(deploy.RECORD_FOLDERS) == list(teamlib.RECORD_FOLDERS)
     assert sorted({pattern.split()[1] for pattern in NINE}) == sorted(teamlib.GIT_OUTSIDE)
 
 

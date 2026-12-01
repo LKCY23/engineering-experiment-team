@@ -241,9 +241,21 @@ def test_2_a_merged_task_without_a_folder(sound):
 
 
 def test_2_an_open_task_needs_no_folder_yet(sound):
-    for number, state in enumerate(("proposed", "approved", "in progress", "handed over", "in review", "blocked"), 2):
+    for number, state in enumerate(("proposed", "approved", "in progress", "handed over", "in review"), 2):
         sound.add_task("S1-T%d" % number, state=state)
     assert check(sound)[0] == 0
+
+
+def test_2_a_blocked_task_stands_on_the_author_s_list(sound):
+    sound.add_task("S1-T8", state="blocked")
+    board = sound.read("team/board.md")
+    _, output, _ = check(sound)
+    only(output, 2)
+    assert "S1-T8 is blocked, and the board's list for the author does not name it" in output
+    sound.write("team/board.md", board + "| L-1 | 1 Dec | a question | S1-T8 | D-4 |\n")
+    assert check(sound)[0] == 0
+    sound.write("team/board.md", board.partition("\n## For the author")[0])
+    assert check(sound)[0] == 0, "a board of an earlier release has no list"
 
 
 def test_2_a_state_that_is_not_one_of_a_task(sound):

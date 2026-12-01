@@ -1,9 +1,13 @@
 """The templates hold what their designs specify (implementation plan, P1-2)."""
 import json
+import sys
 
 import pytest
 
 import spec
+
+sys.path.insert(0, str(spec.ROOT / "tools"))
+import teamlib  # noqa: E402
 
 TEMPLATES = spec.ROOT / "templates"
 DEPLOYMENT = spec.document("deployment.md")
@@ -75,7 +79,8 @@ def test_the_reserved_classes_are_r1_to_r6_and_r1_holds_the_teams_rules():
     reserved = project_map()["reserved"]
     assert list(reserved) == ["R1", "R2", "R3", "R4", "R5", "R6"]
     assert {".claude/**", ".github/**", "CLAUDE.md", "team/project.json",
-            "team/delegations.md", "team/models.json"} <= set(reserved["R1"])
+            "team/models.json"} <= set(reserved["R1"])
+    assert "team/delegations.md" not in reserved["R1"], "judged by what is changed in it (docs/commands-and-modes.md)"
 
 
 # --- the model policy ---
@@ -129,6 +134,17 @@ def test_the_board_has_the_columns_of_the_task_workflow():
     header = spec.tables(template("board.md"))[0][0]
     assert header == columns
     assert len(spec.tables(template("board.md"))[0]) == 1, "a new board holds no task"
+
+
+def test_the_board_ends_with_the_author_s_list():
+    tables = spec.tables(template("board.md"))
+    assert [header for header, *_ in tables][1] == ["No.", "Since", "What", "Blocks", "Settle it with"]
+    assert teamlib.author_list(template("board.md")) == []
+    assert teamlib.author_list("# Task board\n") is None, "a board of an earlier release has no list"
+    filled = template("board.md") + "| L-1 | 1 Dec | PR 14 changes env/ | S2-T3 | /team-approve PR 14 |\n"
+    assert teamlib.author_list(filled) == [{"No.": "L-1", "Since": "1 Dec", "What": "PR 14 changes env/", "Blocks": "S2-T3",
+                                            "Settle it with": "/team-approve PR 14"}]
+    assert teamlib.board_tasks(filled) == {}, "a row of the list is no task"
 
 
 def test_the_delegations_template_names_every_field_of_the_decision_rights():

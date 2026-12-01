@@ -1270,3 +1270,27 @@ Evidence:   tests/status, the page in the background; tests/author/test_team_das
             line: started, found alive after its session had ended, refused from inside a project, stopped. Not
             tried: the desktop app
 ```
+
+```
+D-59 · 2026-12-01 · slash commands that act where they are typed, and the two modes · class 3 · decided by the author: "Yes, build it (Recommended)"
+Trigger:    the first night of the team in a project. The author: "Why can't team-dashboard be opened in the target
+            session?", "this agent team should be able to easily switch modes with slash commands", and "Am I supposed
+            to be the agent team's external verifier 24/7?". Read from that night's transcripts: the typed words "I'm
+            authorizing you to do the GitHub merge" reached no guard; a records pull request waited because it held the
+            delegations file; a pull request that the map did not reserve waited 7.5 hours, because its subject sounded
+            reserved; two tasks stopped on statistics in the project's own notes; four questions had no "for now"
+Decision:   by the author: the design of docs/commands-and-modes.md, with three answers: a gap in the plan goes on with
+            the recommended option ("Go on (Recommended)"), the next stage starts after a clean one ("Start it
+            (Recommended)"), and a project may open paths such as new packages for the time the author is away ("Yes,
+            after review (Recommended)"). Also by the author, on the way: an end of the away mode in free words, and
+            "PR 14" as the name of a pull request. The decisions it changes are listed in the design, Section 12
+Not taken:  an exception of the sandbox for the page (as D-58); a mode that also changes the plan, the team's rules,
+            frozen settings or data; an approval given by a role's reading of the author's chat
+Found:      the sandbox did not close the role markers in the git folder: a folder there without a closing entry was
+            written by a sandboxed shell, from the main folder and from a worktree. The write guard and the command
+            guard refused only what named it. Tried on a throwaway folder, not on a project. Closed with step 1
+Evidence:   docs/commands-and-modes.md; the tries of 1 Dec 2026 with Claude Code 2.1.330 from the command line, under a
+            sandbox as a project has it: the event UserPromptExpansion on a typed command, also fed as the desktop app
+            feeds the engine; not on a command in a message, from the model, from a subagent; a second Claude Code
+            started from a sandboxed shell could write nothing. Not tried: the desktop app itself, the phone
+```

@@ -69,6 +69,13 @@ def test_nobody_edits_a_role_marker(project):
     assert refused(project.hook("write_guard.py", payload, cwd=tree), "role marker"), "from another worktree too"
 
 
+def test_nobody_edits_what_the_author_typed(project):
+    assert refused(edit(project, ".git/team-author/mode.json"), "holds what the author typed")
+    tree = project.worktree("dev", "s1/t3-x")
+    payload = {"tool_name": "Write", "tool_input": {"file_path": str(project.root / ".git/team-author/mode.json")}}
+    assert refused(project.hook("write_guard.py", payload, cwd=tree), "holds what the author typed"), "from another worktree too"
+
+
 def test_nobody_edits_what_the_map_guards_or_seals(project):
     project.set_map(guarded=["team/project.json", "team/deploy-lock.json", "env/**"], sealed=["data/test/**"])
     assert refused(edit(project, "env/requirements-lock.txt"), "guarded by the project map")
