@@ -43,7 +43,7 @@ VERSION        CHANGELOG.md
 | `hooks/*.py` | `.claude/hooks/team/*.py` | 团队的 |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | 团队的 |
 | `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | 团队的 |
-| `tools/check.py`、`tools/role.py`、`tools/teamlib.py`、`VERSION` | `.claude/team/` | 团队的 |
+| `tools/check.py`、`tools/role.py`、`tools/teamlib.py`、`tools/authorlib.py`、`VERSION` | `.claude/team/` | 团队的 |
 | `hooks/settings-fragment.json` | `.claude/settings.json` 中的若干条目 | 共享 |
 | `templates/CLAUDE.block.md` | `CLAUDE.md` 中一个带标记的文本块 | 共享 |
 | `templates/CODEOWNERS.block` | `.github/CODEOWNERS` 中一个带标记的文本块，只在机器账号模式下 | 共享 |

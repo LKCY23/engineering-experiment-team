@@ -43,7 +43,7 @@ VERSION        CHANGELOG.md
 | `hooks/*.py` | `.claude/hooks/team/*.py` | The team's |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | The team's |
 | `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | The team's |
-| `tools/check.py`, `tools/role.py`, `tools/teamlib.py`, `VERSION` | `.claude/team/` | The team's |
+| `tools/check.py`, `tools/role.py`, `tools/teamlib.py`, `tools/authorlib.py`, `VERSION` | `.claude/team/` | The team's |
 | `hooks/settings-fragment.json` | Entries inside `.claude/settings.json` | Shared |
 | `templates/CLAUDE.block.md` | One marked block inside `CLAUDE.md` | Shared |
 | `templates/CODEOWNERS.block` | One marked block inside `.github/CODEOWNERS`, in machine-account mode only | Shared |
