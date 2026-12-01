@@ -17,7 +17,8 @@
 ```
 agents/        coordinator.md  developer.md  experimenter.md  reviewer.md
                mathematician.md  librarian.md  analyst.md
-skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team-worker-parallel/
+skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team-update/
+               team-worker-parallel/
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
@@ -25,7 +26,7 @@ hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.p
                mode_line.py
                settings-fragment.json
 ci/            team-ci.yml, team-ci-default.yml
-tools/         deploy.py  check.py  role.py  teamlib.py  authorlib.py
+tools/         deploy.py  selfupdate.py  check.py  role.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
                models.json
@@ -43,7 +44,7 @@ VERSION        CHANGELOG.md
 | `hooks/*.py` | `.claude/hooks/team/*.py` | 团队的 |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | 团队的 |
 | `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | 团队的 |
-| `tools/check.py`、`tools/role.py`、`tools/teamlib.py`、`tools/authorlib.py`、`VERSION` | `.claude/team/` | 团队的 |
+| `tools/check.py`、`tools/role.py`、`tools/teamlib.py`、`tools/authorlib.py`、`tools/installed.py`、`VERSION` | `.claude/team/` | 团队的 |
 | `hooks/settings-fragment.json` | `.claude/settings.json` 中的若干条目 | 共享 |
 | `templates/CLAUDE.block.md` | `CLAUDE.md` 中一个带标记的文本块 | 共享 |
 | `templates/CODEOWNERS.block` | `.github/CODEOWNERS` 中一个带标记的文本块，只在机器账号模式下 | 共享 |
@@ -62,7 +63,7 @@ VERSION        CHANGELOG.md
 | 共享 | 文件属于项目，其中有一小部分属于团队。脚本只拥有它自己的条目或它带标记的文本块，其余部分绝不触碰 |
 | 项目的 | 内容完全属于项目。脚本只在文件不存在时创建一次，此后绝不更改或移除它 |
 
-`deploy.py` 本身不会被复制。它从本仓库运行。
+`deploy.py` 和 `selfupdate.py` 不会被复制。它们从本仓库运行，或从某个发布的已安装副本运行（第 8 节）。
 
 ## 4. 项目映射
 
@@ -204,6 +205,7 @@ VERSION        CHANGELOG.md
     ],
     "SessionStart": [
       {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/lessons.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/lessons.py; python3 \"$H\""}]},
+      {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/mode_line.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/mode_line.py; python3 \"$H\""}]},
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\""}]}
     ],
     "SubagentStart": [
@@ -216,7 +218,7 @@ VERSION        CHANGELOG.md
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\"", "async": true}]}
     ],
     "UserPromptExpansion": [
-      {"matcher": "team-mode|team-approve|team-worker-parallel|team-dashboard", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/author_command.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/author_command.py; python3 \"$H\"", "timeout": 600}]}
+      {"matcher": "team-mode|team-approve|team-worker-parallel|team-dashboard|team-update", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/author_command.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/author_command.py; python3 \"$H\"", "timeout": 600}]}
     ],
     "UserPromptSubmit": [
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/mode_line.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/mode_line.py; python3 \"$H\""}]},
@@ -312,7 +314,9 @@ This project is worked by the Engineering Experiment Team. Its version is in `te
 |---|---|
 | 版本号 | 三段，写在 `VERSION` 中。第三段在措辞改动时递增。第二段在新增一项不影响记录的能力时递增。第一段在某种记录格式或某条规则改变时递增；这样的发布版本附带一份迁移说明 `migrations/<from>-to-<to>.md`（维护设计第 6 节） |
 | 一次部署写明什么 | 发布标签、其版本号及其提交，记在锁文件中 |
-| 项目何时更新 | 只在作者发话时。没有任何东西会自行更新：`update` 只在作者明确指示时运行。协调者可以在阶段关闭时指出已有更新的版本 |
+| 项目何时更新 | 只在作者发话时。没有任何东西会自行更新：作者在项目的任一会话中键入 `/team-update`。新会话会用一行说明已有更新的版本，依据是最近十二小时内向 GitHub 的询问；询问在会话之外进行，会话不等待 |
+| `/team-update` 做什么 | 项目的钩子像软件包管理器那样，从 GitHub 取来最新发布的版本，放进这台电脑上的已安装副本 `~/.local/share/engineering-experiment-team`；只有当其标签位于默认分支上、且没有人改动过该副本时才使用它。其余的由新版本自己的 `selfupdate.py` 完成：在项目文件夹之外、自己的分支上的一个工作树，`deploy.py update`，各项检查，拉取请求，在 GitHub 的检查通过后合并恰好那一个提交，并在后台更新主文件夹。键入的命令就是作者的同意。在检查不通过、映射需要作者、或发布改变记录格式（`/team-update migrate`）时，它在拉取请求之前停下。`/team-update show` 只说明有什么新内容（D-63） |
+| 什么需要团队的开发文件夹 | 项目及其作者所用的东西都不需要。状态页面连同构建好的页面，以及 `/team-deploy`，都来自已安装副本；作者的两个个人命令是指向它的链接 |
 | 谁批准 | 作者。团队自己的规则属于决策权中的硬性界限，因此安装或更新只在作者发话时进行。在默认分支受保护的项目里，它通过由作者合并的拉取请求进入 |
 | 每次更新之后，以及项目打开沙箱时 | 会话保持它启动时看到的设置：由应用创建工作树的，是主文件夹的设置；工作树已经存在的，是它的工作树的设置。因此，在合并之后、任何会话启动之前，作者把主文件夹更新到默认分支的最新状态（在那里运行 `git pull --ff-only`），每个已经存在的工作树，包括协调者的，合并默认分支。然后重启应用，或启动新的会话。否则会话会按较旧的规则运行，沙箱也可能是关闭的。只要主文件夹和某个工作树中的团队内容不同，在那里执行 `role.py set` 就会被拒绝 |
 | 每次更新之后，每个未关闭的任务分支 | GitHub 按被推送的分支所持有的工作流文件来运行一次推送。更新之前切出的任务分支仍持有较旧的工作流文件，向它推送时运行的就是那些文件，不论默认分支此时持有什么。因此，每个未关闭的任务分支在下一次推送之前先并入新的默认分支（`git fetch origin`，然后 `git merge origin/<默认分支>`）；有工作树的分支，上一行的合并就是这一步。在此之前，较旧的工作流仍可能以必需检查的名称报告结果 |

@@ -126,11 +126,7 @@ The list of projects and the secret of the page's address are kept in `~/.claude
 /team-dashboard ["<project folder>"] [local | lan | public | stop | forget]
 ```
 
-It connects the project that is named, builds the page where it is not built, starts it in the background, and gives its addresses. Its file is in `author/skills/team-dashboard/`; no project receives it. The author installs it once:
-
-```
-ln -s <team repository>/author/skills/team-dashboard ~/.claude/skills/team-dashboard
-```
+It connects the project that is named, starts the page in the background, and gives its addresses. The page and its program come from the installed copy of the team's release, with the page already built (`docs/deployment.md`, Section 8; D-63); the first use in a project fetches it. Outside a project the command is a link in the personal skills folder into that copy, `~/.local/share/engineering-experiment-team/author/skills/team-dashboard`, which the first `/team-update` or `/team-dashboard` in a project sets.
 
 ## 7. The server
 

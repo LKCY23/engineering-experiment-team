@@ -2,6 +2,17 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.11.0, 1 Dec 2026
+
+A project updates itself (`docs/deployment.md`, Section 8; D-63).
+
+- New: `/team-update`, typed in any session of the project, fetches the newest published release from GitHub into an installed copy on this computer and goes the whole way: worktree, update, checks, pull request, merge once GitHub's checks are green, main folder. It stops before the pull request where it needs the author. `/team-update show` tells what is new.
+- A new session says in one line that a newer release exists. A role's session that began under an older release says so at each turn, until it is started fresh.
+- A command of the team that stands inside a message is pointed out: Claude Code runs a command only at the start of one.
+- The status page comes built with the release and runs from the installed copy, as do the author's personal commands. Nothing needs the folder in which the team is developed.
+
+At this update the team's hook entries are written again. A project needs no step beside those of every update.
+
 ## 0.10.0, 1 Dec 2026
 
 Slash commands that act where they are typed, and two modes (`docs/commands-and-modes.md`, D-59). Step 1, the repairs:

@@ -76,14 +76,14 @@ def test_case_1_install_into_an_empty_project_puts_every_file_of_section_3_in_pl
     for role in ROLES:
         assert ".claude/agents/%s.md" % role in files
         assert "team/lessons/%s.md" % role in files
-    for skill in ("team-protocol", "team-coordinate", "team-mode", "team-approve", "team-worker-parallel", "team-review-code", "team-review-runs", "team-review-results",
+    for skill in ("team-protocol", "team-coordinate", "team-mode", "team-approve", "team-update", "team-worker-parallel", "team-review-code", "team-review-runs", "team-review-results",
                   "team-review-math", "team-review-card"):
         assert ".claude/skills/%s/SKILL.md" % skill in files
     assert ".claude/skills/team-protocol/reference/handover.md" in files
     for name in ("write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
                  "lessons.py", "status_recorder.py", "author_command.py", "away_guard.py", "session_guard.py", "mode_line.py"):
         assert ".claude/hooks/team/" + name in files
-    for name in ("authorlib.py", "check.py", "role.py", "teamlib.py", "VERSION"):
+    for name in ("authorlib.py", "installed.py", "check.py", "role.py", "teamlib.py", "VERSION"):
         assert ".claude/team/" + name in files
     for path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml", SETTINGS, "CLAUDE.md", "team/project.json", "team/board.md",
                  "team/delegations.md", "team/lessons/all.md", "team/models.json", "plan/research-plan.md",
@@ -154,7 +154,7 @@ def test_case_1_the_settings_hold_the_fragment_and_the_block_is_the_template(tea
     assert {key: value for key, value in settings.items() if key not in ("sandbox", "permissions")} == fragment
     assert set(lock["settings_entries"]["settings"]) == {"autoMemoryEnabled", "sandbox"}
     assert [item["event"] for item in lock["settings_entries"]["hooks"]] == \
-        ["PreToolUse"] * 7 + ["SessionStart"] * 2 + ["SubagentStart"] * 3 + ["SubagentStop"] * 2 + \
+        ["PreToolUse"] * 7 + ["SessionStart"] * 3 + ["SubagentStart"] * 3 + ["SubagentStop"] * 2 + \
         ["UserPromptExpansion"] + ["UserPromptSubmit"] * 2 + ["PostToolBatch"] + ["PermissionRequest"] * 2 + \
         ["Notification", "Stop", "StopFailure", "SessionEnd"]
     assert read(project, "CLAUDE.md") == team.read("templates/CLAUDE.block.md").rstrip("\n") + "\n"
@@ -289,7 +289,7 @@ def test_case_3_an_entry_the_project_already_has_is_not_added_twice_and_not_clai
     after = json.loads(read(project, SETTINGS))
     assert after["hooks"]["PreToolUse"].count(fragment["hooks"]["PreToolUse"][2]) == 1
     assert "autoMemoryEnabled" not in lock["settings_entries"]["settings"], "the setting was the project's own"
-    assert len(lock["settings_entries"]["hooks"]) == 23
+    assert len(lock["settings_entries"]["hooks"]) == 24
     ok(team.deploy("remove", project))
     assert read(project, SETTINGS) == json.dumps(mine, indent=2) + "\n"
 

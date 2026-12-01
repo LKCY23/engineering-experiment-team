@@ -326,6 +326,19 @@ def has_key(root, rule, entry):
     return bool(given) and given[-1].get("answer") == "yes"
 
 
+LOOK_AGAIN = 12 * 3600  # how long a look at the newest release is good for: no session waits for GitHub
+
+
+def keep_newest(root, tag):
+    _write(root, "latest.json", {"tag": tag, "t": time.time()})
+
+
+def newest(root):
+    """(the newest release that was seen, whether it is time to look again)."""
+    data = _read(root, "latest.json")
+    return data.get("tag"), time.time() - (data.get("t") or 0) > LOOK_AGAIN
+
+
 def kept(root):
     """Whether this computer holds the author's record at all."""
     return folder(root).is_dir()

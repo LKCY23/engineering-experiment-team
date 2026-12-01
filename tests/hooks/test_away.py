@@ -492,7 +492,7 @@ def test_the_limit_that_was_typed_merges_itself_and_no_other(team):
 
 @pytest.fixture
 def page(team):
-    """A team repository with a program in place of the page, reached through the author's own command."""
+    """An installed copy of the team with a program in place of the page."""
     home, top = team.base / "home", team.base / "the team"
     (top / "status" / "server").mkdir(parents=True)
     (top / "author" / "skills" / "team-dashboard").mkdir(parents=True)
@@ -503,7 +503,6 @@ def page(team):
         "import os, sys\nprint('ran', *sys.argv[1:])\nprint('http://127.0.0.1:8765/?k=secret') if 'start' in sys.argv else None\n"
         "sys.exit(1 if os.environ.get('PAGE_FAILS') in sys.argv else 0)\n")
     (home / ".claude" / "skills").mkdir(parents=True)
-    (home / ".claude" / "skills" / "team-dashboard").symlink_to(top / "author" / "skills" / "team-dashboard")
     team.page_home, team.page_top = home, top
     return team
 
@@ -511,7 +510,7 @@ def page(team):
 def dashboard(project, words="", session="session-developer", **env):
     payload = {"hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command", "command_name": "team-dashboard",
                "command_args": words, "command_source": "userSettings", "session_id": session}
-    return project.hook("author_command.py", payload, env=dict({"HOME": str(project.page_home)}, **env))
+    return project.hook("author_command.py", payload, env=dict({"HOME": str(project.page_home), "TEAM_INSTALLED": str(project.page_top)}, **env))
 
 
 def test_the_page_is_started_from_the_project_itself_with_or_without_a_role(page):
@@ -552,8 +551,8 @@ def test_what_goes_wrong_with_the_page_is_said(page):
     os.utime(source, (later, later))
     pnpm.write_text("#!/bin/sh\nexit 1\n")
     assert "older than its sources" in said(dashboard(page)) and "ran start" in said(dashboard(page))
-    (page.page_home / ".claude" / "skills" / "team-dashboard").unlink()
-    assert refused(dashboard(page), "no link into the team repository")
+    page.fake_gh({"api repos/owner/team/releases/latest": [1, ""]})
+    assert refused(dashboard(page, TEAM_INSTALLED=str(page.base / "nowhere")), "the team's release could not be fetched")
 
 
 # --- the line at the start of a turn ---

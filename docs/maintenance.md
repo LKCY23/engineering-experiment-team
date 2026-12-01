@@ -165,7 +165,7 @@ Migration:  the note, for a major change
 | Point | Rule |
 |---|---|
 | The number | Three parts, as in Section 8 of the deployment design: a change of wording; a new ability that leaves the records unchanged; a change of a record format or a rule |
-| A release | After the merge the maintainer tags the merge commit `v<version>`, and turns the `CHANGELOG.md` entry into the release notes. The notes list every issue closed since the last release, with its outcome: released or declined |
+| A release | After the merge the maintainer tags the merge commit `v<version>`, and publishes the release with the `CHANGELOG.md` entry as its notes and the built status page as the file `status-page.tar.gz`, which `tools/release_page.sh` makes. A project takes published releases only (`/team-update`). The notes list every issue closed since the last release, with its outcome: released or declined |
 | What a project may update to | Tagged releases only. `deploy.py` reads the files of the tag from git, never from the working folder, and the lock names the tag and its commit |
 | A major release | Carries a migration note, `migrations/<from>-to-<to>.md`, with the steps for a project. `deploy.py update` refuses to cross a major version without `--migrate`, and shows the note |
 

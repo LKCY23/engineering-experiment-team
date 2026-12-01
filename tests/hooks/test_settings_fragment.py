@@ -47,8 +47,9 @@ def test_each_guard_sees_the_tools_it_must_judge():
     assert by_script["away_guard.py"] == ("PreToolUse", "AskUserQuestion")
     assert set(by_script["session_guard.py"][1].split("|")) >= {
         "SendMessage", "CronCreate", "mcp__ccd_session__start_session", "mcp__ccd_session_mgmt__send_message", "mcp__terminal__.*"}
-    assert ("UserPromptExpansion", "team-mode|team-approve|team-worker-parallel|team-dashboard", "author_command.py") in scripts()
+    assert ("UserPromptExpansion", "team-mode|team-approve|team-worker-parallel|team-dashboard|team-update", "author_command.py") in scripts()
     assert ("PermissionRequest", None, "away_guard.py") in scripts() and ("UserPromptSubmit", None, "mode_line.py") in scripts()
+    assert ("SessionStart", None, "mode_line.py") in scripts()
     assert by_script["write_guard.py"] == ("PreToolUse", "Edit|Write|NotebookEdit")
     assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Grep|Glob|Bash")
     assert by_script["command_guard.py"] == ("PreToolUse", "Bash")
