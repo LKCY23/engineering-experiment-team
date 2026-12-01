@@ -158,7 +158,23 @@ def waiting_pulls(pulls):
     return found
 
 
-def listed(board, waiting):
+def since_when(text, now):
+    """The time that a row of the list gives, such as "1 Dec 05:53" or "2026-12-01"; None where it cannot be read."""
+    for form in ("%d %b %Y %H:%M", "%d %b %Y", "%Y-%m-%d %H:%M", "%Y-%m-%d", "%d %b %H:%M", "%d %b"):
+        try:
+            # Without a year the form needs one: the present year, or the last where the day would lie ahead.
+            year = time.localtime(now).tm_year
+            full = text.strip() if "%Y" in form else "%s %d" % (text.strip(), year)
+            found = time.mktime(time.strptime(full, form if "%Y" in form else form + " %Y"))
+        except ValueError:
+            continue
+        if found > now and "%Y" not in form:
+            found = time.mktime(time.strptime("%s %d" % (text.strip(), year - 1), form + " %Y"))
+        return iso(found)
+    return None
+
+
+def listed(board, waiting, now):
     """The rows of the board's list for the author that no pull request of `waiting` already shows."""
     shown = {item["pr"] for item in waiting}
     found = []
@@ -168,7 +184,8 @@ def listed(board, waiting):
             continue
         task = teamlib.TASK_ID.search(row.get("Blocks", ""))
         found.append({"id": "list-%s" % row.get("No."), "kind": "decide", "title": row.get("What") or "",
-                      "where": row.get("Settle it with") or "", "occasion": None, "asks": None, "session": None, "at": None,
+                      "where": row.get("Settle it with") or "", "occasion": None, "asks": None, "session": None,
+                      "at": since_when(row.get("Since") or "", now),
                       "pr": None, "url": None, "task": task.group(0) if task else None, "role": None})
     return found
 
@@ -279,7 +296,7 @@ def project_record(root, now=None, pulls=None, ask_github=True):
                             "title": "The %s asks for %s" % (role["role"], asked[0].lower() + asked[1:]),
                             "where": "Session “%s”" % role["session"], "occasion": None, "asks": role["asks"], "session": role["session"], "at": role["since"], "pr": None, "url": None,
                             "task": role["task"], "role": role["role"]})
-    waiting += listed(board, waiting)
+    waiting += listed(board, waiting, now)
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
     happenings = []

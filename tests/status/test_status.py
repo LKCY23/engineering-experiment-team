@@ -175,10 +175,12 @@ def test_the_author_s_list_and_the_mode_are_in_the_record(stage):
     rows = ("\n## For the author\n\n| No. | Since | What | Blocks | Settle it with |\n|---|---|---|---|---|\n"
             "| L-1 | 1 Dec | Four edge cases | S1-T2 | D-325 |\n| L-2 | 1 Dec | Frozen, PR 14 | nothing | /team-approve PR 14 |\n")
     board = board.partition("\n## For the author")[0] + rows
-    listed = build.listed(board, [{"pr": 14}])
+    listed = build.listed(board, [{"pr": 14}], NOW)
     assert [(item["id"], item["kind"], item["title"], item["where"], item["task"]) for item in listed] == [
         ("list-L-1", "decide", "Four edge cases", "D-325", "S1-T2")], "what a pull request shows already is not shown twice"
-    assert build.listed("# Task board\n", []) == [], "a board of an earlier release has no list"
+    assert all(item["at"] and item["at"] < build.iso(NOW) for item in listed), "a day ahead lies in the last year"
+    assert build.since_when("2026-12-01 05:53", NOW) and build.since_when("last night", NOW) is None
+    assert build.listed("# Task board\n", [], NOW) == [], "a board of an earlier release has no list"
     authorlib.set_mode(stage.root, {"mode": "away", "since": NOW - 600, "end": time.time() + 3600, "last_stage": 3})
     mode = build.mode_of(stage.root)
     assert mode["away"] and mode["stage"] == 3 and mode["since"].endswith("Z") and mode["end"].endswith("Z")
