@@ -1495,3 +1495,28 @@ Not taken:  no writing workers at all, which D-42 set aside; the limit removed, 
 Evidence:   .scratch/worker-review/ (the review and the design, not tracked); tests/hooks/test_worker_life.py;
             tests/hooks/test_away.py; tests/skills/test_one_rule_in_two_places.py
 ```
+
+```
+D-69 · 2026-12-02 · the check tool and the branch `records`, reviewed · class 3 · decided by the author: "Build all six (Recommended)"
+Trigger:    the author: "now review check.py and records", after Gemini's list of parts to reconsider
+Found:      the tool blocked ordinary work nine times in its first three days, each a fault of the tool, all fixed (D-16,
+            D-22, D-23, D-25, D-29, D-38, D-53, D-55). Since, the only failure in real work was a stale pull request body:
+            8 times in sessions and 10 in CI, 9 of those before the review. The leave check caught 20 real loose ends in the
+            fixture. 36 of 41 failed CI runs were the gate waiting for a review. `records` needed its restart once in 104
+            runs of its check. Gemini showed that this record covers the early stages only, and found three faults for the
+            later ones, each tried: an archive copy on a task's branch fails checks 5 and 2; the lessons screen refuses
+            "CI" and "expected value" in their statistical sense and any lesson that names data or the plan; a run listed
+            in `SHA256SUMS` in a folder of its own is not found
+Decision:   K1: check 8 of a task fails only once the task has passed. K2: a file that is not text in UTF-8 fails the
+            checks that read it and stops nothing. K3: the leave check reminds of lessons and holds nothing for them; check 7
+            and `--lessons-sent` go. F1: a new archive copy passes on a task's branch. F2: the screen matches the words of
+            checking, and refuses the paths of class R1 only (the author: "Build all six (Recommended)", over keeping every
+            reserved path); the learning design, Section 9, says so. F3: a run is named by the first part of its path
+Changes:    D-25, for the archive on a task's branch. The learning design's screen, Section 9
+Kept:       every check of the project and of a task; the gate in CI; the branch `records` and its restart (D-29)
+Not taken:  removing checks that never failed in real work, which hold the form and integrity of what the author
+            reviews; splitting the tool; merge commits for records pull requests; skipping CI on drafts, which would lose
+            the owner's early test run
+Evidence:   .scratch/check-review/review.md (not tracked); tests/tools/test_check_task.py; tests/tools/test_check_project.py;
+            tests/tools/test_check_workflow.py
+```
