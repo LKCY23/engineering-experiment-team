@@ -1470,3 +1470,28 @@ Not taken:  an exception of rule 4 for the Coordinator: it would let one role ch
             leaving a leftover to the author whole, which would put the saving of a role's work on the author
 Evidence:   docs/task-workflow.md, Section 12.3; skills/team-protocol/reference/closing-worktrees.md; tests/repo
 ```
+
+```
+D-68 · 2026-12-02 · the worker machinery, made smaller · class 3 · decided by the author, on the maintainer's review, Gemini's review of it and two versions of the design: "Agree to cut a branch and build the PR"
+Trigger:    the author, on Gemini's list of parts to consider: "If it is, we'll review and redesign them one by one"; "Workers
+            first (Recommended)"
+Found:      in the fixture (4,111 calls of role sessions) and IEEE TIA (1,524), every worker that did real work read or
+            checked; no brief of ten allowed a writing worker, rule E1 never fired, no limit was ever set, and the worker
+            machinery refused nothing in real work. Its writing-worker parts had only run in deliberate tests
+Decision:   kept: every protection that every worker uses, and the writing worker's branch, its allowance by the brief,
+            the commit before its start and its ban on making branches. The limit: `/team-worker-parallel <number>` holds
+            when typed, from the author's record, as the mode does; no delegation entry, no pull request, no
+            `workers_decision`; the author's record is its history, with no log entry and no reminder to the Coordinator
+            (the author: "author's record is enough"). A raised build keeps its one writing worker whatever the limit.
+            Removed: the lock and the files of passed starts; the send-back at a worker's end, the hand-back hook keeping
+            only the report. Added: the listing's commands for a worker's uncommitted work; a locked worktree whose work is
+            merged and clean is a note of the leave check. The writing worker's rules stay in the protocol, shortened
+Changes:    D-42: the counting of starts, the send-back. D-43: how the limit is set and where it lives, and the raised build
+            outside it. It reverses D-43's "Not taken: a command that changes the limit with no pull request", on the
+            author's word
+Not taken:  no writing workers at all, which D-42 set aside; the limit removed, every parallel piece the author's decision
+            with the task list (version 1 of the design), since the author keeps the command; the writing worker's rules
+            in a reference file, about 170 words; removing the hand-back hook, which keeps the report in the app
+Evidence:   .scratch/worker-review/ (the review and the design, not tracked); tests/hooks/test_worker_life.py;
+            tests/hooks/test_away.py; tests/skills/test_one_rule_in_two_places.py
+```

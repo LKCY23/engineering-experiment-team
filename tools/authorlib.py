@@ -255,29 +255,14 @@ def approve_delegation(root, number, text):
     _write(root, "approvals.json", data)
 
 
-def set_workers(root, number):
-    data = _read(root, "approvals.json")
-    data["workers"] = number
-    _write(root, "approvals.json", data)
-
-
-def workers(root):
-    """The limit of writing workers that the author typed last, or None."""
-    number = _read(root, "approvals.json").get("workers")
-    return number if isinstance(number, int) else None
+def set_workers(root, number, typed):
+    """The limit of writing workers, as the author typed it: it holds from the next start (`teamlib.worker_limit`)."""
+    _write(root, teamlib.LIMIT_FILE, {"limit": number, "since": int(time.time()), "typed": typed})
 
 
 def approved(root, text):
-    """Whether the author approved this text of a delegation, or typed the limit that it sets."""
-    data = _read(root, "approvals.json")
-    if _sum(text) in (data.get("delegations") or {}).values():
-        return True
-    found = teamlib.delegations(text + "\nStatus: in force\n")
-    entry = next(iter(found.values()), None)
-    if entry is None or entry["title"] != teamlib.WORKER_DELEGATION:
-        return False
-    limit = entry["fields"].get("Limit", "").strip()
-    return limit.isdigit() and data.get("workers") == int(limit)
+    """Whether the author approved this text of a delegation."""
+    return _sum(text) in (_read(root, "approvals.json").get("delegations") or {}).values()
 
 
 def keep_reading(root, session, items, shown=()):

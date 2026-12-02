@@ -38,6 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
+import shlex  # noqa: E402
 import subprocess  # noqa: E402
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -1471,12 +1472,14 @@ def workers_here(project):
 
 
 def command_workers(project):
-    """List the workers of this worktree's sessions: what each left, and where its report is kept."""
+    """List the workers of this worktree's sessions: what each left, where its report is kept, and what to do next."""
     workers = workers_here(project)
-    limit, source = teamlib.worker_limit(project.root, project.pmap)
+    limit, since = teamlib.worker_limit(project.root)
     lines = ["team check: the workers that sessions of %s started: %d" % (project.root, len(workers)),
-             "The limit of writing workers that one task may use at once: %d (%s). A task uses them only where its brief says so."
-             % (limit, "delegation " + source if source else "the team's own; no delegation sets another")]
+             "The limit of writing workers that one task may use at once for parallel pieces: %d (%s). A task uses them "
+             "only where its brief says so; a build that rule E1 raised has one whatever the limit."
+             % (limit, "set by the author on " + authorlib.stamp(since) if since else "the team's own; the author sets "
+                "another with /team-worker-parallel")]
     for worker in workers:
         record = worker["record"]
         ended = record.get("ended")
@@ -1503,30 +1506,45 @@ def command_workers(project):
             lines.append("      report    kept by the team: python3 .claude/team/check.py --workers %s" % record["agent"])
         if worker["there"] and not ended:
             lines.append("      It has not ended. Wait for its report.")
-        elif worker["there"] and worker["unsaved"]:
-            lines.append("      It left uncommitted files. Take it up again to commit them, or look at them yourself.")
-        elif worker["there"] or worker["unmerged"]:
-            branches = sorted(worker["unmerged"]) or [worker["branch"]]
-            merges = ["        git merge --no-edit %s" % name for name in branches if name in worker["unmerged"]]
-            first = AGENT_BRANCH + record["agent"]
-            if not teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/heads/" + first) or first in branches:
-                first = None  # else: the branch Claude Code made, which holds no commit of its own
-            if worker["locked"]:
-                # git removes no locked worktree without force, and its branch is checked out there.
-                if merges:
-                    lines.append("      To merge it:")
-                    lines += merges
-                lines.append("      Claude Code holds its worktree locked: leave the worktree and its branch as they are, "
-                             "and name them to the Coordinator.")
-                continue
-            removal = ["        git worktree remove %s" % record["worktree"]] if worker["there"] else []
-            lines.append("      To merge and close it, never with force:")
-            lines += merges + removal + ["        git branch -d %s" % name for name in branches + [first] if name]
+            continue
+        if not (worker["there"] or worker["unmerged"]):
+            continue
+        tree = shlex.quote(record["worktree"])
+        unsaved = worker["there"] and worker["unsaved"]
+        if unsaved and not worker["branch"]:
+            lines.append("      It left %d uncommitted files on no branch. Take it up again to commit them on %s, or look "
+                         "at them yourself." % (worker["unsaved"], record.get("branch") or "its branch"))
+            continue
+        # A worker's worktree is its session's own: the session may commit there, or clean it, and then remove it.
+        to_merge = set(worker["unmerged"]) | ({worker["branch"]} if unsaved else set())
+        branches = sorted(to_merge) or [worker["branch"]]
+        merges = ["        git merge --no-edit %s" % name for name in branches if name in to_merge]
+        first = AGENT_BRANCH + record["agent"]
+        if not teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/heads/" + first) or first in branches:
+            first = None  # else: the branch Claude Code made, which holds no commit of its own
+        if unsaved:
+            lines.append("      It left %d uncommitted files. Take it up again to commit them, or commit them yourself:"
+                         % worker["unsaved"])
+            lines += ["        git -C %s add -A" % tree,
+                      "        git -C %s commit -m %s" % (tree, shlex.quote("%s: what the worker left" % record.get("task")))]
+        if worker["locked"]:
+            # git removes no locked worktree without force, and its branch is checked out there.
             if merges:
-                lines.append("      Or, where you have given this attempt up: do not merge it, and name the attempt in your "
-                             "next report:")
-                lines += removal + ["        git branch -%s %s" % ("D" if name in worker["unmerged"] else "d", name)
-                                    for name in branches + [first] if name]
+                lines.append("      Then merge it:" if unsaved else "      To merge it:")
+                lines += merges
+            lines.append("      Claude Code holds its worktree locked: leave the worktree and its branch as they are, "
+                         "and name them to the Coordinator.")
+            continue
+        removal = ["        git worktree remove %s" % tree] if worker["there"] else []
+        lines.append("      Then merge and close it, never with force:" if unsaved else
+                     "      To merge and close it, never with force:")
+        lines += merges + removal + ["        git branch -d %s" % name for name in branches + [first] if name]
+        if merges:
+            lines.append("      Or, where you have given this attempt up: do not merge it, %sand name the attempt in your "
+                         "next report:" % ("discard what it left uncommitted, " if unsaved else ""))
+            discard = ["        git -C %s reset --hard" % tree, "        git -C %s clean -fd" % tree] if unsaved else []
+            lines += discard + removal + ["        git branch -%s %s" % ("D" if name in worker["unmerged"] else "d", name)
+                                          for name in branches + [first] if name]
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
@@ -1586,7 +1604,13 @@ def leave_check(project, lessons_sent):
     told = set()
     for worker in workers_here(project):
         who = "the worker %s" % worker["record"]["agent"][:9]
-        if worker["there"]:
+        if worker["there"] and worker["locked"] and not worker["unsaved"] and not worker["unmerged"]:
+            # Nothing would be lost, and git removes no locked worktree without force: it is a leftover for the author.
+            told.add(worker["branch"])
+            report.note("check 5: %s still has its worktree %s, which Claude Code holds locked. Its work is merged and "
+                        "nothing is uncommitted: name it to the Coordinator, who names it to the author"
+                        % (who, worker["record"]["worktree"]))
+        elif worker["there"]:
             told.add(worker["branch"])
             report.fail(5, "%s still has its worktree %s, on the branch %s, with %s%s"
                         % (who, worker["record"]["worktree"], worker["branch"] or "none",

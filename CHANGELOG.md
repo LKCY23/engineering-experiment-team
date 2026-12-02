@@ -2,6 +2,18 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.13.0, 2 Dec 2026
+
+The worker machinery, made smaller (`docs/DESIGN.md`, Section 5.7; D-68).
+
+- `/team-worker-parallel <number>` holds the moment the author types it, for every start of a writing worker that follows. It is kept in the author's record, as the mode is. No delegation entry, no records pull request, and no `workers_decision` in a brief any more: above the limit, only the author raises it.
+- A build that rule E1 raised keeps its one writing worker whatever the limit, 0 included.
+- A worker's end is recorded and never refused. In the app its report is still kept at the hand-back. What a worker left uncommitted is for its session to commit in the worker's worktree or to discard, and `check.py --workers` prints the commands for both, with quoted paths.
+- No lock and no file for each start of a writing worker: the running workers on record are counted. Two workers born at the same moment take two branches.
+- The leave check does not fail on a worker's worktree that Claude Code holds locked, where its work is merged and nothing is uncommitted: it is a note, and a leftover for the author.
+
+At this update a project needs no step beside those of every update. A limit entry in a project's delegations file, where one was written, has no effect any more: the limit is 2 until the author types another.
+
 ## 0.12.1, 2 Dec 2026
 
 What a check of the whole framework after 0.12.0 found (D-67).

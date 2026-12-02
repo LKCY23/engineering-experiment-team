@@ -1,7 +1,7 @@
 # Decision rights
 
-> **Version 1.6, 1 Dec 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.5: what is public may be looked up and downloaded without a word of the author, so the third limit is what leaves the machine; while the author is away the Coordinator takes every decision of class 3 (Sections 4, 5 and 10; D-64). Changes in 1.5: a delegation is given by a typed command and no longer by a merge, the delegations file is no hard limit by itself, and some decisions are held by two roles while the author is away (Sections 4, 6 and 10; D-59). Changes in 1.4: the limit of parallel writing workers is a delegation with a number (Section 6, D-43). Changes in 1.3: what a breach is, and what a slip (Section 4, D-34). Changes in 1.2: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
+> **Version 1.7, 2 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.6: the limit of parallel writing workers is no delegation any more; it is the author's setting, which holds when typed (Section 6, D-68). Changes in 1.6: what is public may be looked up and downloaded without a word of the author, so the third limit is what leaves the machine; while the author is away the Coordinator takes every decision of class 3 (Sections 4, 5 and 10; D-64). Changes in 1.5: a delegation is given by a typed command and no longer by a merge, the delegations file is no hard limit by itself, and some decisions are held by two roles while the author is away (Sections 4, 6 and 10; D-59). Changes in 1.4: the limit of parallel writing workers is a delegation with a number (Section 6, D-43). Changes in 1.3: what a breach is, and what a slip (Section 4, D-34). Changes in 1.2: the author's word for a hard limit is given in the session that takes the step (Sections 4 and 5, D-33). Changes in 1.1: pushing to the project's own remote is not a crossing of the machine's boundary (point W5 of `docs/task-workflow.md`). Version 1.0 had settled every point of draft 0.2.
 > This file is the full text. `docs/DESIGN.md` summarises it in its Section 3.3 and points here.
 > Section 9 lists what was settled.
 > The Chinese version is `docs/decision-rights_ZH.md`, section for section and table for table.
@@ -117,18 +117,7 @@ Examples of entries:
 | G-2 | Reordering tasks inside a stage | Coordinator | No task of another stage is started | At the close of the stage |
 | G-3 | Recording a compared method as failing, and stopping work on it | Coordinator | It failed its check on the small instance after three review rounds, and the cause is recorded | At once |
 
-One delegation carries a number that a guard reads: the limit of parallel writing workers (design, Section 5.7). Its entry has the fixed title "Parallel writing workers" and one more field, `Limit`. Within the limit the Coordinator gives a task its writing workers in the brief; above it, the choice is the author's, with the stage's task list. Where no such entry is in force, the limit is the team's own, 2. The author sets it by typing `/team-worker-parallel <number>` in any session of the project: the Coordinator writes a new entry with the author's words under `Given` and withdraws the old one, and that pull request merges by itself, because the guard knows the number that was typed. The guard reads the entry as the default branch has it, so no branch widens its own limit.
-
-```
-## G-4 · Parallel writing workers
-Kind of decision: how many writing workers one task may use at once
-Who decides:      Coordinator
-Bounds:           the pieces are independent, each is large beside the cost of a worker, and the gain is significant; the brief names the pieces
-Limit:            2
-Told:             at the close of the stage
-Given:            2026-12-01, "/team-worker-parallel 2"
-Status:           in force
-```
+The limit of parallel writing workers (design, Section 5.7) is no delegation: it is the author's setting. Within it the Coordinator gives a task its writing workers in the brief; above it only the author decides, by typing a higher limit. The author types `/team-worker-parallel <number>` in any session of the project; the number is kept in the author's record and holds from the next start of a writing worker. Where the author has set none, the limit is the team's own, 2. A build that rule E1 raised has its one writing worker whatever the limit.
 
 "Told" is not "asked". When a delegation is used, the work goes on. Being told means that the Coordinator sends the author a short notice, and no answer is needed.
 

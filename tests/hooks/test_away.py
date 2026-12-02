@@ -547,16 +547,20 @@ def test_words_select_from_the_list_alone_and_never_the_teams_rules(team):
 LIMIT = "\n## G-2 · Parallel writing workers\nKind of decision: how many\nLimit: %d\nStatus: in force\n"
 
 
-def test_the_limit_that_was_typed_merges_itself_and_no_other(team):
+def test_a_typed_limit_holds_at_once_and_asks_nothing_of_the_coordinator(team):
     assert "the team's own" in said(typed(team, "team-worker-parallel"))
     assert refused(typed(team, "team-worker-parallel", "many"), "one whole number")
-    assert "The Coordinator is told at its next turn" in said(typed(team, "team-worker-parallel", "3"))
-    assert "write the entry now" in said(typed(team, "team-worker-parallel", "3", session="session-coordinator"))
+    for session in ("session-A", "session-coordinator"):
+        text = said(typed(team, "team-worker-parallel", "3", session=session))
+        assert "holds from the next start of a writing worker" in text and "This session changes nothing" in text
+        assert "entry" not in text and "go on in this turn" not in text
+    assert teamlib.worker_limit(team.root)[0] == 3
+    assert "3 (set by the author on" in said(typed(team, "team-worker-parallel"))
     text = team.read("team/delegations.md")
-    for number, wanted in ((3, 0), (4, 2)):
-        team.fake_gh({"pr view 12 --json headRefOid": HEAD, "pr view": "team/delegations.md\n",
-                      "api repos/{owner}/{repo}/contents/team/delegations.md?ref=" + HEAD: text + LIMIT % number})
-        assert bash(team, "gh pr merge 12 --auto --squash", "session-coordinator").returncode == wanted, number
+    team.fake_gh({"pr view 12 --json headRefOid": HEAD, "pr view": "team/delegations.md\n",
+                  "api repos/{owner}/{repo}/contents/team/delegations.md?ref=" + HEAD: text + LIMIT % 3})
+    assert bash(team, "gh pr merge 12 --auto --squash", "session-coordinator").returncode == 2, \
+        "a limit entry is no delegation that the typed number approves any more"
 
 
 # --- /team-dashboard ---
@@ -649,9 +653,9 @@ def test_the_coordinator_is_told_what_the_author_typed_elsewhere_until_it_is_ent
     said(typed(team, "team-approve", "G-1"))
     said(typed(team, "team-worker-parallel", "3"))
     text = line(team, "session-coordinator")
-    assert "G-1 is approved: set its status to `in force`" in text and "limit of writing workers to 3" in text
+    assert "G-1 is approved: set its status to `in force`" in text and "limit of writing workers" not in text
     assert line(team, "session-developer") == ""
-    team.write("team/delegations.md", team.read("team/delegations.md").replace("Status: proposed\n", "Status: in force\n") + LIMIT % 3)
+    team.write("team/delegations.md", team.read("team/delegations.md").replace("Status: proposed\n", "Status: in force\n"))
     team.commit("entered")
     team.git("push", "-q", "origin", "HEAD:main")
     team.git("fetch", "-q", "origin")

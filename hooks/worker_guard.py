@@ -2,8 +2,8 @@
 """Worker guard of the Engineering Experiment Team: a hook that runs before a worker is started.
 
 A role's session starts workers of its own kind only, a worker starts none, and a
-worker that writes is started only where the task's brief allows it (docs/DESIGN.md,
-Section 5.7). A worker of another role's kind would follow another
+worker that writes is started only where the task's brief allows it, within the limit
+that the author sets (docs/DESIGN.md, Section 5.7). A worker of another role's kind would follow another
 role's file inside this session, and the work of two roles would be done by one.
 
 The guards give such a worker no rights of that role in any case: they judge every
@@ -68,17 +68,12 @@ def a_writing_worker(root, hook_input, role, task):
         raise Refusal("this worktree holds uncommitted changes, which a worker in a worktree of its own would not "
                       "see: it starts from your branch's last commit. Commit your work first, new files as well:\n"
                       + "\n".join("  " + line for line in changed[:10]))
-    with teamlib.one_start_at_a_time(root):
-        running = [record for record in teamlib.workers_of(root)
-                   if record.get("worktree") and record.get("task") == task and not record.get("ended")]
-        starting = teamlib.starts_passed(root, task)
-        count = len(running) + len(starting)
-        if count >= allowed:
-            raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended%s (`python3 .claude/team/check.py "
-                          "--workers` lists them). Wait for one to end, or do the piece in your session"
-                          % (task, allowed, "" if allowed == 1 else "s", count, "is" if count == 1 else "are",
-                             ", %d of them just being started" % len(starting) if starting else ""))
-        teamlib.pass_start(root, task)
+    running = [record for record in teamlib.workers_of(root)
+               if record.get("worktree") and record.get("task") == task and not record.get("ended")]
+    if len(running) >= allowed:
+        raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended (`python3 .claude/team/check.py "
+                      "--workers` lists them). Wait for one to end, or do the piece in your session"
+                      % (task, allowed, "" if allowed == 1 else "s", len(running), "is" if len(running) == 1 else "are"))
 
 
 if __name__ == "__main__":

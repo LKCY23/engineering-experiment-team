@@ -225,7 +225,7 @@ Evidence:   ...
 | `/team-coordinate` | A session of the project | Nothing | Becomes the Coordinator, as today |
 | `/team-mode [away [your words] \| here]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
 | `/team-approve [PR 14 ... \| G-4 ... \| all \| your words]` | Any session of the project | Below | Shows the answer |
-| `/team-worker-parallel [N]` | Any session of the project | Records the number | The Coordinator writes the entry |
+| `/team-worker-parallel [N]` | Any session of the project | Records the number; it holds from the next start of a writing worker | Shows the answer |
 | `/team-dashboard [local \| lan \| public \| stop]` | Any session, in or outside a project | Connects this project, starts or stops the page, gives the addresses | Shows them |
 | `/team-update [show \| migrate \| release]` | Any session of the project | Section 9.4 | Shows the answer |
 | `/team-deploy [release \| what to change in the map \| merge \| settings]` | Any session, in or outside a project | Below | Prepares the map where one is needed |
