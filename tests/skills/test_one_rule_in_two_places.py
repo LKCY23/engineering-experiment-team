@@ -109,22 +109,21 @@ def test_who_files_the_inner_check():
     assert "You file what it found" in sentence(PROTOCOL, "| A worker that reads or checks |")
 
 
-def test_the_limit_of_writing_workers_where_no_delegation_sets_one():
+def test_the_limit_of_writing_workers_where_the_author_set_none():
     places = [sentence(STAGE_START, "| 2 | Parallel pieces are the exception."), sentence(DECISIONS, "| Using one is logged like a class 2 choice |"),
               sentence(HANDOVER, "| `workers` |"), sentence(WORKER_PARALLEL, "The team's scheduling rule:")]
     for place in places:
         assert "the team's own" in place and re.search(r"\b2\b", place), place[:80]
     for place in places[:2]:
-        assert "class 2 entry that names" in place, "no delegation's number to cite, so no class 3 entry"
+        assert "class 2 entry that names" in place, "the Coordinator's choice within the limit is logged, and names it"
 
 
 def test_the_limit_counts_the_workers_of_a_task_that_run_at_once():
     places = [sentence(HANDOVER, "| `workers` |"), sentence(PROTOCOL, "| A worker that writes |"),
-              sentence(WORKER_PARALLEL, "description:"), sentence(WORKER_PARALLEL, "Kind of decision:"),
-              sentence(spec.document("decision-rights.md"), "Kind of decision: how many writing workers")]
+              sentence(WORKER_PARALLEL, "description:")]
     for place in places:
         assert "at once" in place, place[:80]
-    assert "may use at once: %d" in (spec.ROOT / "tools" / "check.py").read_text(encoding="utf-8")
+    assert "may use at once for parallel pieces: %d" in (spec.ROOT / "tools" / "check.py").read_text(encoding="utf-8")
 
 
 def test_a_raised_build_runs_in_a_writing_worker_that_a_new_brief_allows():
@@ -133,6 +132,9 @@ def test_a_raised_build_runs_in_a_writing_worker_that_a_new_brief_allows():
     for place in places:
         assert "`workers: 1`" in place and "E1" in place, place[:80]
     assert "rule E1 raised" in sentence(PROTOCOL, "| What a worker is for |") and "rule E1 raised" in sentence(HANDOVER, "| `workers` |")
+    for place in (sentence(STAGE_START, "A brief is never rewritten."), sentence(HANDOVER, "| `workers` |"),
+                  sentence(WORKER_PARALLEL, "The team's scheduling rule:")):
+        assert "whatever the limit" in place, "a raised build is no parallel work: " + place[:80]
 
 
 def test_a_sub_session_is_the_one_second_session_of_a_role_and_the_author_s():
@@ -166,15 +168,13 @@ def test_what_every_role_writes_besides_its_folders():
     assert "archive copy" in sentence(ROLE_FILES["coordinator"], "| Where | In your own worktree, on the branch `records`")
 
 
-def test_how_a_new_limit_is_written():
-    """The author's typed command is the approval: the entry is in force from the start, with one more field."""
-    steps = spec.table(spec.section(WORKER_PARALLEL, "Setting the limit"), "#")
-    assert "decision log" in steps[0][1] and "before anything else is done" in steps[0][1], "the choice before the action"
-    assert "`in force`, not `proposed`" in steps[2][1] and '"a lesson or a delegation takes effect"' in steps[3][1]
-    assert "a lesson or a delegation takes effect" in PULL_REQUESTS
-    row = sentence(DECISIONS, "| Only the author gives one |")
-    assert "`/team-worker-parallel <number>`" in row and "`in force`" in row
-    assert "`Limit`" in sentence(DECISIONS, "The fields of an entry:")
+def test_a_typed_limit_holds_at_once_and_is_no_delegation():
+    """The author's typed command sets the limit in the author's record: no entry, no pull request, no merge to wait for."""
+    assert "holds from the next start of a writing worker" in WORKER_PARALLEL and "change nothing" in WORKER_PARALLEL
+    assert "is no entry of this file" in (spec.ROOT / "templates" / "delegations.md").read_text(encoding="utf-8")
+    assert "is no delegation" in sentence(spec.document("decision-rights.md"), "The limit of parallel writing workers")
+    assert "/team-worker-parallel" not in sentence(DECISIONS, "| Only the author gives one |")
+    assert "`Limit`" not in sentence(DECISIONS, "The fields of an entry:")
     assert "level 1" not in WORKER_PARALLEL, "the levels are the design's words, which no role reads"
 
 

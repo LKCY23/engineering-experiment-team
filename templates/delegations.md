@@ -4,7 +4,7 @@ A delegation hands one kind of class 3 choice to the Coordinator, or to a named 
 
 Once an entry is approved, only its status changes. A delegation that is withdrawn stays in this file.
 
-One entry is written at the author's own command, `/team-worker-parallel <number>`, and not proposed: "Parallel writing workers", the limit of writing workers that one task may use at once. It has one more field, `Limit`, and the status `in force` from the start; it holds from the author's merge. Where this file has no such entry in force, the limit is the team's own, 2.
+The limit of writing workers that one task may use at once is no entry of this file: the author sets it by typing `/team-worker-parallel <number>`, and it holds at once.
 
 The form of an entry:
 

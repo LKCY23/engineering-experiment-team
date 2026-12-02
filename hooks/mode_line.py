@@ -44,11 +44,6 @@ def to_enter(root, pmap):
         if entry["fields"].get("Status", "").startswith("proposed") and \
                 authorlib.approved(root, teamlib.delegation_text(number, entry)):
             found.append("%s is approved: set its status to `in force`" % number)
-    wanted = authorlib.workers(root)
-    if wanted is not None and not any(
-            entry["title"] == teamlib.WORKER_DELEGATION and entry["fields"].get("Status", "").startswith("in force")
-            and entry["fields"].get("Limit", "").strip() == str(wanted) for entry in entries.values()):
-        found.append("the author set the limit of writing workers to %d: write its entry" % wanted)
     return found
 
 

@@ -8,7 +8,6 @@ the headers and forms of the records, the role markers, and questions to git.
 """
 from __future__ import annotations
 
-import contextlib
 import fnmatch
 import json
 import os
@@ -1070,47 +1069,6 @@ def workers_of(folder):
     return sorted(found, key=lambda record: record.get("started") or 0)
 
 
-STARTING = ".starting"  # a start of a writing worker that the worker guard passed, until its worker is recorded
-START_WAIT = 120        # seconds: after that, a start that was passed and never came is forgotten
-
-
-@contextlib.contextmanager
-def one_start_at_a_time(folder):
-    """Starts of workers are counted and recorded one at a time, across the sessions of a repository.
-
-    A session may start several workers in one step. Without this, each start would be counted
-    before any of them is recorded, and all would pass a limit that has room for one.
-    """
-    worker_dir(folder).mkdir(parents=True, exist_ok=True)
-    with open(worker_dir(folder) / "lock", "a") as handle:
-        try:
-            import fcntl
-            fcntl.flock(handle, fcntl.LOCK_EX)
-        except ImportError:
-            pass  # no such lock on this system: the count is as it was before
-        yield
-
-
-def starts_passed(folder, task):
-    """The files of the starts that were passed for a task of this worktree and are not recorded yet, oldest first."""
-    here, found = os.path.realpath(str(folder)), []
-    for path in sorted(worker_dir(folder).glob("*" + STARTING)):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if time.time() - (data.get("at") or 0) > START_WAIT:
-            path.unlink(missing_ok=True)
-        elif os.path.realpath(str(data.get("folder") or "")) == here and data.get("task") == task:
-            found.append(path)
-    return found
-
-
-def pass_start(folder, task):
-    path = worker_dir(folder) / ("%d-%d%s" % (time.time_ns(), os.getpid(), STARTING))
-    path.write_text(json.dumps({"folder": str(folder), "task": task, "at": time.time()}), encoding="utf-8")
-
-
 def worker_branch(session_folder, role, task, taken=()):
     """The branch a writing worker makes, and what it is cut from: `<the session's branch>-w<n>`.
 
@@ -1135,30 +1093,38 @@ def worker_branch(session_folder, role, task, taken=()):
 # ---------------------------------------------------------------------------
 # the scheduling rule: how many writing workers one task may use at once (docs/DESIGN.md, Section 5.7)
 
-WORKER_LIMIT = 2  # the team's own limit, where the project's delegations hold none
-WORKER_DELEGATION = "Parallel writing workers"
+WORKER_LIMIT = 2  # the team's own limit, where the author has set none
+LIMIT_FILE = "workers.json"  # the limit that the author typed last, in the author's record
+RAISED_BUILD = re.compile(r"(?<![\w-])E1(?![\w-])")
 
 
-def worker_limit(root, pmap):
-    """The limit of writing workers that one task may use at once, and where it comes from: a delegation in force, or the team's own.
+def worker_limit(root):
+    """The limit of writing workers that one task may use at once for parallel pieces, and since when it holds: the
+    number the author typed last with `/team-worker-parallel`, or the team's own, with None.
 
-    The delegations file is read as the default branch has it, so that no branch widens its own limit.
+    It lies in the author's record, which only the hook of typed commands writes, so it holds the moment it is typed.
     """
-    text = show(root, pmap.default_ref(), pmap.path("delegations")) or ""
-    for number, entry in sorted(delegations(text).items(), reverse=True):
-        fields = {key.lower(): value for key, value in entry["fields"].items()}
-        if entry["title"].strip() == WORKER_DELEGATION and fields.get("status", "").strip() == "in force":
-            match = re.fullmatch(r"\d+", fields.get("limit", "").strip())
-            if match:
-                return int(match.group()), number
+    try:
+        data = json.loads((common_dir(root) / AUTHOR_FOLDER / LIMIT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    limit = data.get("limit") if isinstance(data, dict) else None
+    if isinstance(limit, int) and not isinstance(limit, bool) and limit >= 0:
+        return limit, data.get("since")
     return WORKER_LIMIT, None
 
 
 def writers_allowed(root, pmap, role, task_id):
-    """How many writing workers the brief of a task allows its owner, with the reason when it allows none."""
+    """How many writing workers the brief of a task allows its owner, with the reason when it allows none.
+
+    Parallel pieces stay within the author's limit. A build that rule E1 raised has its one writing worker whatever
+    the limit: the line `Parallel` of the brief's body names the rule in place of pieces.
+    """
     if not TASK_ID.fullmatch(task_id or ""):
         return 0, "the %s holds no task with a brief" % role
-    brief = Task.in_worktree(root, pmap, task_id).brief()
+    task = Task.in_worktree(root, pmap, task_id)
+    names = task.briefs()
+    brief, body = task.record(names[-1]) if names else ({}, "")
     if brief.get("owner") != role:
         return 0, "only the owner of %s, the %s, may use writing workers for it" % (task_id, brief.get("owner") or "role its brief names")
     try:
@@ -1167,51 +1133,16 @@ def writers_allowed(root, pmap, role, task_id):
         return 0, "the brief of %s has no number under `workers`" % task_id
     if wanted <= 0:
         return 0, "the brief of %s allows no writing worker" % task_id
-    limit, source = worker_limit(root, pmap)
+    if wanted == 1 and RAISED_BUILD.search(labelled(body).get("Parallel", "")):
+        return 1, None  # a raised build is no parallel work
+    limit, since = worker_limit(root)
     if wanted > limit:
-        why = not_the_author_s_decision(root, pmap, task_id, str(brief.get("workers_decision") or ""))
-        if why:
-            return 0, ("the brief of %s asks for %d writing workers, above the limit of %d (%s). Above the limit the "
-                       "author decides: %s" % (task_id, wanted, limit, "delegation " + source if source else "the team's own", why))
+        return 0, ("the brief of %s names %d writing worker%s, above the limit of %d %s. Only the author raises it, by "
+                   "typing `/team-worker-parallel %d`. Until then the pieces are done one after another, or with fewer "
+                   "workers: tell the Coordinator"
+                   % (task_id, wanted, "" if wanted == 1 else "s", limit, "that the author set" if since else "of the team's own",
+                      wanted))
     return wanted, None
-
-
-def entry_of_the_log(root, pmap, named):
-    """An entry of the decision log by its number, where the Coordinator keeps the log: the default branch, or `records`.
-
-    The Coordinator writes the log on the branch `records`, and it reaches the default branch at the next
-    records pull request. All worktrees share one git store, so an entry is seen here as soon as it is
-    committed. The copy on a task's own branch is not read: a branch does not vouch for its own workers.
-    """
-    for ref in (pmap.default_ref(), pmap.remote + "/records", "records"):
-        for entry in log_entries(show(root, ref, pmap.path("decision_log")) or ""):
-            if entry["id"] == named:
-                return entry
-    return None
-
-
-def not_the_author_s_decision(root, pmap, task_id, named):
-    """Why the log entry that a brief names is not the author's decision on this task; None when it is.
-
-    The log is the Coordinator's record, so this holds a brief to an entry that says the right thing:
-    it does not prove that the author said it. The author reads the log at the close of every stage.
-    """
-    if not re.fullmatch(r"D-\d+", named):
-        return "the brief names the log entry of that decision under `workers_decision`"
-    if pmap.data.get("decision_log_form", "default") != "default":
-        return ("this project keeps its own form of decision log, in which the team cannot tell a decision of the "
-                "author from another entry. Here the author raises the limit itself, with `/team-worker-parallel "
-                "<number>` in the Coordinator's session")
-    entry = entry_of_the_log(root, pmap, named)
-    if entry is None:
-        return ("the decision log holds no entry %s, on the default branch or on the branch `records`; the brief names "
-                "it under `workers_decision`" % named)
-    if entry["class"] != 3 or not entry["fields"].get("Author"):
-        return ("%s, which the brief names under `workers_decision`, is not a decision of the author: that is a "
-                "class 3 entry with the author's words under `Author`" % named)
-    if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(task_id), entry["about"] + "\n" + entry["text"]):
-        return "%s, which the brief names under `workers_decision`, does not name the task %s" % (named, task_id)
-    return None
 
 
 def session_of(root, hook_input):

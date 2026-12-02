@@ -329,19 +329,15 @@ def team_approve(typed):
 
 def team_worker_parallel(typed):
     if not typed.words:
-        limit, source = teamlib.worker_limit(typed.root, typed.pmap)
-        return ["The limit of writing workers that one task may use: %d (%s). Nothing is changed."
-                % (limit, "delegation " + source if source else "the team's own")], False
+        limit, since = teamlib.worker_limit(typed.root)
+        return ["The limit of writing workers that one task may use at once for parallel pieces: %d (%s). Nothing is "
+                "changed." % (limit, "set by the author on " + authorlib.stamp(since) if since else "the team's own")], False
     if not typed.words.isdigit():
         raise Refusal("`/team-worker-parallel` takes one whole number. Nothing was changed")
-    authorlib.set_workers(typed.root, int(typed.words))
-    lines = ["The author set the limit of writing workers to %s. It holds once the entry is on the default branch, which "
-             "needs no further yes." % typed.words]
-    if typed.role == "coordinator":
-        lines.append("You are the Coordinator: write the entry now, as the skill says.")
-    else:
-        lines.append("The Coordinator is told at its next turn and writes the entry. This session changes nothing.")
-    return lines, typed.role == "coordinator"
+    authorlib.set_workers(typed.root, int(typed.words), typed.line)
+    return ["The author set the limit of writing workers to %d. It holds from the next start of a writing worker; "
+            "workers that already run go on. A build that rule E1 raised keeps its one writing worker whatever the limit. "
+            "This session changes nothing." % int(typed.words)], False
 
 
 # ---------------------------------------------------------------------------
