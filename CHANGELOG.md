@@ -2,6 +2,19 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.14.0, 2 Dec 2026
+
+What the review of the check tool and of the branch `records` found, the faults Gemini found in it included (D-69). No check is removed, and `records` stays as it is.
+
+- Check 8 of a task, the pull request's body, fails only once the task has passed, where a merge goes on the body. Before that a stale body is a note.
+- A file that the tool cannot read as text no longer stops it: each check that reads the file fails and names it, and the others run.
+- The leave check reminds the role to send its proposals for lessons, and holds nothing for them: the tool cannot tell whether they were sent. Its check 7 and the flag `--lessons-sent` are gone; the flag is still taken, without effect.
+- Fix: a new copy in the archive passes check 5 and a task's check 2 on a task's branch, as on `records`: every role copies there a file it supersedes.
+- Fix: the lessons screen of check 11 refuses CI and the expected values of tests as words of checking, and not a confidence interval or the expected value of a quantity. It refuses the paths of the team's rules, class R1, and no longer every reserved path: a lesson on how to work with data or the plan is ordinary work.
+- Fix: a run that `SHA256SUMS` lists in a folder of its own, `run-001/metrics.json`, is found by its folder, and a file inside it is no run.
+
+At this update a project needs no step beside those of every update.
+
 ## 0.13.0, 2 Dec 2026
 
 The worker machinery, made smaller (`docs/DESIGN.md`, Section 5.7; D-68).

@@ -1,7 +1,7 @@
 # The learning loop
 
-> **Version 1.2, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.1: the learning report shows where parallel work was turned on (Section 8, D-43). Changes in 1.1: what the trial found for the items of Section 10 (`docs/decision-log.md`, D-40). Changes in 1.0, since draft 0.3: accepted as it stood. No decision is open. Draft 0.3 had decided L2: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks.
+> **Version 1.3, 2 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.2: the screen in `team check` refuses the paths of the team's rules, class R1, and not every reserved path, and matches CI and the expected values of tests as words of checking, not of statistics (Section 9, D-69). Changes in 1.2: the learning report shows where parallel work was turned on (Section 8, D-43). Changes in 1.1: what the trial found for the items of Section 10 (`docs/decision-log.md`, D-40). Changes in 1.0, since draft 0.3: accepted as it stood. No decision is open. Draft 0.3 had decided L2: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks.
 > The complete design for decision 11 of `docs/DESIGN.md`: how the team learns from its own work, within a project and across projects, and what keeps that learning from going wrong. It replaces the details of Section 7.5 of the design.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/learning_ZH.md`, section for section and table for table.
@@ -189,7 +189,7 @@ All three use `check.py --lessons <role>`, which reads the lessons from the defa
 |---|---|
 | The write guard | Only the Coordinator writes under `team/lessons/` |
 | `team check` | Every entry has all its fields and a unique id; every cited event exists; no file holds more than 20 entries that are `provisional` or `active`; only the `Status` and `Applied` lines change after an entry is written |
-| A simple screen in `team check` | Refuses an entry outside `reviewer.md` that names the Reviewer's skills, the review files, CI, or the expected values of tests, and any entry that names a reserved path |
+| A simple screen in `team check` | Refuses an entry outside `reviewer.md` that names the Reviewer's skills, the review files, CI, or the expected values of tests, and any entry that names a path of the team's rules, class R1. A confidence interval and the expected value of a quantity are not what it looks for |
 | The stage review | The author sees every new, changed, retired and rejected lesson |
 | Git | Every change to a lesson is a commit, so any state can be restored |
 

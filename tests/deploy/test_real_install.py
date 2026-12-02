@@ -197,8 +197,8 @@ def test_a_task_written_from_the_skill_s_forms_passes_every_check(team, tmp_path
     assert done.returncode == 0 and "8 of 8 passed" in done.stdout, done.stdout + done.stderr
     done = project.tool("check.py", cwd=tree)
     assert done.returncode == 0 and "11 of 11 passed" in done.stdout, done.stdout + done.stderr
-    done = project.tool("check.py", "--leave", "--lessons-sent", cwd=tree)
-    assert done.returncode == 0 and "7 of 7 passed" in done.stdout, done.stdout + done.stderr
+    done = project.tool("check.py", "--leave", cwd=tree)
+    assert done.returncode == 0 and "6 of 6 passed" in done.stdout, done.stdout + done.stderr
 
 
 # --- F5: a deployed file compiles nothing into the project ---

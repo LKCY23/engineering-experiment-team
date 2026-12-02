@@ -42,14 +42,14 @@ def pushed(project):
 
 def test_leave_a_worktree_that_holds_nothing_passes(project):
     tree = pushed(project)
-    code, output, _ = leave(project, tree, "--lessons-sent")
+    code, output, _ = leave(project, tree)
     assert code == 0, output
-    assert "7 of 7 passed" in output
+    assert "6 of 6 passed" in output
 
 
 def test_leave_the_checks_are_those_of_the_design(project):
     rows = spec.table(spec.section(spec.document("task-workflow.md"), "12.6 The leave check"), "#")
-    _, output, _ = leave(project, pushed(project), "--lessons-sent")
+    _, output, _ = leave(project, pushed(project))
     assert re.findall(r"^  \[x\] +(\d+)  (.*)$", output, re.M) == [(number, text) for number, text in rows]
 
 
@@ -57,7 +57,7 @@ def test_leave_1_an_uncommitted_change_and_an_untracked_file(project):
     tree = pushed(project)
     project.write("src/model.py", "VALUE = 5\n", tree)
     project.write("src/new.py", "X = 1\n", tree)
-    code, output, _ = leave(project, tree, "--lessons-sent")
+    code, output, _ = leave(project, tree)
     assert code == 2
     only(output, 1)
     assert "src/model.py" in output and "src/new.py" in output
@@ -66,13 +66,13 @@ def test_leave_1_an_uncommitted_change_and_an_untracked_file(project):
 def test_leave_1_a_file_that_git_ignores_is_disposable(project):
     tree = pushed(project)
     project.write(".scratch/try.txt", "x\n", tree)
-    assert leave(project, tree, "--lessons-sent")[0] == 0
+    assert leave(project, tree)[0] == 0
 
 
 def test_leave_2_a_commit_that_is_not_on_the_remote(project):
     tree = pushed(project)
     project.work("S1-T2", tree, text="VALUE = 6\n")
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 2)
     assert "1 commits of this checkout are on no branch of the remote" in output
 
@@ -91,14 +91,14 @@ def merged_and_deleted(project):
 def test_leave_2_after_the_squash_merge_the_branch_s_work_counts_as_merged(project):
     tree = merged_and_deleted(project)
     assert teamlib.git(tree, "rev-list", "--count", "HEAD", "--not", "--remotes=origin") != "0"
-    code, output, _ = leave(project, tree, "--lessons-sent")
+    code, output, _ = leave(project, tree)
     assert code == 0, output
 
 
 def test_leave_2_work_added_after_the_merge_is_not_merged(project):
     tree = merged_and_deleted(project)
     project.work("S1-T2", tree, text="VALUE = 7\n")
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 2)
 
 
@@ -107,7 +107,7 @@ def test_leave_2_a_mode_set_after_the_merge_is_not_merged(project):
     tree = merged_and_deleted(project)
     (tree / "src/model.py").chmod(0o755)
     project.commit("S1-T2: the model runs", tree)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 2)
 
 
@@ -133,7 +133,7 @@ def test_leave_2_a_reviewer_s_detached_checkout_of_a_merged_task_holds_nothing(p
     project.git("push", "-q", "origin", "--delete", "s1/t2-work")
     project.git("fetch", "-q", "--prune", "origin", cwd=review)
     assert teamlib.git(review, "rev-list", "--count", "HEAD", "--not", "--remotes=origin") != "0"
-    code, output, _ = leave(project, review, "--lessons-sent")
+    code, output, _ = leave(project, review)
     assert code == 0, output
 
 
@@ -147,7 +147,7 @@ def test_leave_4_a_merged_branch_that_names_no_task_holds_nothing(project):
     project.git("worktree", "remove", str(other))
     squashed(project, "team-update", "Team: a note (#9)", tree)
     assert teamlib.git(tree, "rev-list", "--count", "team-update", "--not", "--remotes=origin") != "0"
-    code, output, _ = leave(project, tree, "--lessons-sent")
+    code, output, _ = leave(project, tree)
     assert code == 0, output
 
 
@@ -163,7 +163,7 @@ def test_leave_4_a_merged_branch_stays_merged_when_its_files_change_again(projec
     project.commit("Team: the note again")
     project.git("push", "-q", "origin", "main")
     project.git("fetch", "-q", "origin", cwd=tree)
-    assert leave(project, tree, "--lessons-sent")[0] == 0
+    assert leave(project, tree)[0] == 0
 
 
 def test_leave_4_the_same_content_with_another_mode_is_not_the_same_work(project):
@@ -178,7 +178,7 @@ def test_leave_4_the_same_content_with_another_mode_is_not_the_same_work(project
     project.commit("Team: the script, not executable")
     project.git("push", "-q", "origin", "main")
     project.git("fetch", "-q", "origin", cwd=tree)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 4)
 
 
@@ -192,7 +192,7 @@ def test_leave_4_a_branch_that_names_no_task_and_was_merged_only_in_part_is_not_
     project.commit("Team: more", other)
     project.git("worktree", "remove", str(other))
     squashed(project, "team-update", "Team: a note (#9)", tree)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 4)
     assert "the branch team-update holds" in output
 
@@ -202,7 +202,7 @@ def test_leave_2_commits_that_change_nothing_in_the_end_are_still_not_on_the_rem
     project.work("S1-T2", tree, text="VALUE = 6\n")
     project.work("S1-T2", tree, text="VALUE = 2\n")
     assert teamlib.git(tree, "diff", "--stat", "origin/s1/t2-work", "HEAD") == ""
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 2)
 
 
@@ -210,7 +210,7 @@ def test_leave_3_a_stash(project):
     tree = pushed(project)
     project.write("src/model.py", "VALUE = 5\n", tree)
     project.git("stash", "-q", cwd=tree)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 3)
 
 
@@ -219,7 +219,7 @@ def test_leave_4_another_local_branch_with_work_that_is_nowhere_else(project):
     project.work("S1-T2", tree, text="VALUE = 8\n")
     project.git("branch", "spare", cwd=tree)
     project.git("reset", "-q", "--hard", "origin/s1/t2-work", cwd=tree)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 4)
     assert "the branch spare holds 1 commits that are neither merged nor pushed" in output
 
@@ -229,43 +229,43 @@ def test_leave_4_a_branch_checked_out_in_another_worktree_is_that_worktree_s(pro
     other = project.worktree("other", "s1/t3-work")
     project.write("src/other.py", "Y = 1\n", other)
     project.commit("S1-T3: work", other)
-    assert leave(project, tree, "--lessons-sent")[0] == 0
-    assert 2 in failed(leave(project, other, "--lessons-sent")[1])
+    assert leave(project, tree)[0] == 0
+    assert 2 in failed(leave(project, other)[1])
 
 
 def test_leave_4_a_worker_s_commit_on_the_branch_claude_code_made_is_seen_in_its_own_worktree(project):
     """Issue 64: an isolated worker that did not make `<task branch>-w<n>` commits where no other check looks."""
     tree = pushed(project)
     worker = project.worktree("agent-a1", "worktree-agent-a1")
-    assert 4 not in failed(leave(project, tree, "--lessons-sent")[1]), "as Claude Code makes it, it holds nothing"
+    assert 4 not in failed(leave(project, tree)[1]), "as Claude Code makes it, it holds nothing"
     project.write("src/piece.py", "P = 1\n", worker)
     project.commit("a piece", worker)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     assert failed(output) == [4, 5]
     assert "the branch worktree-agent-a1, which Claude Code made for a worker, holds 1 commits" in output
     project.git("merge", "-q", "--no-edit", "worktree-agent-a1", cwd=tree)
-    assert 4 not in failed(leave(project, tree, "--lessons-sent")[1]), "merged into this checkout, it is kept"
+    assert 4 not in failed(leave(project, tree)[1]), "merged into this checkout, it is kept"
 
 
 def test_leave_5_a_worktree_still_on_the_branch_claude_code_made_and_what_is_uncommitted_in_it(project):
     """Issue 70, where the hook that records a worker did not run: its worktree is still seen, on no record."""
     tree = pushed(project)
     worker = project.worktree("agent-a3", "worktree-agent-a3")
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 5)
     assert "which Claude Code made for a worker, is on no record; it is on the branch worktree-agent-a3, with no uncommitted file" in output
     project.write("src/piece.py", "P = 1\n", worker)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 5)
     assert "agent-a3" in output and "on the branch worktree-agent-a3, with 1 uncommitted files" in output
     project.git("worktree", "remove", "--force", str(worker))
-    assert leave(project, tree, "--lessons-sent")[0] == 0, "the branch alone, with nothing on it, holds nothing"
+    assert leave(project, tree)[0] == 0, "the branch alone, with nothing on it, holds nothing"
 
 
 def test_leave_5_the_worker_s_own_worktree_is_not_its_own_leftover(project):
     pushed(project)
     worker = project.worktree("agent-a4", "worktree-agent-a4")
-    assert 5 not in failed(leave(project, worker, "--lessons-sent")[1])
+    assert 5 not in failed(leave(project, worker)[1])
 
 
 def test_leave_5_a_worker_s_named_branch_in_the_worktree_claude_code_made(project):
@@ -274,7 +274,7 @@ def test_leave_5_a_worker_s_named_branch_in_the_worktree_claude_code_made(projec
     project.git("switch", "-q", "-c", "s1/t2-work-w1", "s1/t2-work", cwd=worker)
     project.write("src/piece.py", "P = 1\n", worker)
     project.commit("S1-T2: a piece", worker)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 5)
     assert "the worker branch s1/t2-work-w1 is still there, with its worktree" in output and "agent-a2" in output
 
@@ -282,11 +282,11 @@ def test_leave_5_a_worker_s_named_branch_in_the_worktree_claude_code_made(projec
 def test_leave_5_a_worker_branch_and_its_worktree_left_over(project):
     tree = pushed(project)
     project.git("branch", "s1/t2-work-w1", cwd=tree)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 5)
     assert "the worker branch s1/t2-work-w1 is still there" in output
     project.git("worktree", "add", "-q", str(project.base / "worker"), "s1/t2-work-w1", cwd=tree)
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 5)
     assert "with its worktree" in output and "worker" in output
 
@@ -294,8 +294,8 @@ def test_leave_5_a_worker_branch_and_its_worktree_left_over(project):
 def test_leave_5_another_task_s_worker_is_not_this_worktree_s(project):
     tree = pushed(project)
     project.git("branch", "s1/t9-else-w1", "origin/main", cwd=tree)
-    assert leave(project, tree, "--lessons-sent")[0] == 0
-    assert 5 in failed(leave(project, project.root, "--lessons-sent")[1]), "the Coordinator sees every worker"
+    assert leave(project, tree)[0] == 0
+    assert 5 in failed(leave(project, project.root)[1]), "the Coordinator sees every worker"
 
 
 def test_leave_6_the_owner_still_holds_its_task(project):
@@ -303,7 +303,7 @@ def test_leave_6_the_owner_still_holds_its_task(project):
     project.commit("Records: S1-T2 added")
     project.git("push", "-q", "origin", "main")
     tree = project.start_task("S1-T2")
-    _, output, _ = leave(project, tree, "--lessons-sent")
+    _, output, _ = leave(project, tree)
     only(output, 6)
     assert 'the developer holds S1-T2, which is "in progress"' in output
 
@@ -311,14 +311,14 @@ def test_leave_6_the_owner_still_holds_its_task(project):
 def test_leave_6_the_reviewer_holds_a_task_that_was_handed_over(project):
     tree = pushed(project)
     review = project.worktree("review", start="origin/s1/t2-work", detach=True)
-    _, output, _ = leave(project, review, "--lessons-sent")
+    _, output, _ = leave(project, review)
     only(output, 6)
     assert 'the reviewer holds S1-T2, which is "handed over"' in output
     project.review("S1-T2", 1, review, verdict="changes requested")
     project.git("push", "-q", "origin", "HEAD:s1/t2-work", cwd=review)
-    assert leave(project, review, "--lessons-sent")[0] == 0
+    assert leave(project, review)[0] == 0
     project.git("pull", "-q", "--ff-only", cwd=tree)
-    assert 6 in failed(leave(project, tree, "--lessons-sent")[1]), "the baton is back with the owner"
+    assert 6 in failed(leave(project, tree)[1]), "the baton is back with the owner"
 
 
 def test_leave_6_reads_the_role_markers_of_this_worktree(project):
@@ -326,25 +326,25 @@ def test_leave_6_reads_the_role_markers_of_this_worktree(project):
     project.commit("Records: S1-T2 added")
     project.git("push", "-q", "origin", "main")
     project.start_task("S1-T2")
-    assert leave(project, project.root, "--lessons-sent")[0] == 0
+    assert leave(project, project.root)[0] == 0
     teamlib.write_marker(project.root, "session-9", "developer", "S1-T2")
-    _, output, _ = leave(project, project.root, "--lessons-sent")
+    _, output, _ = leave(project, project.root)
     only(output, 6)
     teamlib.write_marker(project.root, "session-9", "reviewer", "S1-T2")
-    assert leave(project, project.root, "--lessons-sent")[0] == 0, "the Reviewer does not hold a task in progress"
+    assert leave(project, project.root)[0] == 0, "the Reviewer does not hold a task in progress"
 
 
-def test_leave_7_the_proposals_for_lessons(project):
+def test_leave_reminds_of_lessons_and_holds_nothing_for_them(project):
+    """The tool cannot tell whether proposals were sent: it reminds, and the leave check does not fail for it."""
     tree = pushed(project)
     code, output, _ = leave(project, tree)
-    assert code == 2
-    only(output, 7)
-    assert "--lessons-sent" in output
+    assert code == 0 and "6 of 6 passed" in output, output
+    assert "note: before you leave, send the Coordinator your proposals for lessons" in output
 
 
-def test_lessons_sent_goes_only_with_leave(project):
-    code, _, error = check(project, "--lessons-sent")
-    assert code == 1 and "--lessons-sent goes with --leave" in error
+def test_the_flag_of_an_earlier_release_changes_nothing(project):
+    tree = pushed(project)
+    assert leave(project, tree, "--lessons-sent")[:2] == leave(project, tree)[:2]
 
 
 # ---------------------------------------------------------------------------

@@ -352,7 +352,7 @@ def test_a_locked_worktree_that_loses_nothing_does_not_hold_the_leave_check(proj
     project.git("worktree", "lock", str(own))
 
     def leave():
-        return project.tool("check.py", "--leave", "--lessons-sent", cwd=tree).stdout
+        return project.tool("check.py", "--leave", cwd=tree).stdout
 
     assert "the worker a1 still has its worktree" in leave(), "not merged yet: something would be lost"
     project.git("merge", "-q", "--no-edit", BRANCH + "-w1", cwd=tree)
@@ -434,7 +434,7 @@ def test_the_leave_check_reads_the_records_whatever_a_worker_called_its_branch(p
     project.write("src/piece.py", "P = 1\n", own)
 
     def check_5():
-        out = project.tool("check.py", "--leave", "--lessons-sent", cwd=tree).stdout
+        out = project.tool("check.py", "--leave", cwd=tree).stdout
         return [line.strip() for line in out.split("\n")
                 if line.strip().startswith(("the worker ", "the worktree ")) and ("a1" in line or "-w1" in line)]
 
@@ -454,6 +454,6 @@ def test_the_leave_check_reads_the_records_whatever_a_worker_called_its_branch(p
 def test_a_worker_s_worktree_that_is_on_no_record_is_still_seen(project):
     tree = working(project)
     made_by_claude_code(project, "a7")
-    out = project.tool("check.py", "--leave", "--lessons-sent", cwd=tree).stdout
+    out = project.tool("check.py", "--leave", cwd=tree).stdout
     assert "agent-a7, which Claude Code made for a worker, is on no record" in out
     assert "on the branch worktree-agent-a7, with no uncommitted file" in out

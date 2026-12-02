@@ -54,6 +54,18 @@ class TeamError(Exception):
     """Something in the project's team files is missing or wrong, in a way the caller reports."""
 
 
+class Unreadable(TeamError):
+    """A file that a check reads and that is not text in UTF-8. The check that reads it fails on it; nothing else stops."""
+
+
+def read_text(path):
+    """A file's text, or `Unreadable` where it is not text in UTF-8: a project may hold any kind of file."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise Unreadable("%s is not text in UTF-8, so it cannot be judged" % path) from None
+
+
 # ---------------------------------------------------------------------------
 # git
 
@@ -585,7 +597,7 @@ class Task:
     def in_worktree(cls, root, pmap, task_id):
         folder = Path(root) / pmap.path("tasks") / task_id
         files = [path.name for path in folder.iterdir() if path.is_file()] if folder.is_dir() else []
-        return cls(task_id, files, lambda name: (folder / name).read_text(encoding="utf-8"))
+        return cls(task_id, files, lambda name: read_text(folder / name))
 
     @classmethod
     def at(cls, root, pmap, task_id, ref):
@@ -759,7 +771,7 @@ def task_on_board(root, pmap, task_id):
     texts = []
     here = Path(root) / board
     if here.is_file():
-        texts.append(here.read_text(encoding="utf-8"))
+        texts.append(read_text(here))
     for ref in (pmap.default_ref(), pmap.remote + "/records", "records"):
         text = show(root, ref, board)
         if text is not None:

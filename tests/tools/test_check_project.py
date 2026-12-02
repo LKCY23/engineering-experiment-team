@@ -476,6 +476,29 @@ def test_6_a_run_that_has_no_record(sound):
     assert check(sound)[0] == 0
 
 
+@pytest.mark.parametrize("line, named", [("r-0007/metrics.json", True), ("./r-0007/metrics.json", True),
+                                         ("*r-0007.json", True), ("r-0070/metrics.json", False)])
+def test_6_a_run_listed_in_sha256sums_in_a_folder_of_its_own(sound, line, named):
+    """A project that keeps its runs outside git commits their checksums: a run is named by the first part of its path."""
+    data = json.loads(_sound.PROVENANCE)
+    data["runs"].append("r-0007")
+    sound.write("results/stage-1/tables/success.csv.provenance.json", json.dumps(data))
+    sums = sound.root / "runs/SHA256SUMS"
+    sound.write("runs/SHA256SUMS", (sums.read_text() if sums.is_file() else "") + "%s  %s\n" % ("a" * 64, line))
+    code, output, _ = check(sound)
+    assert (code == 0) is named, output
+
+
+def test_6_a_file_inside_a_run_s_folder_is_no_run(sound):
+    data = json.loads(_sound.PROVENANCE)
+    data["runs"].append("metrics")
+    sound.write("results/stage-1/tables/success.csv.provenance.json", json.dumps(data))
+    sums = sound.root / "runs/SHA256SUMS"
+    sound.write("runs/SHA256SUMS", (sums.read_text() if sums.is_file() else "") + "%s  r-0007/metrics.json\n" % ("a" * 64))
+    _, output, _ = check(sound)
+    only(output, 6)
+
+
 def test_6_a_script_that_does_not_exist(sound):
     (sound.root / "results/stage-1/analysis/table_success.py").unlink()
     _, output, _ = check(sound)
@@ -802,6 +825,39 @@ def test_11_only_the_reviewer_holds_a_lesson_about_how_work_is_checked(sound, do
     sound.git("checkout", "-q", "--", "team/lessons/developer.md")
     add_lessons(sound, "reviewer", lesson(2, role="reviewer", do=do))
     assert check(sound)[0] == 0
+
+
+@pytest.mark.parametrize("do", [
+    "give the 95% CI of the expected value beside each figure",
+    "state the expected value of the cost before the proof",
+    "report a CI for each compared method",
+    "the expected value of a test statistic is zero under the null",
+])
+def test_11_the_words_of_statistics_are_no_lesson_about_checking(sound, do):
+    add_lessons(sound, "developer", lesson(1, do=do))
+    code, output, _ = check(sound)
+    assert code == 0, output
+
+
+@pytest.mark.parametrize("do", [
+    "check the checksums of every file under data/ before a loader reads it",
+    "read plan/research-plan.md, Section 4, before a run",
+])
+def test_11_a_lesson_may_name_a_reserved_path_that_is_not_the_team_s_rules(sound, do):
+    """The plan and data are reserved, and a lesson on how to work with them is ordinary work: class R1 alone is refused."""
+    assert sound.map()["reserved"]["R2"] and sound.map()["reserved"]["R5"]
+    add_lessons(sound, "developer", lesson(1, do=do))
+    code, output, _ = check(sound)
+    assert code == 0, output
+
+
+def test_a_file_that_is_not_text_fails_the_checks_that_read_it_and_stops_nothing(sound):
+    path = sound.root / "team/lessons/developer.md"
+    path.write_bytes(path.read_bytes() + b"\n\xd0 not UTF-8 \xe9\n")
+    code, output, error = check(sound)
+    assert code != 0 and "Traceback" not in error, error
+    assert failed(output) == [1, 11], "the headers and the lessons read it; the other nine still ran"
+    assert output.count("team/lessons/developer.md is not text in UTF-8, so it cannot be judged") == 2
 
 
 @pytest.mark.parametrize("do", [

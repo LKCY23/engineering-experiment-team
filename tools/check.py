@@ -8,7 +8,7 @@
     check.py --reserved-gate                 the reserved gate of CI
     check.py --workers                       list the workers that sessions of this worktree started, and what each left
     check.py --workers <worker id>           print the report that the team kept of one of them
-    check.py --leave [--lessons-sent]        the leave check before a worktree is closed
+    check.py --leave                         the leave check before a worktree is closed
     check.py --launch <task id>              find and confirm the commit a run is launched at
     check.py --records                       how the branch `records` starts again once its pull request has merged
     check.py --reserved-merges <stage>       the stage's merges that touched a reserved path
@@ -103,7 +103,15 @@ def folder_of(project, key):
 
 
 def read(path):
-    return Path(path).read_text(encoding="utf-8")
+    return teamlib.read_text(path)
+
+
+def judged(report, number, check, *args, **fields):
+    """Run one check. A file that it cannot read as text fails that check, with the file named; the others still run."""
+    try:
+        check(*args, **fields)
+    except teamlib.Unreadable as error:
+        report.fail(number, str(error))
 
 
 def current_branch(project):
@@ -558,9 +566,19 @@ def allowed_for_task(project, this):
     return allowed + [project.pmap.path("tasks") + "/" + this.id + "/**"]
 
 
+def new_in_archive(project, name):
+    """Whether a changed file is a new copy in the archive: every role copies there a file it supersedes, and check 4
+    holds what the archive already had."""
+    archive = project.pmap.path("archive").rstrip("/") + "/" if project.pmap.path("archive") else None
+    if not archive or not name.startswith(archive):
+        return False
+    return not teamlib.git_ok(project.root, "cat-file", "-e", "%s:%s" % (branch_point(project) or project.pmap.default_ref(), name))
+
+
 def changed_outside(project, this):
     allowed = allowed_for_task(project, this)
-    return [name for name in changed_files(project) if not teamlib.matches_any(name, allowed)]
+    return [name for name in changed_files(project)
+            if not teamlib.matches_any(name, allowed) and not new_in_archive(project, name)]
 
 
 def check_changed_files(project, report):
@@ -577,12 +595,10 @@ def check_changed_files(project, report):
     elif branch == "records":
         pmap = project.pmap
         allowed = pmap.writes("coordinator") + [pmap.path("tasks") + "/**"]
-        archive = pmap.path("archive").rstrip("/") + "/" if pmap.path("archive") else None
-        archived = set(teamlib.list_files(project.root, branch_point(project) or pmap.default_ref(), archive)) if archive else set()
         for name in changed_files(project):
             if teamlib.matches_any(name, allowed) or teamlib.is_the_plan(pmap, name):
                 continue  # the plan: a change that was decided, applied by the Coordinator; its pull request is reserved
-            if archive and name.startswith(archive) and name not in archived:
+            if new_in_archive(project, name):
                 continue  # a new copy of what the change supersedes; check 4 holds what the archive already has
             if teamlib.is_stage_note(pmap, name) and only_accepted(project, name):
                 continue  # the author accepted the note: its status alone, set by `--accept-note`; the pull request is reserved
@@ -602,7 +618,9 @@ def run_exists(project, run_id):
     names = [path.name for path in runs.iterdir()]
     sums = runs / "SHA256SUMS"
     if sums.is_file():
-        names += [line.split()[-1].lstrip("*").rsplit("/", 1)[-1] for line in read(sums).splitlines() if line.strip()]
+        # A line names a run by the first part of its path: `run-001/metrics.json` is the run `run-001`.
+        listed = [line.split()[-1].lstrip("*") for line in read(sums).splitlines() if line.strip()]
+        names += [(path[2:] if path.startswith("./") else path).split("/", 1)[0] for path in listed]
     return any(name == run_id or name.startswith(run_id + ".") for name in names)
 
 
@@ -811,7 +829,13 @@ def check_decisions(project, report, closing):
                 report.fail(10, "rights check 3: the approved delegation %s was changed in more than its status" % number)
 
 
-LESSON_SCREEN = re.compile(r"team-review-|review-\d+\.md|\breview files?\b|\bCI\b|expected values?", re.I)
+# What the learning design names (Section 4): the Reviewer's skills, the review files, CI, the expected values of tests.
+# Not the words of statistics: a confidence interval is no CI, and the expected value of a cost is no test's.
+LESSON_SCREEN = re.compile(r"team-review-|review-\d+\.md|\breview files?\b|team-check|\.github/workflows"
+                           r"|\bCI\b(?= (?:jobs?|runs?|checks?|workflows?|steps?|fails?|failed|failing|passes|passed|is red|is green)\b)"
+                           r"|\b(?:pass(?:es|ed|ing)?|fail(?:s|ed|ing)?|breaks?|broke|re-?runs?|in|on|by) CI\b"
+                           r"|\bexpected (?:values?|outputs?|results?) of (?:the |a |its )?(?:[\w'-]+ )?tests?\b(?! statistics?\b)"
+                           r"|\btests?'s? expected values?\b", re.I)
 EVIDENCE_RECORD = re.compile(r"(S\d+-[TV]\d+) ((?:review|report|inner)-\d+\.md)")
 
 
@@ -823,7 +847,9 @@ def check_lessons(project, report):
     log = folder_of(project, "decision_log")
     if log is not None and log.is_file():
         log_ids = {entry["id"] for entry in teamlib.log_entries(read(log))}
-    reserved = [pattern for patterns in project.pmap.reserved.values() for pattern in patterns]
+    # The team's rules, class R1: a lesson is never about the loop or the guards (learning design, Section 4). The plan,
+    # data and the locked environment are other reserved paths, and a lesson on how to work with them is ordinary work.
+    reserved = list(project.pmap.reserved.get("R1", []))
     seen = {}
     ref = branch_point(project) or project.pmap.default_ref()  # as check 4: what the default branch gained since is not this branch's
     for path in sorted(folder.glob("*.md")):
@@ -883,17 +909,17 @@ def check_lessons(project, report):
 
 def team_check(project, closing=False):
     report = Report("team check: the %d checks of the project" % len(TEAM_CHECKS), TEAM_CHECKS)
-    check_headers(project, report, 1)
-    check_board(project, report)
-    check_notes(project, report)
-    check_logs_and_archive(project, report)
-    check_changed_files(project, report)
-    check_provenance(project, report)
-    check_links(project, report)
-    check_lock(project, report)
-    check_protocol(project, report)
-    check_decisions(project, report, closing)
-    check_lessons(project, report)
+    judged(report, 1, check_headers, project, report, 1)
+    judged(report, 2, check_board, project, report)
+    judged(report, 3, check_notes, project, report)
+    judged(report, 4, check_logs_and_archive, project, report)
+    judged(report, 5, check_changed_files, project, report)
+    judged(report, 6, check_provenance, project, report)
+    judged(report, 7, check_links, project, report)
+    judged(report, 8, check_lock, project, report)
+    judged(report, 9, check_protocol, project, report)
+    judged(report, 10, check_decisions, project, report, closing)
+    judged(report, 11, check_lessons, project, report)
     return report
 
 
@@ -1020,11 +1046,17 @@ def task_checks(project, task_id, github=True):
                               check=False) or ref
         if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", tip, "HEAD"):
             report.fail(6, "the branch was behind %s at the hand-over: merge it in before the hand-over" % ref)
-    check_headers(project, report, 7, only_task=task_id, unique=False)
+    judged(report, 7, check_headers, project, report, 7, only_task=task_id, unique=False)
     if github and request is not None:
         produced = pr_body(project, task_id)
         if request["body"].replace("\r\n", "\n").strip() != produced.strip():
-            report.fail(8, "the pull request's body is not what `check.py --task %s --pr-body` prints: refresh it" % task_id)
+            # The body is what a merge goes on: it fails where the task has passed, and is a note until then.
+            if this.state() == "passed":
+                report.fail(8, "the pull request's body is not what `check.py --task %s --pr-body` prints: refresh it"
+                            % task_id)
+            else:
+                report.note("check 8: the pull request's body is not what `check.py --task %s --pr-body` prints: refresh "
+                            "it at your hand-over" % task_id)
     return report
 
 
@@ -1302,7 +1334,6 @@ LEAVE_CHECKS = [
     (4, "No local branch whose work is neither merged nor pushed"),
     (5, "No worker worktree or worker branch left over"),
     (6, "No open task of which this role is the holder"),
-    (7, "The role's proposals for lessons have been sent to the Coordinator"),
 ]
 
 _WORKER = re.compile(r"^(.*)-w\d+$")
@@ -1569,7 +1600,7 @@ def command_worker_report(project, wanted):
     return 0
 
 
-def leave_check(project, lessons_sent):
+def leave_check(project):
     report = Report("team check: the leave check of %s" % project.root, LEAVE_CHECKS)
     branch = teamlib.git(project.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
     named = branch or current_branch(project)
@@ -1644,9 +1675,9 @@ def leave_check(project, lessons_sent):
         if this.exists() and not merged and this.holder() == role:
             report.fail(6, "the %s holds %s, which is \"%s\": hand it over, or tell the Coordinator"
                         % (role, task_id, this.state()))
-    if not lessons_sent:
-        report.fail(7, "send your proposals for lessons to the Coordinator, then run this with --lessons-sent; "
-                    "run it so as well when you have none")
+    # The tool cannot tell whether proposals were sent: it says so, and holds nothing (learning design, Section 6).
+    report.note("before you leave, send the Coordinator your proposals for lessons, if a check other than your own "
+                "showed you a better way of working")
     return report
 
 
@@ -2176,7 +2207,7 @@ def parser():
                        help="list the workers that sessions of this worktree started; with a worker's id, or the "
                             "start of one: print the report that the team kept of that worker")
     parse.add_argument("--leave", action="store_true", help="the leave check before a worktree is closed")
-    parse.add_argument("--lessons-sent", action="store_true", help="with --leave: the proposals for lessons are sent")
+    parse.add_argument("--lessons-sent", action="store_true", help=argparse.SUPPRESS)  # of an earlier release: no effect
     parse.add_argument("--launch", metavar="ID", help="find and confirm the commit a run is launched at")
     parse.add_argument("--records", action="store_true",
                        help="on the branch `records`: how it starts again once a records pull request has merged")
@@ -2202,8 +2233,6 @@ def main(arguments):
         return wrong_call("--pr-body needs --task <id>")
     if bool(options.request) != bool(options.issue_body):
         return wrong_call("--request <id> and --issue-body go together")
-    if options.lessons_sent and not options.leave:
-        return wrong_call("--lessons-sent goes with --leave")
     if options.stage is not None and not options.learning_report:
         return wrong_call("--stage goes with --learning-report")
     try:
@@ -2229,7 +2258,7 @@ def main(arguments):
         if options.workers is not None:
             return command_workers(project)
         if options.leave:
-            return finish(leave_check(project, options.lessons_sent))
+            return finish(leave_check(project))
         if options.launch:
             return command_launch(project, options.launch)
         if options.reserved_merges is not None:

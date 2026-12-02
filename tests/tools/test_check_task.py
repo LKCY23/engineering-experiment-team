@@ -345,6 +345,31 @@ def test_2_a_changed_file_outside_the_brief(project):
     assert "configs/e2.toml is outside the brief's `may_write`" in output
 
 
+def test_2_a_new_copy_in_the_archive_is_every_role_s_to_make(project):
+    """The protocol lets every role copy a file it supersedes into the archive; check 4 holds what the archive had."""
+    tree = handed_over(project)
+    project.write("src/model.py", "VALUE = 3\n", tree)
+    project.write("archive/2026-12-02_model-v2.py", "VALUE = 2\n", tree)
+    project.commit("S1-T2: a new model, the old one archived", tree)
+    github(project, tree)
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+    code, output, _ = check(project, cwd=tree)
+    assert code == 0 and failed(output) == [], output
+
+
+def test_2_a_copy_that_the_archive_already_holds_is_no_new_copy(project):
+    project.write("archive/2026-11-28_model-v1.py", "VALUE = 1\n")
+    project.commit("Records: the archive")
+    project.git("push", "-q", "origin", "main")
+    tree = handed_over(project)
+    project.write("archive/2026-11-28_model-v1.py", "VALUE = 0\n", tree)
+    project.commit("S1-T2: the archive changed", tree)
+    github(project, tree)
+    _, output, _ = task_check(project, tree)
+    assert 2 in failed(output), "a change of what the archive holds is no new copy"
+
+
 def test_3_the_brief_changed_in_a_later_commit(project):
     tree = handed_over(project)
     path = "team/tasks/S1-T2/brief.md"
@@ -362,9 +387,9 @@ def test_3_the_brief_changed_and_not_committed(project):
     path = "team/tasks/S1-T2/brief.md"
     project.write(path, project.read(path, tree).replace("Objective:  build it", "Objective:  build less"), tree)
     _, output, _ = task_check(project, tree)
-    # The body on GitHub still says "8 of 8 passed", which is no longer what the tool produces.
-    assert failed(output) == [3, 8], output
-    assert "brief.md holds an uncommitted change" in output
+    # The body on GitHub still says "8 of 8 passed", which is no longer what the tool produces: before the pass, a note.
+    assert failed(output) == [3], output
+    assert "brief.md holds an uncommitted change" in output and "note: check 8: the pull request's body" in output
 
 
 def test_3_a_second_brief_is_how_a_brief_changes(project):
@@ -501,20 +526,24 @@ def test_7_reads_only_the_records_of_this_task(project):
     assert 7 not in failed(output)
 
 
-def test_8_the_body_of_the_pull_request_is_not_what_the_tool_produces(project):
+def test_8_a_stale_body_before_the_pass_is_a_note(project):
+    """The body is what a merge goes on. Before the task has passed, nothing merges, and a stale body misleads nobody."""
     tree = handed_over(project)
     github(project, tree, body=body_of(project, tree).replace("Not done:        none", "Not done:        nothing at all"))
-    _, output, _ = task_check(project, tree)
-    only(output, 8)
-    assert "refresh it" in output
+    code, output, _ = task_check(project, tree)
+    assert code == 0 and failed(output) == [], output
+    assert "note: check 8: the pull request's body is not what `check.py --task S1-T2 --pr-body` prints: refresh it at your " \
+           "hand-over" in output
 
 
 def test_8_a_body_from_before_the_review_is_stale(project):
+    """Once the task has passed, the body is what the merge goes on: a stale one fails."""
     tree = handed_over(project)
     github(project, tree)
     project.review("S1-T2", 1, tree)
     _, output, _ = task_check(project, tree)
     only(output, 8)
+    assert "refresh it" in output and "note: check 8" not in output
 
 
 def test_8_github_s_line_ends_and_a_last_empty_line_make_no_difference(project):
@@ -537,7 +566,7 @@ def test_in_ci_the_pull_request_is_read_from_the_event_and_github_is_not_asked(p
     assert project.gh_calls() == []
     event.write_text(json.dumps({"pull_request": {"title": "Loaders", "body": "typed by hand"}}))
     _, output, _ = task_check(project, review, env=env)
-    assert failed(output) == [1, 8]
+    assert failed(output) == [1] and "note: check 8" in output
 
 
 # --- the body of the pull request ---
