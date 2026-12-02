@@ -2,6 +2,16 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.12.1, 2 Dec 2026
+
+What a check of the whole framework after 0.12.0 found (D-67).
+
+- Fix: nobody changes a leftover worktree, one that neither a session nor a worker of a role holds any more. The role whose work it holds, or the Coordinator for the team's records and for work of no role, copies what is worth keeping into its own worktree and commits it there; the author removes the worktree. Until now the text told the Coordinator to commit in the leftover, which the guard has refused since 0.12.0.
+- Fix: `/team-deploy` describes the map's field `away` as it is read since 0.12.0, with `wait` and `off`, and proposes to take out a field `merge` of an older map.
+- The designs that 0.12.0 changed say that they are accepted. No design says any more that nothing of it is built, and the README says where things stand. The implementation plan is kept as it stood on 28 Nov 2026. The design's table of guards names the two rules of 0.12.0 on what is not a role's own, and its pointer to the tries of a worker's life is corrected.
+
+At this update a project needs no step beside those of every update.
+
 ## 0.12.0, 2 Dec 2026
 
 While the author is away the Coordinator decides, and the network is open in the texts as well (`docs/commands-and-modes.md`, D-64). The system sandbox is gone; a role is kept from changing what is not its own by two rules of the guards (`docs/protection.md`, D-66).

@@ -1,8 +1,8 @@
 # Implementation plan
 
-> **Draft 0.5, 28 Nov 2026, for the author's review. AI-drafted by Claude.**
+> **Draft 0.5, 28 Nov 2026, kept as it stood. AI-drafted by Claude.**
 > Changes since 0.4: the author confirmed I5 as it was built (decision log, D-14), and approved the research plan of the fixture experiment, which completes P4-1. The points that the packages of Phases 1 to 3 raised and the maintainer settled are in the decision log, D-5 to D-13, still for the author's review.
-> How the accepted design is built: the work packages, their order, their tests, and the state of the repository today. It turns Section 11 of `docs/DESIGN.md` into work that can be done and checked piece by piece. It changes nothing in the design.
+> How the accepted design is built: the work packages, their order, their tests, and the state of the repository on 28 Nov 2026. What was built after it is in `CHANGELOG.md`, and what was decided in `docs/decision-log.md`. It turns Section 11 of `docs/DESIGN.md` into work that can be done and checked piece by piece. It changes nothing in the design.
 > Section 9 lists the points to confirm.
 > The Chinese version is `docs/implementation-plan_ZH.md`, section for section and table for table.
 

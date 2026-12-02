@@ -1453,3 +1453,20 @@ Evidence:   docs/protection.md, Section 8; tests/hooks/test_own_worktrees.py; te
             workers, `/clear` with a live worker, an ordinary day of a role. Asked when to try them, the author on 2 Dec 2026:
             "no trial, we are working on optimizing the framework"
 ```
+
+```
+D-67 · 2026-12-02 · what a check of the whole framework after 0.12.0 found · class 2 · decided by the author: "All on one branch (Recommended)"
+Trigger:    the author: "please check whether the whole framework currently has any self-contradictory points, including
+            whether the documentation's wording has been updated"
+Found:      two contradictions. The procedure for closing a worktree told the Coordinator to commit and push what a
+            leftover worktree holds, which rule 4 of D-66 refuses to every role. `/team-deploy` described the map's `away`
+            as the paths the Coordinator may merge, which was `merge` until 0.11.0. And wording that had not followed:
+            designs that called themselves proposed after their merge, or not built; a README of 1 Dec; a pointer of the
+            design to a section of docs/protection.md that version 2.0 replaced
+Decision:   nobody changes a leftover. The role whose work it holds, or the Coordinator for the team's records and for
+            work of no role, copies what is worth keeping into its own worktree and commits it there. The author removes
+            the worktree, to whom the Coordinator names it. The wording is brought up to date, the Chinese copies with it
+Not taken:  an exception of rule 4 for the Coordinator: it would let one role change every worktree, which D-66 refused;
+            leaving a leftover to the author whole, which would put the saving of a role's work on the author
+Evidence:   docs/task-workflow.md, Section 12.3; skills/team-protocol/reference/closing-worktrees.md; tests/repo
+```

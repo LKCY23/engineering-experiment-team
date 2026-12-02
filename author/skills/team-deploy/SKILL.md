@@ -63,7 +63,7 @@ Where `maps/<project's name>.json` lies in the team repository's `.scratch`, beg
 | `sealed` | Held-out data and credentials. Held-out data that lies in the project's folder is a question for the author: name the folders and their sizes, and propose a folder outside the project. Notes that hold statistics of the held-out part belong here as well |
 | `guarded` | What no session edits, the author's own sessions in this project included; also every script that `commands` names. It holds the edit tools and not a shell command |
 | `reserved` | What only the author merges: the plan, the settings of the experiments, data, the locked environment, and what the author's own sessions edit, such as a proposal |
-| `away` | What holds while the author is away: the reserved paths the Coordinator may merge then, and rules that are off |
+| `away` | What holds while the author is away: under `wait`, reserved paths on which a pull request waits for the author then as well (R1 and R4 always wait), and under `off`, rules that are off. A field `merge` of an older map has no effect: propose to take it out |
 | `ci_tests` | A command that passes in a fresh clone without licences and data. Run it there before you propose it |
 | `commands` | Read every script that reaches a compute host before you allow it: one that mirrors with deletion, started from a worktree, deletes what the worktree does not hold. Where in doubt, put it under `never`, with the plain commands that reach the host, such as `ssh`, `scp` and `rsync` |
 | `setup` | What a fresh worktree needs; try it twice: it leaves no broken link, and a second run does no harm |

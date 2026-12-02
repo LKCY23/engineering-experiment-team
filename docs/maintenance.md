@@ -2,7 +2,7 @@
 
 > **Version 1.2, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
 > Changes since 1.1: a Chinese version is written only on the author's order; the ten that exist stay in step (Sections 5 and 7, D-46). Changes in 1.1: the Coordinator reads the team's releases and issues (Section 3, D-35). Changes in 1.0, since draft 0.2: T1 is decided as designed in Section 3, and T2 as recorded. No decision is open. Draft 0.2 had designed requests from projects in full.
-> The complete design for decision 13 of `docs/DESIGN.md`: how the team repository itself is changed, tested, versioned and kept current. Nothing here is built yet.
+> The complete design for decision 13 of `docs/DESIGN.md`: how the team repository itself is changed, tested, versioned and kept current.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/maintenance_ZH.md`, section for section and table for table.
 

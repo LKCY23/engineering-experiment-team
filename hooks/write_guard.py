@@ -2,10 +2,11 @@
 """Write guard of the Engineering Experiment Team: a hook that runs before every edit of a file.
 
 A role writes only the folders the project map gives it, the folders its brief
-lists under `may_write`, and its own files in the task folder. Nobody edits a
-deployed file, the project map, the lock, a role marker, a path the map guards,
-or a sealed path (docs/DESIGN.md, Section 4.3; docs/task-workflow.md, Section 14;
-docs/learning.md, Section 9). This file is also the managed-file guard.
+lists under `may_write`, and its own files in the task folder; and a file of the
+project only in one of its own worktrees. Nobody edits a deployed file, the
+project map, the lock, a role marker, a path the map guards, or a sealed path
+(docs/DESIGN.md, Section 4.3; docs/task-workflow.md, Section 14; docs/learning.md,
+Section 9; docs/protection.md, Section 5). This file is also the managed-file guard.
 
 It reads Claude Code's hook input on standard input. To refuse, it writes the
 reason to standard error and exits with code 2; to allow, it exits with 0.
