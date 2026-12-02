@@ -1,6 +1,6 @@
 # Slash commands and the two modes: the complete design
 
-> Version 1.2, 2 Dec 2026, by the maintainer. Version 1.1 was accepted by the author, with the answers of Section 15; what D-66 changes is the author's with the merge.
+> Version 1.2, 2 Dec 2026, by the maintainer. Accepted by the author: version 1.1 with the answers of Section 15, and what D-66 changes with its merge.
 > Changed since 1.1: the system sandbox is gone (`docs/protection.md`, D-66). The author's record is closed by the write guard and by the command guard, by its name, and `/team-mode here` lists what it holds as typed while the author was away.
 > Changed since 1.0: while the author is away the Coordinator decides by itself, a change of the plan and every pull request included, and only the four hard limits wait; the second key is gone; looking things up and downloading what is public needs no word of the author (D-64).
 > "Tried" means tried today in a throwaway project with Claude Code 2.1.330. "Not tried" is said where it holds.

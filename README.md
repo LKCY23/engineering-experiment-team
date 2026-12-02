@@ -2,7 +2,7 @@
 
 A team of Claude Code agents for planning, building, running and checking engineering experiments.
 
-**Status, 1 Dec 2026:** the design is accepted. Phases 1 to 3 of the [implementation plan](docs/implementation-plan.md) are built and have their tests: the team's text, the hooks and tools, and the deployment script. The releases are `v0.1.0` to `v0.9.2`: most of the later ones are corrections from the trial on a small fixture experiment (Phase 4), which is under way, and 0.2.0 builds the protection of [docs/protection.md](docs/protection.md). Not done yet: that trial, and the first deployment into a project (Phase 5). What only the trial can show is listed in [docs/dependencies.md](docs/dependencies.md) as "For the trial". The design is in [docs/DESIGN.md](docs/DESIGN.md); its parts are designed in full in their own documents:
+**Status, 2 Dec 2026:** the design is accepted and built, with its tests: the team's text, the hooks and tools, the deployment script, the author's commands and the status tool. The releases are `v0.1.0` to `v0.12.0`; [CHANGELOG.md](CHANGELOG.md) says what each changed. Most of the corrections up to 0.9.2 came from the trial on a small fixture experiment (Phase 4 of the [implementation plan](docs/implementation-plan.md)). The first deployment into a project (Phase 5) was made on 1 Dec 2026, and since 0.11.0 a project updates itself. Since 0.12.0 the team uses no system sandbox ([docs/protection.md](docs/protection.md)). What only the trial can show is listed in [docs/dependencies.md](docs/dependencies.md) as "For the trial". The design is in [docs/DESIGN.md](docs/DESIGN.md); its parts are designed in full in their own documents:
 
 | Document | Status |
 |---|---|
@@ -14,9 +14,9 @@ A team of Claude Code agents for planning, building, running and checking engine
 | [Task workflow](docs/task-workflow.md) | Accepted |
 | [Learning loop](docs/learning.md) | Accepted |
 | [Protection](docs/protection.md) | Accepted |
-| [Implementation plan](docs/implementation-plan.md) | Draft |
+| [Implementation plan](docs/implementation-plan.md) | Draft, kept as it stood on 28 Nov 2026 |
 | [Coordination](docs/coordination.md) | An analysis, in English only: why one planner, and no shared pool of work |
-| [Commands and modes](docs/commands-and-modes.md) | Accepted, being built, in English only: the author's slash commands, and the modes here and away |
+| [Commands and modes](docs/commands-and-modes.md) | Accepted and built, in English only: the author's slash commands, and the modes here and away |
 | [Status tool](docs/status.md) | Built in part, in English only: the page that shows what waits for the author and what each role does |
 
 Each design has a Chinese version beside it, with `_ZH` in its name. The decisions taken while building are in [docs/decision-log.md](docs/decision-log.md).
@@ -26,10 +26,10 @@ Each design has a Chinese version beside it, with `_ZH` in its name. The decisio
 | Folder | Holds |
 |---|---|
 | `agents/` | The seven role files |
-| `skills/` | `team-protocol`, `team-coordinate`, and the Reviewer's five configurations |
-| `hooks/` | The three guards, the lessons hook, and the settings fragment |
-| `tools/` | `teamlib.py`, `role.py` and `check.py`, which a project receives, and `deploy.py`, which is run from here |
-| `status/` | The status tool: a small server and a web page, run from here and deployed nowhere |
+| `skills/` | `team-protocol`, `team-coordinate`, the Reviewer's five configurations, and the commands the author types in a project: `team-mode`, `team-approve`, `team-update` and `team-worker-parallel` |
+| `hooks/` | The guards, the hooks that carry out the author's commands and keep a worker's record, the lessons hook, the status recorder, and the settings fragment ([docs/DESIGN.md](docs/DESIGN.md), Section 11.4) |
+| `tools/` | `teamlib.py`, `authorlib.py`, `installed.py`, `role.py` and `check.py`, which a project receives; `deploy.py` and `selfupdate.py`, which install and update a project; `release_page.sh`, which builds the status page for a release |
+| `status/` | The status tool: a small server and a web page. Each release carries the built page, and it runs from the installed copy of the release ([docs/status.md](docs/status.md)) |
 | `author/` | The author's own commands: `/team-deploy`, which installs or updates the team in a project, and `/team-dashboard`, which starts the status page. No project receives them |
 | `templates/` | The files a project receives once |
 | `ci/` | The CI workflow that a project receives |
@@ -58,4 +58,4 @@ uv run python tools/deploy.py install --project <path>
 uv run python tools/deploy.py status  --project <path>
 ```
 
-The script reads the files of the release tag from git, never commits, and never uses the network. The steps of a first deployment are in [docs/deployment.md](docs/deployment.md), Section 9.
+The script reads the files of the release tag from git, never commits, and never uses the network. The steps of a first deployment are in [docs/deployment.md](docs/deployment.md), Section 9. In a session, the author's command `/team-deploy` does the same, and `/team-update`, typed in a project, takes the newest published release (Section 8 there).

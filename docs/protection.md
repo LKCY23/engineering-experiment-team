@@ -1,6 +1,6 @@
 # Protection: what the team guards, and how
 
-> **Version 2.0, 2 Dec 2026. Proposed (D-66); the author's merge accepts it. AI-drafted by Claude.**
+> **Version 2.0, 2 Dec 2026. Accepted by the author. AI-drafted by Claude.**
 > Changes since 1.8: the team uses no system sandbox any more. A role is kept from changing what is not its own by two rules of the guards, and sealed paths are closed by Claude Code's own deny rules and by the sealed guard. Version 1.8 and what it tried stay in git's history; `docs/decision-log.md`, D-15 to D-66, says how each part came and went.
 > How the team protects files and the state of the workspace. Section 8 says what was tried and what was not.
 > The Chinese version is `docs/protection_ZH.md`, section for section and table for table.

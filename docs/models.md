@@ -2,7 +2,7 @@
 
 > **Version 1.1, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
 > Changes since 1.0: the trial tried the items of Section 8 (`docs/decision-log.md`, D-40). Changes in 1.0, since draft 0.3: M2 to M5 are decided as designed, and the policy stays reserved for the author. No decision is open. Draft 0.3 had made the default a floor, at the effort `high`.
-> The complete design for decision 12 of `docs/DESIGN.md`: which model and effort each piece of work runs at, and how that changes as evidence comes in. Nothing here is built yet.
+> The complete design for decision 12 of `docs/DESIGN.md`: which model and effort each piece of work runs at, and how that changes as evidence comes in.
 > Section 9 lists the decisions.
 > The Chinese version is `docs/models_ZH.md`, section for section and table for table.
 

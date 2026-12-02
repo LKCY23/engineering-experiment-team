@@ -2,7 +2,7 @@
 
 > **Version 1.2, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
 > Changes since 1.1: the learning report shows where parallel work was turned on (Section 8, D-43). Changes in 1.1: what the trial found for the items of Section 10 (`docs/decision-log.md`, D-40). Changes in 1.0, since draft 0.3: accepted as it stood. No decision is open. Draft 0.3 had decided L2: Claude Code's memory is not used, and the lessons reach each role through `role.py set` and two hooks.
-> The complete design for decision 11 of `docs/DESIGN.md`: how the team learns from its own work, within a project and across projects, and what keeps that learning from going wrong. It replaces the details of Section 7.5 of the design. Nothing here is built yet.
+> The complete design for decision 11 of `docs/DESIGN.md`: how the team learns from its own work, within a project and across projects, and what keeps that learning from going wrong. It replaces the details of Section 7.5 of the design.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/learning_ZH.md`, section for section and table for table.
 
