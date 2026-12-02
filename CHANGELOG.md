@@ -2,6 +2,20 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.15.0, 2 Dec 2026
+
+The two modes are called manual and autopilot, and three faults of the mode are fixed (`docs/commands-and-modes.md`, D-70).
+
+- `/team-mode manual` and `/team-mode autopilot` take the place of `/team-mode here` and `/team-mode away`, which are refused and change nothing. The status page says "Autopilot" (自动驾驶). A decision taken in autopilot carries the log field `Autopilot`, the map's field is `autopilot`, and the guard is `autopilot_guard.py`.
+- Fix: the return to manual waits at most 20 seconds for GitHub. Where GitHub cannot be reached, the report says so and names the merges this computer last saw. Until now a fetch that hung refused the command after the mode had already changed, and the report of that time was lost.
+- `/team-mode manual` typed again shows the report of the last autopilot.
+- Fix: in autopilot the Coordinator does not set a stage note to accepted. Accepting it is the author's, and an accepted note made the records pull request reserved, so every record after it waited for the author's merge. The note stays submitted, and its acceptance goes on the author's list.
+- Fix: the reason given to `role.py decided` in a language written without spaces, such as Chinese, counts by its characters, twelve at least, and not as fewer than four words.
+- Fix: in autopilot a permission question of the Coordinator's own session is refused with words for the Coordinator, which decides itself. Until now it was told that the Coordinator decides.
+- `docs/dependencies.md`, entry 89: `gh pr merge --auto` on a pull request whose checks have passed merges it at once.
+
+**Before this update, a project in the mode `away` is brought back with `/team-mode here` of its old release:** after the update a record in the old words is not read, the mode is manual, and the report of that time is not shown. The decisions taken stay in the log and on the author's list. At the update the hook entries are written again: **restart the app or start fresh sessions after it**, since a running session still calls `away_guard.py`, which is gone, and its questions are refused until then. A map with the field `away` has it renamed `autopilot`; the update names the field among those to add by hand, and until then every rule of autopilot holds and no further path waits.
+
 ## 0.14.0, 2 Dec 2026
 
 What the review of the check tool and of the branch `records` found, the faults Gemini found in it included (D-69). No check is removed, and `records` stays as it is.

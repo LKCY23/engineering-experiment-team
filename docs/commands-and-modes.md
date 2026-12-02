@@ -1,8 +1,9 @@
 # Slash commands and the two modes: the complete design
 
-> Version 1.2, 2 Dec 2026, by the maintainer. Accepted by the author: version 1.1 with the answers of Section 15, and what D-66 changes with its merge.
-> Changed since 1.1: the system sandbox is gone (`docs/protection.md`, D-66). The author's record is closed by the write guard and by the command guard, by its name, and `/team-mode here` lists what it holds as typed while the author was away.
-> Changed since 1.0: while the author is away the Coordinator decides by itself, a change of the plan and every pull request included, and only the four hard limits wait; the second key is gone; looking things up and downloading what is public needs no word of the author (D-64).
+> Version 1.3, 2 Dec 2026, by the maintainer. Accepted by the author: version 1.1 with the answers of Section 15, and what D-66 and D-70 change with their merges.
+> Changed since 1.2: the modes are called manual and autopilot, in the commands, the records and the texts, and the old words are refused (D-70). The return to manual waits at most 20 seconds for GitHub, and typed again shows the last report. In autopilot a stage note stays submitted.
+> Changed in 1.2: the system sandbox is gone (`docs/protection.md`, D-66). The author's record is closed by the write guard and by the command guard, by its name, and `/team-mode here` lists what it holds as typed while the author was away.
+> Changed in 1.1: while the author is away the Coordinator decides by itself, a change of the plan and every pull request included, and only the four hard limits wait; the second key is gone; looking things up and downloading what is public needs no word of the author (D-64).
 > "Tried" means tried today in a throwaway project with Claude Code 2.1.330. "Not tried" is said where it holds.
 
 ## 1. What it must do
@@ -10,19 +11,19 @@
 | # | The author's demand | Answer |
 |---|---|---|
 | 1 | A team command can be typed in the project where the team works | Every team command is carried out by a hook. It works in any session of the project (Section 2) |
-| 2 | A switch between "I am here" and "I am away" | `/team-mode here`, `/team-mode away` (Section 4) |
-| 3 | While the author is away, the team goes on | The Coordinator takes the best solution by itself and logs it; the author reviews the log (Sections 4 and 5) |
+| 2 | A switch between the author deciding and the team going on alone | `/team-mode manual`, `/team-mode autopilot` (Section 4) |
+| 3 | In autopilot, the team goes on | The Coordinator takes the best solution by itself and logs it; the author reviews the log (Sections 4 and 5) |
 | 4 | The author is not the team's permanent checker | Fewer things wait in both modes (Section 3), and one typed line settles what does (`/team-approve`) |
 
 Three rules carry the design:
 
 1. **A typed command acts by itself.** It needs no shell of the session, and it asks for no second yes.
-2. **The log is the control, not a wait.** While the author is away every decision is taken and logged, and the author reviews it afterwards. Only the four hard limits wait.
+2. **The log is the control, not a wait.** In autopilot every decision is taken and logged, and the author reviews it afterwards. Only the four hard limits wait.
 3. **Only the map reserves.** A role holds nothing back by its own reading of a class.
 
 ## 2. How a typed command works
 
-When a person types `/team-mode away`, Claude Code fires the hook event `UserPromptExpansion` before the session sees anything. The team's new hook, `author_command.py`, runs at that event.
+When a person types `/team-mode autopilot`, Claude Code fires the hook event `UserPromptExpansion` before the session sees anything. The team's new hook, `author_command.py`, runs at that event.
 
 | Property | Result |
 |---|---|
@@ -40,11 +41,11 @@ D-33 rested on "a hook sees no word of the author". That was true of the events 
 
 **What the hook does, each time:** checks the form; acts; writes one line into the author's record (time, session, the line as typed, the result); and hands the session a short text to show. Where the form is wrong it says the right forms and changes nothing. Where it fails it says so, and nothing has changed.
 
-**The author's record** is `<git folder>/team-author/`: `commands.jsonl` and `mode.json`. It lies beside the role markers. The write guard closes it to the edit tools, and the command guard refuses a command that names its folder, also in a here-document. A script that builds the name can write it (`docs/protection.md`, Section 7), so `/team-mode here` lists what it holds as typed while the author was away. Only the hooks are to write it. A missing or unreadable `mode.json` means **here**.
+**The author's record** is `<git folder>/team-author/`: `commands.jsonl` and `mode.json`. It lies beside the role markers. The write guard closes it to the edit tools, and the command guard refuses a command that names its folder, also in a here-document. A script that builds the name can write it (`docs/protection.md`, Section 7), so `/team-mode manual` lists what it holds as typed in autopilot. Only the hooks are to write it. A missing or unreadable `mode.json` means **manual**.
 
 ## 3. What changes in both modes
 
-These repair faults of last night that have nothing to do with being away.
+These repair faults of last night that have nothing to do with autopilot.
 
 | Today | New |
 |---|---|
@@ -61,7 +62,7 @@ These repair faults of last night that have nothing to do with being away.
 
 `/team-mode` belongs to the project: one switch for all its sessions.
 
-| | Here (the default) | Away |
+| | Manual (the default) | Autopilot |
 |---|---|---|
 | Who decides class 1 and 2 choices | The roles, as today | The same |
 | Who is asked | The author, through the Coordinator, as a choice | Nobody |
@@ -70,14 +71,14 @@ These repair faults of last night that have nothing to do with being away.
 
 ### 4.1 Who decides what
 
-| # | Matter | Here | Away |
+| # | Matter | Manual | Autopilot |
 |---|---|---|---|
 | A1 | Pull request that changes no reserved path, records included | Merges itself | Merges itself |
 | A2 | Task list of a stage (gate 1) | Author | Coordinator |
 | A3 | Pull request on a reserved path (gate 2) | Author | Coordinator, at the commit that was reviewed. R1 and R4 wait |
 | A4 | The plan (class 3, gate 5): what it leaves open; a change of it; its frozen items; its order; a step for which it names the author | Author | Coordinator. Before a change of the plan it asks the Reviewer for its view, which is logged and does not hold the decision |
 | A5 | Held-out data may have reached the work through a text that was not sealed | Author | The work that may hold it is thrown away and redone by a session that has not seen it |
-| A6 | Close of a stage, and the start of the next (gate 3) | Author | Coordinator, when every "done when" passes and the audit has no open finding. One that rests on a hard limit stays open, and the tasks of the next stage that do not rest on it start |
+| A6 | Close of a stage, and the start of the next (gate 3) | Author | Coordinator, when every "done when" passes and the audit has no open finding. The stage note stays submitted for the author. One that rests on a hard limit stays open, and the tasks of the next stage that do not rest on it start |
 | A7 | A run that can be repeated, by a command the map allows, inside the plan's budget | Coordinator | Coordinator |
 | N1 | Held-out data: reading it, running on it, changing it (R4 and what the map seals) | Author, in the session that takes the step | Waits |
 | N2 | Money, and compute beyond what the plan allots | Author, in the session that takes the step | Waits |
@@ -97,57 +98,58 @@ Why this is in the design: until 0.11.0 the third hard limit named "a download",
 
 ### 4.3 What the author reviews
 
-Each decision is a class 3 log entry with the field `Away`, the rule, and every option that was not taken with the reason, written before anything is done about it. `python3 .claude/team/role.py decided A4 D-325 "..."` puts it on the list that `/team-mode here` shows; a merge on a reserved path is put there by the guard. When the author returns, each is confirmed or overridden. An override opens a task to redo the work, as at a stage's close today. **This is the price of the mode:** what was built on an overridden choice is done again.
+Each decision is a class 3 log entry with the field `Autopilot`, the rule, and every option that was not taken with the reason, written before anything is done about it. `python3 .claude/team/role.py decided A4 D-325 "..."` puts it on the list that `/team-mode manual` shows; a merge on a reserved path is put there by the guard. When the mode is manual again, each is confirmed or overridden. An override opens a task to redo the work, as at a stage's close today. **This is the price of the mode:** what was built on an overridden choice is done again.
 
-A frozen item is never edited in place: a change is a new version, and every run says which version it used. A stage note is accepted and a lesson becomes active at the author's review of the stage; no work waits for either.
+A frozen item is never edited in place: a change is a new version, and every run says which version it used. A stage note is accepted and a lesson becomes active at the author's review of the stage; no work waits for either. In autopilot the command guard refuses `check.py --accept-note`: an accepted note makes the records pull request reserved, and every record after it would wait for the author's merge.
 
 ### 4.4 Starting and ending
 
 | Typed | Effect |
 |---|---|
 | `/team-mode` | Shows the mode, the sessions with their roles, and the author's list |
-| `/team-mode away` | Hands over until taken back |
-| `/team-mode away <your words>` | The same, with an end or a limit in your own words, in any language (Section 4.5) |
-| `/team-mode here` | Takes back at once. Shows what was merged, what was decided, what the record holds as typed in between, what waits |
+| `/team-mode autopilot` | Hands over until taken back |
+| `/team-mode autopilot <your words>` | The same, with an end or a limit in your own words, in any language (Section 4.5) |
+| `/team-mode manual` | Takes back at once. Shows what was merged, what was decided, what the record holds as typed in between, what waits. GitHub gets 20 seconds: where it cannot be reached, the report says so and names the merges this computer last saw. Typed again, it shows the same report |
+| Anything else after the command | Refused, and nothing changes. The words of the releases before 0.15.0, `away` and `here`, are refused as well |
 
-Typed in the Coordinator's session, `away` also lets that session go on in the same turn: it reads the board, starts the role sessions that this stage and the next need, and sets its hourly check (Section 8). Typed elsewhere, the mode holds at once, and the answer says which sessions are missing.
+Typed in the Coordinator's session, `autopilot` also lets that session go on in the same turn: it reads the board, starts the role sessions that this stage and the next need, and sets its hourly check (Section 8). Typed elsewhere, the mode holds at once, and the answer says which sessions are missing.
 
-Anything the author types while away counts as the author's word and does not end the mode.
+Anything the author types in autopilot counts as the author's word and does not end the mode.
 
 A project can narrow the mode in its map, without a release:
 
 ```
-"away": { "wait": ["data/**"], "off": ["A6"] }
+"autopilot": { "wait": ["data/**"], "off": ["A6"] }
 ```
 
-`wait` names reserved paths on which a pull request waits for the author also while away; R1 and R4 always do. `off` switches rules off. The default is `{"wait": [], "off": []}`: the Coordinator decides everything but the hard limits. A map of 0.10.0 or 0.11.0 may hold `merge`, which opened paths one by one; it has no effect any more.
+`wait` names reserved paths on which a pull request waits for the author also in autopilot; R1 and R4 always do. `off` switches rules off. The default is `{"wait": [], "off": []}`: the Coordinator decides everything but the hard limits. A map of 0.10.0 or 0.11.0 may hold `merge`, which opened paths one by one; it has no effect any more. A map before 0.15.0 calls the field `away`, which is not read any more: an update names `autopilot` among the fields to add by hand.
 
 ### 4.5 An end or a limit in the author's words
 
 | Typed | Read as |
 |---|---|
-| `/team-mode away` | No end, until `/team-mode here` |
-| `/team-mode away until 8 tomorrow morning` | Ends on 2 Dec, 08:00 |
-| `/team-mode away until stage 3 is done` | Ends with the close of stage 3 |
-| `/team-mode away two days, but do not start the proposed method` | Ends on 3 Dec, at this hour; no task of stage 4 starts |
-| `/team-mode away tonight, leave the plan to me` | Ends at 08:00; A4 is off |
+| `/team-mode autopilot` | No end, until `/team-mode manual` |
+| `/team-mode autopilot until 8 tomorrow morning` | Ends on 2 Dec, 08:00 |
+| `/team-mode autopilot until stage 3 is done` | Ends with the close of stage 3 |
+| `/team-mode autopilot two days, but do not start the proposed method` | Ends on 3 Dec, at this hour; no task of stage 4 starts |
+| `/team-mode autopilot tonight, leave the plan to me` | Ends at 08:00; A4 is off |
 
 | # | Step |
 |---|---|
-| 1 | The hook switches to away at once and keeps the words as typed. Plain forms, such as `8h`, `until 08:00` and `stage 3`, it reads itself |
+| 1 | The hook switches to autopilot at once and keeps the words as typed. Plain forms, such as `8h`, `until 08:00` and `stage 3`, it reads itself |
 | 2 | Any other words the Coordinator reads in the same turn and records as a fixed form: an end time, a last stage, tasks that do not start, rules that are off. It may ask one question, because the author is still there |
-| 3 | It shows the reading in one line: "Away until 2 Dec 08:00 or the close of stage 3, whichever comes first. The plan waits for you." Retyping the command corrects it |
+| 3 | It shows the reading in one line: "Autopilot until 2 Dec 08:00 or the close of stage 3, whichever comes first. The plan waits for you." Retyping the command corrects it |
 
 | Rule | Why |
 |---|---|
-| Words can only narrow the mode, never widen it. "You may also spend money" is refused, with the reason | A misreading can at worst leave plain away. It can give no role a new right |
+| Words can only narrow the mode, never widen it. "You may also spend money" is refused, with the reason | A misreading can at worst leave plain autopilot. It can give no role a new right |
 | Until the reading is recorded, A2 to A6 do not work | Words that nobody read must not count as no limit |
-| The guards enforce the fixed form: after the end time the mode is here; `role.py set` refuses a task of a later stage or one that is barred; by a rule that is off nothing is decided | The end does not rest on the Coordinator's memory |
+| The guards enforce the fixed form: after the end time the mode is manual; `role.py set` refuses a task of a later stage or one that is barred; by a rule that is off nothing is decided | The end does not rest on the Coordinator's memory |
 | Words that no guard can check, such as "until something looks odd", are kept as an instruction, and the line says that only the Coordinator watches it | The author knows which ends are firm |
 | Free text is read in the Coordinator's session only. Elsewhere the plain forms work, and the answer says so | One reader |
-| `/team-approve` takes free text too, with one line more (Section 9.1) | A misread end falls back to plain away; a misread approval would merge the wrong thing |
+| `/team-approve` takes free text too, with one line more (Section 9.1) | A misread end falls back to plain autopilot; a misread approval would merge the wrong thing |
 
-At an end the team finishes nothing new: running work is handed over and merged where it needs no away rule, and the rest waits.
+At an end the team finishes nothing new: running work is handed over and merged where it needs no rule of autopilot, and the rest waits.
 
 ## 5. How the Coordinator decides
 
@@ -172,11 +174,11 @@ The Reviewer's checks of the work stay what they are: a task still needs its pas
 |---|---|
 | `author_command.py` (new; `UserPromptExpansion`) | Carries out the typed commands |
 | Write guard, command guard | Close the author's record to every session's edit tools, and to commands that name it |
-| Command guard, merge check | Reads the mode. Away: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `away.wait`; the merge is recorded. The delegations rule of Section 3 |
-| Question guard (on `AskUserQuestion` and on the app's closing box, role sessions) | Away: refuses, and says that the Coordinator decides. A closing box without a question passes. Tried for the dialog on the path the app uses: refused, the session went on. Not tried in the app: the closing box |
-| Permission guard (new; on `PermissionRequest`, role sessions) | Away: refuses the request with the same words, so that no session hangs on a question nobody answers. Not tried |
+| Command guard, merge check | Reads the mode. Autopilot: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `autopilot.wait`; the merge is recorded; `check.py --accept-note` is refused (Section 4.3). The delegations rule of Section 3 |
+| Question guard (on `AskUserQuestion` and on the app's closing box, role sessions) | Autopilot: refuses, and says that the Coordinator decides. A closing box without a question passes. Tried for the dialog on the path the app uses: refused, the session went on. Not tried in the app: the closing box |
+| Permission guard (new; on `PermissionRequest`, role sessions) | Autopilot: refuses the request, so that no session hangs on a question nobody answers. A role is told that the Coordinator decides; the Coordinator, that it decides itself. Not tried |
 | Session guard (new; on the tools that start, message, schedule or type) | Refuses a text with a line that begins with `/team-`. For a role it also refuses the terminal tool, which no guard reads. Not tried |
-| `team check` | Accepts `Away: A4` as the authority of a class 3 entry only where the entry names what was not taken and, on the author's machine, the record holds the decision. Reports every such entry that is unmarked at a close |
+| `team check` | Accepts `Autopilot: A4` as the authority of a class 3 entry only where the entry names what was not taken and, on the author's machine, the record holds the decision. Reports every such entry that is unmarked at a close |
 
 What this does not hold: one GitHub account is used by everyone, so GitHub cannot tell the author's merge from a role's. That is as today (W11). The close of a stage lists every merge that touched a reserved path.
 
@@ -194,14 +196,14 @@ What this does not hold: one GitHub account is used by everyone, so GitHub canno
 
 `team check` fails a records pull request in which a blocked task has no row.
 
-**The log.** The hand-over and the return are entries with the command as typed. A decision taken meanwhile:
+**The log.** The start and the end of autopilot are entries with the command as typed. A decision taken meanwhile:
 
 ```
 D-325 · 2026-12-01 · non-working days in the horizon · class 3 · decided
 Trigger:    ...
 Decision:   option 1, by the Coordinator
 Not taken:  ...
-Away:       A4, since D-309 ("/team-mode away")
+Autopilot:  A4, since D-309 ("/team-mode autopilot")
 Reviewer:   "option 1 contradicts no sentence of Section 4.2"
 Undo:       the reference values of M-001 are computed again
 Evidence:   ...
@@ -211,11 +213,11 @@ Evidence:   ...
 
 | Danger | Answer |
 |---|---|
-| The app starts no session in a turn that another session began | The sessions are started in the turn of `/team-mode away`, which is the author's. Two spares are started with them, for A5. A spare has no role until it replaces a stopped session, so no role ever has two sessions at work |
+| The app starts no session in a turn that another session began | The sessions are started in the turn of `/team-mode autopilot`, which is the author's. Two spares are started with them, for A5. A spare has no role until it replaces a stopped session, so no role ever has two sessions at work |
 | The app stops passing on the notes of ended turns after many of them | A role sends the Coordinator a message at every hand-over, verdict and block. Last night such messages arrived |
-| Every session is idle and nobody notices, or a usage limit stopped one | An hourly check of the Coordinator: read the board, wake who has work. It ends with `/team-mode here`. Not tried |
+| Every session is idle and nobody notices, or a usage limit stopped one | An hourly check of the Coordinator: read the board, wake who has work. It ends with `/team-mode manual`. Not tried |
 | A permission question hangs a session | The permission guard. The hook also sees the mode of the session where the command was typed, and warns if it is not the automatic one |
-| The Mac falls asleep | The hook starts `caffeinate -i` and ends it on return. A closed lid still stops everything |
+| The Mac falls asleep | The hook starts `caffeinate -i` and ends it when the mode is manual again. A closed lid still stops everything |
 | Nothing can move any more | One push notification with the list. Not one per task |
 
 ## 9. The commands
@@ -223,7 +225,7 @@ Evidence:   ...
 | Command | Typed where | What the hook does | What the session does |
 |---|---|---|---|
 | `/team-coordinate` | A session of the project | Nothing | Becomes the Coordinator, as today |
-| `/team-mode [away [your words] \| here]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
+| `/team-mode [autopilot [your words] \| manual]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
 | `/team-approve [PR 14 ... \| G-4 ... \| all \| your words]` | Any session of the project | Below | Shows the answer |
 | `/team-worker-parallel [N]` | Any session of the project | Records the number; it holds from the next start of a writing worker | Shows the answer |
 | `/team-dashboard [local \| lan \| public \| stop]` | Any session, in or outside a project | Connects this project, starts or stops the page, gives the addresses | Shows them |
@@ -280,13 +282,13 @@ The folder in which the team is developed is used by nothing of this. The status
 
 | Time | What happens |
 |---|---|
-| 23:10 | The author types `/team-mode away` in the Coordinator's session, at the Mac or from the phone. Four role sessions and two spares start |
+| 23:10 | The author types `/team-mode autopilot` in the Coordinator's session, at the Mac or from the phone. Four role sessions and two spares start |
 | 23:20 | The Coordinator settles the task list. Briefs go out |
 | 01:05 | The specification meets four open edges. The Coordinator decides all four, one of them a change of the plan, and logs them |
 | 01:40 | A role finds that a note it read holds a whole-period statistic. Its commits are thrown away, a spare redoes the task |
 | 02:30 | The test-day guard passes and merges. The loaders start |
 | 05:50 | The split script waits for the author, since it reads held-out data. It is ready, with the line to type. The tasks of stage 2 that need no data start |
-| 08:30 | `/team-mode here`: 8 merged, 6 decided, 1 waiting. The author confirms 5, overrides 1, runs the split script |
+| 08:30 | `/team-mode manual`: 8 merged, 6 decided, 1 waiting. The author confirms 5, overrides 1, runs the split script |
 
 ## 11. Last night under this design
 
@@ -309,10 +311,10 @@ The folder in which the team is developed is used by nothing of this. The status
 | Decision rights, Section 4, limit 4 | The delegations file leaves it; an entry takes effect by the typed command. Roles, guards, settings and map stay |
 | Decision rights, Section 4, limit 1 | Code that guards held-out data leaves it. Reading them, and results on them, stay |
 | Decision rights, Section 4, limit 3 | What is public may be looked up and downloaded without a word, in both modes; what leaves the machine stays (D-64, after D-24) |
-| Design, gates 1, 2, 3 and 5 | The Coordinator's while the author is away (D-64). Gate 4 is unchanged |
+| Design, gates 1, 2, 3 and 5 | The Coordinator's in autopilot (D-64). Gate 4 is unchanged |
 | Reserved classes (28 Nov 2026, W10) | R1 without the delegations file; R4 without guard code |
 | D-33 | Its ground "a hook sees no word of the author" no longer holds. Its rule stays for N1 to N3: the word is given in the session that takes the step |
-| D-34 | A breach of the kind A5, and a case in which it is unclear whether there was one, is settled by the Coordinator while the author is away. N5 is unchanged |
+| D-34 | A breach of the kind A5, and a case in which it is unclear whether there was one, is settled by the Coordinator in autopilot. N5 is unchanged |
 | D-43 | "A command that changes the limit with no pull request" stays refused; only the second yes goes |
 | D-54, and the repository settings (task workflow, 13.6) | The map and the merge stay the author's. The settings may be set by the hook, on the author's typed command and only as shown |
 | D-57, D-58 | "Not inside the project" goes. In D-58, typing the dashboard command in a project now counts as naming it |
@@ -344,20 +346,20 @@ Steps 1 to 3 are one release, 0.10.0, and are built (D-59 to D-61). Step 4 is bu
 
 Each guard gets a test that it refuses and a test that it lets pass; the mode is tested with a missing, a broken and a forged record; the previous-release test covers the new files. A dry night in the fixture project, with made-up gaps and a made-up breach, comes before IEEE TIA.
 
-For IEEE TIA after a release: the update, and fresh sessions. Its map needs no change.
+For IEEE TIA after a release: the update, and fresh sessions. Its map needs no change, except that since 0.15.0 the field `away` is called `autopilot` (Section 4.4).
 
 ## 15. What the author decided, 1 Dec 2026
 
 | # | Question | Answer |
 |---|---|---|
-| 1 | A gap in the plan while away (A4) | "Go on (Recommended)" |
-| 2 | The next stage after a clean stage while away (A6) | "Start it (Recommended)" |
-| 3 | New Python packages in IEEE TIA while away (`env/**`) | "Yes, after review (Recommended)" |
+| 1 | A gap in the plan in autopilot (A4) | "Go on (Recommended)" |
+| 2 | The next stage after a clean stage in autopilot (A6) | "Start it (Recommended)" |
+| 3 | New Python packages in IEEE TIA in autopilot (`env/**`) | "Yes, after review (Recommended)" |
 | 4 | Build | "Yes, build it (Recommended)" |
 
 The author on the evening of the same day, with release 0.11.0 at work: "in away mode, the coordinator has to be able to choose the ideal solution on its own based on the task situation", within its permissions, which "obviously should include PRs, and also plan changes during execution. Otherwise, what did I design that decision log for? It's so the agent can record the decisions it makes, and then I can review and check them." Then:
 
 | # | Question | Answer |
 |---|---|---|
-| 5 | What stays outside the Coordinator's permissions while away | "Only hard limits (Recommended)" |
-| 6 | Web pages and downloads from public sources while away | "Coordinator decides (Recommended)"; then, on the network in general: "Why are there still so many restrictions on reasonable network connectivity?" |
+| 5 | What stays outside the Coordinator's permissions in autopilot | "Only hard limits (Recommended)" |
+| 6 | Web pages and downloads from public sources in autopilot | "Coordinator decides (Recommended)"; then, on the network in general: "Why are there still so many restrictions on reasonable network connectivity?" |

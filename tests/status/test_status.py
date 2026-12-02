@@ -170,7 +170,7 @@ def test_pull_requests_give_the_checks_and_what_waits_for_the_author(stage):
 
 def test_the_author_s_list_and_the_mode_are_in_the_record(stage):
     record = build.project_record(stage.root, now=NOW, pulls={})
-    assert record["mode"] == {"away": False, "since": None, "end": None, "stage": None}
+    assert record["mode"] == {"autopilot": False, "since": None, "end": None, "stage": None}
     board = teamlib.show(stage.root, "records", "team/board.md") or stage.read("team/board.md")
     rows = ("\n## For the author\n\n| No. | Since | What | Blocks | Settle it with |\n|---|---|---|---|---|\n"
             "| L-1 | 1 Dec | Four edge cases | S1-T2 | D-325 |\n| L-2 | 1 Dec | Frozen, PR 14 | nothing | /team-approve PR 14 |\n")
@@ -181,11 +181,11 @@ def test_the_author_s_list_and_the_mode_are_in_the_record(stage):
     assert all(item["at"] and item["at"] < build.iso(NOW) for item in listed), "a day ahead lies in the last year"
     assert build.since_when("2026-12-01 05:53", NOW) and build.since_when("last night", NOW) is None
     assert build.listed("# Task board\n", [], NOW) == [], "a board of an earlier release has no list"
-    authorlib.set_mode(stage.root, {"mode": "away", "since": NOW - 600, "end": time.time() + 3600, "last_stage": 3})
+    authorlib.set_mode(stage.root, {"mode": "autopilot", "since": NOW - 600, "end": time.time() + 3600, "last_stage": 3})
     mode = build.mode_of(stage.root)
-    assert mode["away"] and mode["stage"] == 3 and mode["since"].endswith("Z") and mode["end"].endswith("Z")
+    assert mode["autopilot"] and mode["stage"] == 3 and mode["since"].endswith("Z") and mode["end"].endswith("Z")
     text = as_text(build.project_record(stage.root, now=NOW, pulls={}), now=NOW)
-    assert "You are away, for 10m" in text and "to the close of stage 3" in text
+    assert "Autopilot, for 10m" in text and "to the close of stage 3" in text
 
 
 @pytest.mark.parametrize("rollup, word", [([{"conclusion": "SUCCESS"}, {"conclusion": "SKIPPED"}], "passing"),

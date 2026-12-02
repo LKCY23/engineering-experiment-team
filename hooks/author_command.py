@@ -121,7 +121,7 @@ def roles_now(typed):
 
 
 def stay_awake(seconds=None):
-    """Keep a Mac from sleeping while the author is away; the process that does, or None."""
+    """Keep a Mac from sleeping while the team is in autopilot; the process that does, or None."""
     program = shutil.which("caffeinate")
     if not program:
         return None
@@ -140,20 +140,32 @@ def may_sleep(pid):
         pass
 
 
-def since_then(typed, since, away=None):
-    """What happened while the author was away: the merges, what the Coordinator decided in the author's place, and what
-    the author's record says was typed, but for the command that began the time away."""
-    run(typed, "git", "fetch", "-q", typed.pmap.remote)
-    log = run(typed, "git", "log", "--format=%s", "--since=@%d" % (int(since) + 1), typed.pmap.default_ref()).stdout
+FETCH_WAIT = 20  # seconds: GitHub out of reach must not keep the author's return waiting
+
+
+def since_then(typed, since, began=None, until=None, upto=None):
+    """What happened in autopilot: the merges, what the Coordinator decided in the author's place, and what the author's
+    record says was typed, but for the command that began it. GitHub out of reach leaves what this computer last saw.
+    `until` ends the time, and `upto` the record of commands by its number of lines: the command that ended autopilot is
+    written after it, maybe in the same second."""
+    lines = []
+    try:
+        fetched = run(typed, "git", "fetch", "-q", typed.pmap.remote, timeout=FETCH_WAIT).returncode == 0
+    except Refusal:
+        fetched = False
+    if not fetched:
+        lines.append("GitHub could not be reached: the merges are those this computer last saw.")
+    bounds = ["--since=@%d" % (int(since) + 1)] + (["--until=@%d" % int(until)] if until else [])
+    log = run(typed, "git", "log", "--format=%s", *bounds, typed.pmap.default_ref()).stdout
     merged = [title for title in log.splitlines() if title]
-    lines = ["Merged: " + (str(len(merged)) if merged else "nothing")] + ["- " + title for title in merged[:30]]
-    made = authorlib.decisions(typed.root, since)
+    lines += ["Merged: " + (str(len(merged)) if merged else "nothing")] + ["- " + title for title in merged[:30]]
+    made = [one for one in authorlib.decisions(typed.root, since) if not until or (one.get("t") or 0) <= until]
     lines.append("Decided in the author's place, to confirm or override one by one: " + ("" if made else "nothing"))
     lines += ["- %s, %s (%s): %s" % (one.get("entry"), one.get("rule"), authorlib.RULES.get(one.get("rule"), "?"),
                                      one.get("sentence")) for one in made]
-    kept = [one for one in authorlib.commands(typed.root, since) if one.get("typed") != away]
-    if kept:  # nobody should have typed while the author was away: what stands here is the author's to recognise
-        lines.append("Typed in the author's name while away: %d" % len(kept))
+    kept = [one for one in authorlib.commands(typed.root)[:upto] if (one.get("t") or 0) >= since and one.get("typed") != began]
+    if kept:  # nobody should have typed in autopilot: what stands here is the author's to recognise
+        lines.append("Typed in the author's name in autopilot: %d" % len(kept))
         lines += ["- %s: `%s`" % (authorlib.stamp(one.get("t")), one.get("typed")) for one in kept[:30]]
     return lines
 
@@ -164,19 +176,32 @@ def team_mode(typed):
     first, _, rest = typed.words.partition(" ")
     if not typed.words:
         return ["The mode: %s." % mode.line()] + roles_now(typed) + author_list(typed), False
-    if first == "here" and not rest:
-        may_sleep(old.get("awake"))
-        authorlib.set_mode(typed.root, {"mode": "here", "since": int(time.time())})
-        if old.get("mode") != "away":
-            return ["The author is here. The mode was here before as well."] + author_list(typed), False
-        head = ["The author is here again; the team was told away on %s." % authorlib.stamp(old.get("since"))]
+    if first == "manual" and not rest:
+        if old.get("mode") != "autopilot":
+            may_sleep(old.get("awake"))  # a record that is not read any more may still keep the computer awake
+            last = old.get("last") or {}
+            if not last:
+                return ["The mode is manual. It was manual before as well."] + author_list(typed), False
+            # Typed again: the report of the last autopilot, which the record keeps, is shown again.
+            head = ["The mode is manual, as it was. The last autopilot began on %s and ended on %s:"
+                    % (authorlib.stamp(last.get("since")), authorlib.stamp(old.get("since")))]
+            return head + since_then(typed, last.get("since", 0), last.get("typed"), old.get("since"), last.get("upto")) \
+                + author_list(typed), False
+        # The report first: the mode changes only once it is made, and the record keeps what it was made from.
+        now = int(time.time())
+        head = ["The mode is manual again; autopilot began on %s." % authorlib.stamp(old.get("since"))]
         if mode.ended:
             head.append("Its end had come on %s." % authorlib.stamp(old.get("end")))
-        return head + since_then(typed, old.get("since", 0), old.get("typed")) + author_list(typed) + (
+        upto = len(authorlib.commands(typed.root))
+        report = since_then(typed, old.get("since", 0), old.get("typed"), now, upto)
+        may_sleep(old.get("awake"))
+        last = dict({key: old[key] for key in ("since", "typed", "end") if key in old}, upto=upto)
+        authorlib.set_mode(typed.root, {"mode": "manual", "since": now, "last": last})
+        return head + report + author_list(typed) + (
             ["You are the Coordinator: stop the hourly check, log the return, and take the author through the decisions one "
-             "by one (`reference/away.md` of the skill `team-coordinate`)."] if typed.role == "coordinator" else []), True
-    if first != "away":
-        raise Refusal("`/team-mode` takes nothing, `here`, or `away` with an end or a limit in your words after it. "
+             "by one (`reference/autopilot.md` of the skill `team-coordinate`)."] if typed.role == "coordinator" else []), True
+    if first != "autopilot":
+        raise Refusal("`/team-mode` takes nothing, `manual`, or `autopilot` with an end or a limit in your words after it. "
                       "Nothing was changed")
     if typed.pmap.default_ref() is None:
         raise Refusal("the project has no default branch to read. Nothing was changed")
@@ -188,9 +213,9 @@ def team_mode(typed):
         raise Refusal("these words need the Coordinator to read them: type them in its session. Here a plain end works: "
                       "`8h`, `until 08:00`, `stage 3`, or nothing. Nothing was changed")
     may_sleep(old.get("awake"))
-    # Typed again while away, the command changes the end. What was decided since the hand-over stays to be confirmed.
-    since = old.get("since") if mode.away else None
-    data = {"mode": "away", "since": since or int(time.time()), "typed": typed.line, "words": rest, "session": typed.session,
+    # Typed again in autopilot, the command changes the end. What was decided since the hand-over stays to be confirmed.
+    since = old.get("since") if mode.autopilot else None
+    data = {"mode": "autopilot", "since": since or int(time.time()), "typed": typed.line, "words": rest, "session": typed.session,
             "awake": stay_awake(plain["end"] - time.time() if plain and plain.get("end") else None)}
     if plain is None:
         data["unread"] = True
@@ -199,10 +224,10 @@ def team_mode(typed):
     authorlib.set_mode(typed.root, data)
     lines = ["The mode: %s." % authorlib.mode(typed.root).line()]
     if typed.permission_mode not in ("auto", "bypassPermissions"):
-        lines.append("This session is in the permission mode \"%s\". What it would ask the author is refused while the "
-                     "author is away; the automatic mode asks less." % typed.permission_mode)
+        lines.append("This session is in the permission mode \"%s\". What it would ask the author is refused in "
+                     "autopilot; the automatic mode asks less." % typed.permission_mode)
     if typed.role == "coordinator":
-        lines.append("You are the Coordinator: go on in this turn with `reference/away.md` of the skill `team-coordinate`%s."
+        lines.append("You are the Coordinator: go on in this turn with `reference/autopilot.md` of the skill `team-coordinate`%s."
                      % (", beginning with the author's words" if plain is None else ""))
     else:
         lines += roles_now(typed)

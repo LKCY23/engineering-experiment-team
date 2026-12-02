@@ -191,10 +191,10 @@ def listed(board, waiting, now):
 
 
 def mode_of(root):
-    """Whether the author is away, since when, and until when."""
+    """Whether the team is in autopilot, since when, and until when."""
     mode = authorlib.mode(root)
     data = mode.data
-    return {"away": mode.away, "since": iso(data["since"]) if data.get("since") else None,
+    return {"autopilot": mode.autopilot, "since": iso(data["since"]) if data.get("since") else None,
             "end": iso(data["end"]) if data.get("end") else None, "stage": data.get("last_stage")}
 
 

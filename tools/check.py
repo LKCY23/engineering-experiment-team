@@ -751,22 +751,22 @@ def unmarked(entries):
     for entry in entries:
         marked.update(re.findall(r"(D-\d+) (?:confirmed|overridden)", entry["fields"].get("Marks", "")))
     return [entry["id"] for entry in entries
-            if (entry["class"] == 2 or entry["fields"].get("Delegation") or entry["fields"].get("Away"))
+            if (entry["class"] == 2 or entry["fields"].get("Delegation") or entry["fields"].get("Autopilot"))
             and entry["id"] not in marked]
 
 
-def check_away(project, report, entry):
-    """A class 3 entry that the Coordinator decided while the author was away."""
-    rule = entry["fields"]["Away"].strip()[:2]
+def check_autopilot(project, report, entry):
+    """A class 3 entry that the Coordinator decided in autopilot."""
+    rule = entry["fields"]["Autopilot"].strip()[:2]
     if rule not in authorlib.RULES:
-        report.fail(10, "rights check 2: %s names %r under `Away`, which is none of the rules %s"
-                    % (entry["id"], entry["fields"]["Away"], ", ".join(authorlib.RULES)))
+        report.fail(10, "rights check 2: %s names %r under `Autopilot`, which is none of the rules %s"
+                    % (entry["id"], entry["fields"]["Autopilot"], ", ".join(authorlib.RULES)))
     elif not entry["fields"].get("Not taken"):
-        report.fail(10, "rights check 2: %s was decided while the author was away and names nothing under `Not taken`, "
+        report.fail(10, "rights check 2: %s was decided in autopilot and names nothing under `Not taken`, "
                         "which the author needs to review it" % entry["id"])
     elif authorlib.kept(project.root) and not authorlib.was_decided(project.root, rule, entry["id"]):
         # Only the author's computer holds the record; on GitHub the fields alone are read.
-        report.fail(10, "rights check 2: %s was decided while the author was away and is not on the list for the author's "
+        report.fail(10, "rights check 2: %s was decided in autopilot and is not on the list for the author's "
                         "review: python3 .claude/team/role.py decided %s %s \"...\"" % (entry["id"], rule, entry["id"]))
 
 
@@ -795,8 +795,8 @@ def check_decisions(project, report, closing):
             number = re.match(r"G-\d+", cited)
             if entry["fields"].get("Author"):
                 continue
-            if entry["fields"].get("Away"):
-                check_away(project, report, entry)
+            if entry["fields"].get("Autopilot"):
+                check_autopilot(project, report, entry)
                 continue
             if not number:
                 report.fail(10, "rights check 2: %s is class 3 and cites neither the author's decision nor a delegation" % entry["id"])
@@ -1252,7 +1252,7 @@ def command_reserved_gate(project):
         if on_records and teamlib.is_stage_note(reserved, name):
             found.setdefault("The acceptance of a stage note", []).append(name)
     if found:
-        lines = ["**Reserved: the author merges this pull request, or the Coordinator while the author is away.**", "",
+        lines = ["**Reserved: the author merges this pull request, or the Coordinator in autopilot.**", "",
                  "It changes paths that are the author's to decide (the protocol, `reference/pull-requests.md`, Section 4):", ""]
         for group in sorted(found):
             names = found[group]

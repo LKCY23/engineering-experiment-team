@@ -246,8 +246,9 @@ def check_decided(call, arguments):
                       "chosen and why: role.py decided A4 D-325 \"...\"")
     rule, entry, sentence = arguments
     if rule not in authorlib.RULES:
-        raise Refusal("%r is none of the rules of the away mode: %s" % (rule, ", ".join(authorlib.RULES)))
-    if not re.fullmatch(r"D-\d+", entry) or len(sentence.split()) < 4:
+        raise Refusal("%r is none of the rules of autopilot: %s" % (rule, ", ".join(authorlib.RULES)))
+    # Four words, or in a language written without spaces, as Chinese, twelve characters.
+    if not re.fullmatch(r"D-\d+", entry) or (len(sentence.split()) < 4 and len("".join(sentence.split())) < 12):
         raise Refusal("the entry is a number such as D-325, and the sentence says what was chosen and why")
     reserved = teamlib.ProjectMap.at(call.root, call.pmap.default_ref())
     why = authorlib.mode(call.root).rule(rule, reserved)
@@ -258,9 +259,9 @@ def check_decided(call, arguments):
 
 def check_mode_reading(call, arguments):
     if call.role != "coordinator" or call.input.get("agent_id"):
-        raise Refusal("the Coordinator's session reads the author's words on the away mode")
+        raise Refusal("the Coordinator's session reads the author's words on autopilot")
     mode = authorlib.mode(call.root)
-    if not mode.away or not mode.unread:
+    if not mode.autopilot or not mode.unread:
         raise Refusal("there are no words of the author to read: %s. An end that stands is changed by the author, who types "
                       "the command again" % mode.line())
     try:
@@ -476,24 +477,24 @@ def check_delegations(call, number, reserved):
                       "author's list: /team-approve G-<number> approves an entry" % "; ".join(found[:6]))
 
 
-def check_open_for_away(call, words, number, files, reserved, touched):
-    """Rule A3: while the author is away, the Coordinator merges a reserved pull request. What waits is what touches a
+def check_open_in_autopilot(call, words, number, files, reserved, touched):
+    """Rule A3: in autopilot, the Coordinator merges a reserved pull request. What waits is what touches a
     hard limit, the team's own rules and held-out data, and what the project map keeps waiting. The commit is named, so
     that nothing is merged that was pushed after the review, and the merge is recorded for the author's review."""
-    kept = authorlib.away_of(reserved).get("wait", [])
+    kept = authorlib.autopilot_of(reserved).get("wait", [])
     closed = [name for name in files if teamlib.matches_any(name, reserved.sealed) or reserved.reserved_classes(name)
-              and (set(authorlib.NEVER_AWAY) & set(reserved.reserved_classes(name)) or teamlib.matches_any(name, kept))]
+              and (set(authorlib.NEVER_AUTOPILOT) & set(reserved.reserved_classes(name)) or teamlib.matches_any(name, kept))]
     why = "it changes %s" % "; ".join(touched[:8])
-    here = authorlib.mode(call.root).rule("A3", reserved)
-    if closed or here:
+    why_not = authorlib.mode(call.root).rule("A3", reserved)
+    if closed or why_not:
         raise Refusal("this pull request is reserved: %s. The author merges it%s. Put it on the author's "
                       "list with its classes and the log entries it rests on"
-                      % (why, " in every mode, because of %s" % ", ".join(sorted(closed)[:4]) if closed else ": " + here))
+                      % (why, " in every mode, because of %s" % ", ".join(sorted(closed)[:4]) if closed else ": " + why_not))
     commit = option_value(words, "--match-head-commit")
     pull = json.loads(ask_gh(call, "pr", "view", *(number + ["--json", "number,title,headRefOid"])))
     head = pull.get("headRefOid", "")
     if not commit or commit != head:
-        raise Refusal("this pull request is reserved: %s. While the author is away you merge it at exactly the commit that "
+        raise Refusal("this pull request is reserved: %s. In autopilot you merge it at exactly the commit that "
                       "the review passed: add --match-head-commit %s" % (why, head))
     call.actions.append(lambda: authorlib.decided(
         call.root, "A3", "PR %s" % pull.get("number"),
@@ -502,8 +503,8 @@ def check_open_for_away(call, words, number, files, reserved, touched):
 
 def check_merge(call, words):
     refusal = ("No role merges a pull request. The one exception: the Coordinator switches on auto-merge with "
-               "`gh pr merge <number> --auto --squash`, for a pull request that touches no reserved path, and while the "
-               "author is away for a reserved one as well")
+               "`gh pr merge <number> --auto --squash`, for a pull request that touches no reserved path, and in "
+               "autopilot for a reserved one as well")
     if call.role != "coordinator":
         raise Refusal(refusal)
     if "--auto" not in words or "--squash" not in words:
@@ -518,7 +519,7 @@ def check_merge(call, words):
     touched = sorted({name + " (" + ", ".join(classes) + ")" for name in files
                       for classes in [reserved.reserved_classes(name)] if classes})
     if touched:
-        check_open_for_away(call, words, named[:1], files, reserved, touched)
+        check_open_in_autopilot(call, words, named[:1], files, reserved, touched)
     if reserved.data.get("paths", {}).get("delegations") in files:
         check_delegations(call, named[:1], reserved)
     notes = [name for name in files if teamlib.is_stage_note(reserved, name)]
@@ -533,6 +534,10 @@ def check_accept_note(call):
     if call.role != "coordinator":
         raise Refusal("only the Coordinator sets a stage note to accepted: at the close of a stage, on the branch "
                       "`records`, once the log holds the author's acceptance")
+    if authorlib.mode(call.root).autopilot:
+        raise Refusal("in autopilot the stage note stays submitted: accepting it is the author's, and its records pull "
+                      "request would wait for the author's merge, with every record after it. Put the acceptance on the "
+                      "author's list, and close the stage without it")
 
 
 def check_gh(call, words):

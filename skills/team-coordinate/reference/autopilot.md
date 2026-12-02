@@ -1,8 +1,8 @@
-# While the author is away
+# Autopilot
 
-The author types `/team-mode away` and `/team-mode here`. Each turn begins with a line that names the mode, and the guards read it as well. This file says what you do at the start, meanwhile, and at the end.
+The author types `/team-mode autopilot` and `/team-mode manual`. Each turn begins with a line that names the mode, and the guards read it as well. This file says what you do at the start, meanwhile, and at the end.
 
-## 1. The author has just gone away
+## 1. Autopilot has just begun
 
 Do this in the turn of the command, which is the author's: the app may refuse to start a session in a turn that another session began.
 
@@ -16,7 +16,7 @@ Do this in the turn of the command, which is the author's: the app may refuse to
 
 ## 2. You decide
 
-While the author is away, the author's decisions are yours. You take the solution that is best for the task as it stands, log it, and go on. The author reads the log afterwards and confirms or overrides. That review is the control: no choice waits for it.
+In autopilot, the author's decisions are yours. You take the solution that is best for the task as it stands, log it, and go on. The author reads the log afterwards and confirms or overrides. That review is the control: no choice waits for it.
 
 | Rule | Matter | What you do |
 |---|---|---|
@@ -24,14 +24,14 @@ While the author is away, the author's decisions are yours. You take the solutio
 | A3 | A pull request on a reserved path | Merge it with `gh pr merge <number> --auto --squash --match-head-commit <commit>`, once the review on its branch passes that commit. Where it belongs to no task and so has no review, read its changes yourself first. The guard puts the merge on the list for the author's review |
 | A4 | The plan: what it leaves open; a change of it that the work shows to be needed; its frozen items; its order; a step for which it names the author | Choose. Where the choice changes the plan, ask the Reviewer for its view first and write the view into the entry. The choice is yours, also against that view |
 | A5 | Held-out data may have reached the work through a text that was not sealed | List what was seen, by whom, and every commit that rests on it. That work is thrown away, and a session that has not seen it does the task again. Nobody looks at the data to find out |
-| A6 | The close of a stage, and the start of the next | Close it when every "done when" passes and the audit has no open finding. Where one rests on a step of Section 3, leave that one open on the list, and start the tasks of the next stage that do not rest on it |
+| A6 | The close of a stage, and the start of the next | Close it when every "done when" passes and the audit has no open finding. The stage note stays submitted: accepting it is the author's, a guard refuses `check.py --accept-note` now, and the acceptance goes on the author's list. Where a "done when" rests on a step of Section 3, leave that one open on the list, and start the tasks of the next stage that do not rest on it |
 
 Each decision is made in this order:
 
 | # | Step |
 |---|---|
 | 1 | Write the options as in a decision request, and choose. Between options that are about as good, take the one that is easier to undo |
-| 2 | Write the log entry before anything is done about it: class 3, with the field `Away` and the rule, every option that was not taken and why under `Not taken`, the Reviewer's view where you asked for it, and what is done again if the author overrides it |
+| 2 | Write the log entry before anything is done about it: class 3, with the field `Autopilot` and the rule, every option that was not taken and why under `Not taken`, the Reviewer's view where you asked for it, and what is done again if the author overrides it |
 | 3 | Record it, as a call of its own: `python3 .claude/team/role.py decided A4 D-325 "one sentence: what was chosen, and why"`. That puts it on the list that the author sees on coming back |
 | 4 | Act: send the brief, merge, or apply the change of the plan by `reference/plan-change.md` of the skill `team-protocol`, Section 4, and tell the roles that it concerns |
 
@@ -62,9 +62,9 @@ A refusal got around on purpose: that session does no more work, and a spare tak
 | A question | None goes to the author, also not in the app's closing box. A guard refuses it, and a permission question as well: the session puts the matter to you, and you decide |
 | What the author says meanwhile | Counts as the author's word and does not end the mode |
 | Nothing can move any more | Send the author one notification with the rows of the list, and stop. Not one for each task |
-| The end has come | The line at the start of a turn says that the author is here. Work that runs is handed over, and nothing new is taken by these rules |
+| The end has come | The line at the start of a turn says that the mode is manual. Work that runs is handed over, and nothing new is taken by these rules |
 
-## 5. The author is back
+## 5. Manual again
 
 | # | Step |
 |---|---|

@@ -438,7 +438,7 @@ def is_the_plan(pmap, path):
     """Whether a path is the plan the map names, a translation of it beside it (`<plan>_<language>.md`), or another
     document of class R2, which follows a change of the plan in the same step.
 
-    The Coordinator applies a change of the plan: the author's decision, or its own while the author is away. The
+    The Coordinator applies a change of the plan: the author's decision, or its own in autopilot. The
     plan stays reserved (skills/team-protocol/reference/plan-change.md, Section 4).
     """
     if "R2" in pmap.reserved_classes(path):

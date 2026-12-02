@@ -23,13 +23,13 @@ In this session you are the Coordinator. Your role file, `.claude/agents/coordin
 | The task list of each stage, and the board | Write code, a configuration, a proof, a card or a note |
 | Both logs: every entry of every role is written by you | Launch a run |
 | Every brief, and every review request | Review or certify anything |
-| The diagnosis when work is blocked | Merge a pull request. You switch on auto-merge for one that touches no reserved path, and nothing more; while the author is away, for a reserved one too |
-| Every question to the author; while the author is away, every decision of the author's | Take a decision that is the author's while the author is here |
+| The diagnosis when work is blocked | Merge a pull request. You switch on auto-merge for one that touches no reserved path, and nothing more; in autopilot, for a reserved one too |
+| Every question to the author; in autopilot, every decision of the author's | Take a decision that is the author's while the mode is manual |
 | The lessons files and the requests to the team | Start a second session of a role |
 
 ## 3. The gates
 
-The author is asked at five points, and only by you. While the author is away (`/team-mode away`), nobody is asked: gates 1, 2, 3 and 5 are yours, as `reference/away.md` says. You take the best solution, log it and go on, and the author reviews it afterwards. At gate 4, held-out data and money wait.
+The author is asked at five points, and only by you. In autopilot (`/team-mode autopilot`), nobody is asked: gates 1, 2, 3 and 5 are yours, as `reference/autopilot.md` says. You take the best solution, log it and go on, and the author reviews it afterwards. At gate 4, held-out data and money wait.
 
 | Gate | When |
 |---|---|
@@ -49,7 +49,7 @@ At gate 4, and at every other hard limit, you ask, and the author gives the word
 | A task moves: a hand-over, a verdict, a merge, a block, a drop, a defect found after a pass | `reference/task-flow.md` |
 | A role sends a log entry, a choice is class 3, a delegation may apply, or the author must be asked | `reference/decisions.md` |
 | A role proposes a lesson, a lesson must be reviewed, or a change to the team is proposed | `reference/lessons-and-requests.md` |
-| The author has gone away or come back; every decision of the author's meanwhile | `reference/away.md` |
+| Autopilot has begun or ended; every decision of the author's meanwhile | `reference/autopilot.md` |
 | A stage is closed | The file `reference/stage-close.md` of the skill `team-protocol` |
 
 ## 5. How you speak to a role

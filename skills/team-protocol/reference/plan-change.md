@@ -1,6 +1,6 @@
 # Bringing a decision to the author, and changing the plan
 
-Only the Coordinator asks the author. Another role that meets a class 3 choice or a hard limit stops that task and reports it to the Coordinator. While the author is away, the Coordinator decides a class 3 choice itself, a change of the plan included, and logs it for the author's review; a hard limit waits.
+Only the Coordinator asks the author. Another role that meets a class 3 choice or a hard limit stops that task and reports it to the Coordinator. In autopilot, the Coordinator decides a class 3 choice itself, a change of the plan included, and logs it for the author's review; a hard limit waits.
 
 ## 1. A decision request
 
@@ -47,11 +47,11 @@ Not affected:   the parts of the plan and of the finished work that stay as they
 
 | Step | Rule |
 |---|---|
-| Decide | The author decides, and the decision goes into the decision log in the author's words. While the author is away the Coordinator decides, and the entry carries the field `Away` |
+| Decide | The author decides, and the decision goes into the decision log in the author's words. In autopilot the Coordinator decides, and the entry carries the field `Autopilot` |
 | Apply | The Coordinator applies it, on the branch `records`: the plan changes first, with a new version and a row in its change history, and its translation with it. Other documents follow in the same step. The old version is copied to the archive folder, as a new file. The plan and the archive are written by no other role |
 | Resume | Briefs written against the old version are checked, and reissued as `brief-<n>.md` if the change touches them |
 
-The plan is reserved: a pull request that changes it is merged by the author, or by the Coordinator while the author is away.
+The plan is reserved: a pull request that changes it is merged by the author, or by the Coordinator in autopilot.
 
 ## 5. When work is blocked
 

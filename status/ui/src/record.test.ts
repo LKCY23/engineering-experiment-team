@@ -29,10 +29,10 @@ describe('the status record', () => {
     expect(shown.events[0]).toMatchObject({ role: 'developer', kind: 'asked', ago: 12 })
   })
 
-  it('says whether the author is away, and knows nothing of it from an older server', () => {
-    const away = { ...project, mode: { away: true, since: '2026-12-01T09:00:00Z', end: '2026-12-02T00:00:00Z', stage: null } }
-    const { projects } = fromRecord({ v: 1, made_at: project.made_at, projects: [away, project] }, NOW)
-    expect(projects[0].mode).toEqual({ away: true, since: 60, end: '2026-12-02T00:00:00Z', stage: undefined })
+  it('says whether the team is in autopilot, and knows nothing of it from an older server', () => {
+    const autopilot = { ...project, mode: { autopilot: true, since: '2026-12-01T09:00:00Z', end: '2026-12-02T00:00:00Z', stage: null } }
+    const { projects } = fromRecord({ v: 1, made_at: project.made_at, projects: [autopilot, project] }, NOW)
+    expect(projects[0].mode).toEqual({ autopilot: true, since: 60, end: '2026-12-02T00:00:00Z', stage: undefined })
     expect(projects[1].mode).toBeUndefined()
   })
 

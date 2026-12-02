@@ -626,7 +626,7 @@ def test_gate_names_the_reserved_paths_with_their_classes(project):
     project.write("CLAUDE.md", "changed\n", tree)
     code, output, signal = gate(project, tree)
     assert code == 0, "the gate always succeeds"
-    assert "**Reserved: the author merges this pull request, or the Coordinator while the author is away.**" in output
+    assert "**Reserved: the author merges this pull request, or the Coordinator in autopilot.**" in output
     assert "- R1: `CLAUDE.md`, `team/project.json`" in output
     assert "- R2: `plan/research-plan.md`" in output
     assert signal == "reserved=true\n"

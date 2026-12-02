@@ -29,8 +29,8 @@ export interface Waiting {
 export type HappeningCode = 'started' | 'resumed' | 'permission' | 'question' | 'said' | 'error' | 'worker' | 'ended'
 export interface Happening { ago: number; role?: string; task?: string; kind: 'asked' | 'said' | 'pushed' | 'review' | 'merged' | 'worker' | 'started'; text: string; code?: HappeningCode; detail?: string }
 export interface Problem { code: string; text: string }
-/** Whether the author is away; since when, in minutes; until when, and to the close of which stage. */
-export interface Mode { away: boolean; since: number; end?: string; stage?: number }
+/** Whether the team is in autopilot; since when, in minutes; until when, and to the close of which stage. */
+export interface Mode { autopilot: boolean; since: number; end?: string; stage?: number }
 export interface Project {
   label: string; stage: number; team: string; stages: Stage[]
   /** What could not be read; and whether the tool is turned on for the project. */

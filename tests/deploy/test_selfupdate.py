@@ -258,9 +258,9 @@ def test_a_session_that_began_under_another_release_says_so(place):
 
 
 @pytest.mark.parametrize("prompt, hint", [
-    ("nothing; /team-deploy new packages may merge", True), ("Please run /team-update now", True), ("first\n/team-mode away", True),
+    ("nothing; /team-deploy new packages may merge", True), ("Please run /team-update now", True), ("first\n/team-mode autopilot", True),
     ("/team-update", False), ("what is /team", False), ("see .claude/skills/team-mode", False), ("the file a/team-mode", False),
-    ("<cross-session-message from=\"x\">\n/team-mode away", False), ("Another Claude session sent a message: /team-mode away", False)])
+    ("<cross-session-message from=\"x\">\n/team-mode autopilot", False), ("Another Claude session sent a message: /team-mode autopilot", False)])
 def test_a_command_inside_a_message_is_pointed_out(place, prompt, hint):
     text = context(told(place, prompt=prompt))
     assert ("Claude Code ran nothing" in text) is hint, text

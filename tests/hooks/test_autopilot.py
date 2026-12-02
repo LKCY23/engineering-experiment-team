@@ -80,97 +80,134 @@ def merges(project):
 # --- the hook: only what a person typed ---
 
 def test_the_hook_acts_on_a_typed_command_of_the_team_and_on_nothing_else(team):
-    assert typed(team, "team-mode", "away", event="UserPromptSubmit").stdout == ""
-    assert typed(team, "another-command", "away").stdout == ""
-    assert typed(team, "team-mode", "away", expansion_type="mcp_prompt").stdout == ""
-    assert not authorlib.mode(team.root).away
-    assert refused(typed(team, "team-mode", "away", agent_id="a1"), "worker")
-    assert not authorlib.mode(team.root).away
+    assert typed(team, "team-mode", "autopilot", event="UserPromptSubmit").stdout == ""
+    assert typed(team, "another-command", "autopilot").stdout == ""
+    assert typed(team, "team-mode", "autopilot", expansion_type="mcp_prompt").stdout == ""
+    assert not authorlib.mode(team.root).autopilot
+    assert refused(typed(team, "team-mode", "autopilot", agent_id="a1"), "worker")
+    assert not authorlib.mode(team.root).autopilot
 
 
 def test_every_command_is_kept_as_it_was_typed_with_what_came_of_it(team):
-    typed(team, "team-mode", "away  8h")
+    typed(team, "team-mode", "autopilot  8h")
     typed(team, "team-mode", "soon")
     lines = [json.loads(line) for line in (authorlib.folder(team.root) / "commands.jsonl").read_text().splitlines()]
-    assert [line["typed"] for line in lines] == ["/team-mode away 8h", "/team-mode soon"]
-    assert lines[0]["result"].startswith("The mode: away since") and lines[1]["result"].startswith("refused: ")
+    assert [line["typed"] for line in lines] == ["/team-mode autopilot 8h", "/team-mode soon"]
+    assert lines[0]["result"].startswith("The mode: autopilot since") and lines[1]["result"].startswith("refused: ")
     assert all(line["session"] == "session-A" and line["t"] > 0 for line in lines)
 
 
 def test_outside_a_project_the_hook_does_nothing(team, tmp_path):
     done = team.hook("author_command.py", {"hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command",
-                                           "command_name": "team-mode", "command_args": "away"}, cwd=tmp_path)
+                                           "command_name": "team-mode", "command_args": "autopilot"}, cwd=tmp_path)
     assert done.returncode == 0 and done.stdout == ""
 
 
 # --- /team-mode ---
 
-def test_the_mode_is_here_where_the_record_is_missing_broken_or_unknown(team):
-    assert not authorlib.mode(team.root).away
+def test_the_mode_is_manual_where_the_record_is_missing_broken_unknown_or_in_old_words(team):
+    assert not authorlib.mode(team.root).autopilot
     place = authorlib.folder(team.root)
     place.mkdir(exist_ok=True)
-    for text in ("", "{", "[]", '"away"', '{"mode": "gone"}'):
+    for text in ("", "{", "[]", '"autopilot"', '{"mode": "gone"}', '{"mode": "away"}', '{"mode": "here"}'):
         (place / "mode.json").write_text(text)
-        assert not authorlib.mode(team.root).away, text
+        assert not authorlib.mode(team.root).autopilot, text
 
 
-def test_away_and_here_from_a_session_without_a_role(team):
-    text = said(typed(team, "team-mode", "away"))
-    assert "The mode: away since" in text and "started by the Coordinator" in text
+def test_autopilot_and_manual_from_a_session_without_a_role(team):
+    text = said(typed(team, "team-mode", "autopilot"))
+    assert "The mode: autopilot since" in text and "started by the Coordinator" in text
     assert "go on in this turn" not in text
-    assert authorlib.mode(team.root).away
+    assert authorlib.mode(team.root).autopilot
     for _ in range(50):  # the program that keeps the computer awake is started beside the hook
         if (team.base / "awake").exists():
             break
         time.sleep(0.1)
     assert (team.base / "awake").exists()
     text = said(typed(team, "team-mode"))
-    assert "The mode: away since" in text and "coordinator (records" in text and "L-1, since 1 Dec: A new package" in text
-    text = said(typed(team, "team-mode", "here"))
-    assert "The author is here again" in text and "Merged: nothing" in text and "L-1" in text
-    assert not authorlib.mode(team.root).away
+    assert "The mode: autopilot since" in text and "coordinator (records" in text and "L-1, since 1 Dec: A new package" in text
+    text = said(typed(team, "team-mode", "manual"))
+    assert "The mode is manual again" in text and "Merged: nothing" in text and "L-1" in text
+    assert not authorlib.mode(team.root).autopilot
 
 
 def test_in_the_coordinators_session_the_turn_goes_on(team):
-    text = said(typed(team, "team-mode", "away", session="session-coordinator"))
-    assert "go on in this turn with `reference/away.md`" in text
-    text = said(typed(team, "team-mode", "here", session="session-coordinator"))
+    text = said(typed(team, "team-mode", "autopilot", session="session-coordinator"))
+    assert "go on in this turn with `reference/autopilot.md`" in text
+    text = said(typed(team, "team-mode", "manual", session="session-coordinator"))
     assert "stop the hourly check" in text
 
 
 def test_a_session_that_asks_for_permissions_is_named(team):
-    assert "permission mode \"default\"" in said(typed(team, "team-mode", "away", permission_mode="default"))
-    assert "permission mode" not in said(typed(team, "team-mode", "away", permission_mode="auto"))
+    assert "permission mode \"default\"" in said(typed(team, "team-mode", "autopilot", permission_mode="default"))
+    assert "permission mode" not in said(typed(team, "team-mode", "autopilot", permission_mode="auto"))
 
 
 @pytest.mark.parametrize("words, part", [("8h", "until"), ("for 2 days", "until"), ("until 08:00", "until"),
                                          ("stage 3", "to the close of stage 3"), ("until stage 3 is done", "stage 3")])
 def test_a_plain_end_is_read_by_the_hook_in_every_session(team, words, part):
-    assert part in said(typed(team, "team-mode", "away " + words)).split("\n")[1]
+    assert part in said(typed(team, "team-mode", "autopilot " + words)).split("\n")[1]
     assert not authorlib.mode(team.root).unread
 
 
 @pytest.mark.parametrize("words", ["until 25:00", "until 2020-01-01 08:00"])
 def test_an_end_that_cannot_be_is_refused_and_changes_nothing(team, words):
-    assert refused(typed(team, "team-mode", "away " + words), "Nothing was changed")
-    assert not authorlib.mode(team.root).away
+    assert refused(typed(team, "team-mode", "autopilot " + words), "Nothing was changed")
+    assert not authorlib.mode(team.root).autopilot
 
 
-def test_after_its_end_the_mode_is_here_and_the_return_says_so(team):
-    said(typed(team, "team-mode", "away 1h"))
-    assert authorlib.mode(team.root).away
-    assert not authorlib.mode(team.root, now=time.time() + 3601).away
+@pytest.mark.parametrize("words", ["away", "here", "away 8h"])
+def test_the_words_of_older_releases_are_refused_and_change_nothing(team, words):
+    assert refused(typed(team, "team-mode", words), "`manual`, or `autopilot`", "Nothing was changed")
+    assert not authorlib.mode(team.root).autopilot
+
+
+def test_the_return_to_manual_does_not_wait_for_github_that_cannot_be_reached(team):
+    said(typed(team, "team-mode", "autopilot"))
+    bash(team, DECIDED % "A4", "session-coordinator")
+    team.git("remote", "set-url", "origin", str(team.base / "nowhere.git"))
+    text = said(typed(team, "team-mode", "manual"))
+    assert "The mode is manual again" in text and "GitHub could not be reached" in text and "- D-325, A4" in text
+    assert not authorlib.mode(team.root).autopilot and authorlib.raw_mode(team.root)["last"]["since"] > 0
+
+
+def test_the_return_to_manual_gives_up_on_a_fetch_that_hangs(team):
+    said(typed(team, "team-mode", "autopilot"))
+    team.git("config", "protocol.ext.allow", "always")
+    team.git("remote", "set-url", "origin", "ext::sleep 40")
+    began = time.time()
+    text = said(typed(team, "team-mode", "manual"))
+    assert time.time() - began < 35 and "GitHub could not be reached" in text
+    assert not authorlib.mode(team.root).autopilot
+
+
+def test_manual_typed_again_shows_the_report_of_the_last_autopilot(team):
+    assert "It was manual before as well" in said(typed(team, "team-mode", "manual"))
+    earlier(team, 600)
+    said(typed(team, "team-mode", "autopilot"))
+    bash(team, DECIDED % "A4", "session-coordinator")
+    first = said(typed(team, "team-mode", "manual"))
+    again = said(typed(team, "team-mode", "manual"))
+    assert "The mode is manual again" in first and "The mode is manual, as it was. The last autopilot began on" in again
+    assert "- D-325, A4" in first and "- D-325, A4" in again and "Typed in the author's name" not in again
+    assert not authorlib.mode(team.root).autopilot
+
+
+def test_after_its_end_the_mode_is_manual_and_the_return_says_so(team):
+    said(typed(team, "team-mode", "autopilot 1h"))
+    assert authorlib.mode(team.root).autopilot
+    assert not authorlib.mode(team.root, now=time.time() + 3601).autopilot
     data = authorlib.raw_mode(team.root)
     authorlib.set_mode(team.root, dict(data, end=time.time() - 5))
-    assert "Its end had come" in said(typed(team, "team-mode", "here"))
+    assert "Its end had come" in said(typed(team, "team-mode", "manual"))
 
 
 def test_free_words_are_read_by_the_coordinator_and_hold_no_rule_until_then(team):
-    assert refused(typed(team, "team-mode", "away tonight, leave the gaps to me"), "need the Coordinator")
-    text = said(typed(team, "team-mode", "away tonight, leave the gaps to me", session="session-coordinator"))
+    assert refused(typed(team, "team-mode", "autopilot tonight, leave the gaps to me"), "need the Coordinator")
+    text = said(typed(team, "team-mode", "autopilot tonight, leave the gaps to me", session="session-coordinator"))
     assert "beginning with the author's words" in text
     mode = authorlib.mode(team.root)
-    assert mode.away and mode.unread
+    assert mode.autopilot and mode.unread
     assert all(mode.rule(name, teamlib.ProjectMap.load(team.root)) for name in authorlib.RULES)
     reading = "python3 .claude/team/role.py mode-reading --end 23:59 --off A4 --bar S2-T1 --watch 'until something looks odd'"
     assert refused(bash(team, reading, "session-developer"), "the Coordinator's session")
@@ -183,14 +220,14 @@ def test_free_words_are_read_by_the_coordinator_and_hold_no_rule_until_then(team
 
 @pytest.mark.parametrize("arguments", ["", "--end soon", "--off A9", "--bar everything", "--merge env/**", "--stage three"])
 def test_a_reading_narrows_the_mode_in_fixed_parts_and_in_no_other_way(team, arguments):
-    said(typed(team, "team-mode", "away as long as it takes", session="session-coordinator"))
+    said(typed(team, "team-mode", "autopilot as long as it takes", session="session-coordinator"))
     assert refused(bash(team, "python3 .claude/team/role.py mode-reading " + arguments, "session-coordinator"))
     assert authorlib.mode(team.root).unread
 
 
 def test_role_py_prints_the_reading_for_the_author(team):
     assert team.tool("role.py", "mode-reading", "--stage", "3").returncode == 2
-    said(typed(team, "team-mode", "away until the baselines are in", session="session-coordinator"))
+    said(typed(team, "team-mode", "autopilot until the baselines are in", session="session-coordinator"))
     assert bash(team, "python3 .claude/team/role.py mode-reading --stage 3", "session-coordinator").returncode == 0
     done = team.tool("role.py", "mode-reading", "--stage", "3")
     assert done.returncode == 0 and "to the close of stage 3" in done.stdout
@@ -203,53 +240,56 @@ def test_a_task_behind_the_end_is_not_taken_up(team):
     team.git("push", "-q", "origin", "HEAD:main")
     team.git("fetch", "-q", "origin")
     tree = team.worktree("dev")
-    said(typed(team, "team-mode", "away stage 3"))
+    said(typed(team, "team-mode", "autopilot stage 3"))
     def take(task):
         return team.hook("command_guard.py", {"tool_name": "Bash", "session_id": "session-new", "tool_input": {
             "command": "python3 .claude/team/role.py set developer " + task}}, cwd=tree)
     assert refused(take("S4-T1"), "ends with stage 3")
     assert take("S1-T3").returncode == 0
-    said(typed(team, "team-mode", "here"))
+    said(typed(team, "team-mode", "manual"))
     assert take("S4-T1").returncode == 0
 
 
-# --- no session waits for an author who is away ---
+# --- in autopilot no session waits for the author ---
 
 def ask(project, session, event="PreToolUse", tool="AskUserQuestion"):
-    return project.hook("away_guard.py", {"hook_event_name": event, "tool_name": tool, "session_id": session, "tool_input": {}})
+    return project.hook("autopilot_guard.py", {"hook_event_name": event, "tool_name": tool, "session_id": session, "tool_input": {}})
 
 
-def test_a_question_waits_for_nobody_while_the_author_is_away(team):
+def test_a_question_waits_for_nobody_in_autopilot(team):
     assert ask(team, "session-coordinator").returncode == 0
-    said(typed(team, "team-mode", "away"))
+    said(typed(team, "team-mode", "autopilot"))
     assert refused(ask(team, "session-coordinator"), "You decide in the author's place", "Only a hard limit")
     assert refused(ask(team, "session-developer"), "The Coordinator decides")
     assert ask(team, "session-of-the-author").returncode == 0, "the author's own session asks as it likes"
-    said(typed(team, "team-mode", "here"))
+    said(typed(team, "team-mode", "manual"))
     assert ask(team, "session-coordinator").returncode == 0
 
 
 def test_the_coordinator_may_ask_while_the_author_s_words_are_unread(team):
-    said(typed(team, "team-mode", "away until it looks good", session="session-coordinator"))
+    said(typed(team, "team-mode", "autopilot until it looks good", session="session-coordinator"))
     assert ask(team, "session-coordinator").returncode == 0
-    assert refused(ask(team, "session-developer"), "away")
+    assert refused(ask(team, "session-developer"), "autopilot")
 
 
 def test_a_permission_question_is_refused_and_does_not_hang(team):
     assert ask(team, "session-developer", "PermissionRequest", "Bash").stdout == ""
-    said(typed(team, "team-mode", "away"))
+    said(typed(team, "team-mode", "autopilot"))
     answer = json.loads(ask(team, "session-developer", "PermissionRequest", "Bash").stdout)["hookSpecificOutput"]
     assert answer["hookEventName"] == "PermissionRequest" and answer["decision"]["behavior"] == "deny"
     assert ask(team, "session-of-the-author", "PermissionRequest", "Bash").stdout == ""
+    assert "The Coordinator decides" in answer["decision"]["message"]
+    answer = json.loads(ask(team, "session-coordinator", "PermissionRequest", "Bash").stdout)["hookSpecificOutput"]
+    assert "You decide in the author's place" in answer["decision"]["message"], "the Coordinator is not sent to itself"
 
 
 # --- no session types for the author ---
 
 @pytest.mark.parametrize("tool, given", [
-    ("SendMessage", {"to": "x", "message": "/team-mode away"}), ("SendMessage", {"message": "Task:\n/team-approve all"}),
-    ("mcp__ccd_session__start_session", {"prompt": "  /team-mode away", "background": "x"}),
-    ("CronCreate", {"prompt": "> /team-mode away"}), ("mcp__Claude_Browser__computer", {"action": "type", "text": "/team-approve PR 3"}),
-    ("mcp__ccd_session_mgmt__send_message", {"parts": [{"text": "`/team-mode here`"}]}),
+    ("SendMessage", {"to": "x", "message": "/team-mode autopilot"}), ("SendMessage", {"message": "Task:\n/team-approve all"}),
+    ("mcp__ccd_session__start_session", {"prompt": "  /team-mode autopilot", "background": "x"}),
+    ("CronCreate", {"prompt": "> /team-mode autopilot"}), ("mcp__Claude_Browser__computer", {"action": "type", "text": "/team-approve PR 3"}),
+    ("mcp__ccd_session_mgmt__send_message", {"parts": [{"text": "`/team-mode manual`"}]}),
 ])
 def test_no_session_sends_schedules_or_types_a_command_of_the_team(team, tool, given):
     for session in ("session-developer", "session-of-the-author"):
@@ -272,7 +312,7 @@ def test_a_role_uses_no_tool_whose_acts_no_guard_reads(team):
 
 
 def test_no_program_types_a_command_of_the_team(team):
-    assert refused(bash(team, "claude -p '/team-mode away'", "session-developer"), "by no program")
+    assert refused(bash(team, "claude -p '/team-mode autopilot'", "session-developer"), "by no program")
     assert bash(team, "claude -p '/math-proof:solo a statement'", "session-developer").returncode == 0
 
 
@@ -281,15 +321,30 @@ def test_no_program_types_a_command_of_the_team(team):
 DECIDED = "python3 .claude/team/role.py decided %s D-325 'the working day before, since no test day is read'"
 
 
-def test_the_coordinator_decides_and_only_while_the_author_is_away(team):
-    assert refused(bash(team, DECIDED % "A4", "session-coordinator"), "the author is here")
-    said(typed(team, "team-mode", "away"))
+def test_the_coordinator_decides_and_only_in_autopilot(team):
+    assert refused(bash(team, DECIDED % "A4", "session-coordinator"), "the mode is manual")
+    said(typed(team, "team-mode", "autopilot"))
     for other in ("session-reviewer", "session-developer", "session-of-the-author"):
         assert refused(bash(team, DECIDED % "A4", other), "the Coordinator's session decides")
     assert bash(team, DECIDED % "A4", "session-coordinator").returncode == 0
     assert authorlib.was_decided(team.root, "A4", "D-325") and not authorlib.was_decided(team.root, "A6", "D-325")
     done = team.tool("role.py", "decided", "A4", "D-325", "x")
     assert done.returncode == 0 and "Recorded for the author's review: D-325, A4" in done.stdout
+
+
+@pytest.mark.parametrize("sentence, passes", [("取前一个工作日，因为不读取测试日", True), ("取前一个工作日", False)])
+def test_a_reason_in_a_language_without_spaces_is_counted_by_its_characters(team, sentence, passes):
+    said(typed(team, "team-mode", "autopilot"))
+    done = bash(team, "python3 .claude/team/role.py decided A4 D-325 '%s'" % sentence, "session-coordinator")
+    assert (done.returncode == 0) == passes, done.stderr
+
+
+def test_in_autopilot_the_stage_note_stays_submitted(team):
+    accept = "python3 .claude/team/check.py --accept-note stage-1"
+    said(typed(team, "team-mode", "autopilot"))
+    assert refused(bash(team, accept, "session-coordinator"), "the stage note stays submitted", "the author's list")
+    said(typed(team, "team-mode", "manual"))
+    assert bash(team, accept, "session-coordinator").returncode == 0
 
 
 def test_role_py_says_when_a_decision_was_not_recorded(team):
@@ -301,23 +356,23 @@ def test_role_py_says_when_a_decision_was_not_recorded(team):
                                      "python3 .claude/team/role.py decided A4 D-325",
                                      "python3 .claude/team/role.py decided A4 D-325 ok"])
 def test_a_decision_names_rule_entry_and_reason(team, command):
-    said(typed(team, "team-mode", "away"))
+    said(typed(team, "team-mode", "autopilot"))
     assert refused(bash(team, command, "session-coordinator"))
     assert authorlib.decisions(team.root) == []
 
 
 def test_by_a_rule_that_is_off_nothing_is_decided(team):
-    away_field(team, off=["A4"])
-    said(typed(team, "team-mode", "away"))
+    autopilot_field(team, off=["A4"])
+    said(typed(team, "team-mode", "autopilot"))
     assert refused(bash(team, DECIDED % "A4", "session-coordinator"), "the project map switches A4 off")
     assert bash(team, DECIDED % "A6", "session-coordinator").returncode == 0
 
 
 def test_the_return_lists_what_was_decided_in_the_author_s_place(team):
-    said(typed(team, "team-mode", "away"))
+    said(typed(team, "team-mode", "autopilot"))
     for _ in range(2):  # said twice, it is listed once
         bash(team, DECIDED % "A4", "session-coordinator")
-    text = said(typed(team, "team-mode", "here"))
+    text = said(typed(team, "team-mode", "manual"))
     assert text.count("- D-325, A4 (the plan: what it leaves open, or a change of it): the working day before") == 1
 
 
@@ -333,104 +388,114 @@ def earlier(project, seconds):
 def test_the_return_says_nothing_of_the_record_where_nobody_typed_in_between(team):
     typed(team, "team-approve", "PR 14")
     earlier(team, 600)
-    said(typed(team, "team-mode", "away 8h"))
-    assert "Typed in the author's name" not in said(typed(team, "team-mode", "here"))
+    said(typed(team, "team-mode", "autopilot 8h"))
+    assert "Typed in the author's name" not in said(typed(team, "team-mode", "manual"))
 
 
-def test_the_return_lists_what_the_record_holds_as_typed_while_the_author_was_away(team):
+def test_the_return_lists_what_the_record_holds_as_typed_in_autopilot(team):
     typed(team, "team-approve", "PR 14")
     earlier(team, 600)
-    said(typed(team, "team-mode", "away 8h"))
+    said(typed(team, "team-mode", "autopilot 8h"))
     earlier(team, 300)
     authorlib.typed(team.root, "session-developer", "/team-approve PR 22", "The pull request is merged.")
-    text = said(typed(team, "team-mode", "here"))
-    assert "Typed in the author's name while away: 1\n" in text and "`/team-approve PR 22`" in text
+    text = said(typed(team, "team-mode", "manual"))
+    assert "Typed in the author's name in autopilot: 1\n" in text and "`/team-approve PR 22`" in text
     assert "`/team-approve PR 14`" not in text
 
 
 def test_a_new_end_keeps_what_was_decided_since_the_hand_over(team):
-    said(typed(team, "team-mode", "away"))
+    said(typed(team, "team-mode", "autopilot"))
     authorlib.set_mode(team.root, dict(authorlib.raw_mode(team.root), since=int(time.time()) - 600))
     bash(team, DECIDED % "A4", "session-coordinator")
     since = authorlib.raw_mode(team.root)["since"]
-    said(typed(team, "team-mode", "away 8h"))
+    said(typed(team, "team-mode", "autopilot 8h"))
     assert authorlib.raw_mode(team.root)["since"] == since
-    assert "D-325" in said(typed(team, "team-mode", "here"))
+    assert "D-325" in said(typed(team, "team-mode", "manual"))
 
 
-# --- a reserved path while the author is away ---
+# --- a reserved path in autopilot ---
 
 MERGE = "gh pr merge 14 --auto --squash --match-head-commit " + HEAD
 
 
-def away_field(project, **fields):
-    project.set_map(away=dict({"wait": [], "off": []}, **fields))
-    project.commit("the field away")
+def autopilot_field(project, **fields):
+    project.set_map(autopilot=dict({"wait": [], "off": []}, **fields))
+    project.commit("the field autopilot")
     project.git("push", "-q", "origin", "HEAD:main")
     project.git("fetch", "-q", "origin")
 
 
 @pytest.mark.parametrize("files", [["plan/research-plan.md"], ["data/list.csv", "src/model.py"], ["data/list.csv", "plan/research-plan.md"]])
-def test_a_reserved_pull_request_merges_while_the_author_is_away_and_is_listed(team, files):
+def test_a_reserved_pull_request_merges_in_autopilot_and_is_listed(team, files):
     pull_request(team, files)
-    assert refused(bash(team, MERGE, "session-coordinator"), "reserved", "the author is here"), "the author is here"
-    said(typed(team, "team-mode", "away"))
+    assert refused(bash(team, MERGE, "session-coordinator"), "reserved", "the mode is manual"), "the mode is manual"
+    said(typed(team, "team-mode", "autopilot"))
     assert refused(bash(team, "gh pr merge 14 --auto --squash", "session-coordinator"), "--match-head-commit " + HEAD)
     assert refused(bash(team, MERGE[:-1] + "0", "session-coordinator"), "at exactly the commit")
     assert authorlib.decisions(team.root) == []
     assert bash(team, MERGE, "session-coordinator").returncode == 0
     assert refused(bash(team, MERGE, "session-developer"), "No role merges a pull request")
-    text = said(typed(team, "team-mode", "here"))
+    text = said(typed(team, "team-mode", "manual"))
     assert "- PR 14, A3 (a pull request on a reserved path): \"A package\" at 0123456; it changes " + files[0] in text
-    assert refused(bash(team, MERGE, "session-coordinator"), "the author is here")
+    assert refused(bash(team, MERGE, "session-coordinator"), "the mode is manual")
+
+
+def test_the_field_of_the_map_in_older_words_is_not_read(team):
+    team.set_map(away={"wait": ["data/**"], "off": ["A3"]})
+    team.commit("the field in older words")
+    team.git("push", "-q", "origin", "HEAD:main")
+    team.git("fetch", "-q", "origin")
+    pull_request(team, ["data/list.csv"])
+    said(typed(team, "team-mode", "autopilot"))
+    assert bash(team, MERGE, "session-coordinator").returncode == 0
 
 
 def test_a_map_written_for_an_older_release_closes_nothing(team):
-    away_field(team, merge=["env/**"])
+    autopilot_field(team, merge=["env/**"])
     pull_request(team, ["plan/research-plan.md"])
-    said(typed(team, "team-mode", "away"))
+    said(typed(team, "team-mode", "autopilot"))
     assert bash(team, MERGE, "session-coordinator").returncode == 0
 
 
 @pytest.mark.parametrize("name, group", [("team/project.json", "R1"), (".claude/agents/developer.md", "R1")])
 def test_the_teams_own_rules_wait_in_every_mode(team, name, group):
     pull_request(team, ["plan/research-plan.md", name])
-    said(typed(team, "team-mode", "away"))
+    said(typed(team, "team-mode", "autopilot"))
     assert refused(bash(team, MERGE, "session-coordinator"), group, "The author merges it in every mode", name)
     assert authorlib.decisions(team.root) == []
 
 
 def test_held_out_data_waits_in_every_mode(team):
     reserved = dict(json.loads(team.read("team/project.json"))["reserved"], R4=["results/final/**"])
-    team.set_map(reserved=reserved, sealed=["sealed/**"], away={"wait": [], "off": []})
+    team.set_map(reserved=reserved, sealed=["sealed/**"], autopilot={"wait": [], "off": []})
     team.commit("held out")
     team.git("push", "-q", "origin", "HEAD:main")
     team.git("fetch", "-q", "origin")
-    said(typed(team, "team-mode", "away"))
+    said(typed(team, "team-mode", "autopilot"))
     for name in ("results/final/table.csv", "sealed/days.csv"):
         pull_request(team, ["plan/research-plan.md", name])
         assert refused(bash(team, MERGE, "session-coordinator"), "in every mode", name)
 
 
 def test_what_the_map_keeps_waiting_and_a_rule_that_is_off_wait(team):
-    away_field(team, wait=["data/**"])
+    autopilot_field(team, wait=["data/**"])
     pull_request(team, ["data/list.csv"])
-    said(typed(team, "team-mode", "away"))
+    said(typed(team, "team-mode", "autopilot"))
     assert refused(bash(team, MERGE, "session-coordinator"), "R5", "The author merges it")
     pull_request(team, ["plan/research-plan.md"])
     assert bash(team, MERGE, "session-coordinator").returncode == 0
-    away_field(team, off=["A3"])
+    autopilot_field(team, off=["A3"])
     assert refused(bash(team, MERGE, "session-coordinator"), "the project map switches A3 off")
 
 
 # --- the closing box of the app ---
 
-def test_the_closing_box_asks_nothing_while_the_author_is_away(team):
+def test_the_closing_box_asks_nothing_in_autopilot(team):
     def box(session, **given):
-        return team.hook("away_guard.py", {"hook_event_name": "PreToolUse", "tool_name": "mcp__ccd_turn__wrap_up",
+        return team.hook("autopilot_guard.py", {"hook_event_name": "PreToolUse", "tool_name": "mcp__ccd_turn__wrap_up",
                                            "tool_input": dict({"recap": "Done."}, **given), "session_id": session})
-    assert box("session-developer", ask="Go on?").returncode == 0, "the author is here"
-    said(typed(team, "team-mode", "away"))
+    assert box("session-developer", ask="Go on?").returncode == 0, "the mode is manual"
+    said(typed(team, "team-mode", "autopilot"))
     assert box("session-developer").returncode == 0
     assert refused(box("session-developer", ask="Go on?"), "The Coordinator decides", "the recap alone")
     assert refused(box("session-coordinator", ask="Go on?"), "You decide in the author's place")
@@ -638,13 +703,13 @@ def line(project, session):
     return json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"] if done.stdout else ""
 
 
-def test_a_role_is_told_the_mode_at_each_turn_and_once_that_the_author_is_back(team):
+def test_a_role_is_told_the_mode_at_each_turn_and_once_that_it_is_manual_again(team):
     assert line(team, "session-developer") == ""
-    said(typed(team, "team-mode", "away 8h"))
-    assert "away since" in line(team, "session-developer") and "until" in line(team, "session-developer")
+    said(typed(team, "team-mode", "autopilot 8h"))
+    assert "autopilot since" in line(team, "session-developer") and "until" in line(team, "session-developer")
     assert line(team, "session-of-the-author") == ""
-    said(typed(team, "team-mode", "here"))
-    assert "The author is here again" in line(team, "session-developer")
+    said(typed(team, "team-mode", "manual"))
+    assert "The mode is manual again" in line(team, "session-developer")
     assert line(team, "session-developer") == ""
 
 
@@ -664,16 +729,16 @@ def test_the_coordinator_is_told_what_the_author_typed_elsewhere_until_it_is_ent
 
 # --- the log ---
 
-def entry(away="A4", left="option 2"):
+def entry(rule="A4", left="option 2"):
     return ("\n### D-325 · 2026-12-01 · a day · class 3 · decided\nTrigger: x\nDecision: option 1\nNot taken: %s\n"
-            "Evidence: the plan\nAway: %s\n" % (left, away)).replace("Not taken: \n", "")
+            "Evidence: the plan\nAutopilot: %s\n" % (left, rule)).replace("Not taken: \n", "")
 
 
 @pytest.mark.parametrize("text, recorded, why", [
     (entry(), True, None), (entry(), False, "is not on the list for the author's review"),
-    (entry(away="A9"), True, "none of the rules"), (entry(left=""), True, "names nothing under `Not taken`")])
-def test_an_entry_of_the_away_mode_can_be_reviewed(team, text, recorded, why):
-    said(typed(team, "team-mode", "away"))
+    (entry(rule="A9"), True, "none of the rules"), (entry(left=""), True, "names nothing under `Not taken`")])
+def test_an_entry_of_autopilot_can_be_reviewed(team, text, recorded, why):
+    said(typed(team, "team-mode", "autopilot"))
     if recorded:
         bash(team, DECIDED % "A4", "session-coordinator")
     team.write("plan/decision-log.md", team.read("plan/decision-log.md").rstrip("\n") + "\n" + text)

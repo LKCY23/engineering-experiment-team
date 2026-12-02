@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mode hook of the Engineering Experiment Team: tells a session what it should know at the start of a turn.
 
-A role's session: the mode while the author is away, and once that the author is back; that it began under an older
+A role's session: the mode while the team is in autopilot, and once that it is manual again; that it began under an older
 release than the project holds now. The Coordinator: what the author typed elsewhere and is still to be entered. A session
 in which a command of the team stands inside a message, where Claude Code runs none: that it did not run. At the start of
 the Coordinator's session, or of one without a role: that a newer release exists. It refuses nothing, and whatever goes
@@ -132,14 +132,14 @@ def main():
 
 def role_lines(root, hook_input, role, pmap):
     mode, session, lines = authorlib.mode(root), hook_input.get("session_id", ""), []
-    if mode.away:
+    if mode.autopilot:
         lines.append("The mode: %s. Ask the author nothing. %s" % (mode.line(), (
-            "You decide in the author's place and log each decision for their review (`reference/away.md` of the skill "
+            "You decide in the author's place and log each decision for their review (`reference/autopilot.md` of the skill "
             "`team-coordinate`). Only a hard limit waits." if role == "coordinator" else
             "What needs a decision goes to the Coordinator, who decides.")))
-    elif authorlib.was_told_away(root, session):
-        lines.append("The author is here again. Questions go to them as before, through the Coordinator.")
-    authorlib.tell(root, session, mode.away)
+    elif authorlib.was_told_autopilot(root, session):
+        lines.append("The mode is manual again. Questions go to the author as before, through the Coordinator.")
+    authorlib.tell(root, session, mode.autopilot)
     lines += [line for line in [begun_under_another(root, hook_input)] if line]
     if role == "coordinator":
         lines += ["To enter: " + line for line in to_enter(root, pmap)]
