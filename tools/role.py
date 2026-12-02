@@ -2,9 +2,9 @@
 """Says which role a session works as, and keeps what only a session of one role may say.
 
     role.py set <role> <task id>                           the session's role
-    role.py decided <rule> <entry> "<sentence>"            what the Coordinator decides while the author is away
+    role.py decided <rule> <entry> "<sentence>"            what the Coordinator decides in autopilot
     role.py mode-reading [--end ..] [--stage ..] [--bar ..] [--off ..] [--watch ..]
-                                                           the author's words on the away mode, read by the Coordinator
+                                                           the author's words on autopilot, read by the Coordinator
     role.py approval-reading PR 14 G-1                     the author's words after /team-approve, read in that session
 
 The role belongs to the session, not to the folder. The command guard sees these
@@ -52,7 +52,7 @@ def recorded(arguments):
         return 0
     if arguments[0] == "mode-reading":
         mode = authorlib.mode(root)
-        if not mode.away or mode.unread:
+        if not mode.autopilot or mode.unread:
             sys.stderr.write(NOT_RECORDED)
             return 2
         print("The author's words are read as: %s. Show the author this line. Typing the command again corrects it." % mode.line())

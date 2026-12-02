@@ -1,7 +1,7 @@
 # Deployment
 
-> **Version 1.13, 2 Dec 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.12: no sandbox setting is written, an update removes the one of an earlier release, and the deny rules close sealed paths alone (Sections 4, 5, 6, 8, 9 and 10, cases 15 to 19; `docs/protection.md`, D-66). Changes in 1.12: the status recorder among the deployed hooks, with its entries in the settings (Sections 2 and 6; `docs/status.md`, D-49). Changes in 1.11: the worker-life hook and the skill `team-worker-parallel` among the deployed files, and `status` notes a `.scratch/` or a `.claude/worktrees/` that git does not ignore (Sections 2, 6 and 7, D-42); the settings turn Claude Code's agent teams off in the project (Sections 5, 6, 7 and 10, D-44). Changes in 1.10: the main folder is brought up to date before any session starts, `status` reports one that differs, and no role is set while it does (Sections 7 to 9, D-32). Changes in 1.9: a sealed path inside the project is closed in the main folder and in the other worktrees as well (Section 6, D-31). Changes in 1.8: a worktree that exists when the sandbox is turned on (Section 8, D-29). Changes in 1.7: the sandbox of `docs/protection.md`: its boundary is the session's own worktree, nine `git` commands run outside it, every host is open, and no command is retried outside it; cases 15 to 18 (D-24, D-26). Changes in 1.6: the write guard refuses the settings to every session, as it does the map (D-24). Changes in 1.5: the sandbox refuses every write under Claude Code's own folders, so the maintainer brings each update into the open worktrees from outside it (D-20). Changes in 1.4: what the sandbox refuses whatever `write` says, `.git/config` and the folders of worktrees, and case 27 (D-18). Changes in 1.3: the first deployment is worked from a session outside the project; for a deployment that was never committed, `update` and `remove` are not refused because of its uncommitted files; and cases 20 to 26 test a really installed project (`docs/decision-log.md`, D-16). Changes in 1.2: the script also writes Claude Code's sandbox and deny rules from the project map, which gains the field `sandbox` (`docs/decision-log.md`, D-15); the lock records what the script had to create in the settings, and `status` leaves its exit code alone for gaps in the map (D-11). Changes in 1.1: `tools/teamlib.py`, Python 3.12, and the field `decision_log_form` (D-1, D-2 and D-4).
+> **Version 1.14, 2 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.13: the map's field `away` is called `autopilot`, and an update names it among the fields to add by hand where a map still has the old one; the guard is `autopilot_guard.py` (Sections 2, 4 and 6, D-70). Changes in 1.13: no sandbox setting is written, an update removes the one of an earlier release, and the deny rules close sealed paths alone (Sections 4, 5, 6, 8, 9 and 10, cases 15 to 19; `docs/protection.md`, D-66). Changes in 1.12: the status recorder among the deployed hooks, with its entries in the settings (Sections 2 and 6; `docs/status.md`, D-49). Changes in 1.11: the worker-life hook and the skill `team-worker-parallel` among the deployed files, and `status` notes a `.scratch/` or a `.claude/worktrees/` that git does not ignore (Sections 2, 6 and 7, D-42); the settings turn Claude Code's agent teams off in the project (Sections 5, 6, 7 and 10, D-44). Changes in 1.10: the main folder is brought up to date before any session starts, `status` reports one that differs, and no role is set while it does (Sections 7 to 9, D-32). Changes in 1.9: a sealed path inside the project is closed in the main folder and in the other worktrees as well (Section 6, D-31). Changes in 1.8: a worktree that exists when the sandbox is turned on (Section 8, D-29). Changes in 1.7: the sandbox of `docs/protection.md`: its boundary is the session's own worktree, nine `git` commands run outside it, every host is open, and no command is retried outside it; cases 15 to 18 (D-24, D-26). Changes in 1.6: the write guard refuses the settings to every session, as it does the map (D-24). Changes in 1.5: the sandbox refuses every write under Claude Code's own folders, so the maintainer brings each update into the open worktrees from outside it (D-20). Changes in 1.4: what the sandbox refuses whatever `write` says, `.git/config` and the folders of worktrees, and case 27 (D-18). Changes in 1.3: the first deployment is worked from a session outside the project; for a deployment that was never committed, `update` and `remove` are not refused because of its uncommitted files; and cases 20 to 26 test a really installed project (`docs/decision-log.md`, D-16). Changes in 1.2: the script also writes Claude Code's sandbox and deny rules from the project map, which gains the field `sandbox` (`docs/decision-log.md`, D-15); the lock records what the script had to create in the settings, and `status` leaves its exit code alone for gaps in the map (D-11). Changes in 1.1: `tools/teamlib.py`, Python 3.12, and the field `decision_log_form` (D-1, D-2 and D-4).
 > The complete design for decision 6 of `docs/DESIGN.md`: how the team is put into a project.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/deployment_ZH.md`, section for section and table for table.
@@ -22,8 +22,8 @@ skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-               lessons.py  status_recorder.py  author_command.py  away_guard.py  session_guard.py
-               mode_line.py
+               lessons.py  status_recorder.py  author_command.py  autopilot_guard.py
+               session_guard.py  mode_line.py
                settings-fragment.json
 ci/            team-ci.yml, team-ci-default.yml
 tools/         deploy.py  selfupdate.py  check.py  role.py  teamlib.py  authorlib.py  installed.py
@@ -89,7 +89,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `tools` | Paths of outside tools, such as the folder of the `math-proof` plugin |
 | `learning` | `on` or `off`: whether the roles read their lessons (learning design, Section 8) |
 | `decision_log_form` | `default`: the decision log has the team's own form, and `team check` checks its entries. `own`: the project keeps the form it already has; those checks are not run, and `team check` says so (decision rights, Section 8). Of such a log it checks only that the text of a written entry stays as it is: headings, tables and code blocks, where a project may keep a status or an index, may change (D-53) |
-| `away` | What holds while the author is away (`docs/commands-and-modes.md`, Section 4). `wait`: reserved path patterns on which a pull request waits for the author then as well; R1 and R4 always wait. `off`: rules of A2 to A6 that do not hold in this project. A map without the field: every rule holds, and no further path waits. The older entry `merge` has no effect |
+| `autopilot` | What holds in autopilot (`docs/commands-and-modes.md`, Section 4). `wait`: reserved path patterns on which a pull request waits for the author then as well; R1 and R4 always wait. `off`: rules of A2 to A6 that do not hold in this project. A map without the field: every rule holds, and no further path waits. The older entry `merge` has no effect |
 
 At installation the script drafts this file. It looks for files the project already has, fills in what it finds, and writes `TODO` where it cannot tell. The author completes and approves it. `status` reports every `TODO` and every path that does not exist.
 
@@ -145,7 +145,7 @@ At installation the script drafts this file. It looks for files the project alre
   "tools": {"math_proof": ""},
   "learning": "on",
   "decision_log_form": "default",
-  "away": {"wait": [], "off": []}
+  "autopilot": {"wait": [], "off": []}
 }
 ```
 
@@ -198,7 +198,7 @@ The fragment, in outline:
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/command_guard.py; python3 \"$H\""}]},
       {"matcher": "Agent|Task", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_guard.py; python3 \"$H\""}]},
       {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_life.py; python3 \"$H\""}]},
-      {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/away_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/away_guard.py; python3 \"$H\""}]},
+      {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/autopilot_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/autopilot_guard.py; python3 \"$H\""}]},
       {"matcher": "SendMessage|SendToProject|CronCreate|RemoteTrigger|ScheduleWakeup|mcp__ccd_session__start_session|mcp__ccd_session__hand_off_to_session|mcp__ccd_session_mgmt__send_message|mcp__scheduled-tasks__.*|mcp__terminal__.*|mcp__computer-use__.*|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/session_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/session_guard.py; python3 \"$H\""}]}
     ],
     "SessionStart": [
@@ -226,7 +226,7 @@ The fragment, in outline:
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\"", "async": true}]}
     ],
     "PermissionRequest": [
-      {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/away_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/away_guard.py; python3 \"$H\""}]},
+      {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/autopilot_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/autopilot_guard.py; python3 \"$H\""}]},
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\"", "async": true}]}
     ],
     "Notification": [

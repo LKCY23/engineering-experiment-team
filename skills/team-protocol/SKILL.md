@@ -70,7 +70,7 @@ The author gives the word for a hard limit in the session that takes the step: y
 
 Only the Coordinator asks the author. If the author decides something in your session, report the decision to the Coordinator for the log.
 
-The project is in one of two modes, which only the author switches. A line at the start of your turn says so while the author is away. Then nobody asks the author anything, and you send the Coordinator a message at each hand-over, verdict and block. The Coordinator decides in the author's place, a change of the plan included, and tells you what was decided, with the number of its log entry: act on it as on the author's own decision. Only the hard limits stay what they are: the step that meets one waits, and all other work goes on.
+The project is in one of two modes, which only the author switches. A line at the start of your turn says so in autopilot. Then nobody asks the author anything, and you send the Coordinator a message at each hand-over, verdict and block. The Coordinator decides in the author's place, a change of the plan included, and tells you what was decided, with the number of its log entry: act on it as on the author's own decision. Only the hard limits stay what they are: the step that meets one waits, and all other work goes on.
 
 When a rule was not kept, by you or by a worker of yours, sort it yourself:
 
@@ -79,7 +79,7 @@ When a rule was not kept, by you or by a worker of yours, sort it yourself:
 | A step that a hard limit covers was taken without the author's word, or a refusal was got around on purpose | A breach | Stop the task and tell the Coordinator at once, with what was done. Repair nothing first |
 | Any other rule was not kept | A slip | Go on, and name it in one line that begins `Slip:`: at the end of your report or your review, or, where you write neither, in your next message to the Coordinator. The Coordinator names its own in the decision log. Do not ask whether it is a breach |
 
-When unsure between the two, take the upper row; while the author is away the Coordinator sorts such a case. While it is open whether a step crossed a hard limit, nobody takes that step again.
+When unsure between the two, take the upper row; in autopilot the Coordinator sorts such a case. While it is open whether a step crossed a hard limit, nobody takes that step again.
 
 ## 4. The three checks
 

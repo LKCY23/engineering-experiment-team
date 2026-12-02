@@ -643,7 +643,8 @@ def map_gaps(release, project, pmap):
     template = json.loads(release.text("templates/project.json"))
     for key, value in template.items():
         if key not in pmap:
-            absent.append(key)
+            absent.append(key + (" (the field `away` is not read any more: this is its name now)"
+                                 if key == "autopilot" and "away" in pmap else ""))
         elif isinstance(value, dict) and key in ("paths", "writes", "reserved", "commands") \
                 and isinstance(pmap[key], dict):
             absent.extend("%s.%s" % (key, inner) for inner in value if inner not in pmap[key])

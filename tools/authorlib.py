@@ -1,8 +1,8 @@
-"""What the author typed, kept for the guards: the mode, the approvals, and what the Coordinator decided meanwhile.
+"""What the author typed, kept for the guards: the mode, the approvals, and what the Coordinator decided in autopilot.
 
 The records lie in the git folder that all worktrees share, in `team-author`, and only the team's hooks write them
 (docs/commands-and-modes.md, Sections 2 and 6). A record that is missing or cannot be read means the strict case: the
-author is here, and nothing is approved.
+mode is manual, and nothing is approved.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import time
 import teamlib
 from teamlib import AUTHOR_FOLDER, TASK_ID, common_dir
 
-# What the Coordinator decides while the author is away, and what each rule is.
+# What the Coordinator decides in autopilot, and what each rule is.
 RULES = {
     "A2": "the task list of a stage",
     "A3": "a pull request on a reserved path",
@@ -24,7 +24,7 @@ RULES = {
     "A5": "held-out data that may have reached the work through a text that was not sealed",
     "A6": "the close of a stage, and the start of the next",
 }
-NEVER_AWAY = ("R1", "R4")  # the team's own rules, and what touches held-out data: hard limits, in every mode
+NEVER_AUTOPILOT = ("R1", "R4")  # the team's own rules, and what touches held-out data: hard limits, in every mode
 READING_WAIT = 3600  # how long a shown reading of an approval in free words can be confirmed
 
 
@@ -88,13 +88,13 @@ class Mode:
 
     def __init__(self, data, now=None):
         now = time.time() if now is None else now
-        self.data = data if data.get("mode") == "away" else {}
+        self.data = data if data.get("mode") == "autopilot" else {}
         self.ended = bool(self.data) and bool(self.data.get("end")) and now >= self.data["end"]
         if self.ended:
             self.data = {}
 
     @property
-    def away(self):
+    def autopilot(self):
         return bool(self.data)
 
     @property
@@ -103,34 +103,34 @@ class Mode:
         return bool(self.data.get("unread"))
 
     def rule(self, name, pmap):
-        """Why a rule of the away mode does not hold now, or None where it does."""
-        if not self.away:
-            return "the author is here"
+        """Why a rule of autopilot does not hold now, or None where it does."""
+        if not self.autopilot:
+            return "the mode is manual"
         if self.unread:
-            return "the author's words on the end of the away mode are not read into a fixed form yet"
+            return "the author's words on the end of autopilot are not read into a fixed form yet"
         if name in self.data.get("off", []):
             return "the author switched %s off for this time" % name
-        if name in away_of(pmap).get("off", []):
+        if name in autopilot_of(pmap).get("off", []):
             return "the project map switches %s off" % name
         return None
 
     def bars(self, task):
         """Why a task may not be taken up while this mode lasts, or None."""
         match = TASK_ID.fullmatch(task or "")
-        if not self.away or not match:
+        if not self.autopilot or not match:
             return None
         last = self.data.get("last_stage")
         if last is not None and int(match.group(1)) > last:
-            return "the author's away mode ends with stage %d" % last
+            return "the author's autopilot ends with stage %d" % last
         for barred in self.data.get("barred", []):
             if task == barred or barred == "stage " + match.group(1):
-                return "the author barred %s while away" % barred
+                return "the author barred %s for this autopilot" % barred
         return None
 
     def line(self):
-        if not self.away:
-            return "the author is here"
-        parts = ["away since " + stamp(self.data.get("since"))]
+        if not self.autopilot:
+            return "manual"
+        parts = ["autopilot since " + stamp(self.data.get("since"))]
         if self.unread:
             parts.append("the author's words are not read into a fixed form yet: \"%s\"" % self.data.get("words", ""))
         if self.data.get("end"):
@@ -162,9 +162,9 @@ def set_mode(root, data):
     _write(root, "mode.json", data)
 
 
-def away_of(pmap):
-    """The map's field `away`, or the default: every rule holds, and no further path waits."""
-    data = pmap.data.get("away")
+def autopilot_of(pmap):
+    """The map's field `autopilot`, or the default: every rule holds, and no further path waits."""
+    data = pmap.data.get("autopilot")
     return data if isinstance(data, dict) else {}
 
 
@@ -338,15 +338,15 @@ def kept(root):
 
 
 # ---------------------------------------------------------------------------
-# which sessions were told that the author is away
+# which sessions were told that the team is in autopilot
 
 
-def was_told_away(root, session):
-    return session in _read(root, "told.json").get("away", [])
+def was_told_autopilot(root, session):
+    return session in _read(root, "told.json").get("autopilot", [])
 
 
-def tell(root, session, away):
-    if not session or was_told_away(root, session) == away:
+def tell(root, session, autopilot):
+    if not session or was_told_autopilot(root, session) == autopilot:
         return
-    known = [name for name in _read(root, "told.json").get("away", []) if name != session]
-    _write(root, "told.json", {"away": known + [session] if away else known})
+    known = [name for name in _read(root, "told.json").get("autopilot", []) if name != session]
+    _write(root, "told.json", {"autopilot": known + [session] if autopilot else known})

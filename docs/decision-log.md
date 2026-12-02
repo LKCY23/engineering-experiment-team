@@ -1520,3 +1520,28 @@ Not taken:  removing checks that never failed in real work, which hold the form 
 Evidence:   .scratch/check-review/review.md (not tracked); tests/tools/test_check_task.py; tests/tools/test_check_project.py;
             tests/tools/test_check_workflow.py
 ```
+
+```
+D-70 · 2026-12-02 · the modes called manual and autopilot, and three faults of the mode · class 3 · decided by the author: "everywhere, and don't support old wording"; "手动 / 自动驾驶 (Recommended)"; "Together, one PR (Recommended)"
+Trigger:    Gemini's review of the mode and the chain of approvals, three faults and two rough edges; the author: "Also,
+            I want to change here/away to manual / autopilot."
+Found:      Gemini's first fault does not hold: gh 2.106.0 merges at once with `--auto` a pull request whose checks have
+            passed (IEEE TIA, pull request 12; dependencies, entry 89). The second holds: the return fetched from GitHub
+            for up to 60 seconds after the mode was already "here", so a fetch that hung lost the report and the start
+            of that time, and the refusal said that nothing was changed. The third holds: in the mode away the
+            Coordinator could accept a stage note, which makes the records pull request reserved, so every record after
+            it waited for the author's merge. Rough edges: a reason in Chinese was refused as fewer than four words; the
+            permission guard told the Coordinator that the Coordinator decides
+Decision:   the modes are manual and autopilot, in Chinese 手动 and 自动驾驶: in the commands, the author's record, the map's
+            field, the log's field, the status page, the guard's file and every text. The old words are refused, and a
+            record or field in them is not read. The return builds its report first, gives GitHub 20 seconds and says
+            where it could not reach it, then sets the mode and keeps the last autopilot's start, so that the command
+            typed again shows the report. In autopilot `check.py --accept-note` is refused: the note stays submitted,
+            its acceptance on the author's list. A reason counts four words or twelve characters. The permission guard
+            tells the Coordinator to decide itself
+Changes:    D-59 and D-64: the names of the modes and the words of their commands and records
+Not taken:  taking the old words beside the new (the author: "don't support old wording"); the fixes and the renaming in
+            separate pull requests; a change of the merge for Gemini's first fault, which is no fault
+Evidence:   tests/hooks/test_autopilot.py; tests/status/test_status.py; status/ui/src/record.test.ts;
+            docs/dependencies.md, entry 89
+```

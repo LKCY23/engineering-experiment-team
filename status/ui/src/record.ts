@@ -22,7 +22,7 @@ interface ServerHappening { at: string | null; role: string | null; task: string
 export interface ServerProject {
   v: number; label: string; root: string; error?: string
   team: string; made_at: string; turned_on: boolean; stage: number; stages: Stage[]
-  mode?: { away: boolean; since: string | null; end: string | null; stage: number | null }
+  mode?: { autopilot: boolean; since: string | null; end: string | null; stage: number | null }
   waiting: ServerWaiting[]; roles: ServerRole[]; tasks: ServerTask[]; events: ServerHappening[]
   github: { ok: boolean; asked: boolean }; problems: Problem[]
 }
@@ -88,7 +88,7 @@ export function fromRecord(status: ServerStatus, now: number): Status {
     projects.push({
       label: from.label, stage: from.stage, team: from.team, stages: from.stages,
       problems: from.problems, turnedOn: from.turned_on,
-      mode: from.mode ? { away: from.mode.away, since: minutes(from.mode.since, now), end: from.mode.end ?? undefined, stage: from.mode.stage ?? undefined } : undefined,
+      mode: from.mode ? { autopilot: from.mode.autopilot, since: minutes(from.mode.since, now), end: from.mode.end ?? undefined, stage: from.mode.stage ?? undefined } : undefined,
       waiting: from.waiting.map((item) => waiting(item, now)),
       roles: from.roles.map((item) => role(item, now)),
       tasks: from.tasks.map((item) => task(item, now)),

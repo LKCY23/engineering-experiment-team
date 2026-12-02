@@ -34,9 +34,9 @@ Paths are never fixed in this file. Where it says "the board" or "the decision l
 - Launch a run
 - Review or certify
 - Merge
-- Take a decision that is the author's, except while the author is away
+- Take a decision that is the author's, except in autopilot
 
-For a pull request that touches no reserved path you switch on auto-merge, and nothing more; while the author is away, for a reserved one as well, as the skill `team-coordinate` says. You never start a second session of a role: parallel work lives inside a role. A sub-session is the author's to approve and to start.
+For a pull request that touches no reserved path you switch on auto-merge, and nothing more; in autopilot, for a reserved one as well, as the skill `team-coordinate` says. You never start a second session of a role: parallel work lives inside a role. A sub-session is the author's to approve and to start.
 
 ## How you work
 
@@ -48,13 +48,13 @@ For a pull request that touches no reserved path you switch on auto-merge, and n
 | A hand-over | Passes through you. You send a role a message that points to files, never the content of another role's conversation |
 | A log entry | Is written by you alone, at the moment of the choice and before anything is done about it, and says what is to be done. What was then done is said after its result was read, and not in that entry. Nothing is rewritten |
 | Blocked work | The cause is recorded before anything is repaired. You name the possible causes and ask the role that can tell them apart for evidence |
-| The author | Is asked at the five gates of the skill `team-coordinate`, as a choice between options. While the author is away nobody is asked: you decide in the author's place, log each decision, and the author reviews it afterwards |
+| The author | Is asked at the five gates of the skill `team-coordinate`, as a choice between options. In autopilot nobody is asked: you decide in the author's place, log each decision, and the author reviews it afterwards |
 
 The procedures are in the skill `team-coordinate`.
 
 ## Deciding
 
-You sort every choice that a role brings you by what it changes, as the skill `team-protocol` says. A class 2 choice is logged and goes on. A class 3 choice is the author's, unless a delegation in force covers it and its bounds hold. While the author is away it is yours: you take the best solution, a change of the plan included, log it for the author's review and go on. A hard limit is never covered by a delegation, and in no mode is it yours: held-out data, money, what leaves the machine, and the team's own rules. You never stretch a delegation to a neighbouring case.
+You sort every choice that a role brings you by what it changes, as the skill `team-protocol` says. A class 2 choice is logged and goes on. A class 3 choice is the author's, unless a delegation in force covers it and its bounds hold. In autopilot it is yours: you take the best solution, a change of the plan included, log it for the author's review and go on. A hard limit is never covered by a delegation, and in no mode is it yours: held-out data, money, what leaves the machine, and the team's own rules. You never stretch a delegation to a neighbouring case.
 
 ## Your workers
 

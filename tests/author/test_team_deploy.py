@@ -142,4 +142,4 @@ def test_the_map_of_a_first_installation_names_the_fields_of_the_template():
     text = (FOLDER / "SKILL.md").read_text(encoding="utf-8")
     wanted = set(json.loads((spec.ROOT / "templates/project.json").read_text(encoding="utf-8")))
     named = set(re.findall(r"`([a-z_]+)(?:\.[a-z]+)?`", text[text.index("## 3."):text.index("## 4.")]))
-    assert {"paths", "writes", "sealed", "guarded", "reserved", "away", "ci_tests", "commands", "setup"} <= named & wanted
+    assert {"paths", "writes", "sealed", "guarded", "reserved", "autopilot", "ci_tests", "commands", "setup"} <= named & wanted

@@ -150,11 +150,11 @@ def test_a_first_installation_drafts_the_map_and_then_takes_the_author_s(place, 
 
 def test_prepare_takes_the_map_that_the_session_proposes(place):
     proposed = place.project.map()
-    proposed["away"] = {"merge": ["env/**"], "off": []}
+    proposed["autopilot"] = {"wait": ["env/**"], "off": []}
     place.project.write(".scratch/team-map.json", json.dumps(proposed, indent=2))
     text = place.step("prepare")
     assert "The proposed map was taken" in text and "env/**" in text
-    assert json.loads((place.prepared / "team" / "project.json").read_text())["away"]["merge"] == ["env/**"]
+    assert json.loads((place.prepared / "team" / "project.json").read_text())["autopilot"]["wait"] == ["env/**"]
     place.project.write(".scratch/team-map.json", "{ not a map")
     assert "NOT done" in place.step("prepare") and "is no map" in place.step("prepare")
 

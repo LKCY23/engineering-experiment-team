@@ -36,8 +36,8 @@ def as_text(record, now=None):
     for problem in record["problems"]:
         lines.append("  ! " + problem["text"])
     mode = record.get("mode") or {}
-    if mode.get("away"):
-        lines.append("  You are away, for %s%s%s." % (since(mode["since"], now) or "?",
+    if mode.get("autopilot"):
+        lines.append("  Autopilot, for %s%s%s." % (since(mode["since"], now) or "?",
                                                         ", until " + mode["end"] if mode.get("end") else "",
                                                         ", to the close of stage %d" % mode["stage"] if mode.get("stage") is not None else ""))
     lines.append("")

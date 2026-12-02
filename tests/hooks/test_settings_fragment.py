@@ -37,18 +37,18 @@ def test_every_hook_is_a_script_that_the_team_deploys():
         assert match, command
         used.add(match.group(1))
     assert used == deployed == {"write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
-                                "lessons.py", "status_recorder.py", "author_command.py", "away_guard.py",
+                                "lessons.py", "status_recorder.py", "author_command.py", "autopilot_guard.py",
                                 "session_guard.py", "mode_line.py"}
 
 
 def test_each_guard_sees_the_tools_it_must_judge():
     by_script = {script: (event, matcher) for event, matcher, script in scripts()
                  if event == "PreToolUse" and script != "worker_life.py"}
-    assert by_script["away_guard.py"] == ("PreToolUse", "AskUserQuestion|mcp__ccd_turn__wrap_up")
+    assert by_script["autopilot_guard.py"] == ("PreToolUse", "AskUserQuestion|mcp__ccd_turn__wrap_up")
     assert set(by_script["session_guard.py"][1].split("|")) >= {
         "SendMessage", "CronCreate", "mcp__ccd_session__start_session", "mcp__ccd_session_mgmt__send_message", "mcp__terminal__.*"}
     assert ("UserPromptExpansion", "team-mode|team-approve|team-worker-parallel|team-dashboard|team-update", "author_command.py") in scripts()
-    assert ("PermissionRequest", None, "away_guard.py") in scripts() and ("UserPromptSubmit", None, "mode_line.py") in scripts()
+    assert ("PermissionRequest", None, "autopilot_guard.py") in scripts() and ("UserPromptSubmit", None, "mode_line.py") in scripts()
     assert ("SessionStart", None, "mode_line.py") in scripts()
     assert by_script["write_guard.py"] == ("PreToolUse", "Edit|Write|NotebookEdit")
     assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Bash"), "the deny rules hold Grep and Glob"

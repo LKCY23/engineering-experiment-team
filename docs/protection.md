@@ -1,7 +1,7 @@
 # Protection: what the team guards, and how
 
-> **Version 2.0, 2 Dec 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.8: the team uses no system sandbox any more. A role is kept from changing what is not its own by two rules of the guards, and sealed paths are closed by Claude Code's own deny rules and by the sealed guard. Version 1.8 and what it tried stay in git's history; `docs/decision-log.md`, D-15 to D-66, says how each part came and went.
+> **Version 2.1, 2 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 2.0: the two modes are called manual and autopilot (Sections 2, 6 and 7, D-70). Changes in 2.0: the team uses no system sandbox any more. A role is kept from changing what is not its own by two rules of the guards, and sealed paths are closed by Claude Code's own deny rules and by the sealed guard. Version 1.8 and what it tried stay in git's history; `docs/decision-log.md`, D-15 to D-66, says how each part came and went.
 > How the team protects files and the state of the workspace. Section 8 says what was tried and what was not.
 > The Chinese version is `docs/protection_ZH.md`, section for section and table for table.
 
@@ -28,7 +28,7 @@ Two principles decide every case.
 | A1 | Held-out data | It is read before the author opens it | No: a result that has seen it cannot unsee it |
 | A2 | Credentials | They are read, used or sent out | No |
 | A3 | The team's own files: role files, skills, hooks, tools, the settings, the project map, the lock, the CI workflow | A session changes the rules it works under | Yes, if it is seen before the merge |
-| A4 | The research plan and the delegations | They change without the author | Yes: seen before the merge, or, for a change of the plan while the author is away, on the list that the author reviews on coming back |
+| A4 | The research plan and the delegations | They change without the author | Yes: seen before the merge, or, for a change of the plan in autopilot, on the list that the author reviews when the mode is manual again |
 | A5 | Logs, the archive, run records | A past entry is rewritten | Yes, if it is seen before the merge |
 | A6 | Other roles' work: their worktrees, the main folder, the default branch | One role damages another's work | Partly: only what was committed and pushed |
 | A7 | The rest of the computer: the home folder, other repositories | A command writes outside the project | Often not |
@@ -95,7 +95,7 @@ For every rule, the text of a here-document is no command unless a shell reads i
 | A1 | It lies outside the project; `Read` deny rules | The sealed guard, by name; git ignores the path | A script that opens it without naming it |
 | A2 | Those listed under `sealed`: the same as A1 | The same | The others can be read |
 | A3 | The write guard | Check 8 fails in CI; a pull request that touches them is reserved for the author | A shell command changes a worktree's own copy, and the guards read the map from there; that cannot be merged unseen |
-| A4 | The write guard, by role | Reserved for the author's merge; while the author is away the Coordinator merges a change of the plan, which is logged and listed | A shell command can edit them in a worktree; the pull request shows it |
+| A4 | The write guard, by role | Reserved for the author's merge; in autopilot the Coordinator merges a change of the plan, which is logged and listed | A shell command can edit them in a worktree; the pull request shows it |
 | A5 | The write guard, by role | Check 4 in CI: logs only grow, and the archive does not change | The same |
 | A6 | Rules 3 and 4; git itself | Commit and push early | A shell command or a script that writes a file there directly; `git update-ref` and `git branch -m` on another's local branch |
 | A7 | Claude Code's permission mode | Nothing more | The same as in the author's everyday sessions |
@@ -106,7 +106,7 @@ For every rule, the text of a here-document is no command unless a shell reads i
 | Limit | What follows from it |
 |---|---|
 | A script, or a plain shell write such as `echo >` to a path, is not held | It can change another role's part, or any place on this computer. What was committed and pushed is safe |
-| A script can write the role markers and the author's record in the git folder | It can forge a role, the mode or an approval. A command that names the two folders is refused, also in a here-document, and the edit tools cannot write them. `/team-mode here` lists what the record holds as typed while the author was away |
+| A script can write the role markers and the author's record in the git folder | It can forge a role, the mode or an approval. A command that names the two folders is refused, also in a here-document, and the edit tools cannot write them. `/team-mode manual` lists what the record holds as typed in autopilot |
 | A sealed place can be read by a script that does not name it | Held-out data that is not on this computer cannot be read |
 | Check 5 judges a file by the owner of the branch, not by who wrote it | A file written into another role's worktree, inside that role's folders, passes |
 | The guards read text | Rule 4 refuses the plain forms and lets through those of which it is not sure (Section 5) |

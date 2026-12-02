@@ -16,7 +16,7 @@ A team of Claude Code agents for planning, building, running and checking engine
 | [Protection](docs/protection.md) | Accepted |
 | [Implementation plan](docs/implementation-plan.md) | Draft, kept as it stood on 28 Nov 2026 |
 | [Coordination](docs/coordination.md) | An analysis, in English only: why one planner, and no shared pool of work |
-| [Commands and modes](docs/commands-and-modes.md) | Accepted and built, in English only: the author's slash commands, and the modes here and away |
+| [Commands and modes](docs/commands-and-modes.md) | Accepted and built, in English only: the author's slash commands, and the modes manual and autopilot |
 | [Status tool](docs/status.md) | Built in part, in English only: the page that shows what waits for the author and what each role does |
 
 Each design has a Chinese version beside it, with `_ZH` in its name. The decisions taken while building are in [docs/decision-log.md](docs/decision-log.md).

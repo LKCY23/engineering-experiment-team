@@ -139,7 +139,7 @@ def test_the_pull_request_that_carries_an_accepted_note_is_reserved(closing, tmp
     accept(closing)
     closing.commit("Records: the note of stage 1 accepted", closing.tree)
     code, output, _ = check(closing, "--reserved-gate", cwd=closing.tree, env={"GITHUB_OUTPUT": str(out)})
-    assert code == 0 and "**Reserved: the author merges this pull request, or the Coordinator while the author is away.**" in output
+    assert code == 0 and "**Reserved: the author merges this pull request, or the Coordinator in autopilot.**" in output
     assert "- The acceptance of a stage note: `results/stage-1/NOTE.md`" in output
     assert out.read_text().splitlines()[-1] == "reserved=true"
 
