@@ -50,12 +50,12 @@ A role finds a fault in a team file, or a lesson would help every project. The t
 |---|---|---|---|
 | 1 | Propose | A role, to you | When it finds a fault in a team file, or proposes a lesson with the scope `team` |
 | 2 | Draft | You | Write `TR-<number>.md` in the requests folder, in the form of `reference/records.md` of the skill `team-protocol`, with the status `drafted` |
-| 3 | Approve | Author | At the stage review. A fault that blocks work is brought to the author at once, as a decision request |
-| 4 | File | You | Open the issue from the approved request, and record its number |
+| 3 | Approve | Author | Only when `request_filing` in the project map is `manual`: at the stage review, or at once for a fault that blocks work |
+| 4 | File | You | Open the issue from the screened request (or the approved request under `manual`), and record its number |
 | 5 | Settle | The team repository | Takes it up as a change, or closes it with a reason |
 | 6 | Close in the project | You | At the next update of the team, from the release notes. You read them with `gh release view <tag> --repo <team repository>`, and an issue that was closed without a change with `gh issue view <number> --repo <team repository>`. Nothing else is run on the team repository |
 
-Filing, for a request whose status is `approved`:
+Filing, once the request is `drafted` (default `request_filing: "auto"`) or `approved` (`request_filing: "manual"`):
 
 ```
 python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file -
@@ -65,7 +65,7 @@ Take the repository from `team_repository` in the project map, the title from th
 
 | Status | Meaning | Set |
 |---|---|---|
-| `drafted` | Written, waiting for the stage review | By you |
+| `drafted` | Written, ready to screen and file under `auto` (or waiting for the stage review under `manual`) | By you |
 | `approved` | The author approved filing it. The log entry quotes the author's words | By you, after the review |
 | `withheld` | The author decided not to file it | By you, after the review |
 | `filed` | The issue exists; its number is in the header | By you |

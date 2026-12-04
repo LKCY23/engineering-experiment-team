@@ -198,6 +198,15 @@ def main(argv=None):
         if fields:
             lines.append("New in the project map, and as good as there with these values: %s. `/team-deploy` changes them."
                          % "; ".join("`%s`: %s" % (key, json.dumps(value)) for key, value in fields.items()))
+        raw_prot = project.gh("api", "repos/{owner}/{repo}/branches/%s/protection" % project.base, check=False)
+        try:
+            prot = json.loads(raw_prot) if raw_prot else {}
+        except ValueError:
+            prot = {}
+        contexts = (prot.get("required_status_checks") or {}).get("contexts")
+        if isinstance(contexts, list) and "review-gate" not in contexts:
+            lines.append("Branch protection on %s does not yet require `review-gate`: type `/team-deploy settings` to add it."
+                         % project.base)
         lines.append("What it brings is written in the pull request.")
         print("\n".join(lines))
         return 0 if merged or args.no_merge else NEEDS_THE_AUTHOR

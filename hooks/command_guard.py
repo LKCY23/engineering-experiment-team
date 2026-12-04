@@ -216,6 +216,9 @@ def check_role_set(call, arguments):
         raise Refusal("only the Coordinator sets `records` in a task's place")
     elif not teamlib.TASK_ID.fullmatch(task):
         raise Refusal("%r is not a task id. A task id has the form S<stage>-T<number>, such as S1-T3" % task)
+    elif "-V" in task:
+        raise Refusal("%s: check tasks of the Reviewer's own (S<stage>-V<number>) are not used. Give the independent "
+                      "check to another role as S<stage>-T<number>, reviewed at the normal gate" % task)
     elif not teamlib.task_on_board(call.folder, call.pmap, task):
         raise Refusal("the task %s is not on the board, on the default branch or on the branch `records`. "
                       "A role is set only for a task the Coordinator has listed" % task)
@@ -254,7 +257,8 @@ def check_decided(call, arguments):
     why = authorlib.mode(call.root).rule(rule, reserved)
     if why:
         raise Refusal("nothing is decided in the author's place by %s: %s. The matter goes to the author" % (rule, why))
-    call.actions.append(lambda: authorlib.decided(call.root, rule, entry, sentence, call.session))
+    call.actions.append(lambda: authorlib.stage_pending(
+        call.root, "decided", call.session, {"rule": rule, "entry": entry, "sentence": sentence}))
 
 
 def check_mode_reading(call, arguments):
@@ -271,11 +275,8 @@ def check_mode_reading(call, arguments):
     if not found:
         raise Refusal("a reading holds at least one part. Words that no part fits are kept with --watch")
 
-    def record():
-        data = dict(authorlib.raw_mode(call.root), **found)
-        data.pop("unread", None)
-        authorlib.set_mode(call.root, data)
-    call.actions.append(record)
+    call.actions.append(lambda: authorlib.stage_pending(
+        call.root, "mode-reading", call.session, {"arguments": list(arguments), "found": found}))
 
 
 def check_approval_reading(call, arguments):
@@ -318,7 +319,8 @@ def check_approval_reading(call, arguments):
         items.append({"kind": kind, "what": what, "at": data.get("headRefOid", "")})
         shown.append("PR %d \"%s\" at commit %s (%s)" % (what, data.get("title"), data.get("headRefOid", "")[:7],
                                                           ", ".join(classes) or "no reserved path"))
-    call.actions.append(lambda: authorlib.keep_reading(call.root, call.session, items, shown))
+    call.actions.append(lambda: authorlib.stage_pending(
+        call.root, "approval-reading", call.session, {"arguments": list(arguments), "items": items, "shown": shown}))
 
 
 # ---------------------------------------------------------------------------
@@ -428,9 +430,11 @@ def check_team_repository(call, words):
     if not path.is_file():
         raise Refusal("there is no request %s in %s" % (request, call.pmap.path("requests")))
     header, _ = teamlib.split_record(path.read_text(encoding="utf-8"))
-    if header.get("status") != "approved":
-        raise Refusal("the request %s has the status %r. Only a request the author has approved is filed"
-                      % (request, header.get("status")))
+    allowed = ("drafted", "approved") if call.pmap.request_filing == "auto" else ("approved",)
+    if header.get("status") not in allowed:
+        raise Refusal("the request %s has the status %r. Only a request %s is filed"
+                      % (request, header.get("status"),
+                         "that is drafted or approved" if call.pmap.request_filing == "auto" else "the author has approved"))
     if header.get("issue"):
         raise Refusal("the request %s has already been filed, as issue %s. A request is filed once"
                       % (request, header.get("issue")))
@@ -478,27 +482,34 @@ def check_delegations(call, number, reserved):
 
 
 def check_open_in_autopilot(call, words, number, files, reserved, touched):
-    """Rule A3: in autopilot, the Coordinator merges a reserved pull request. What waits is what touches a
-    hard limit, the team's own rules and held-out data, and what the project map keeps waiting. The commit is named, so
-    that nothing is merged that was pushed after the review, and the merge is recorded for the author's review."""
+    """Rule A3 (autopilot) or standing allow-reserved (manual): the Coordinator merges a reserved pull request.
+    What waits is what touches a hard limit (R1, R4, sealed), what the project map keeps waiting, and in manual mode
+    a `records` pull request that changes the research plan. The commit is named and the merge is recorded."""
     kept = authorlib.autopilot_of(reserved).get("wait", [])
     closed = [name for name in files if teamlib.matches_any(name, reserved.sealed) or reserved.reserved_classes(name)
               and (set(authorlib.NEVER_AUTOPILOT) & set(reserved.reserved_classes(name)) or teamlib.matches_any(name, kept))]
     why = "it changes %s" % "; ".join(touched[:8])
-    why_not = authorlib.mode(call.root).rule("A3", reserved)
-    if closed or why_not:
+    current = authorlib.mode(call.root)
+    why_not = current.rule("A3", reserved)
+    classes = {group for name in files for group in reserved.reserved_classes(name)}
+    manual_standing = not current.autopilot and bool(current.allowed_reserved) and classes <= set(current.allowed_reserved)
+    if closed or (why_not and not manual_standing):
         raise Refusal("this pull request is reserved: %s. The author merges it%s. Put it on the author's "
                       "list with its classes and the log entries it rests on"
                       % (why, " in every mode, because of %s" % ", ".join(sorted(closed)[:4]) if closed else ": " + why_not))
     commit = option_value(words, "--match-head-commit")
-    pull = json.loads(ask_gh(call, "pr", "view", *(number + ["--json", "number,title,headRefOid"])))
+    pull = json.loads(ask_gh(call, "pr", "view", *(number + ["--json", "number,title,headRefOid,headRefName"])))
+    if manual_standing and pull.get("headRefName") == "records" and any(teamlib.is_the_plan(reserved, name) for name in files):
+        raise Refusal("this pull request is reserved: %s. In manual mode a `records` pull request that changes the "
+                      "research plan waits for the author" % why)
     head = pull.get("headRefOid", "")
     if not commit or commit != head:
-        raise Refusal("this pull request is reserved: %s. In autopilot you merge it at exactly the commit that "
+        raise Refusal("this pull request is reserved: %s. You merge it at exactly the commit that "
                       "the review passed: add --match-head-commit %s" % (why, head))
+    note = " (manual allow-reserved)" if manual_standing else ""
     call.actions.append(lambda: authorlib.decided(
         call.root, "A3", "PR %s" % pull.get("number"),
-        "\"%s\" at %s; it changes %s" % (pull.get("title"), head[:7], "; ".join(touched[:4])), call.session))
+        "\"%s\" at %s%s; it changes %s" % (pull.get("title"), head[:7], note, "; ".join(touched[:4])), call.session))
 
 
 def check_merge(call, words):

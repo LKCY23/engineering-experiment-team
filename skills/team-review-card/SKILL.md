@@ -33,4 +33,4 @@ You work from the copy on file. If it is missing or incomplete, that is a findin
 
 ## Findings and the verdict
 
-Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`, each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, and the list of what you could not check is empty or the Coordinator has accepted it in writing.
+Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`, each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `python3 .claude/team/check.py --task <id>` passes before you push.

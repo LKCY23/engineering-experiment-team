@@ -139,6 +139,9 @@ def role_lines(root, hook_input, role, pmap):
             "What needs a decision goes to the Coordinator, who decides.")))
     elif authorlib.was_told_autopilot(root, session):
         lines.append("The mode is manual again. Questions go to the author as before, through the Coordinator.")
+    if role == "coordinator" and not mode.autopilot and mode.allowed_reserved:
+        lines.append("Standing reserved merge word in manual mode: %s (excluding `records` plan changes, R1, R4, and sealed paths)."
+                     % ", ".join(mode.allowed_reserved))
     authorlib.tell(root, session, mode.autopilot)
     lines += [line for line in [begun_under_another(root, hook_input)] if line]
     if role == "coordinator":

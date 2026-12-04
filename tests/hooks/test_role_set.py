@@ -292,6 +292,11 @@ def test_no_record_is_shared_by_the_sessions(listed):
     assert sorted(path.name for path in teamlib.marker_dir(listed.root).glob("*.json")) == ["session-1.json"]
 
 
+def test_a_reviewer_v_task_id_is_refused(listed):
+    done = set_role(listed, "reviewer", "S1-V1")
+    assert done.returncode == 2 and "S<stage>-V<number>" in done.stderr and "not used" in done.stderr
+
+
 @pytest.mark.parametrize("arguments", [[], ["set"], ["set", "developer"], ["get", "developer", "S1-T3"], ["set", "builder", "S1-T3"]])
 def test_role_py_refuses_a_wrong_call(listed, arguments):
     done = listed.tool("role.py", *arguments)

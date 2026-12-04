@@ -2,6 +2,21 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.16.0, 5 Dec 2026
+
+Field hardening from the first live research project (`project tia`, Stages 1–2): four fixes and four workflow improvements (`docs/field-hardening.md`, D-71; closes #102, #103, #104, #105, #106, #107).
+
+- **Natural autopilot stop phrases and `caffeinate` sync (`F-1`):** `/team-mode autopilot` now parses leading English and Chinese verbs directly (for example `work until 1:00`, `run for 2h`, `工作到 1:00`), and `role.py mode-reading` refreshes `caffeinate -t` whenever the Coordinator commits an end time from free text.
+- **Two-phase `role.py` recording (`F-2`, #106):** `command_guard.py` validates `role.py decided|mode-reading|approval-reading` and stages a pending envelope that `role.py` commits only when it actually executes, so a host-refused call leaves `mode.json` untouched instead of marking unread words as read.
+- **Standing manual-mode reserved merge permission (`I-4`, #102):** `/team-mode allow-reserved <class...>` and `/team-mode clear-reserved [<class...>]` grant or revoke standing permission in `manual` mode for the Coordinator to merge reserved pull requests in `R2`, `R3`, `R5`, or `R6` (preserving the setting across `manual` ↔ `autopilot` switches). Hard exclusions remain untouched: `R1`, `R4`, sealed paths, `autopilot.wait`, delegations changes beyond proposal/withdrawal, stage-note acceptance, and `records` pull requests that edit the research plan still wait for the author in `manual` mode.
+- **Finding header compatibility and active-task enforcement (`F-3`, #107):** `teamlib.findings()` parses historical inline headers (`F<n> · <weight>`) so merged tasks continue to pass whole-project `check.py`, while `check.py --task` rejects inline headers and `verdict: changes requested` with zero readable findings on active tasks.
+- **Ten-check `check.py --task` and pre-pass verification (`I-3`, #104):** `check.py --task <id>` now runs ten checks — adding protocol checks, strict `Inner check` answer formatting, non-overlapping project checks, default-branch freshness while `in progress`, and pull-request `tests` CI status (with `--offline` to skip GitHub). Owners run it before hand-over, and the Reviewer runs it before pushing a `"pass"` verdict.
+- **Split CI merge gate (`I-2`, #105):** `team-check` now stays green on sound pre-review task pull requests (failing only on record faults or post-`pass` gate violations) while posting a required commit status `review-gate` (`pending` before pass, `success` after a valid pass or on non-task PRs, `failure` on gate violations), keeping two CI jobs.
+- **Remove Reviewer self-tasks (`F-4`, #103):** `S<stage>-V<number>` Reviewer-owned tasks are removed; independent stage checks run as standard `S<stage>-T<number>` tasks owned by another role and reviewed at the normal gate. Historical dropped `S<n>-V<n>` folders remain readable.
+- **Automatic de-identified `TR-*` filing (`I-1`):** `team/project.json` supports `"request_filing": "auto"` (default when omitted) so the Coordinator may file de-identified `TR-*` requests directly from `drafted` once checked; setting `"request_filing": "author"` restores pre-filing author approval.
+
+**After this update, run `/team-deploy settings`** so GitHub adds `review-gate` to the default branch's required status checks (alongside `tests` and `team-check`). Adding `"request_filing": "auto"` to `team/project.json` is optional — projects without the field default to `"auto"`.
+
 ## 0.15.0, 2 Dec 2026
 
 The two modes are called manual and autopilot, and three faults of the mode are fixed (`docs/commands-and-modes.md`, D-70).

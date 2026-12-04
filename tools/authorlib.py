@@ -11,6 +11,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import signal
+import subprocess
 import time
 
 import teamlib
@@ -25,6 +28,7 @@ RULES = {
     "A6": "the close of a stage, and the start of the next",
 }
 NEVER_AUTOPILOT = ("R1", "R4")  # the team's own rules, and what touches held-out data: hard limits, in every mode
+RESERVED_CLASSES = ("R1", "R2", "R3", "R4", "R5", "R6")
 READING_WAIT = 3600  # how long a shown reading of an approval in free words can be confirmed
 
 
@@ -88,7 +92,8 @@ class Mode:
 
     def __init__(self, data, now=None):
         now = time.time() if now is None else now
-        self.data = data if data.get("mode") == "autopilot" else {}
+        self._raw = data if isinstance(data, dict) else {}
+        self.data = self._raw if self._raw.get("mode") == "autopilot" else {}
         self.ended = bool(self.data) and bool(self.data.get("end")) and now >= self.data["end"]
         if self.ended:
             self.data = {}
@@ -101,6 +106,14 @@ class Mode:
     def unread(self):
         """The author's words on the end that the Coordinator has not read into a fixed form yet."""
         return bool(self.data.get("unread"))
+
+    @property
+    def allowed_reserved(self):
+        """Reserved classes the author allowed the Coordinator to merge in manual mode (never R1 or R4)."""
+        raw = self._raw.get("allowed_reserved")
+        if not isinstance(raw, list):
+            return []
+        return sorted({name for name in raw if name in RESERVED_CLASSES and name not in NEVER_AUTOPILOT})
 
     def rule(self, name, pmap):
         """Why a rule of autopilot does not hold now, or None where it does."""
@@ -129,6 +142,8 @@ class Mode:
 
     def line(self):
         if not self.autopilot:
+            if self.allowed_reserved:
+                return "manual; reserved merges allowed: " + ", ".join(self.allowed_reserved)
             return "manual"
         parts = ["autopilot since " + stamp(self.data.get("since"))]
         if self.unread:
@@ -168,25 +183,121 @@ def autopilot_of(pmap):
     return data if isinstance(data, dict) else {}
 
 
+def stay_awake(seconds=None):
+    """Keep a Mac from sleeping while the team is in autopilot; the process that does, or None."""
+    program = shutil.which("caffeinate")
+    if not program:
+        return None
+    limit = max(1, int(seconds)) if seconds is not None else None
+    return subprocess.Popen([program, "-i"] + (["-t", str(limit)] if limit else []), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).pid
+
+
+def may_sleep(pid):
+    if not pid:
+        return
+    try:
+        name = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True).stdout
+        if "caffeinate" in name:  # the number may be another program's by now
+            os.kill(int(pid), signal.SIGTERM)
+    except (OSError, ValueError):
+        pass
+
+
+def refresh_awake(root, end=None):
+    """Stop any prior caffeinate process recorded in mode.json and start one matching `end`."""
+    may_sleep(raw_mode(root).get("awake"))
+    return stay_awake(max(1, int(end - time.time())) if end is not None else None)
+
+
+def allow_reserved(root, classes):
+    """Add reserved classes the Coordinator may merge in manual mode; refuses R1, R4 and unknown names."""
+    picked = []
+    for name in classes:
+        upper = name.upper()
+        if upper not in RESERVED_CLASSES:
+            raise ValueError("%r is no reserved class. Classes are %s" % (name, ", ".join(RESERVED_CLASSES)))
+        if upper in NEVER_AUTOPILOT:
+            raise ValueError("%s waits for the author in every mode and cannot be allowed" % upper)
+        picked.append(upper)
+    if not picked:
+        raise ValueError("name at least one reserved class, such as R2")
+    data = dict(raw_mode(root))
+    updated = sorted(set(mode(root).allowed_reserved) | set(picked))
+    data["allowed_reserved"] = updated
+    set_mode(root, data)
+    return updated
+
+
+def clear_reserved(root, classes=None):
+    """Revoke standing reserved merge permission for named classes, or for all classes when none are named."""
+    data = dict(raw_mode(root))
+    current = set(mode(root).allowed_reserved)
+    if not classes:
+        data.pop("allowed_reserved", None)
+        set_mode(root, data)
+        return []
+    for name in classes:
+        upper = name.upper()
+        if upper not in RESERVED_CLASSES:
+            raise ValueError("%r is no reserved class. Classes are %s" % (name, ", ".join(RESERVED_CLASSES)))
+        current.discard(upper)
+    updated = sorted(current)
+    if updated:
+        data["allowed_reserved"] = updated
+    else:
+        data.pop("allowed_reserved", None)
+    set_mode(root, data)
+    return updated
+
+
+def stage_pending(root, kind, session, payload):
+    """Hold a validated role.py command until role.py itself runs (two-phase commit against host refusals)."""
+    _write(root, "pending-%s.json" % kind, {"session": session, "payload": payload, "t": time.time()})
+
+
+def read_pending(root, kind, within=120):
+    data = _read(root, "pending-%s.json" % kind)
+    if not data or time.time() - data.get("t", 0) > within:
+        return None
+    return data
+
+
+def clear_pending(root, kind):
+    (folder(root) / ("pending-%s.json" % kind)).unlink(missing_ok=True)
+
+
+_LEAD = re.compile(r"^(?:(?:keep\s+)?(?:work(?:ing)?|run(?:ning)?|go(?:ing)?|continu(?:e|ing))\s+)+", re.I)
+_ZH_LEAD = re.compile(r"^(?:(?:继续)?(?:工作|运行|跑)\s*)+")
 _CLOCK = re.compile(r"(?:until|till)?\s*(\d{4}-\d\d-\d\d)?[ T]?(\d{1,2}):(\d\d)", re.I)
+_ZH_CLOCK = re.compile(r"(?:到|至)?\s*(\d{4}-\d\d-\d\d)?[ T]?(\d{1,2})[:：](\d\d)")
 _FOR = re.compile(r"(?:for\s+)?(\d+)\s*(h|hours?|m|min|minutes?|d|days?)", re.I)
+_ZH_FOR = re.compile(r"(\d+)\s*(?:个\s*)?(小时|分钟|天)")
 _STAGE = re.compile(r"(?:until\s+|through\s+)?stage\s+(\d+)(?:\s+is\s+done)?", re.I)
+_ZH_STAGE = re.compile(r"(?:到|至)?\s*第?\s*(\d+)\s*阶段(?:结束|完成)?")
 
 
 def plain_end(words, now=None):
     """The end that a plain form means, as fields of the mode; None where the words need a reader."""
     now = time.time() if now is None else now
-    text = " ".join(words.split()).strip(" .")
+    text = " ".join(words.split()).strip(" .。")
     if not text:
         return {}
-    match = _FOR.fullmatch(text)
+    stripped = _ZH_LEAD.sub("", _LEAD.sub("", text)).strip()
+    if not stripped:
+        return None
+    match = _FOR.fullmatch(stripped)
     if match:
         unit = {"h": 3600, "m": 60, "d": 86400}[match.group(2)[0].lower()]
         return {"end": now + int(match.group(1)) * unit}
-    match = _STAGE.fullmatch(text)
+    match = _ZH_FOR.fullmatch(stripped)
+    if match:
+        unit = {"小时": 3600, "分钟": 60, "天": 86400}[match.group(2)]
+        return {"end": now + int(match.group(1)) * unit}
+    match = _STAGE.fullmatch(stripped) or _ZH_STAGE.fullmatch(stripped)
     if match:
         return {"last_stage": int(match.group(1))}
-    match = _CLOCK.fullmatch(text)
+    match = _CLOCK.fullmatch(stripped) or _ZH_CLOCK.fullmatch(stripped)
     if match:
         return {"end": clock(match, now)}
     return None

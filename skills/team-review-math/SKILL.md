@@ -42,4 +42,4 @@ claude -p "/math-proof:solo DIR=.scratch/math-proof-<task id> <statement file>" 
 
 ## Findings and the verdict
 
-Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`, each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, and the list of what you could not check is empty or the Coordinator has accepted it in writing. A claim is called proved only after your pass, and anything that enters the paper is read by the author.
+Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`, each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `python3 .claude/team/check.py --task <id>` passes before you push. A claim is called proved only after your pass, and anything that enters the paper is read by the author.

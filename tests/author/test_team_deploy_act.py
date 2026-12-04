@@ -36,7 +36,7 @@ class Place:
         repo = dict({"allow_squash_merge": True, "allow_merge_commit": False, "allow_rebase_merge": False, "allow_auto_merge": True,
                      "delete_branch_on_merge": True}, **(repo or {}))
         protection = protection if protection is not None else {
-            "required_status_checks": {"contexts": ["tests", "team-check"], "strict": False}, "enforce_admins": {"enabled": True}}
+            "required_status_checks": {"contexts": ["tests", "team-check", "review-gate"], "strict": False}, "enforce_admins": {"enabled": True}}
         self.project.fake_gh({
             "pr list": json.dumps(list(pulls)), "pr create": "https://example.invalid/pull/7\n",
             "pr view 7 --json headRefOid": json.dumps({"headRefOid": "abc1234567"}),
@@ -220,7 +220,7 @@ def test_the_settings_are_shown_and_set_only_where_the_author_typed_it(place):
     place.gh(repo={"allow_auto_merge": False}, protection={"enforce_admins": {"enabled": True}, "allow_force_pushes": {"enabled": False},
                                                              "required_status_checks": {"contexts": ["lint"], "strict": True}})
     text = place.step("settings")
-    assert "allow_auto_merge is False" in text and "tests, team-check are not required" in text and "/team-deploy settings" in text
+    assert "allow_auto_merge is False" in text and "tests, team-check, review-gate are not required" in text and "/team-deploy settings" in text
     assert not any(call.startswith("api -X") for call in place.project.gh_calls())
     place.typed("settings")
     assert "Set: " in place.step("settings")

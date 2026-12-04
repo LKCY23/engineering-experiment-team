@@ -35,7 +35,7 @@ DEFAULT_TRIGGERS = DEFAULT_WORKFLOW[True] if True in DEFAULT_WORKFLOW else DEFAU
 DEFAULT_JOBS = DEFAULT_WORKFLOW["jobs"]
 REQUIRED = {"tests", "team-check"}  # the checks that the default branch requires (task workflow, Section 13.6)
 EXPRESSIONS = {"github.event.repository.default_branch": "main", "github.token": "a-token",
-               "github.event.pull_request.number": "7"}
+               "github.event.pull_request.number": "7", "github.event.pull_request.head.sha": "0123456789abcdef"}
 
 
 # --- the file ---
@@ -48,7 +48,7 @@ def test_the_jobs_are_the_two_of_the_design_by_their_names():
     assert all(job["name"] == key for key, job in list(JOBS.items()) + list(DEFAULT_JOBS.items())), \
         "a required check is found by the job's name"
     settings = spec.section(spec.document("task-workflow.md"), "13.6 Repository settings")
-    assert "required checks `tests` and `team-check`" in settings
+    assert "required checks `tests`, `team-check` and `review-gate`" in settings
 
 
 def test_pull_requests_and_pushes_each_start_a_file_of_their_own_and_never_with_the_target_s_rights():
@@ -98,7 +98,7 @@ def test_every_job_checks_out_the_head_of_the_pull_request_with_its_whole_histor
 def test_only_the_job_with_the_gate_may_write_and_only_to_the_pull_request():
     assert WORKFLOW["permissions"] == {"contents": "read"}
     assert "permissions" not in JOBS["tests"], "the job that runs the project's own code only reads"
-    assert JOBS["team-check"]["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "write"}
+    assert JOBS["team-check"]["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "write", "statuses": "write"}
     assert DEFAULT_WORKFLOW["permissions"] == {"contents": "read"} and "permissions" not in DEFAULT_JOBS["default-branch"]
 
 
@@ -110,8 +110,9 @@ def test_the_gate_runs_before_the_team_check_which_runs_whatever_the_gate_did():
     """One job, because GitHub counts each job as at least a minute; the check's own result is still always shown."""
     names = [item.get("name") for item in JOBS["team-check"]["steps"] if "run" in item]
     assert names == ["Take the check tool from the default branch", "List the reserved paths this pull request changes",
-                     "Label the pull request and name the paths", "team check"]
+                     "Label the pull request and name the paths", "Report the review gate", "team check"]
     assert step("Label the pull request and name the paths")["if"] == "steps.gate.outputs.reserved == 'true'"
+    assert step("Report the review gate")["if"] == "${{ !cancelled() }}"
     assert step("team check")["if"] == "${{ !cancelled() }}"
 
 
@@ -122,7 +123,7 @@ def test_every_command_of_the_check_tool_in_the_file_is_one_the_tool_has():
     module.loader.exec_module(tool)
     known = {option for action in tool.parser()._actions for option in action.option_strings}
     used = set(re.findall(r"check\.py\" (--[a-z-]+)", TEXT))
-    assert used == {"--ci", "--reserved-gate"} and used <= known
+    assert used == {"--ci", "--reserved-gate", "--review-gate"} and used <= known
     assert set(re.findall(r"check\.py (--[a-z-]+)", DEFAULT_TEXT)) == {"--ci"}
 
 
@@ -193,8 +194,8 @@ def run_job(project, name, tree, branch, title="", body="", event=None):
 
 
 def gate(done):
-    """The steps of the reserved gate, without the team check that follows them in the same job."""
-    return [(name, process) for name, process in done if name != "team check"]
+    """The steps of the reserved gate, without the review gate and team check that follow them in the same job."""
+    return [(name, process) for name, process in done if name not in ("Report the review gate", "team check")]
 
 
 def last(done):
@@ -215,19 +216,38 @@ def head_of(project, branch="s1/t2-work"):
 
 def test_team_check_passes_for_a_task_the_reviewer_passed(project):
     tree = passed(project)
-    project.fake_gh({})
-    name, code, output = last(run_job(project, "team-check", head_of(project), "s1/t2-work", TITLE, body_of(project, tree)))
+    project.fake_gh({"api repos/owner/project/statuses/": ""})
+    done = run_job(project, "team-check", head_of(project), "s1/t2-work", TITLE, body_of(project, tree))
+    name, code, output = last(done)
     assert (name, code) == ("team check", 0), output
-    assert "8 of 8 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
+    assert "10 of 10 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
+    status_calls = [c for c in project.gh_calls() if "statuses/" in c]
+    assert len(status_calls) == 1 and "state=success" in status_calls[0] and "context=review-gate" in status_calls[0]
 
 
-def test_team_check_fails_before_the_reviewer_s_pass(project):
+def test_team_check_passes_and_review_gate_is_pending_before_the_reviewer_s_pass(project):
     tree = handed_over(project)
     project.git("push", "-q", cwd=tree)
-    project.fake_gh({})
-    name, code, output = last(run_job(project, "team-check", head_of(project), "s1/t2-work", TITLE, body_of(project, tree)))
+    project.fake_gh({"api repos/owner/project/statuses/": ""})
+    done = run_job(project, "team-check", head_of(project), "s1/t2-work", TITLE, body_of(project, tree))
+    name, code, output = last(done)
+    assert (name, code) == ("team check", 0), output
+    assert "10 of 10 passed" in output
+    status_calls = [c for c in project.gh_calls() if "statuses/" in c]
+    assert len(status_calls) == 1 and "state=pending" in status_calls[0] and "context=review-gate" in status_calls[0]
+
+
+def test_team_check_and_review_gate_fail_when_commit_follows_pass(project):
+    tree = passed(project)
+    project.work("S1-T2", tree, text="VALUE = 3\n")
+    project.git("push", "-q", cwd=tree)
+    project.fake_gh({"api repos/owner/project/statuses/": ""})
+    done = run_job(project, "team-check", head_of(project), "s1/t2-work", TITLE, body_of(project, tree))
+    name, code, output = last(done)
     assert (name, code) == ("team check", 2), output
-    assert "the Reviewer has not passed the newest hand-over" in output
+    assert 'commits follow review-1.md, whose verdict is "pass"' in output
+    status_calls = [c for c in project.gh_calls() if "statuses/" in c]
+    assert len(status_calls) == 1 and "state=failure" in status_calls[0] and "context=review-gate" in status_calls[0]
 
 
 def test_a_pull_request_is_checked_by_the_merged_tool_not_by_its_own_copy(project):
@@ -235,7 +255,7 @@ def test_a_pull_request_is_checked_by_the_merged_tool_not_by_its_own_copy(projec
     project.write(".claude/team/check.py", "import sys\nsys.exit(0)\n", tree)
     project.commit("S1-T2: a check tool that passes everything", tree)
     project.git("push", "-q", cwd=tree)
-    project.fake_gh({})
+    project.fake_gh({"api repos/owner/project/statuses/": ""})
     name, code, output = last(run_job(project, "team-check", head_of(project), "s1/t2-work", TITLE))
     assert (name, code) == ("team check", 2), output
     assert ".claude/team/check.py was edited by hand" in output
@@ -248,7 +268,7 @@ def test_at_the_first_deployment_the_tool_of_the_pull_request_is_used(project):
     tree = project.worktree("install", "team-install")
     project.copy_deployed_files(tree)
     project.commit("Team: install 0.1.0", tree)
-    project.fake_gh({})
+    project.fake_gh({"api repos/owner/project/statuses/": ""})
     done = run_job(project, "team-check", tree, "team-install", "Team: install 0.1.0")
     assert done[0][1].returncode == 0, done[0][1].stderr
     name, code, output = last(done)
@@ -309,11 +329,11 @@ def test_tests_fails_while_the_map_names_no_command(project, command):
 def test_the_gate_labels_a_reserved_pull_request_and_names_the_paths(project):
     tree = handed_over(project)
     project.write("plan/research-plan.md", "changed\n", tree)
-    project.fake_gh({"label create": "", "pr edit": "", "pr comment": ""})
+    project.fake_gh({"label create": "", "pr edit": "", "pr comment": "", "api repos/owner/project/statuses/": ""})
     done = gate(run_job(project, "team-check", tree, "s1/t2-work"))
     assert all(process.returncode == 0 for _, process in done), [process.stderr for _, process in done]
     assert [name for name, _ in done][-1] == "Label the pull request and name the paths"
-    calls = project.gh_calls()
+    calls = [c for c in project.gh_calls() if "statuses/" not in c]
     assert calls[0].startswith("label create needs-author --repo owner/project")
     assert calls[1] == "pr edit 7 --repo owner/project --add-label needs-author"
     assert calls[2].startswith("pr comment 7 --repo owner/project --edit-last --create-if-none --body-file ")
@@ -325,10 +345,10 @@ def test_the_gate_labels_a_reserved_pull_request_and_names_the_paths(project):
 def test_a_label_that_exists_already_is_no_failure_but_a_failed_comment_is(project):
     tree = handed_over(project)
     project.write("plan/research-plan.md", "changed\n", tree)
-    project.fake_gh({"label create": [1, ""], "pr edit": "", "pr comment": ""})
+    project.fake_gh({"label create": [1, ""], "pr edit": "", "pr comment": "", "api repos/owner/project/statuses/": ""})
     done = gate(run_job(project, "team-check", tree, "s1/t2-work"))
     assert all(process.returncode == 0 for _, process in done)
-    project.fake_gh({"label create": "", "pr edit": "", "pr comment": [1, ""]})
+    project.fake_gh({"label create": "", "pr edit": "", "pr comment": [1, ""], "api repos/owner/project/statuses/": ""})
     done = run_job(project, "team-check", tree, "s1/t2-work")
     assert gate(done)[-1][1].returncode != 0, "a pull request that could not be marked shows a failed job"
     assert done[-1][0] == "team check", "and the team check still ran, so that its own result is shown"
@@ -336,11 +356,11 @@ def test_a_label_that_exists_already_is_no_failure_but_a_failed_comment_is(proje
 
 def test_the_gate_does_nothing_to_a_pull_request_that_changes_no_reserved_path(project):
     tree = handed_over(project)
-    project.fake_gh({})
+    project.fake_gh({"api repos/owner/project/statuses/": ""})
     done = gate(run_job(project, "team-check", tree, "s1/t2-work"))
     assert [name for name, _ in done][-1] == "List the reserved paths this pull request changes"
     assert all(process.returncode == 0 for _, process in done)
-    assert project.gh_calls() == []
+    assert [c for c in project.gh_calls() if "statuses/" not in c] == []
 
 
 def test_the_tests_of_the_default_branch_fail_its_job_and_the_team_check_still_runs(project):

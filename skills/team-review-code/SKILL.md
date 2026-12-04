@@ -40,4 +40,4 @@ A check of your own that should stay, such as a hand-built case, is written as a
 
 Write each finding in the form of the skill `team-protocol`, with a weight: `blocks`, `to fix`, `note` or `question`. Ask for a missing fact as a finding of the weight `question`.
 
-The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, and the list of what you could not check is empty or the Coordinator has accepted it in writing. From round 2 on, list every earlier finding: confirmed as fixed by running the check again, still open, or withdrawn, and a finding is withdrawn only on evidence that you name.
+The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `python3 .claude/team/check.py --task <id>` passes before you push. From round 2 on, list every earlier finding: confirmed as fixed by running the check again, still open, or withdrawn, and a finding is withdrawn only on evidence that you name.

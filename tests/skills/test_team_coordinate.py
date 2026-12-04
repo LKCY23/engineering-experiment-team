@@ -54,7 +54,7 @@ def test_the_board_has_the_columns_and_the_states_of_the_designs():
 def test_a_stage_starts_only_from_an_approved_task_list():
     steps = spec.table(spec.section(START, "1. The task list"), "#")
     assert "gate 1" in steps[-1][1]
-    assert "S<stage>-T<number>" in steps[2][1] and "S<stage>-V<number>" in steps[2][1]
+    assert "S<stage>-T<number>" in steps[2][1] and "S<stage>-V<number>" not in steps[2][1]
     assert "only then is a brief sent" in spec.section(START, "1. The task list")
 
 

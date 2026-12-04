@@ -191,10 +191,10 @@ def test_a_task_written_from_the_skill_s_forms_passes_every_check(team, tmp_path
     project.git("push", "-q", cwd=tree)
 
     body = project.tool("check.py", "--task", "S1-T3", "--pr-body", cwd=tree)
-    assert body.returncode == 0 and "team check:      8 of 8 passed" in body.stdout, body.stdout + body.stderr
+    assert body.returncode == 0 and "team check:      10 of 10 passed" in body.stdout, body.stdout + body.stderr
     project.fake_gh({"pr view": json.dumps({"title": "S1-T3: loaders for the two data sources", "body": body.stdout})})
     done = project.tool("check.py", "--task", "S1-T3", cwd=tree)
-    assert done.returncode == 0 and "8 of 8 passed" in done.stdout, done.stdout + done.stderr
+    assert done.returncode == 0 and "10 of 10 passed" in done.stdout, done.stdout + done.stderr
     done = project.tool("check.py", cwd=tree)
     assert done.returncode == 0 and "11 of 11 passed" in done.stdout, done.stdout + done.stderr
     done = project.tool("check.py", "--leave", cwd=tree)
