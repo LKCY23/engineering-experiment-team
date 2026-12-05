@@ -107,3 +107,15 @@ def test_it_never_fails_whatever_it_is_given(project):
     for text in ("this is not JSON", "[1, 2]", ""):
         done = subprocess.run([sys.executable, str(script)], input=text, cwd=project.root, capture_output=True, text=True)
         assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_session_start_records_transcript_path_index(project, tmp_path):
+    folder = status_folder(project)
+    transcript = tmp_path / "sess-42.jsonl"
+    record(project, "SessionStart", session_id="sess-42", source="startup", transcript_path=str(transcript))
+    meta_path = folder / "sessions" / "sess-42.json"
+    assert meta_path.is_file()
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    assert meta["session_id"] == "sess-42" and meta["transcript_path"] == str(transcript)
+    record(project, "SessionStart", session_id="sess-no-path", source="startup")
+    assert not (folder / "sessions" / "sess-no-path.json").exists()

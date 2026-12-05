@@ -1,6 +1,8 @@
-"""The server of the status page: read-only, and answering only as far as the author let it reach (docs/status.md, Section 7)."""
+"""The server of the status page: authenticated control plane answering only as far as the author let it reach (docs/status.md, Section 7)."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import ipaddress
 import json
 import mimetypes
@@ -12,7 +14,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import build
 
@@ -20,6 +22,7 @@ HOME = "TEAM_STATUS_HOME"           # where the list of projects is kept; for te
 PAGE = Path(__file__).resolve().parents[1] / "ui" / "dist"
 RECORD_KEPT = 2                     # seconds a built record is served again
 GITHUB_KEPT = 60                    # seconds GitHub's answer is served again
+MAX_BODY_BYTES = 256 * 1024         # maximum JSON request body accepted on /api/*
 
 # How far the server reaches. Each level answers what the one before it answers, and one kind of address more.
 REACH = {"local": ("local",), "lan": ("local", "lan"), "public": ("local", "lan", "public")}
@@ -27,6 +30,12 @@ DEFAULT_REACH = "lan"
 LAN = tuple(ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"))
 PRIVATE_NETWORK = ipaddress.ip_network("100.64.0.0/10")  # the addresses Tailscale gives the devices of one account
 TAILSCALE = ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+
+
+class StatusHTTPServer(ThreadingHTTPServer):
+    """Multi-threaded HTTP server with daemon request threads so blocked hook long-polls never hang shutdown."""
+    daemon_threads = True
+    allow_reuse_address = True
 
 
 def kind_of(address):
@@ -49,6 +58,29 @@ def answers(reach, client, dialed):
     An address of the open internet is of no kind, so no level answers it."""
     kind = kind_of(client)
     return kind is not None and kind == kind_of(dialed) and kind in REACH[reach]
+
+
+def can_write_for(conn_kind, reach, allow_lan_writes=False):
+    """Whether mutations are permitted for a request arriving over `conn_kind` under server `reach`."""
+    if conn_kind == "local":
+        return True
+    if conn_kind == "public":
+        return "public" in REACH[reach]
+    if conn_kind == "lan":
+        return bool(allow_lan_writes) and "lan" in REACH[reach]
+    return False
+
+
+def validate_public_origin(origin):
+    """Validate and normalise `--public-origin https://<host>[:port]`. Returns None when unset."""
+    if not origin:
+        return None
+    parts = urlsplit(str(origin).strip())
+    if parts.scheme != "https" or not parts.netloc or parts.path not in ("", "/") or parts.query or parts.fragment:
+        raise build.teamlib.TeamError(
+            "--public-origin must be an https:// origin with no path or query, such as https://desk.example.ts.net"
+        )
+    return "https://" + parts.netloc
 
 
 def host_of(reach):
@@ -92,7 +124,25 @@ def private_network_address(ask=ask_tailscale):
     return address, (name or None) if address else None
 
 
-def addresses(reach, port, token, lan=lan_address, private=private_network_address):
+def allowed_origins(reach, port, public_origin=None, lan=lan_address, private=private_network_address):
+    """Origins allowed to issue authenticated POST/PATCH mutations to this server."""
+    origins = {"http://127.0.0.1:%d" % port, "http://localhost:%d" % port}
+    if "lan" in REACH[reach]:
+        address = lan()
+        if address:
+            origins.add("http://%s:%d" % (address, port))
+    if "public" in REACH[reach]:
+        address, name = private()
+        if address:
+            origins.add("http://%s:%d" % (address, port))
+        if name:
+            origins.add("http://%s:%d" % (name, port))
+    if public_origin:
+        origins.add(validate_public_origin(public_origin))
+    return origins
+
+
+def addresses(reach, port, token, lan=lan_address, private=private_network_address, public_origin=None):
     """The addresses the page has at this level, each with the secret: (where, address or None, a note)."""
     end = ":%d/%s" % (port, "?k=" + token if token else "")
     found = [("On this computer", "http://127.0.0.1" + end, "")]
@@ -105,11 +155,36 @@ def addresses(reach, port, token, lan=lan_address, private=private_network_addre
         found.append(("Over the private network", "http://" + address + end if address else None,
                       ("or with the name %s in place of the number" % name if name else "") if address
                       else "Tailscale is not installed or not connected on this computer"))
+    if public_origin:
+        normal = validate_public_origin(public_origin)
+        found.append(("Over HTTPS", normal + ("/?k=" + token if token else "/"), ""))
     return found
 
 
 def home():
     return Path(os.environ.get(HOME) or "~/.claude/team-status").expanduser()
+
+
+def csrf_token(token):
+    """Deterministic per-token CSRF secret sent in `/status.json` and required in `X-Team-CSRF`."""
+    if not token:
+        return "local-no-token"
+    return hmac.new(token.encode("utf-8"), b"team-status-csrf", hashlib.sha256).hexdigest()[:32]
+
+
+def bridge_secret(folder=None):
+    """The loopback secret shared with `hooks/status_bridge.py`: created once with mode 0600."""
+    path = Path(folder or home()) / "bridge.secret"
+    try:
+        secret = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        secret = ""
+    if not secret:
+        secret = secrets.token_urlsafe(32)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(secret + "\n", encoding="utf-8")
+        path.chmod(0o600)
+    return secret
 
 
 class Projects:
@@ -146,14 +221,39 @@ class Projects:
         self.save([item for item in self.folders() if item != main])
         return main
 
+    def resolve(self, label):
+        """Resolve a project label (or folder name) from the registered list to its main Path, or None."""
+        want = str(label or "")
+        for folder in self.folders():
+            root = Path(folder)
+            try:
+                pmap = build.teamlib.ProjectMap.load(root)
+                name = pmap.data.get("project_label") or root.name
+            except Exception:  # noqa: BLE001
+                name = root.name
+            if name == want or root.name == want:
+                return root
+        return None
+
 
 class Status:
     """The records of all listed projects, built on request and kept for a moment."""
 
-    def __init__(self, projects, ask_github=True):
+    def __init__(self, projects, ask_github=True, broker=None, runtime=None):
         self.projects, self.ask_github = projects, ask_github
+        self.broker, self.runtime = broker, runtime
         self._lock = threading.Lock()
         self._pulls, self._record, self._made = {}, None, 0.0
+
+    def invalidate(self, root=None):
+        """Drop cached status record (and cached GitHub pull requests for `root`, or all roots when None)."""
+        with self._lock:
+            self._record = None
+            self._made = 0.0
+            if root is None:
+                self._pulls.clear()
+            else:
+                self._pulls.pop(str(root), None)
 
     def pulls(self, root, now):
         if not self.ask_github:
@@ -172,7 +272,10 @@ class Status:
                 for root in self.projects.folders():
                     try:
                         pulls = self.pulls(root, now)
-                        one = build.project_record(root, now=now, pulls=pulls if pulls is not None else {}, ask_github=False)
+                        one = build.project_record(
+                            root, now=now, pulls=pulls if pulls is not None else {}, ask_github=False,
+                            broker=self.broker, runtime=self.runtime,
+                        )
                         one["github"] = {"ok": pulls is not None, "asked": self.ask_github}
                         if pulls is None and self.ask_github:
                             one["problems"].append(build.NO_GITHUB)
@@ -183,7 +286,12 @@ class Status:
             return self._record
 
 
-def handler(status, token, page=PAGE, reach="local"):
+def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_lan_writes=False,
+            api_dispatch=None, origins_fn=None, bridge_key=None):
+    normal_public = validate_public_origin(public_origin)
+    public_host = urlsplit(normal_public).netloc if normal_public else None
+    expected_csrf = csrf_token(token)
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "TeamStatus"
 
@@ -202,25 +310,92 @@ def handler(status, token, page=PAGE, reach="local"):
             self.end_headers()
             self.wfile.write(body)
 
-        def allowed(self, query):
+        def send_json(self, code, data, headers=()):
+            self.send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", headers)
+
+        def _is_https_proxy(self, conn_kind):
+            if conn_kind != "local" or not normal_public:
+                return False
+            origin = self.headers.get("Origin", "")
+            if origin == normal_public:
+                return True
+            host = self.headers.get("Host", "")
+            proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
+            return bool(public_host and host == public_host and proto == "https")
+
+        def _allowed_origins(self):
+            port = self.server.server_address[1]
+            if origins_fn is not None:
+                return origins_fn(reach, port, normal_public)
+            return allowed_origins(reach, port, public_origin=normal_public)
+
+        def _cookie_ok(self):
+            if not token:
+                return True
+            cookies = dict(part.strip().split("=", 1) for part in self.headers.get("Cookie", "").split(";") if "=" in part)
+            return secrets.compare_digest(cookies.get("team_status", ""), token)
+
+        def allowed(self, query, secure_cookie=False):
             if not token:
                 return True, ()
             if secrets.compare_digest(query.get("k", [""])[0], token):
-                return True, (("Set-Cookie", "team_status=%s; HttpOnly; SameSite=Strict; Path=/" % token),)
-            cookies = dict(part.strip().split("=", 1) for part in self.headers.get("Cookie", "").split(";") if "=" in part)
-            return secrets.compare_digest(cookies.get("team_status", ""), token), ()
+                cookie = "team_status=%s; HttpOnly; SameSite=Strict; Path=/" % token
+                if secure_cookie:
+                    cookie += "; Secure"
+                return True, (("Set-Cookie", cookie),)
+            return self._cookie_ok(), ()
+
+        def _read_json_body(self):
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+            except ValueError:
+                return None, "invalid Content-Length"
+            if length < 0 or length > MAX_BODY_BYTES:
+                return None, "request body too large"
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                data = json.loads(raw.decode("utf-8") or "{}")
+            except (UnicodeDecodeError, ValueError):
+                return None, "invalid JSON body"
+            if not isinstance(data, dict):
+                return None, "JSON body must be an object"
+            return data, None
+
+        def _effective_context(self):
+            client_ip = self.client_address[0]
+            dialed_ip = self.connection.getsockname()[0]
+            if not answers(reach, client_ip, dialed_ip):
+                return None
+            conn_kind = kind_of(client_ip)
+            via_https = self._is_https_proxy(conn_kind)
+            effective_reach = "public" if via_https else (conn_kind or reach)
+            can_write = True if via_https else can_write_for(conn_kind, reach, allow_lan_writes)
+            return {"client_ip": client_ip, "conn_kind": conn_kind, "via_https": via_https,
+                    "reach": effective_reach, "can_write": can_write}
 
         def do_GET(self):  # noqa: N802 - the name the standard library calls
             url = urlsplit(self.path)
-            if not answers(reach, self.client_address[0], self.connection.getsockname()[0]):
+            ctx = self._effective_context()
+            if ctx is None:
                 self.send(403, b"The status server does not answer requests from this address.\n", "text/plain; charset=utf-8")
                 return
-            ok, headers = self.allowed(parse_qs(url.query))
+            ok, headers = self.allowed(parse_qs(url.query), secure_cookie=ctx["via_https"])
             if not ok:
                 self.send(403, b"This page needs the secret in its address.\n", "text/plain; charset=utf-8")
                 return
             if url.path == "/status.json":
-                self.send(200, json.dumps(status.record(), ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", headers)
+                payload = dict(status.record())
+                payload["csrf"] = expected_csrf
+                payload["can_write"] = ctx["can_write"]
+                payload["reach"] = ctx["reach"]
+                self.send_json(200, payload, headers)
+                return
+            if url.path.startswith("/api/"):
+                if api_dispatch is None:
+                    self.send_json(404, {"error": "not_found"}, headers)
+                    return
+                code, result = api_dispatch("GET", url.path, parse_qs(url.query), {}, ctx)
+                self.send_json(code, result, headers)
                 return
             target = (page / url.path.lstrip("/")).resolve()
             if not target.is_file() or page.resolve() not in target.parents:
@@ -231,6 +406,63 @@ def handler(status, token, page=PAGE, reach="local"):
                 return
             kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             self.send(200, target.read_bytes(), kind + ("; charset=utf-8" if kind.startswith("text/") else ""), headers)
+
+        def _handle_mutation(self, method):
+            url = urlsplit(self.path)
+            if url.path == "/api/internal/wait" and method == "POST":
+                client_ip = self.client_address[0]
+                secret = bridge_key if bridge_key is not None else bridge_secret()
+                given = self.headers.get("X-Team-Bridge", "")
+                if client_ip != "127.0.0.1" or not secret or not secrets.compare_digest(given, secret):
+                    self.send_json(403, {"error": "forbidden_bridge"})
+                    return
+                body, err = self._read_json_body()
+                if err:
+                    self.send_json(400, {"error": err})
+                    return
+                if api_dispatch is None:
+                    self.send_json(503, {"error": "bridge_unavailable"})
+                    return
+                code, result = api_dispatch("POST", url.path, parse_qs(url.query), body, {"internal": True})
+                self.send_json(code, result)
+                return
+
+            ctx = self._effective_context()
+            if ctx is None:
+                self.send_json(403, {"error": "forbidden_address"})
+                return
+            if not self._cookie_ok():
+                self.send_json(403, {"error": "auth_required"})
+                return
+            if not ctx["can_write"]:
+                self.send_json(403, {"error": "read_only_lan"})
+                return
+            origin = self.headers.get("Origin", "")
+            if not origin or origin not in self._allowed_origins():
+                self.send_json(403, {"error": "forbidden_origin"})
+                return
+            given_csrf = self.headers.get("X-Team-CSRF", "")
+            if not secrets.compare_digest(given_csrf, expected_csrf):
+                self.send_json(403, {"error": "invalid_csrf"})
+                return
+            if not url.path.startswith("/api/"):
+                self.send_json(404, {"error": "not_found"})
+                return
+            body, err = self._read_json_body()
+            if err:
+                self.send_json(400, {"error": err})
+                return
+            if api_dispatch is None:
+                self.send_json(404, {"error": "not_found"})
+                return
+            code, result = api_dispatch(method, url.path, parse_qs(url.query), body, ctx)
+            self.send_json(code, result)
+
+        def do_POST(self):  # noqa: N802
+            self._handle_mutation("POST")
+
+        def do_PATCH(self):  # noqa: N802
+            self._handle_mutation("PATCH")
 
     return Handler
 
@@ -250,10 +482,214 @@ def the_token(folder=None):
     return token
 
 
-def serve(port=8765, token=None, ask_github=True, page=PAGE, reach=DEFAULT_REACH):
+def _default_api_dispatch(status, broker=None, runtime=None, run=subprocess.run):
+    """Dispatch `/api/*` requests across actions, native_sessions, broker and sdk_runtime."""
+    def dispatch(method, path, query, body, ctx):
+        if method == "POST" and path == "/api/internal/wait":
+            if broker is None:
+                return 200, {"decision": "fallback_local"}
+            return 200, broker.wait_bridge_approval(body)
+
+        parts = [unquote(part) for part in path.split("/") if part]
+        # /api/projects/<project>/...
+        if len(parts) < 4 or parts[0] != "api" or parts[1] != "projects":
+            return 404, {"error": "not_found"}
+        project_label = parts[2]
+        root = status.projects.resolve(project_label)
+        if root is None:
+            return 404, {"error": "unknown_project", "detail": project_label}
+
+        rest = parts[3:]
+        from . import actions
+        if rest == ["worker-limit"] and method == "POST":
+            try:
+                return 200, actions.set_worker_limit(root, body.get("limit"), status=status)
+            except ValueError as error:
+                return 400, {"error": str(error)}
+
+        if rest == ["mode"] and method == "POST":
+            try:
+                return 200, actions.set_mode(
+                    root, body.get("mode"), end_words=body.get("end") or "",
+                    allowed_reserved=body.get("allowed_reserved"), status=status, run=run,
+                )
+            except (ValueError, build.teamlib.TeamError) as error:
+                return 400, {"error": str(error)}
+
+        if len(rest) == 3 and rest[0] == "delegations" and rest[2] == "approve" and method == "POST":
+            try:
+                return 200, actions.approve_delegation(root, rest[1], status=status, run=run)
+            except (ValueError, build.teamlib.TeamError) as error:
+                return 400, {"error": str(error)}
+
+        if len(rest) >= 2 and rest[0] == "prs":
+            try:
+                number = int(rest[1])
+            except ValueError:
+                return 400, {"error": "invalid_pr_number"}
+            if len(rest) == 2 and method == "GET":
+                try:
+                    return 200, actions.get_pr_detail(root, number, run=run)
+                except build.teamlib.TeamError as error:
+                    return 502, {"error": str(error)}
+            if len(rest) == 3 and rest[2] == "merge" and method == "POST":
+                try:
+                    return 200, actions.merge_pr(
+                        root, number, body.get("head_oid") or "",
+                        confirm_reserved=bool(body.get("confirm_reserved")), status=status, run=run,
+                    )
+                except ValueError as error:
+                    msg = str(error)
+                    code = 409 if msg.startswith(("head_oid_mismatch", "pr_not_open")) else 400
+                    return code, {"error": msg}
+                except build.teamlib.TeamError as error:
+                    return 502, {"error": str(error)}
+            if len(rest) == 3 and rest[2] == "comment" and method == "POST":
+                try:
+                    return 200, actions.comment_pr(
+                        root, number, body=body.get("body") or "", close=bool(body.get("close")),
+                        status=status, run=run,
+                    )
+                except ValueError as error:
+                    return 400, {"error": str(error)}
+                except build.teamlib.TeamError as error:
+                    return 502, {"error": str(error)}
+
+        if len(rest) == 3 and rest[0] == "approvals" and rest[2] == "resolve" and method == "POST":
+            if broker is None:
+                return 404, {"error": "approval_not_found"}
+            try:
+                allow_cb = runtime.allow_tool_for_session if runtime is not None else None
+                res = broker.resolve(
+                    project_label, rest[1], body.get("decision"),
+                    answers=body.get("answers"), message=body.get("message") or "",
+                    session_allow_callback=allow_cb,
+                )
+                status.invalidate(root)
+                return 200, res
+            except KeyError:
+                return 404, {"error": "approval_not_found"}
+            except ValueError as error:
+                msg = str(error)
+                return (409 if "already resolved" in msg else 400), {"error": msg}
+
+        if rest[0] == "sessions":
+            if len(rest) == 1 and method == "POST":
+                if runtime is None:
+                    return 503, {"error": "sdk_unavailable"}
+                try:
+                    res = runtime.start_session(
+                        project_label, root, body.get("role") or "", body.get("task"),
+                        body.get("prompt") or "", body.get("operation_id") or "",
+                        worktree=body.get("worktree"),
+                    )
+                    status.invalidate(root)
+                    return 200, res
+                except Exception as error:  # noqa: BLE001
+                    code = getattr(error, "status_code", 400)
+                    return code, {"error": str(error)}
+            if len(rest) >= 3:
+                session_id = rest[1]
+                sub = rest[2:]
+                if sub == ["messages"] and method == "GET":
+                    from . import native_sessions
+                    before_raw = (query.get("before") or [None])[0]
+                    limit_raw = (query.get("limit") or ["60"])[0]
+                    before = int(before_raw) if before_raw and before_raw.isdigit() else None
+                    limit = max(1, min(200, int(limit_raw) if limit_raw.isdigit() else 60))
+                    data = native_sessions.get_messages(root, session_id, before=before, limit=limit)
+                    if runtime is not None:
+                        data["next_live_seq"] = runtime.next_seq(project_label, session_id)
+                    else:
+                        data.setdefault("next_live_seq", 0)
+                    return 200, data
+                if len(sub) == 2 and sub[0] == "tool-output" and method == "GET":
+                    from . import native_sessions
+                    found = native_sessions.get_tool_output(root, session_id, sub[1])
+                    if found is None:
+                        return 404, {"error": "tool_output_not_found"}
+                    return 200, found
+                if sub == ["events"] and method == "GET":
+                    after_raw = (query.get("after") or ["0"])[0]
+                    after = int(after_raw) if after_raw.isdigit() else 0
+                    if runtime is None:
+                        return 200, {"events": [], "next_seq": after, "state": "idle", "queue": []}
+                    return 200, runtime.get_events(project_label, session_id, after=after)
+                if sub == ["messages"] and method == "POST":
+                    if runtime is None:
+                        return 503, {"error": "sdk_unavailable"}
+                    try:
+                        res = runtime.send_message(
+                            project_label, root, session_id, body.get("text") or "",
+                            body.get("operation_id") or "", queue_if_busy=bool(body.get("queue", True)),
+                        )
+                        status.invalidate(root)
+                        return 200, res
+                    except Exception as error:  # noqa: BLE001
+                        code = getattr(error, "status_code", 400)
+                        return code, {"error": str(error)}
+                if len(sub) == 2 and sub[0] == "queue" and method == "PATCH":
+                    if runtime is None:
+                        return 503, {"error": "sdk_unavailable"}
+                    action = body.get("action")
+                    try:
+                        if action == "edit":
+                            res = runtime.edit_queue(project_label, session_id, sub[1], body.get("text") or "")
+                        elif action == "cancel":
+                            res = runtime.cancel_queue(project_label, session_id, sub[1])
+                        else:
+                            return 400, {"error": "action must be edit or cancel"}
+                        status.invalidate(root)
+                        return 200, res
+                    except KeyError:
+                        return 409, {"error": "queue_item_not_found_or_dispatched"}
+                    except ValueError as error:
+                        return 400, {"error": str(error)}
+                if sub == ["interrupt"] and method == "POST":
+                    if runtime is None:
+                        return 503, {"error": "sdk_unavailable"}
+                    try:
+                        res = runtime.interrupt(project_label, session_id)
+                        status.invalidate(root)
+                        return 200, res
+                    except Exception as error:  # noqa: BLE001
+                        code = getattr(error, "status_code", 400)
+                        return code, {"error": str(error)}
+
+        return 404, {"error": "not_found"}
+
+    return dispatch
+
+
+def serve(port=8765, token=None, ask_github=True, page=PAGE, reach=DEFAULT_REACH,
+          public_origin=None, allow_lan_writes=False, broker=None, runtime=None,
+          origins_fn=None, run=subprocess.run):
     """Start the server as far as `reach` says. Returns it; the caller runs `serve_forever`."""
     if reach != "local" and not token:
         raise build.teamlib.TeamError("Beyond this computer the page is served only with the secret in its address: "
                                       "leave out --no-token, or add --reach local.")
-    status = Status(Projects(), ask_github=ask_github)
-    return ThreadingHTTPServer((host_of(reach), port), handler(status, token, page, reach))
+    normal_public = validate_public_origin(public_origin)
+    if broker is None:
+        try:
+            from .broker import ApprovalBroker
+            broker = ApprovalBroker()
+        except ImportError:
+            broker = None
+    if runtime is None and broker is not None:
+        try:
+            from .sdk_runtime import SDKRuntime
+            runtime = SDKRuntime(broker=broker)
+        except ImportError:
+            runtime = None
+    bridge_key = bridge_secret()
+    status = Status(Projects(), ask_github=ask_github, broker=broker, runtime=runtime)
+    dispatch = _default_api_dispatch(status, broker=broker, runtime=runtime, run=run)
+    server = StatusHTTPServer(
+        (host_of(reach), port),
+        handler(status, token, page, reach, public_origin=normal_public, allow_lan_writes=allow_lan_writes,
+                api_dispatch=dispatch, origins_fn=origins_fn, bridge_key=bridge_key),
+    )
+    server.team_status = status
+    server.team_broker = broker
+    server.team_runtime = runtime
+    return server

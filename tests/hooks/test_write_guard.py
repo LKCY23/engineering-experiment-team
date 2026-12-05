@@ -76,6 +76,13 @@ def test_nobody_edits_what_the_author_typed(project):
     assert refused(project.hook("write_guard.py", payload, cwd=tree), "holds what the author typed"), "from another worktree too"
 
 
+def test_nobody_edits_the_status_folder(project):
+    assert refused(edit(project, ".git/team-status/events.jsonl"), "status tool's session records")
+    tree = project.worktree("dev", "s1/t3-x")
+    payload = {"tool_name": "Write", "tool_input": {"file_path": str(project.root / ".git/team-status/sessions/s1.json")}}
+    assert refused(project.hook("write_guard.py", payload, cwd=tree), "status tool's session records"), "from another worktree too"
+
+
 def test_nobody_edits_what_the_map_guards_or_seals(project):
     project.set_map(guarded=["team/project.json", "team/deploy-lock.json", "env/**"], sealed=["data/test/**"])
     assert refused(edit(project, "env/requirements-lock.txt"), "guarded by the project map")

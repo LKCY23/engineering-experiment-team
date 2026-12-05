@@ -36,6 +36,7 @@ import time  # noqa: E402
 FOLDER = "team-status"   # in the git folder that all worktrees share, beside the role markers
 EVENTS = "events.jsonl"
 LAST = "last"            # last/<session id>.txt: the newest last message of a session, whole
+SESSIONS = "sessions"    # sessions/<session id>.json: native transcript_path and cwd index (1.0)
 LINE_LIMIT = 3500        # one append below the size that the system writes in one piece, so lines never mix
 LAST_LIMIT = 64 * 1024   # a last message is cut here
 
@@ -75,6 +76,19 @@ def record(hook_input, folder):
     for key in KEPT[event]:
         if hook_input.get(key) not in (None, ""):
             line[key] = str(hook_input[key])[:300]
+    if hook_input.get("transcript_path"):
+        sessions_dir = folder / SESSIONS
+        sessions_dir.mkdir(exist_ok=True)
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", session)
+        meta = {
+            "session_id": session,
+            "transcript_path": str(hook_input["transcript_path"]),
+            "cwd": hook_input.get("cwd"),
+            "updated_at": round(time.time(), 3),
+        }
+        partial = sessions_dir / (safe + ".json.partial")
+        partial.write_text(json.dumps(meta, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(partial, sessions_dir / (safe + ".json"))
     if event == "Stop":
         said = str(hook_input.get("last_assistant_message") or "")
         line["text"] = first_line(said)

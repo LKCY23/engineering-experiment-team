@@ -1,0 +1,172 @@
+"""Offline tests for `status/server/sdk_runtime.py` using an injected `FakeSDKClient` (docs/status.md, Section 4.3)."""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+import spec
+
+sys.path.insert(0, str(spec.ROOT))
+sys.path.insert(0, str(spec.ROOT / "tools"))
+import teamlib  # noqa: E402
+from status.server.broker import ApprovalBroker  # noqa: E402
+from status.server.sdk_runtime import SDKRuntime, SDKUnavailableError  # noqa: E402
+
+
+class FakeSDKClient:
+    """Deterministic offline substitute for `claude_agent_sdk.ClaudeSDKClient`."""
+
+    def __init__(self, options, delay=0.05, emit_permission=False):
+        self.options = options
+        self.delay = delay
+        self.emit_permission = emit_permission
+        self.connected = False
+        self.disconnected = False
+        self.interrupted = False
+        self.prompts = []
+
+    async def connect(self):
+        self.connected = True
+
+    async def disconnect(self):
+        self.disconnected = True
+
+    async def interrupt(self):
+        self.interrupted = True
+
+    async def query(self, prompt):
+        self.prompts.append(prompt)
+
+    async def receive_response(self):
+        prompt = self.prompts[-1]
+        if self.emit_permission and self.options.get("can_use_tool"):
+            decision = await self.options["can_use_tool"]("Bash", {"command": "pytest -q"}, None)
+            yield {"type": "text_delta", "text": "decision=%s" % getattr(decision, "behavior", "unknown")}
+            return
+        yield {"type": "thinking_delta", "thinking": "Thinking about: " + prompt}
+        await asyncio.sleep(self.delay)
+        if self.interrupted:
+            return
+        yield {"type": "text_delta", "text": "Reply: " + prompt}
+        yield {"type": "result", "is_error": False}
+
+
+def _wait_until(predicate, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.03)
+    return False
+
+
+def test_macbook_forbid_guard_blocks_default_live_client(project):
+    runtime = SDKRuntime(broker=ApprovalBroker())
+    try:
+        with pytest.raises(SDKUnavailableError, match="sdk_unavailable"):
+            runtime.send_message("p1", project.root, "s1", "hello", "op-forbid")
+    finally:
+        runtime.close()
+
+
+def test_send_idempotency_queue_edit_cancel_slash_bypass_and_interrupt(project, tmp_path, monkeypatch):
+    monkeypatch.setenv("TEAM_CLAUDE_HOME", str(tmp_path / "claude_home"))
+    clients = []
+
+    def factory(opts):
+        client = FakeSDKClient(opts, delay=0.2)
+        clients.append(client)
+        return client
+
+    broker = ApprovalBroker()
+    runtime = SDKRuntime(broker=broker, client_factory=factory, busy_window_ms=5000, drain_poll_s=0.05)
+    try:
+        wt = project.worktree("dev-s1", "s1/t2-dev")
+        teamlib.write_marker(wt, "s1", "developer", "S1-T2")
+
+        # Slash command bypasses SDK completely
+        slash = runtime.send_message("p1", project.root, "s1", "/team-worker-parallel 4", "op-slash")
+        assert slash["status"] == "executed_command" and "4" in slash["text"]
+        assert clients == []
+
+        # Start a normal turn + verify idempotency on duplicate operation_id
+        r1 = runtime.send_message("p1", project.root, "s1", "First turn", "op-1")
+        assert r1["status"] == "started"
+        r1_dup = runtime.send_message("p1", project.root, "s1", "First turn", "op-1")
+        assert r1_dup["duplicate"] is True
+
+        # While running, second and third messages are queued; edit one and cancel the other
+        r2 = runtime.send_message("p1", project.root, "s1", "Second draft", "op-2")
+        r3 = runtime.send_message("p1", project.root, "s1", "Drop me", "op-3")
+        assert r2["status"] == "queued" and r3["status"] == "queued"
+        runtime.edit_queue("p1", "s1", "op-2", "Second edited")
+        runtime.cancel_queue("p1", "s1", "op-3")
+
+        assert _wait_until(lambda: len(clients) == 1 and clients[0].prompts == ["First turn", "Second edited"], timeout=5.0)
+        assert _wait_until(lambda: runtime.get_events("p1", "s1")["state"] == "idle", timeout=5.0)
+
+        ev = runtime.get_events("p1", "s1", after=0)
+        texts = [e.get("text") for e in ev["events"] if e["type"] == "text_delta"]
+        assert "Reply: First turn" in texts and "Reply: Second edited" in texts
+
+        # Interrupt an active turn
+        runtime.send_message("p1", project.root, "s1", "Long turn", "op-4")
+        res_int = runtime.interrupt("p1", "s1")
+        assert res_int == {"status": "interrupted"}
+        assert clients[0].interrupted is True and clients[0].disconnected is True
+    finally:
+        runtime.close()
+
+
+def test_external_busy_jsonl_queues_then_drains_when_quiet(project, tmp_path, monkeypatch):
+    claude_home = tmp_path / "claude_home"
+    monkeypatch.setenv("TEAM_CLAUDE_HOME", str(claude_home))
+    jsonl = claude_home / "projects" / "slug" / "s-ext.jsonl"
+    jsonl.parent.mkdir(parents=True, exist_ok=True)
+    jsonl.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "working on desktop"}}) + "\n", encoding="utf-8")
+
+    clients = []
+    runtime = SDKRuntime(broker=ApprovalBroker(), client_factory=lambda o: clients.append(FakeSDKClient(o, delay=0.02)) or clients[-1],
+                         busy_window_ms=5000, drain_poll_s=0.05)
+    try:
+        wt = project.worktree("exp-s1", "s1/t3-exp")
+        teamlib.write_marker(wt, "s-ext", "experimenter", "S1-T3")
+        res = runtime.send_message("p1", project.root, "s-ext", "Follow up after desktop", "op-ext")
+        assert res["status"] == "queued" and len(clients) == 0
+
+        # Age the .jsonl mtime past the 5s busy window so the drainer picks it up
+        old = time.time() - 10.0
+        os.utime(jsonl, (old, old))
+        assert _wait_until(lambda: len(clients) == 1 and clients[0].prompts == ["Follow up after desktop"], timeout=5.0)
+    finally:
+        runtime.close()
+
+
+def test_start_session_enforces_linked_worktree_never_main_folder(project):
+    seen_opts = []
+
+    def factory(opts):
+        seen_opts.append(opts)
+        return FakeSDKClient(opts, delay=0.02)
+
+    runtime = SDKRuntime(broker=ApprovalBroker(), client_factory=factory)
+    try:
+        # Explicitly passing main folder as worktree MUST be refused
+        with pytest.raises(ValueError, match="linked worktree"):
+            runtime.start_session("p1", project.root, "developer", "S1-T4", "Begin", "op-bad-wt", worktree=str(project.root))
+
+        started = runtime.start_session("p1", project.root, "developer", "S1-T4", "Start implementing S1-T4", "op-start")
+        wt = Path(started["worktree"])
+        assert wt.is_dir() and not teamlib.is_main_folder(wt)
+        assert ".claude/worktrees/developer-s1-t4" in str(wt)
+        assert _wait_until(lambda: len(seen_opts) == 1, timeout=5.0)
+        assert seen_opts[0]["agent"] == "developer" and seen_opts[0]["cwd"] == str(wt)
+        assert runtime.reap_idle(now=time.time() + 1000) in (0, 1)
+    finally:
+        runtime.close()

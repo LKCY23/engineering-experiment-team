@@ -1,46 +1,48 @@
 # DESIGN.md
 
-Team status: the page of the status tool. Second design round, 1 Dec 2026. A redesign: the first round's visual world and layout are replaced; the product's content stays.
+Team status: the page of the status tool. Third design round, 5 Dec 2026 (1.0 interactive control plane). A refinement of Round 2: preserves the Linear-inspired visual system and tokens while extending the five screens from read-only monitoring into an authenticated control plane.
 
 ## 1. Surface & Mode
-- **Scenario**: 2. Product app, read-only
+- **Scenario**: 2. Product app & control plane (Refinement of 0.2)
 - **Mode**: Operate
-- **Delivery Stack**: Mode B: React + Vite + Tailwind + shadcn/ui, with invented data. Built into one file so it can be opened anywhere
-- **Visual Direction**: the visual language of Linear. Dark first, neutral greys with a slight cool cast, small precise type, hairline borders, colour only where it carries a state. One accent, an indigo, for the selected item and focus. What needs the author is the first thing on the first screen, and is told by position and an amber mark, not by a filled block.
+- **Delivery Stack**: Mode B: React + Vite + Tailwind + shadcn/ui, with live `/status.json` + `/api/*` and offline `?sample` stateful prototype mode
+- **Visual Direction**: Linear's restrained craft. Dark first, cool neutral greys, small precise type, 1px hairline borders, colour only where it carries a state. One indigo accent for selection, focus and working sessions; amber dot/text (never a filled block) for items waiting on the author. High signal-to-noise ratio: controls live inline in hairline rows or quiet right-hand drawers, never nested cards.
 
 ## 2. Color Tokens (Semantic First)
 Dark, then light.
 - `--bg-canvas`: #0E0F11 / #FBFBFC (page, sidebar)
-- `--bg-surface`: #16171A / #FFFFFF (lists, panels)
-- `--bg-subtle`: #1E2024 / #F1F2F4 (hover, selected row)
+- `--bg-surface`: #16171A / #FFFFFF (lists, panels, drawers)
+- `--bg-subtle`: #1E2024 / #F1F2F4 (hover, selected row, composer well)
 - `--border-default`: #26282D / #E4E5E9 (1px hairlines)
 - `--ink-primary`: #EDEEF0 / #17181B
 - `--ink-secondary`: #9A9CA5 / #5F616A
-- `--accent-primary`: #7C8CF8 / #4F5BD5 (selection, focus ring, the working state)
-- `--status-warning`: #E5A645 / #9A5B00 (needs the author)
+- `--accent-primary`: #7C8CF8 / #4F5BD5 (selection, focus ring, working state, primary commit action)
+- `--status-warning`: #E5A645 / #9A5B00 (needs the author, `review-gate` pending)
 - `--status-positive` / `--status-danger`: #4CC38A / #1F8A5B and #F0736A / #C4372F
-- A state is always an icon or dot and a word, never a colour alone.
+- Every state pairs a Lucide icon or dot with a word, never colour alone.
 
 ## 3. Typography & Rhythm
-- **UI Sans**: `"Inter Variable", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif`, with Inter's features `cv11`, `ss01`
-- **Data / Mono**: `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`, for task ids, branches and pull-request numbers only
-- **Scale**: 11px meta / 13px body / 14px row title / 16px panel title / 20px page title
-- **Numeric Rule**: `tabular-nums` on counts and times
-- **Spacing Base**: 4 / 8 / 12 / 16 / 24 / 32; rows 36 to 44px high
-- **Radius & Depth**: 6px controls, 8px panels; 1px borders; one soft shadow, on the side panel only
+- **UI Sans**: `"Inter Variable", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif`, features `cv11`, `ss01`
+- **Data / Mono**: `"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace`, strictly for task ids, branches, commit SHAs, reserved class codes, shell commands, tool outputs and unified diffs
+- **Scale**: 11px meta / 12px table & badge / 13px body / 14px row title / 16px sheet title
+- **Numeric Rule**: `font-variant-numeric: tabular-nums` on all counts, times, diff `+add/-del` stats and steppers
+- **Spacing Base**: 4 / 8 / 12 / 16 / 24 / 32; rows 36–44px high; minimum 40–44px touch targets on `<768px` mobile
+- **Radius & Depth**: 6px controls, 8px panels/dialogs; 1px borders; soft shadow on sheets/dialogs only
 
-## 4. Interaction
-- **Shell**: a sidebar with the inbox, the projects and their counts; on a phone, a bottom bar.
-- **Inbox** (the first screen): what needs the author across all projects, grouped by project, each row with its one action.
-- **A project**: one lane per role, with its live state, its current task and pull request, and the end of its last message. Tasks that no session holds are listed below.
-- **Side panel**: a role or a task opens beside the list, not on a new page. It holds the whole last message, the task's path through its states, and recent activity. Escape closes it.
-- **Activity**: what happened in a project, newest first.
-- **Keys**: the command menu (Cmd or Ctrl and K) jumps to any project, role or task.
-- **Language**: one quiet button names the other language by its own name, beside the theme button. No word stands in a screen file; all are in `src/words.ts`.
-- The page changes nothing; every action is a link out.
+## 4. Interactive Surfaces (0.2 + 1.0)
+- **Shell & Reach**: Left sidebar (inbox, all projects, project list, theme & language switches); mobile bottom navigation bar; quiet `LAN · Read-only` indicator disabling mutating buttons whenever `canWrite` is false.
+- **Inbox (`/`)**: Flat hairline rows (`border-b`) grouped by project with inline actions:
+  - *Permission*: `<Mono>` command/path preview + `Allow once` / `Allow session` / `Deny` buttons.
+  - *Question (`AskUserQuestion`)*: compact radio/multi-select option buttons + optional custom reply input + `Reply`.
+  - *Pull request*: check triad (`tests`, `team-check`, `review-gate`), `R1`–`R6` badges, `Inspect diff` sheet button, and commit-pinned `Merge` (`R1`/`R4` opens confirmation `Dialog`).
+  - *Delegation (`G-<n>`)*: bounds summary + `Approve` button.
+- **Unified `RolePanel` (`Sheet`, `600px` desktop / `100vw` mobile)**: Header with role badge, live state, optional custom title, and `Conversation` | `Overview` tab toggle. Conversation timeline holds `Load earlier`, user/assistant turns, collapsible `Thinking` and `Tool` disclosures (`<Mono>` output + `Show full output`), live streaming indicator + `Interrupt`, pinned pending approval/question bar, editable/cancellable busy-session queue strip, and `Cmd/Ctrl+Enter` composer.
+- **PR Diff Sheet (`Sheet`, `680px` desktop / `100vw` mobile)**: Head SHA, check triad (`tests`, `team-check`, `review-gate`), `R1`–`R6` badges, `+add/-del` file list, horizontally scrollable `<Mono>` unified diff (`bg-positive/10` / `bg-danger/10`), comment/close strip, and commit-pinned squash merge.
+- **Project Controls, Board & Roles (`Board` / `Roles` / Header)**: Interactive `Manual` / `Autopilot` mode capsule opening `ModeDialog` (mode switch with natural stop phrase, return-to-manual summary report, standing `allow-reserved` toggles for `R2`/`R3`/`R5`/`R6` with `R1`/`R4` locked, parallel writing-worker stepper `0`–`6`), plus `+ New session` dialog (linked worktree). On `Board`, project waiting items collapse to a compact single-line strip (`~40px` per row, keeping the 4-column task board above the fold; `AskUserQuestion` rows open `RolePanel` on click). On `Roles`, the duplicate waiting section is omitted so the role list leads immediately, with waiting roles surfacing an inline amber request summary in their row.
+- **Language & Keys**: `Cmd/Ctrl+K` command menu; Escape closes sheets/dialogs; every UI word lives in `src/words.ts` in both English and Chinese (`WORDS.zh` stays pure Chinese outside `GitHub` and `Claude`).
 
 ## 5. Hard Bans for This Project
-- No emoji or unicode symbols as icons; Lucide only.
-- No cards inside cards, no gradients, no filled colour blocks for states.
+- No emoji or unicode glyphs as UI icons; Lucide only.
+- No nested cards inside cards, no gradients, no decorative blur, no filled colour blocks for states.
 - No monospace on prose labels.
-- No hand-made dialogs, menus or panels: shadcn/ui parts only.
+- No hand-made dialogs, menus or drawers; `shadcn/ui` Radix primitives only.

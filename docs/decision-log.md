@@ -1582,3 +1582,42 @@ Evidence:   docs/field-hardening.md; tests/hooks/test_autopilot.py; tests/hooks/
             tests/hooks/test_command_guard.py; tests/tools/test_check_task.py; tests/tools/test_check_project.py;
             tests/tools/test_check_workflow.py; tests/ci/test_team_ci.py; tests/author/test_team_deploy_act.py
 ```
+
+```
+D-72 · 2026-12-05 · status tool 1.0 interactive control plane and unified native sessions · class 3 · decided by the author
+Trigger:    after shipping v0.16.0 field hardening, the author approved extending the read-only 0.2 status page into
+            an authenticated 1.0 control plane (docs/status.md) so native Claude Code sessions, tool permissions,
+            AskUserQuestion prompts, GitHub pull requests, delegations, and manual/autopilot modes can be operated
+            locally or remotely over `--reach public`
+Decision:   implemented as v0.17.0 (M1–M5 built and verified offline on MacBook; M6 live verifier scripted for Mac mini):
+            (1) UI architecture (Approach A + Option A cross-view IA, approved by author): Inbox (`/`) is the full
+            inline workbench (permission command preview + Allow once/Allow session/Deny, AskUserQuestion radio +
+            custom reply, PR check triad `tests`/`team-check`/`review-gate` + `R1`–`R6` pills + diff sheet +
+            commit-pinned merge with `R1`/`R4` confirmation modal, `G-<n>` delegation approval); Board (`/p/<project>`)
+            uses a compact single-line waiting strip keeping the four-column board above the fold; Roles
+            (`/p/<project>/roles`) drops duplicate waiting blocks and starts directly with the role list and inline
+            amber request summaries.
+            (2) Unified native sessions: `native_sessions.py` reads `~/.claude/projects/<slug>/<session_id>.jsonl`
+            (with stdlib fallback, `16 KB` tool-output folding, noise filtering, Desktop `local_*.json` custom title
+            discovery, and 5s `is_busy_externally` guard); `sdk_runtime.py` runs `ClaudeSDKClient` with `resume`,
+            idempotent `OperationLedger`, editable/cancellable queue with auto-drain, `/team-*` slash bypass,
+            `interrupt()`, 10-minute idle reaper, and linked-worktree enforcement for new role sessions.
+            (3) Unified approvals & security: `broker.py` unifies SDK `can_use_tool` and deployed stdlib
+            `hooks/status_bridge.py` (`PermissionRequest`, `AskUserQuestion`, `mcp__ccd_turn__wrap_up`); `web.py`
+            enforces `daemon_threads = True`, `Cookie` + `Origin` + `X-Team-CSRF` on mutations, dual `--reach public`
+            topologies (Tailscale `100.64.0.0/10` + `--public-origin https://...` with `Secure` cookie), read-only
+            default on unencrypted `lan` (`--allow-lan-writes` opt-in), and `team-status` protection in `write_guard.py`
+            and `command_guard.py`.
+            (4) Machine boundary (Invariant I1): `tests/conftest.py` isolates `TEAM_STATUS_HOME` / `TEAM_CLAUDE_HOME`
+            and sets `TEAM_FORBID_LIVE_CLAUDE=1`; live `claude` CLI / SDK / Tailscale verification runs exclusively on
+            Mac mini via `scripts/verify_macmini_live.py --on-mac-mini`.
+Changes:    docs/status.md (`_ZH.md`), docs/deployment.md (`_ZH.md`), docs/DESIGN.md (`_ZH.md`),
+            docs/commands-and-modes.md, docs/dependencies.md, author/skills/team-dashboard/SKILL.md
+Not taken:  splitting sessions into observed vs. hosted tiers; patching Claude Desktop `app.asar`; enabling writes over
+            unencrypted `lan` by default; executing live `claude` CLI tests on the MacBook development machine
+Evidence:   status/server/{web.py,background.py,__main__.py,build.py,actions.py,native_sessions.py,broker.py,sdk_runtime.py};
+            hooks/{status_bridge.py,status_recorder.py,write_guard.py,command_guard.py,author_command.py,settings-fragment.json};
+            tools/{authorlib.py,installed.py,teamlib.py}; status/ui/src/; scripts/verify_macmini_live.py;
+            tests/status/{test_public_reach.py,test_actions.py,test_native_sessions.py,test_broker.py,test_sdk_runtime.py};
+            tests/hooks/test_status_bridge.py; status/ui/src/{prototype.test.ts,interaction.test.ts}
+```

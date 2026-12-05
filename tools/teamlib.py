@@ -36,10 +36,11 @@ LOCK_FILE = "team/deploy-lock.json"
 MARKER_FOLDER = "team-roles"
 
 # What the hooks keep in the git folder that all worktrees share: the roles of the sessions with the records of
-# workers, and what the author typed. The write guard closes these folders to the edit tools, and the command guard
-# refuses a command that names one (docs/commands-and-modes.md, Section 3).
+# workers, what the author typed, and the status tool's records. The write guard closes these folders to the edit
+# tools, and the command guard refuses a command that names one (docs/commands-and-modes.md, Section 3; docs/status.md, Section 9).
 AUTHOR_FOLDER = "team-author"
-RECORD_FOLDERS = (MARKER_FOLDER, AUTHOR_FOLDER)
+STATUS_FOLDER = "team-status"
+RECORD_FOLDERS = (MARKER_FOLDER, AUTHOR_FOLDER, STATUS_FOLDER)
 
 # Claude Code's settings of a project: the team's hooks are entries there, so no session edits them.
 SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")

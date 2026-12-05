@@ -1,7 +1,7 @@
 # 部署
 
-> **版本 1.14，2026 年 12 月 2 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.13 的变化：映射的字段 `away` 改称 `autopilot`，映射中仍是旧字段时，更新把它列入需要手工添加的字段；守卫是 `autopilot_guard.py`（第 2、4 和 6 节，D-70）。1.13 中的变化：不写入沙箱设置，更新时移除早先版本写入的设置，拒绝规则只关闭封存路径（第 4、5、6、8、9、10 节，案例 15 至 19；`docs/protection_ZH.md`，D-66）。1.12 中的变化：部署的钩子中增加了状态记录器，设置中有它的条目（第 2 和 6 节；`docs/status.md`，D-49）。1.11 中的变化：部署的文件中增加了工作者生命周期钩子和技能 `team-worker-parallel`，`status` 会注明未被 git 忽略的 `.scratch/` 或 `.claude/worktrees/`（第 2、6、7 节，D-42）；设置在项目中关闭 Claude Code 的代理团队（第 5、6、7、10 节，D-44）。1.10 中的变化：任何会话启动之前先把主文件夹更新到最新，`status` 报告有差异的主文件夹，有差异时不设定任何角色（第 7 至 9 节，D-32）。1.9 中的变化：项目之内的封存路径在主文件夹和其他工作树中同样关闭（第 6 节，D-31）。1.8 中的变化：打开沙箱时已经存在的工作树（第 8 节，D-29）。1.7 中的变化：采用 `docs/protection_ZH.md` 的沙箱：它的边界是会话自己的工作树，九条 `git` 命令在它之外运行，所有主机开放，任何命令都不在它之外重试；用例 15 至 18（D-24、D-26）。1.6 中的变化：写入守卫拒绝任何会话改动设置，与项目映射一样（D-24）。1.5 中的变化：沙箱拒绝写入 Claude Code 自己的文件夹，所以维护者从沙箱之外把每次更新带进打开着的工作树（D-20）。1.4 中的变化：不论 `write` 怎样写，沙箱都拒绝的东西，即 `.git/config` 和工作树的文件夹，以及用例 27（D-18）。1.3 中的变化：第一次部署由项目之外的会话进行；对从未提交过的部署，`update` 和 `remove` 不因其未提交的文件而被拒绝；用例 20 至 26 测试真正安装出来的项目（`docs/decision-log.md`，D-16）。1.2 中的变化：脚本还根据项目映射写出 Claude Code 的沙箱和拒绝规则，项目映射为此增加了字段 `sandbox`（`docs/decision-log.md`，D-15）；锁文件记录脚本在设置中不得不新建的东西，`status` 不因映射中的缺口改变退出代码（D-11）。1.1 中的变化：`tools/teamlib.py`、Python 3.12，以及字段 `decision_log_form`（D-1、D-2 和 D-4）。
+> **版本 1.15，2026 年 12 月 5 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.14 的变化：在部署的钩子与设置片段中新增 `status_bridge.py`（`PreToolUse` 与 `PermissionRequest`，超时 600 秒）用于看板 1.0 手动模式兜底桥接，`team-status` 与 `team-author`、`team-roles` 一同对角色会话关闭，`installed.py` 通过 `uv sync --locked` 同步 `<installed>/.venv`（第 2、6 和 8 节；`docs/status.md`，D-72）。1.14 中的变化：映射的字段 `away` 改称 `autopilot`，映射中仍是旧字段时，更新把它列入需要手工添加的字段；守卫是 `autopilot_guard.py`（第 2、4 和 6 节，D-70）。1.13 中的变化：不写入沙箱设置，更新时移除早先版本写入的设置，拒绝规则只关闭封存路径（第 4、5、6、8、9、10 节，案例 15 至 19；`docs/protection_ZH.md`，D-66）。1.12 中的变化：部署的钩子中增加了状态记录器，设置中有它的条目（第 2 和 6 节；`docs/status.md`，D-49）。1.11 中的变化：部署的文件中增加了工作者生命周期钩子和技能 `team-worker-parallel`，`status` 会注明未被 git 忽略的 `.scratch/` 或 `.claude/worktrees/`（第 2、6、7 节，D-42）；设置在项目中关闭 Claude Code 的代理团队（第 5、6、7、10 节，D-44）。1.10 中的变化：任何会话启动之前先把主文件夹更新到最新，`status` 报告有差异的主文件夹，有差异时不设定任何角色（第 7 至 9 节，D-32）。1.9 中的变化：项目之内的封存路径在主文件夹和其他工作树中同样关闭（第 6 节，D-31）。1.8 中的变化：打开沙箱时已经存在的工作树（第 8 节，D-29）。1.7 中的变化：采用 `docs/protection_ZH.md` 的沙箱：它的边界是会话自己的工作树，九条 `git` 命令在它之外运行，所有主机开放，任何命令都不在它之外重试；用例 15 至 18（D-24、D-26）。1.6 中的变化：写入守卫拒绝任何会话改动设置，与项目映射一样（D-24）。1.5 中的变化：沙箱拒绝写入 Claude Code 自己的文件夹，所以维护者从沙箱之外把每次更新带进打开着的工作树（D-20）。1.4 中的变化：不论 `write` 怎样写，沙箱都拒绝的东西，即 `.git/config` 和工作树的文件夹，以及用例 27（D-18）。1.3 中的变化：第一次部署由项目之外的会话进行；对从未提交过的部署，`update` 和 `remove` 不因其未提交的文件而被拒绝；用例 20 至 26 测试真正安装出来的项目（`docs/decision-log.md`，D-16）。1.2 中的变化：脚本还根据项目映射写出 Claude Code 的沙箱和拒绝规则，项目映射为此增加了字段 `sandbox`（`docs/decision-log.md`，D-15）；锁文件记录脚本在设置中不得不新建的东西，`status` 不因映射中的缺口改变退出代码（D-11）。1.1 中的变化：`tools/teamlib.py`、Python 3.12，以及字段 `decision_log_form`（D-1、D-2 和 D-4）。
 > 这是针对 `docs/DESIGN.md` 中决定 6 的完整设计：如何把团队放进一个项目。
 > 第 11 节列出各项决定。
 > 英文版为 `docs/deployment.md`，两者逐节、逐表对应。
@@ -22,8 +22,8 @@ skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team
                team-review-code/  team-review-runs/  team-review-results/
                team-review-math/  team-review-card/
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-               lessons.py  status_recorder.py  author_command.py  autopilot_guard.py
-               session_guard.py  mode_line.py
+               lessons.py  status_recorder.py  status_bridge.py  author_command.py
+               autopilot_guard.py  session_guard.py  mode_line.py
                settings-fragment.json
 ci/            team-ci.yml, team-ci-default.yml
 tools/         deploy.py  selfupdate.py  check.py  role.py  teamlib.py  authorlib.py  installed.py
@@ -201,6 +201,7 @@ VERSION        CHANGELOG.md
       {"matcher": "Agent|Task", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_guard.py; python3 \"$H\""}]},
       {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_life.py; python3 \"$H\""}]},
       {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/autopilot_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/autopilot_guard.py; python3 \"$H\""}]},
+      {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_bridge.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_bridge.py; python3 \"$H\"", "timeout": 600}]},
       {"matcher": "SendMessage|SendToProject|CronCreate|RemoteTrigger|ScheduleWakeup|mcp__ccd_session__start_session|mcp__ccd_session__hand_off_to_session|mcp__ccd_session_mgmt__send_message|mcp__scheduled-tasks__.*|mcp__terminal__.*|mcp__computer-use__.*|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/session_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/session_guard.py; python3 \"$H\""}]}
     ],
     "SessionStart": [
@@ -229,6 +230,7 @@ VERSION        CHANGELOG.md
     ],
     "PermissionRequest": [
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/autopilot_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/autopilot_guard.py; python3 \"$H\""}]},
+      {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_bridge.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_bridge.py; python3 \"$H\"", "timeout": 600}]},
       {"hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_recorder.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_recorder.py; python3 \"$H\"", "async": true}]}
     ],
     "Notification": [

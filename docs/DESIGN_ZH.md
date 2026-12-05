@@ -577,7 +577,7 @@ skills/
   team-worker-parallel/ SKILL.md
   team-review-*/   各有 SKILL.md，分别用于 code、runs、results、math 和 card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-                   lessons.py  status_recorder.py
+                   lessons.py  status_recorder.py  status_bridge.py
                    settings-fragment.json
 ci/                team-ci.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
@@ -657,7 +657,8 @@ VERSION  CHANGELOG.md  README.md
 | `autopilot_guard.py` | PreToolUse，`AskUserQuestion` 和应用的结束框；PermissionRequest | 自动驾驶模式下，任何角色的会话都不等待回答 | `docs/commands-and-modes.md` |
 | `session_guard.py` | PreToolUse，用于启动会话、发送消息、安排提示和键入的工具 | 没有会话替作者键入团队的命令；没有角色使用应用的终端或控制其他程序 | `docs/commands-and-modes.md` |
 | `mode_line.py` | UserPromptSubmit；SessionStart | 自动驾驶模式下告诉角色的会话当前模式，以及它是在较旧的版本下开始的；告诉协调者作者在别处键入了什么；告诉会话团队的命令出现在消息中间而没有运行；告诉新会话有更新的版本 | `docs/commands-and-modes.md` |
-| `status_recorder.py` | SessionStart；UserPromptSubmit；PostToolBatch；PermissionRequest；Notification；Stop；StopFailure；SubagentStart；SubagentStop；SessionEnd | 为状态工具记下会话在做什么：每个事件一行，以及会话最新的最后一条消息，写在项目的 git 文件夹中。它不拒绝任何东西，在作者没有开启该工具的地方什么也不写 | `docs/status.md` |
+| `status_recorder.py` | SessionStart；UserPromptSubmit；PostToolBatch；PermissionRequest；Notification；Stop；StopFailure；SubagentStart；SubagentStop；SessionEnd | 为状态工具记下会话在做什么：每个事件一行、`transcript_path` 索引以及会话最新的最后一条消息，写在项目的 git 文件夹中。它不拒绝任何东西，在作者没有开启该工具的地方什么也不写 | `docs/status.md` |
+| `status_bridge.py` | PreToolUse，`AskUserQuestion\|mcp__ccd_turn__wrap_up`；PermissionRequest | 手动模式下将桌面端发起的权限请求与提问转发到本地状态服务（`127.0.0.1`）；若服务不可达、超时或处于自动驾驶模式，则静默退出（`exit(0)`）回退至本地弹窗 | `docs/status.md` |
 
 ### 11.5 样例实验（已决定，决定 15）
 

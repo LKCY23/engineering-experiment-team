@@ -577,7 +577,7 @@ skills/
   team-worker-parallel/ SKILL.md
   team-review-*/   SKILL.md each, for code, runs, results, math and card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-                   lessons.py  status_recorder.py
+                   lessons.py  status_recorder.py  status_bridge.py
                    settings-fragment.json
 ci/                team-ci.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
@@ -657,7 +657,8 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `autopilot_guard.py` | PreToolUse, `AskUserQuestion` and the app's closing box; PermissionRequest | In autopilot, no session of a role waits for an answer | `docs/commands-and-modes.md` |
 | `session_guard.py` | PreToolUse, the tools that start, message, schedule and type | No session types a command of the team for the author; no role uses the app's terminal or controls other programs | `docs/commands-and-modes.md` |
 | `mode_line.py` | UserPromptSubmit; SessionStart | Tells a role's session the mode in autopilot, and that it began under an older release; the Coordinator what the author typed elsewhere; a session that a command of the team stands inside a message and did not run; a new session that a newer release exists | `docs/commands-and-modes.md` |
-| `status_recorder.py` | SessionStart; UserPromptSubmit; PostToolBatch; PermissionRequest; Notification; Stop; StopFailure; SubagentStart; SubagentStop; SessionEnd | Writes down what a session does, for the status tool: a line per event and the session's newest last message, in the project's git folder. It refuses nothing, and writes nothing where the author has not turned the tool on | `docs/status.md` |
+| `status_recorder.py` | SessionStart; UserPromptSubmit; PostToolBatch; PermissionRequest; Notification; Stop; StopFailure; SubagentStart; SubagentStop; SessionEnd | Writes down what a session does, for the status tool: a line per event, `transcript_path` index and the session's newest last message, in the project's git folder. It refuses nothing, and writes nothing where the author has not turned the tool on | `docs/status.md` |
+| `status_bridge.py` | PreToolUse, `AskUserQuestion\|mcp__ccd_turn__wrap_up`; PermissionRequest | In manual mode, forwards desktop-started permissions and questions to the local status server (`127.0.0.1`) and falls back silently (`exit(0)`) if unreachable, timed out or in autopilot | `docs/status.md` |
 
 ### 11.5 The fixture experiment *(decided, decision 15)*
 

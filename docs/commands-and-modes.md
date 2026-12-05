@@ -176,10 +176,11 @@ The Reviewer's checks of the work stay what they are: a task still needs its pas
 | Guard | Change |
 |---|---|
 | `author_command.py` (new; `UserPromptExpansion`) | Carries out the typed commands |
-| Write guard, command guard | Close the author's record to every session's edit tools, and to commands that name it |
+| Write guard, command guard | Close the author's record (`team-author`), role markers (`team-roles`) and status records/secrets (`team-status`) to every session's edit tools, and to commands that name them |
 | Command guard, merge check | Reads the mode. Autopilot: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `autopilot.wait`; the merge is recorded; `check.py --accept-note` is refused (Section 4.3). Manual: the Coordinator may also merge a reserved pull request whose classes are all in `allowed_reserved` (set by `/team-mode allow-reserved`), except R1, R4, sealed paths, `autopilot.wait`, and `records` edits to the plan. The delegations rule of Section 3 |
 | Question guard (on `AskUserQuestion` and on the app's closing box, role sessions) | Autopilot: refuses, and says that the Coordinator decides. A closing box without a question passes. Tried for the dialog on the path the app uses: refused, the session went on. Not tried in the app: the closing box |
 | Permission guard (new; on `PermissionRequest`, role sessions) | Autopilot: refuses the request, so that no session hangs on a question nobody answers. A role is told that the Coordinator decides; the Coordinator, that it decides itself. Not tried |
+| Status bridge (`status_bridge.py`; `PreToolUse` `AskUserQuestion\|mcp__ccd_turn__wrap_up` and `PermissionRequest`) | Manual mode: forwards desktop-started permissions and questions to `127.0.0.1` `/api/internal/wait` when the status server is running; exits `0` immediately in autopilot or on timeout/unreachable so the native local prompt appears |
 | Session guard (new; on the tools that start, message, schedule or type) | Refuses a text with a line that begins with `/team-`. For a role it also refuses the terminal tool, which no guard reads. Not tried |
 | `team check` | Accepts `Autopilot: A4` as the authority of a class 3 entry only where the entry names what was not taken and, on the author's machine, the record holds the decision. Reports every such entry that is unmarked at a close |
 
@@ -231,7 +232,7 @@ Evidence:   ...
 | `/team-mode [autopilot [your words] \| manual \| allow-reserved <class...> \| clear-reserved [<class...>]]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
 | `/team-approve [PR 14 ... \| G-4 ... \| all \| your words]` | Any session of the project | Below | Shows the answer |
 | `/team-worker-parallel [N]` | Any session of the project | Records the number; it holds from the next start of a writing worker | Shows the answer |
-| `/team-dashboard [local \| lan \| public \| stop]` | Any session, in or outside a project | Connects this project, starts or stops the page, gives the addresses | Shows them |
+| `/team-dashboard [local \| lan \| public \| stop \| forget] [--public-origin https://...] [--allow-lan-writes]` | Any session, in or outside a project | Connects this project, syncs installed `.venv`, starts or stops the control-plane server, gives the addresses; dashboard mutations log `"via": "dashboard"` in `commands.jsonl` | Shows them |
 | `/team-update [show \| migrate \| release]` | Any session of the project | Section 9.4 | Shows the answer |
 | `/team-deploy [release \| what to change in the map \| merge \| settings]` | Any session, in or outside a project | Below | Prepares the map where one is needed |
 

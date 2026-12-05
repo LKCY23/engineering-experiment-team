@@ -1,16 +1,116 @@
-// What the page draws: the status record as the views use it (docs/status.md, Section 6). Times are minutes ago.
+// What the page draws: the status record and 1.0 control-plane structures (docs/status.md, Sections 5 & 6). Times are minutes ago.
 
 export type SessionState = 'working' | 'waiting' | 'idle' | 'ended' | 'stale' | 'failed'
 export type WaitingKind = 'merge' | 'approve' | 'answer' | 'decide'
+export type Reach = 'local' | 'lan' | 'public'
+export type CheckState = 'passing' | 'failing' | 'running' | 'pending'
+export type ReservedClass = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6'
+
+export const RESERVED_CLASSES: ReservedClass[] = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6']
+export const LOCKED_RESERVED: ReservedClass[] = ['R1', 'R4']
+export const ALLOWABLE_RESERVED: ReservedClass[] = ['R2', 'R3', 'R5', 'R6']
+export const STARTABLE_ROLES = ['developer', 'experimenter', 'reviewer', 'mathematician', 'librarian', 'analyst', 'coordinator'] as const
 
 export interface Worker { id: string; branch?: string; writes: boolean; ended: boolean }
+
+export interface QuestionOption { label: string; description?: string }
+export interface QuestionPrompt { question: string; options: QuestionOption[]; multi?: boolean }
+
 /** What a session waits for, in parts. */
-export interface Asks { what: 'permission' | 'answer'; tool: string | null; worker: boolean }
+export interface Asks {
+  what: 'permission' | 'answer'
+  tool: string | null
+  worker: boolean
+  id?: string
+  command?: string
+  path?: string
+  questions?: QuestionPrompt[]
+}
+
+export interface QueuedMessage { id: string; text: string; ago: number }
+
+export interface ToolCallBlock {
+  id: string
+  name: string
+  summary: string
+  output: string
+  truncated?: boolean
+  fullOutput?: string
+  error?: boolean
+}
+
+export interface TurnMessage {
+  seq: number
+  role: 'user' | 'assistant'
+  ago: number
+  text: string[]
+  thinking?: string
+  thinkingSeconds?: number
+  tools?: ToolCallBlock[]
+  streaming?: boolean
+}
+
+export interface PrCheck {
+  name: 'tests' | 'team-check' | 'review-gate'
+  state: CheckState
+  detail?: string
+}
+
+export interface PrFile {
+  path: string
+  additions: number
+  deletions: number
+  reserved?: ReservedClass
+}
+
+export interface PrComment {
+  author: string
+  ago: number
+  body: string
+}
+
+export interface PullDetail {
+  number: number
+  title: string
+  branch: string
+  headOid: string
+  url?: string
+  draft?: boolean
+  merged?: boolean
+  closed?: boolean
+  checks: PrCheck[]
+  reserved: ReservedClass[]
+  files: PrFile[]
+  body: string
+  diff: string
+  comments?: PrComment[]
+}
+
+export interface Delegation {
+  id: string
+  role: string
+  bounds: string
+  status: 'proposed' | 'in force'
+}
+
 export interface Role {
   role: string; state: SessionState; ago: number; session: string; task?: string
+  sessionId?: string
+  /** Custom title from Claude Desktop, when present. */
+  title?: string
   waitingFor?: string; asks?: Asks; last: string[]; workers: Worker[]
+  /** External Claude Desktop/CLI process is mid-turn: dashboard messages queue until idle. */
+  busyExternally?: boolean
+  streaming?: boolean
+  queuedCount?: number
+  queue?: QueuedMessage[]
+  messages?: TurnMessage[]
+  hasMoreMessages?: boolean
+  olderMessages?: TurnMessage[]
 }
+
 export interface Stage { n: number; title: string; state: 'closed' | 'open' | 'ahead' }
+
 export interface Task {
   id: string; stage: number; title: string; kind: string; owner: string; state: string
   /** 0 proposed, 1 approved, 2 in work, 3 in review, 4 merged */
@@ -20,22 +120,46 @@ export interface Task {
   /** Why it is blocked, or true where the board only says that it is. */
   blocked?: string | true
 }
+
 export interface Waiting {
   id: string; kind: WaitingKind; title: string; where: string; ago: number
   role?: string; task?: string; pr?: number; url?: string
   /** The session that asks, and for what; the occasion of a pull request, null where it names none. */
   session?: string; asks?: Asks; occasion?: string | null
+  approvalId?: string
+  reserved?: ReservedClass[]
+  headOid?: string
+  prChecks?: PrCheck[]
+  delegation?: Delegation
 }
+
 export type HappeningCode = 'started' | 'resumed' | 'permission' | 'question' | 'said' | 'error' | 'worker' | 'ended'
 export interface Happening { ago: number; role?: string; task?: string; kind: 'asked' | 'said' | 'pushed' | 'review' | 'merged' | 'worker' | 'started'; text: string; code?: HappeningCode; detail?: string }
 export interface Problem { code: string; text: string }
-/** Whether the team is in autopilot; since when, in minutes; until when, and to the close of which stage. */
-export interface Mode { autopilot: boolean; since: number; end?: string; stage?: number }
+
+export interface AutopilotReport {
+  merged: string[]
+  decided: string[]
+  waiting: string[]
+}
+
+/** Whether the team is in autopilot; since when, in minutes; until when, to which stage, and standing manual reserved classes. */
+export interface Mode {
+  autopilot: boolean
+  since: number
+  end?: string
+  stage?: number
+  allowedReserved?: ReservedClass[]
+  workerLimit?: number
+  lastReport?: AutopilotReport
+}
+
 export interface Project {
   label: string; stage: number; team: string; stages: Stage[]
   /** What could not be read; and whether the tool is turned on for the project. */
   problems?: Problem[]; turnedOn?: boolean; mode?: Mode
   waiting: Waiting[]; roles: Role[]; tasks: Task[]; events: Happening[]
+  pulls?: Record<number, PullDetail>
 }
 
 /** Steps from proposed to merged, and columns of the board; their words are in words.ts. */

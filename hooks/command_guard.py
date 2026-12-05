@@ -359,6 +359,9 @@ def check_names(words):
         if teamlib.AUTHOR_FOLDER in word:
             raise Refusal("the command names the folder that holds what the author typed, which no command reads or "
                           "writes")
+        if teamlib.STATUS_FOLDER in word:
+            raise Refusal("the command names the folder that holds the status tool's records and secrets, which no "
+                          "command reads or writes")
 
 
 def check_for_everyone(call, words, assignments):

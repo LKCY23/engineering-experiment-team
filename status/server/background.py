@@ -55,10 +55,17 @@ def running():
         pid, port, reach = int(found["pid"]), int(found["port"]), str(found["reach"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    return {"pid": pid, "port": port, "reach": reach, "version": found.get("version")} if is_ours(pid) and answers(port) else None
+    if not (is_ours(pid) and answers(port)):
+        return None
+    info = {"pid": pid, "port": port, "reach": reach, "version": found.get("version")}
+    if found.get("public_origin"):
+        info["public_origin"] = found["public_origin"]
+    if found.get("allow_lan_writes"):
+        info["allow_lan_writes"] = True
+    return info
 
 
-def start(port, reach, ask_github=True):
+def start(port, reach, ask_github=True, public_origin=None, allow_lan_writes=False):
     """Start the server as a process of its own, which goes on when the session or the terminal ends."""
     if answers(port) is not None:
         raise build.teamlib.TeamError("port %d is in use by another %s. Stop it, or choose another port with --port"
@@ -67,6 +74,10 @@ def start(port, reach, ask_github=True):
     log = os.open(log_file(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # it holds the address with the secret
     os.fchmod(log, 0o600)
     command = [sys.executable, "-m", "status.server", "serve", "--port", str(port), "--reach", reach]
+    if public_origin:
+        command += ["--public-origin", public_origin]
+    if allow_lan_writes:
+        command.append("--allow-lan-writes")
     try:
         process = subprocess.Popen(command + ([] if ask_github else ["--no-github"]), cwd=str(TEAM), stdin=subprocess.DEVNULL,
                                    stdout=log, stderr=log, start_new_session=True)
@@ -80,7 +91,12 @@ def start(port, reach, ask_github=True):
             said = log_file().read_text(encoding="utf-8").strip().split("\n")[-1]
             raise build.teamlib.TeamError("the server did not start: %s" % (said or "it said nothing"))
         time.sleep(0.1)
-    state_file().write_text(json.dumps({"pid": process.pid, "port": port, "reach": reach, "version": version()}) + "\n", encoding="utf-8")
+    saved = {"pid": process.pid, "port": port, "reach": reach, "version": version()}
+    if public_origin:
+        saved["public_origin"] = public_origin
+    if allow_lan_writes:
+        saved["allow_lan_writes"] = True
+    state_file().write_text(json.dumps(saved) + "\n", encoding="utf-8")
 
 
 def stop():
