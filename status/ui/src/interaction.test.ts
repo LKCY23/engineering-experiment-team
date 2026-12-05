@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applySetAllowedReserved, isHardLimitPr, liveApi, mapServerPrDetail, mapServerQueue } from './api'
 import { fromRecord } from './record'
 import type { ServerStatus } from './record'
-import { cloneSampleProjects } from './sample'
+import { encodeQrMatrix } from './qr'
+import { cloneSampleDevices, cloneSampleProjects, SAMPLE_PAIR_ROUTES } from './sample'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -122,5 +123,60 @@ describe('1.0 record mapping and hard-limit guards', () => {
     expect(mapServerPrDetail({
       number: 1, title: 't', branch: 'b', head_oid: 'abc', checks: [], reserved_classes: [], files: [], body: '', diff: '',
     }).headOid).toBe('abc')
+  })
+})
+
+describe('0.18 QR code encoder and pairing sample state', () => {
+  it('encodes short and long pairing URLs into valid square QR matrices with finder patterns', () => {
+    const shortM = encodeQrMatrix('https://120.25.223.44:9443/pair?c=pair-482910')
+    expect(shortM.length).toBe(29) // Version 3 (45 bytes <= 53)
+    expect(shortM.every((row) => row.length === shortM.length)).toBe(true)
+    // Top-left 7x7 finder outer border and 3x3 center core
+    expect(shortM[0].slice(0, 7)).toEqual([true, true, true, true, true, true, true])
+    expect(shortM[3].slice(2, 5)).toEqual([true, true, true])
+    // Fixed dark module at (size - 8, 8)
+    expect(shortM[shortM.length - 8][8]).toBe(true)
+
+    const longM = encodeQrMatrix('http://lkcymac-mini.tail8512cc.ts.net:8766/pair?c=abcdefghijklmnopqrstuvwxyz123456')
+    expect(longM.length).toBe(37) // Version 5
+  })
+
+  it('provides sample pairing routes, devices, and unpaired preset projects', () => {
+    expect(SAMPLE_PAIR_ROUTES[0].recommended).toBe(true)
+    expect(cloneSampleDevices().some((d) => d.current)).toBe(true)
+    expect(cloneSampleProjects('unpaired').length).toBeGreaterThan(0)
+  })
+
+  it('maps device_count in fromRecord and calls pairing REST endpoints with CSRF', async () => {
+    const parsed = fromRecord({
+      v: 1, made_at: '2026-12-05T08:00:00Z', csrf: 'c1', can_write: true, reach: 'public', device_count: 3, projects: [],
+    }, Date.parse('2026-12-05T08:00:00Z'))
+    expect(parsed.deviceCount).toBe(3)
+
+    const spy = mockFetchJson({
+      routes: [{ id: 'https', origin: 'https://120.25.223.44:9443', recommended: true }],
+      ticket: { code: '123456', ticket: 'tok-1', expires_at: '2026-12-05T08:01:30Z', ttl_seconds: 90 },
+      devices: [{ id: 'master', name: 'Mac', kind: 'computer', via: 'local', paired_at: null, last_seen: '2026-12-05T08:00:00Z', current: true }],
+      last_paired_name: null,
+    })
+    const devicesRes = await liveApi.getDevices()
+    expect(devicesRes.ticket.code).toBe('123456')
+    expect(spy).toHaveBeenCalledWith('/api/devices', expect.objectContaining({ method: 'GET', credentials: 'same-origin' }))
+
+    const newSpy = mockFetchJson({ ticket: { code: '654321', ticket: 'tok-2', expires_at: '2026-12-05T08:02:00Z', ttl_seconds: 90 } })
+    await liveApi.newPairTicket('c1')
+    await liveApi.revokeDevice('dev_1', 'c1')
+    expect(newSpy).toHaveBeenCalledTimes(2)
+    for (const [, init] of newSpy.mock.calls as unknown as [string, RequestInit][]) {
+      expect((init.headers as Record<string, string>)['X-Team-CSRF']).toBe('c1')
+    }
+
+    mockFetchJson({ error: 'invalid_pair_code', attempts_left: 4 }, 403)
+    const bad = await liveApi.verifyPairCode('000000')
+    expect(bad).toEqual({ ok: false, attemptsLeft: 4, error: 'invalid_pair_code' })
+
+    mockFetchJson({ ok: true }, 200)
+    const good = await liveApi.verifyPairCode('654321')
+    expect(good).toEqual({ ok: true, attemptsLeft: 5 })
   })
 })

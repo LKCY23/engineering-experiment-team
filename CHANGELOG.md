@@ -2,6 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.18.0, 5 Dec 2026
+
+Mobile QR + 6-digit device pairing and per-device session revocation for the status dashboard (`docs/status.md`, Section 5.3; `status/ui/DESIGN.md`, Round 4):
+
+- **One-time QR & 6-digit device pairing (`status/server/pairing.py`, `status/server/web.py`):** Mint 90-second single-use pairing tickets via the desktop dashboard (`GET /api/devices`, `POST /api/pair/new`) or CLI (`python -m status.server pair`). Scanning `/pair?c=<ticket>` consumes the ticket immediately, issues an independent 90-day sliding `HttpOnly` (`Secure` over HTTPS) device cookie, and redirects `303` to a clean `/` URL; Home-Screen web apps can pair via `POST /api/pair/verify` (enforcing `Origin` + 5-attempt lockout).
+- **Per-device SHA-256 credentials & single-device revocation:** Paired devices are persisted with SHA-256 token hashes in `~/.claude/team-status/devices.json` (`0600`), each deriving its own `X-Team-CSRF` secret without exposing the master `token`. Revoking any device (`POST /api/devices/<id>/revoke`) invalidates it immediately while leaving the master computer and other paired devices unaffected.
+- **Native pairing UI (`status/ui/src/pairing.tsx`, `status/ui/src/qr.tsx`):** Zero-dependency ISO/IEC 18004 SVG QR encoder, top-bar `Devices` entry + `PairDialog` (route selector for HTTPS / Tailscale / LAN, live 90s countdown, auto-polling scan confirmation, and inline `Revoke` confirmation), plus a mobile-first `PairingGate` rendered on unauthenticated `403` loads with 6-cell numeric OTP input.
+
 ## 0.17.0, 5 Dec 2026
 
 Dashboard 1.0 interactive control plane and unified native Claude Code sessions (`docs/status.md`, D-72; M1–M5 built and verified offline, M6 live verifier scripted for Mac mini):

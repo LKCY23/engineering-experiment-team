@@ -5,12 +5,13 @@ import {
   applyInterrupt, applyLoadOlder, applyMergePr, applySendMessage, applySetAllowedReserved, applySetWorkerLimit,
   applyStartSession, applySwitchMode, liveApi,
 } from './api'
-import type { ApprovalDecision } from './api'
+import type { ApprovalDecision, ServerDevicesResponse, ServerPairTicket } from './api'
 import { useLive } from './live'
 import type { LiveProblem } from './live'
-import type { Project, Reach, ReservedClass } from './model'
+import type { PairedDevice, PairRoute, PairTicket, Project, Reach, ReservedClass } from './model'
+import { minutes } from './record'
 import type { Unreadable } from './record'
-import { cloneSampleProjects } from './sample'
+import { cloneSampleDevices, cloneSampleProjects, SAMPLE_PAIR_ROUTES } from './sample'
 import { firstLanguage, LOCALE, WORDS } from './words'
 import type { Language, Words } from './words'
 
@@ -22,7 +23,18 @@ export type Panel =
   | { kind: 'pr'; project: string; pr: number }
   | null
 /** Sample mode only (`?sample` in the address): which situation the invented data shows. */
-export type Sample = 'normal' | 'review' | 'readonly' | 'quiet' | 'down' | 'none'
+export type Sample = 'normal' | 'review' | 'readonly' | 'unpaired' | 'quiet' | 'down' | 'none'
+
+const VALID_SAMPLES: Sample[] = ['normal', 'review', 'readonly', 'unpaired', 'quiet', 'down', 'none']
+function initialSample(): Sample {
+  const raw = new URLSearchParams(window.location.search).get('sample')
+  return VALID_SAMPLES.includes(raw as Sample) ? (raw as Sample) : 'normal'
+}
+
+function makeSampleTicket(code?: string): PairTicket {
+  const digits = code ?? String(Math.floor(100000 + Math.random() * 900000))
+  return { code: digits, ticket: `pair-${digits}`, expiresAt: Date.now() + 90_000 }
+}
 
 interface App {
   route: Route; go: (route: Route) => void
@@ -34,6 +46,12 @@ interface App {
   palette: boolean; setPalette: (open: boolean) => void
   modeDialog: string | null; setModeDialog: (project: string | null) => void
   newSessionDialog: string | null; setNewSessionDialog: (project: string | null) => void
+  pairDialog: boolean; setPairDialog: (open: boolean) => void
+  pairRoutes: PairRoute[]; devices: PairedDevice[]; deviceCount: number; pairTicket: PairTicket; lastPairedName: string | null
+  initialPairError: string | null
+  refreshPairTicket: () => void; expirePairTicket: () => void
+  revokeDevice: (id: string) => void; simulatePairScan: () => void
+  submitPairCode: (code: string) => Promise<{ ok: boolean; attemptsLeft: number }>
   projects: Project[]; unreadable: Unreadable[]; waiting: number
   reach: Reach; canWrite: boolean
   notice: string | null
@@ -89,22 +107,53 @@ export function routeOf(path: string): Route {
 function withoutSecret(search: string): string {
   const query = new URLSearchParams(search)
   query.delete('k')
+  query.delete('paired')
+  query.delete('pair_error')
   const text = query.toString()
   return text ? `?${text}` : ''
+}
+
+function mapTicket(raw: ServerPairTicket, now = Date.now()): PairTicket {
+  const parsed = Date.parse(raw.expires_at)
+  const expiresAt = Number.isNaN(parsed) ? now + raw.ttl_seconds * 1000 : parsed
+  return { code: raw.code, ticket: raw.ticket, expiresAt }
+}
+
+function mapDevicesResponse(res: ServerDevicesResponse, now = Date.now()): { routes: PairRoute[]; devices: PairedDevice[]; ticket: PairTicket; lastPaired: string | null } {
+  return {
+    routes: res.routes.map((r) => ({ id: r.id, origin: r.origin, recommended: r.recommended, readOnly: r.read_only })),
+    devices: res.devices.map((d) => ({
+      id: d.id, name: d.name, kind: d.kind, via: d.via,
+      pairedAgo: minutes(d.paired_at, now), activeAgo: minutes(d.last_seen, now), current: d.current,
+    })),
+    ticket: mapTicket(res.ticket, now),
+    lastPaired: res.last_paired_name,
+  }
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const sampling = useMemo(() => new URLSearchParams(window.location.search).has('sample'), [])
   const [route, setRoute] = useState<Route>(() => routeOf(window.location.pathname))
   const [panel, open] = useState<Panel>(null)
-  const [sample, setSampleState] = useState<Sample>('normal')
-  const [sampleProjects, setSampleProjects] = useState<Project[]>(() => cloneSampleProjects('normal'))
+  const [sample, setSampleState] = useState<Sample>(() => initialSample())
+  const [sampleProjects, setSampleProjects] = useState<Project[]>(() => cloneSampleProjects(initialSample()))
   const [dark, setDark] = useState(() => window.localStorage?.getItem('team-status-theme') !== 'light')
   const [language, setLanguage] = useState<Language>(() => firstLanguage(window.localStorage?.getItem('team-status-language'), window.navigator?.language))
   const [palette, setPalette] = useState(false)
   const [modeDialog, setModeDialog] = useState<string | null>(null)
   const [newSessionDialog, setNewSessionDialog] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [pairDialog, setPairDialog] = useState(() => new URLSearchParams(window.location.search).get('pair') === '1')
+  const [devices, setDevices] = useState<PairedDevice[]>(() => cloneSampleDevices())
+  const [pairRoutes, setPairRoutes] = useState<PairRoute[]>(() => SAMPLE_PAIR_ROUTES)
+  const [devicesLoaded, setDevicesLoaded] = useState(false)
+  const [pairTicket, setPairTicket] = useState<PairTicket>(() => makeSampleTicket('482910'))
+  const [pairAttemptsLeft, setPairAttemptsLeft] = useState(5)
+  const [lastPairedName, setLastPairedName] = useState<string | null>(null)
+  const initialQuery = useMemo(() => new URLSearchParams(window.location.search), [])
+  const [initialPairError] = useState<string | null>(() => (initialQuery.get('pair_error') === 'expired' ? 'expired' : null))
+  const pairedBannerTimer = useRef<number | null>(null)
+  const nextDeviceSeq = useRef(2)
+  const [notice, setNotice] = useState<string | null>(() => (initialQuery.get('paired') === '1' ? WORDS[firstLanguage(window.localStorage?.getItem('team-status-language'), window.navigator?.language)].devicePairedToast : null))
   const noticeTimer = useRef<number | null>(null)
   const live = useLive(!sampling)
 
@@ -320,10 +369,105 @@ export function AppProvider({ children }: { children: ReactNode }) {
     runLive(liveApi.setWorkerLimit(project, limit, csrf))
   }, [canWrite, sampling, csrf, runLive])
 
+  useEffect(() => {
+    if (sampling || !pairDialog || !canWrite) return
+    let stopped = false
+    const pull = async () => {
+      try {
+        const res = await liveApi.getDevices()
+        if (stopped) return
+        const mapped = mapDevicesResponse(res, Date.now())
+        setPairRoutes(mapped.routes)
+        setDevices(mapped.devices)
+        setPairTicket(mapped.ticket)
+        setLastPairedName(mapped.lastPaired)
+        setDevicesLoaded(true)
+      } catch { /* keep previous snapshot while server retries */ }
+    }
+    void pull()
+    const timer = window.setInterval(() => void pull(), 2500)
+    return () => { stopped = true; window.clearInterval(timer) }
+  }, [sampling, pairDialog, canWrite])
+
+  const refreshPairTicket = useCallback(() => {
+    if (sampling) {
+      setPairTicket(makeSampleTicket())
+      setPairAttemptsLeft(5)
+      return
+    }
+    void liveApi.newPairTicket(csrf)
+      .then((res) => setPairTicket(mapTicket(res.ticket, Date.now())))
+      .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
+  }, [sampling, csrf, flash])
+
+  const expirePairTicket = useCallback(() => {
+    setPairTicket((prev) => ({ ...prev, expiresAt: Date.now() - 1000 }))
+  }, [])
+
+  const revokeDevice = useCallback((id: string) => {
+    const found = devices.find((d) => d.id === id)
+    if (sampling) {
+      setDevices((prev) => prev.filter((d) => d.id !== id))
+      if (found) flash(words.deviceRevokedToast(found.name))
+      return
+    }
+    void liveApi.revokeDevice(id, csrf)
+      .then(() => {
+        setDevices((prev) => prev.filter((d) => d.id !== id))
+        if (found) flash(words.deviceRevokedToast(found.name))
+        live.refresh()
+      })
+      .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
+  }, [devices, sampling, csrf, flash, words, live])
+
+  const recordPairedPhone = useCallback((name: string) => {
+    setDevices((prev) => [...prev, { id: `dev-${Date.now()}`, name, kind: 'phone', via: 'https', pairedAgo: 0, activeAgo: 0 }])
+    setLastPairedName(name)
+    setPairTicket(makeSampleTicket())
+    setPairAttemptsLeft(5)
+    if (pairedBannerTimer.current !== null) window.clearTimeout(pairedBannerTimer.current)
+    pairedBannerTimer.current = window.setTimeout(() => setLastPairedName(null), 4500)
+  }, [])
+
+  const simulatePairScan = useCallback(() => {
+    const seq = nextDeviceSeq.current++
+    const name = seq === 2 ? 'iPhone 16 Pro · Safari' : `iPhone #${seq} · Safari`
+    recordPairedPhone(name)
+  }, [recordPairedPhone])
+
+  const submitPairCode = useCallback(async (code: string): Promise<{ ok: boolean; attemptsLeft: number }> => {
+    if (sampling) {
+      const active = pairTicket.expiresAt > Date.now()
+      if (active && code === pairTicket.code) {
+        const name = 'iPhone · Safari'
+        recordPairedPhone(name)
+        setSample('normal')
+        flash(words.devicePairedBanner(name))
+        return { ok: true, attemptsLeft: 5 }
+      }
+      const left = Math.max(0, pairAttemptsLeft - 1)
+      setPairAttemptsLeft(left)
+      if (left === 0) setPairTicket((prev) => ({ ...prev, expiresAt: Date.now() - 1000 }))
+      return { ok: false, attemptsLeft: left }
+    }
+    const res = await liveApi.verifyPairCode(code)
+    if (res.ok) {
+      flash(words.devicePairedToast)
+      live.refresh()
+      return { ok: true, attemptsLeft: 5 }
+    }
+    return { ok: false, attemptsLeft: res.attemptsLeft }
+  }, [sampling, pairTicket, pairAttemptsLeft, recordPairedPhone, setSample, flash, words, live])
+
+  const deviceCount = sampling ? devices.length : (devicesLoaded ? devices.length : (live.status?.deviceCount ?? 1))
+
   const value: App = {
     route, go, panel, open, sampling, sample, setSample,
     dark, setDark, language, words, palette, setPalette,
     modeDialog, setModeDialog, newSessionDialog, setNewSessionDialog,
+    pairDialog, setPairDialog, pairRoutes, devices, deviceCount, pairTicket, lastPairedName,
+    initialPairError: initialPairError ? words.gateExpiredQr : null,
+    refreshPairTicket, expirePairTicket, revokeDevice, simulatePairScan, submitPairCode,
     projects, unreadable, waiting, reach, canWrite, notice,
     loading: !sampling && live.status === null && !live.down,
     setLanguage: (next) => {

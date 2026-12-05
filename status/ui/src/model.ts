@@ -167,3 +167,26 @@ export const STEPS = 5
 export const COLUMNS = 4
 /** The column of the board a task stands in. */
 export function column(task: Pick<Task, 'step'>): number { return task.step <= 1 ? 0 : task.step - 1 }
+
+// 0.18 mobile device pairing & management
+export type PairRouteKind = 'https' | 'tailscale' | 'lan'
+export interface PairRoute {
+  id: PairRouteKind
+  origin: string
+  recommended?: boolean
+  readOnly?: boolean
+}
+export interface PairedDevice {
+  id: string
+  name: string
+  kind: 'computer' | 'phone'
+  via: PairRouteKind | 'local'
+  pairedAgo: number
+  activeAgo: number
+  current?: boolean
+}
+export interface PairTicket {
+  code: string
+  ticket: string
+  expiresAt: number
+}

@@ -1,5 +1,5 @@
 // Invented data for the page's sample mode (`?sample` in the address) and for its tests.
-import type { Project, PullDetail } from './model'
+import type { PairedDevice, PairRoute, Project, PullDetail } from './model'
 
 const PR_55: PullDetail = {
   number: 55,
@@ -392,7 +392,22 @@ export const PROJECTS: Project[] = [
   },
 ]
 
-export function cloneSampleProjects(preset: 'normal' | 'review' | 'readonly' | 'quiet' | 'down' | 'none'): Project[] {
+export const SAMPLE_PAIR_ROUTES: PairRoute[] = [
+  { id: 'https', origin: 'https://120.25.223.44:9443', recommended: true },
+  { id: 'tailscale', origin: 'http://100.107.14.57:8766' },
+  { id: 'lan', origin: 'http://10.20.30.48:8766' },
+]
+
+const SAMPLE_DEVICES: PairedDevice[] = [
+  { id: 'dev-local', name: 'MacBook · Chrome', kind: 'computer', via: 'local', pairedAgo: 180, activeAgo: 0, current: true },
+  { id: 'dev-iphone', name: 'iPhone · Safari', kind: 'phone', via: 'https', pairedAgo: 65, activeAgo: 2 },
+]
+
+export function cloneSampleDevices(): PairedDevice[] {
+  return structuredClone(SAMPLE_DEVICES)
+}
+
+export function cloneSampleProjects(preset: 'normal' | 'review' | 'readonly' | 'unpaired' | 'quiet' | 'down' | 'none'): Project[] {
   if (preset === 'none') return []
   const cloned = structuredClone(PROJECTS)
   if (preset === 'quiet') {

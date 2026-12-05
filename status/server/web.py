@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import build
+from .pairing import SLIDING_TTL, PairingStore
 
 HOME = "TEAM_STATUS_HOME"           # where the list of projects is kept; for tests
 PAGE = Path(__file__).resolve().parents[1] / "ui" / "dist"
@@ -334,11 +335,44 @@ class Status:
             return self._record
 
 
+def _cookie_header(value, secure=False, max_age=None):
+    cookie = "team_status=%s; HttpOnly; SameSite=Strict; Path=/" % value
+    if max_age is not None:
+        cookie += "; Max-Age=%d" % int(max_age)
+    if secure:
+        cookie += "; Secure"
+    return ("Set-Cookie", cookie)
+
+
+def pair_routes(reach, port, public_origin=None, allow_lan_writes=False, lan=lan_address, private=private_network_address):
+    """Reachable entry routes presented in the desktop pairing dialog (preferred first)."""
+    routes = []
+    if public_origin:
+        routes.append({"id": "https", "origin": validate_public_origin(public_origin), "recommended": True})
+    if "public" in REACH[reach]:
+        ts_addr, _ = private()
+        if ts_addr:
+            entry = {"id": "tailscale", "origin": "http://%s:%d" % (ts_addr, port)}
+            if not routes:
+                entry["recommended"] = True
+            routes.append(entry)
+    if "lan" in REACH[reach]:
+        lan_addr = lan()
+        if lan_addr:
+            entry = {"id": "lan", "origin": "http://%s:%d" % (lan_addr, port), "read_only": not allow_lan_writes}
+            if not routes:
+                entry["recommended"] = True
+            routes.append(entry)
+    if not routes:
+        routes.append({"id": "lan", "origin": "http://127.0.0.1:%d" % port, "recommended": True})
+    return routes
+
+
 def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_lan_writes=False,
-            api_dispatch=None, origins_fn=None, bridge_key=None):
+            api_dispatch=None, origins_fn=None, bridge_key=None, pairing=None):
     normal_public = validate_public_origin(public_origin)
     public_host = urlsplit(normal_public).netloc if normal_public else None
-    expected_csrf = csrf_token(token)
+    store = pairing if pairing is not None else PairingStore()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "TeamStatus"
@@ -377,21 +411,24 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
                 return origins_fn(reach, port, normal_public)
             return allowed_origins(reach, port, public_origin=normal_public)
 
-        def _cookie_ok(self):
-            if not token:
-                return True
+        def _cookie_value(self):
             cookies = dict(part.strip().split("=", 1) for part in self.headers.get("Cookie", "").split(";") if "=" in part)
-            return secrets.compare_digest(cookies.get("team_status", ""), token)
+            return cookies.get("team_status", "")
+
+        def _auth_cookie(self):
+            return store.authenticate(self._cookie_value(), token)
 
         def allowed(self, query, secure_cookie=False):
             if not token:
-                return True, ()
+                return {"id": "master", "kind": "computer", "token": "", "refresh_cookie": False}, ()
             if secrets.compare_digest(query.get("k", [""])[0], token):
-                cookie = "team_status=%s; HttpOnly; SameSite=Strict; Path=/" % token
-                if secure_cookie:
-                    cookie += "; Secure"
-                return True, (("Set-Cookie", cookie),)
-            return self._cookie_ok(), ()
+                session = {"id": "master", "kind": "computer", "token": token, "refresh_cookie": False}
+                return session, (_cookie_header(token, secure=secure_cookie),)
+            session = self._auth_cookie()
+            if session is None:
+                return None, ()
+            headers = (_cookie_header(session["token"], secure=secure_cookie, max_age=SLIDING_TTL),) if session.get("refresh_cookie") else ()
+            return session, headers
 
         def _read_json_body(self):
             try:
@@ -418,8 +455,9 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
             via_https = self._is_https_proxy(conn_kind)
             effective_reach = "public" if via_https else (conn_kind or reach)
             can_write = True if via_https else can_write_for(conn_kind, reach, allow_lan_writes)
+            via_label = "https" if via_https else ("tailscale" if conn_kind == "public" else (conn_kind or "local"))
             return {"client_ip": client_ip, "conn_kind": conn_kind, "via_https": via_https,
-                    "reach": effective_reach, "can_write": can_write}
+                    "via": via_label, "reach": effective_reach, "can_write": can_write}
 
         def do_GET(self):  # noqa: N802 - the name the standard library calls
             url = urlsplit(self.path)
@@ -427,16 +465,60 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
             if ctx is None:
                 self.send(403, b"The status server does not answer requests from this address.\n", "text/plain; charset=utf-8")
                 return
-            ok, headers = self.allowed(parse_qs(url.query), secure_cookie=ctx["via_https"])
-            if not ok:
+
+            if url.path == "/pair":
+                query = parse_qs(url.query)
+                redeemed = store.redeem_ticket(query.get("c", [""])[0], self.headers.get("User-Agent", ""), ctx["via"])
+                if redeemed is None:
+                    self.send(303, b"", "text/plain; charset=utf-8", (("Location", "/?pair_error=expired"),))
+                    return
+                raw_token, _device = redeemed
+                headers = (
+                    ("Location", "/?paired=1"),
+                    _cookie_header(raw_token, secure=ctx["via_https"], max_age=SLIDING_TTL),
+                )
+                self.send(303, b"", "text/plain; charset=utf-8", headers)
+                return
+
+            session, headers = self.allowed(parse_qs(url.query), secure_cookie=ctx["via_https"])
+            if session is None:
+                if url.path == "/status.json" or url.path.startswith("/api/"):
+                    self.send(403, b"This page needs the secret in its address.\n", "text/plain; charset=utf-8")
+                    return
+                # Allow built static assets (/assets/*) and serve index.html with HTTP 403 so browsers show the pairing gate.
+                assets_root = (page / "assets").resolve()
+                if url.path.startswith("/assets/"):
+                    asset = (page / url.path.lstrip("/")).resolve()
+                    if asset.is_file() and assets_root in asset.parents:
+                        kind = mimetypes.guess_type(asset.name)[0] or "application/octet-stream"
+                        self.send(200, asset.read_bytes(), kind + ("; charset=utf-8" if kind.startswith("text/") else ""))
+                        return
+                index_file = page / "index.html"
+                if index_file.is_file():
+                    self.send(403, index_file.read_bytes(), "text/html; charset=utf-8")
+                    return
                 self.send(403, b"This page needs the secret in its address.\n", "text/plain; charset=utf-8")
                 return
+
             if url.path == "/status.json":
                 payload = dict(status.record())
-                payload["csrf"] = expected_csrf
+                payload["csrf"] = csrf_token(session["token"])
                 payload["can_write"] = ctx["can_write"]
                 payload["reach"] = ctx["reach"]
+                payload["device_count"] = store.count_total()
                 self.send_json(200, payload, headers)
+                return
+            if url.path == "/api/devices":
+                if not ctx["can_write"]:
+                    self.send_json(403, {"error": "read_only_lan"}, headers)
+                    return
+                port = self.server.server_address[1]
+                routes = pair_routes(reach, port, public_origin=normal_public, allow_lan_writes=allow_lan_writes)
+                ticket = store.get_or_mint_ticket()
+                devices, last_paired = store.list_devices(session["id"], current_ua=self.headers.get("User-Agent", ""))
+                self.send_json(200, {
+                    "routes": routes, "ticket": ticket, "devices": devices, "last_paired_name": last_paired,
+                }, headers)
                 return
             if url.path.startswith("/api/"):
                 if api_dispatch is None:
@@ -479,7 +561,29 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
             if ctx is None:
                 self.send_json(403, {"error": "forbidden_address"})
                 return
-            if not self._cookie_ok():
+
+            # Unauthenticated 6-digit OTP pairing endpoint (enforces reach + Origin check).
+            if url.path == "/api/pair/verify" and method == "POST":
+                origin = self.headers.get("Origin", "")
+                if not origin or origin not in self._allowed_origins():
+                    self.send_json(403, {"error": "forbidden_origin"})
+                    return
+                body, err = self._read_json_body()
+                if err:
+                    self.send_json(400, {"error": err})
+                    return
+                raw_token, device, left, err_code = store.redeem_code(
+                    body.get("code") or "", self.headers.get("User-Agent", ""), ctx["via"],
+                )
+                if raw_token is None:
+                    self.send_json(403, {"error": err_code or "invalid_pair_code", "attempts_left": left})
+                    return
+                cookie = _cookie_header(raw_token, secure=ctx["via_https"], max_age=SLIDING_TTL)
+                self.send_json(200, {"ok": True, "device": device}, (cookie,))
+                return
+
+            session = self._auth_cookie()
+            if session is None:
                 self.send_json(403, {"error": "auth_required"})
                 return
             if not ctx["can_write"]:
@@ -490,7 +594,7 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
                 self.send_json(403, {"error": "forbidden_origin"})
                 return
             given_csrf = self.headers.get("X-Team-CSRF", "")
-            if not secrets.compare_digest(given_csrf, expected_csrf):
+            if not secrets.compare_digest(given_csrf, csrf_token(session["token"])):
                 self.send_json(403, {"error": "invalid_csrf"})
                 return
             if not url.path.startswith("/api/"):
@@ -500,6 +604,27 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
             if err:
                 self.send_json(400, {"error": err})
                 return
+
+            if url.path == "/api/pair/new" and method == "POST":
+                self.send_json(200, {"ticket": store.mint_ticket()})
+                return
+            parts = [unquote(part) for part in url.path.split("/") if part]
+            if len(parts) == 4 and parts[0] == "api" and parts[1] == "devices" and parts[3] == "revoke" and method == "POST":
+                target_id = parts[2]
+                if target_id == session["id"]:
+                    self.send_json(400, {"error": "cannot_revoke_current_device"})
+                    return
+                try:
+                    revoked = store.revoke(target_id)
+                except ValueError as error:
+                    self.send_json(400, {"error": str(error)})
+                    return
+                except KeyError:
+                    self.send_json(404, {"error": "device_not_found"})
+                    return
+                self.send_json(200, {"revoked": revoked["id"], "device": revoked})
+                return
+
             if api_dispatch is None:
                 self.send_json(404, {"error": "not_found"})
                 return
@@ -711,7 +836,7 @@ def _default_api_dispatch(status, broker=None, runtime=None, run=subprocess.run)
 
 def serve(port=8765, token=None, ask_github=True, page=PAGE, reach=DEFAULT_REACH,
           public_origin=None, allow_lan_writes=False, broker=None, runtime=None,
-          origins_fn=None, run=subprocess.run):
+          origins_fn=None, run=subprocess.run, pairing=None):
     """Start the server as far as `reach` says. Returns it; the caller runs `serve_forever`."""
     if reach != "local" and not token:
         raise build.teamlib.TeamError("Beyond this computer the page is served only with the secret in its address: "
@@ -730,14 +855,16 @@ def serve(port=8765, token=None, ask_github=True, page=PAGE, reach=DEFAULT_REACH
         except ImportError:
             runtime = None
     bridge_key = bridge_secret()
+    store = pairing if pairing is not None else PairingStore()
     status = Status(Projects(), ask_github=ask_github, broker=broker, runtime=runtime)
     dispatch = _default_api_dispatch(status, broker=broker, runtime=runtime, run=run)
     server = StatusHTTPServer(
         (host_of(reach), port),
         handler(status, token, page, reach, public_origin=normal_public, allow_lan_writes=allow_lan_writes,
-                api_dispatch=dispatch, origins_fn=origins_fn, bridge_key=bridge_key),
+                api_dispatch=dispatch, origins_fn=origins_fn, bridge_key=bridge_key, pairing=store),
     )
     server.team_status = status
     server.team_broker = broker
     server.team_runtime = runtime
+    server.team_pairing = store
     return server

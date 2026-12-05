@@ -1,4 +1,4 @@
-import { Activity, ChevronsUpDown, FolderGit2, Inbox, Languages, LayoutGrid, LayoutList, Lock, Moon, Search, SquareKanban, Sun, WifiOff } from 'lucide-react'
+import { Activity, ChevronsUpDown, FolderGit2, Inbox, Languages, LayoutGrid, LayoutList, Lock, Moon, Search, Smartphone, SquareKanban, Sun, WifiOff } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { ModeDialog, NewSessionDialog } from './controls'
+import { PairDialog, PairingGate } from './pairing'
 import { SidePanel } from './panel'
 import { Mono, RoleBadge } from './parts'
 import { PrSheet } from './pr-sheet'
@@ -17,7 +18,7 @@ import { LANGUAGE_NAME, LANGUAGES, LOCALE } from './words'
 import type { Language } from './words'
 
 const TABS: ProjectTab[] = ['board', 'roles', 'activity']
-const SAMPLES: Sample[] = ['normal', 'review', 'readonly', 'quiet', 'down', 'none']
+const SAMPLES: Sample[] = ['normal', 'review', 'readonly', 'unpaired', 'quiet', 'down', 'none']
 
 function Count({ value }: { value: number }) {
   const words = useWords()
@@ -100,7 +101,7 @@ function Sidebar() {
 }
 
 function Header() {
-  const { route, go, waiting, setPalette, dark, setDark, canWrite, down, words } = useApp()
+  const { route, go, waiting, setPalette, setPairDialog, deviceCount, dark, setDark, canWrite, down, words } = useApp()
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b px-4 md:px-6">
       <h1 className="min-w-0 truncate text-[14px] font-semibold">
@@ -129,11 +130,24 @@ function Header() {
             <Lock className="size-3" aria-hidden="true" />{words.readOnlyBadge}
           </span>
         )}
+        {canWrite && !down && (
+          <button type="button" onClick={() => setPairDialog(true)}
+            className="hidden h-7 items-center gap-1.5 rounded-md border px-2 text-[12px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:flex">
+            <Smartphone className="size-3.5" aria-hidden="true" />
+            <span>{words.devicesButton}</span>
+            <span className="rounded bg-muted px-1 text-[11px] leading-[16px] tabular-nums">{deviceCount}</span>
+          </button>
+        )}
         <button type="button" onClick={() => setPalette(true)}
           className="hidden h-7 items-center gap-2 rounded-md border px-2 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:flex">
           <Search className="size-3.5" aria-hidden="true" />{words.jumpTo}<Kbd>⌘K</Kbd>
         </button>
         <span className="flex items-center md:hidden">
+          {canWrite && !down && (
+            <Button variant="ghost" size="icon-lg" className="size-11" aria-label={words.pairMenuAction} onClick={() => setPairDialog(true)}>
+              <Smartphone aria-hidden="true" />
+            </Button>
+          )}
           <LanguageSwitch className="h-11 px-2" />
           <Button variant="ghost" size="icon-lg" className="size-11" aria-label={words.searchAndJump} onClick={() => setPalette(true)}><Search aria-hidden="true" /></Button>
           <Button variant="ghost" size="icon-lg" className="size-11" aria-label={dark ? words.toLight : words.toDark} onClick={() => setDark(!dark)}>{dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}</Button>
@@ -165,7 +179,7 @@ function BottomBar() {
 }
 
 function Palette() {
-  const { palette, setPalette, projects, go, open, sampling, setSample, words, language, setLanguage } = useApp()
+  const { palette, setPalette, setPairDialog, canWrite, down, projects, go, open, sampling, setSample, words, language, setLanguage } = useApp()
   const run = (action: () => void) => () => { setPalette(false); action() }
   return (
     <CommandDialog open={palette} onOpenChange={setPalette} title={words.jumpTo} description={words.jumpHint}>
@@ -195,6 +209,11 @@ function Palette() {
           </CommandGroup>
         ))}
         <CommandGroup heading={words.settings}>
+          {canWrite && !down && (
+            <CommandItem value={`pair devices qr phone 设备 扫码 手机 ${words.pairMenuAction}`} onSelect={run(() => setPairDialog(true))}>
+              <Smartphone aria-hidden="true" /><span>{words.pairMenuAction}</span>
+            </CommandItem>
+          )}
           {LANGUAGES.filter((candidate) => candidate !== language).map((candidate) => (
             <CommandItem key={candidate} value={`language 语言 ${LANGUAGE_NAME[candidate]}`} onSelect={run(() => setLanguage(candidate))}><Languages aria-hidden="true" /><span lang={LOCALE[candidate]}>{LANGUAGE_NAME[candidate]}</span></CommandItem>
           ))}
@@ -211,9 +230,22 @@ function Palette() {
 }
 
 function Shell() {
-  const { route, sample, projects, down, canWrite, answered, problem, loading, notice, words, language } = useApp()
+  const { route, sampling, sample, projects, down, canWrite, answered, problem, loading, notice, words, language } = useApp()
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [route, sample])
+  if ((sampling && sample === 'unpaired') || (!sampling && problem?.code === 'refused')) {
+    return (
+      <>
+        <PairingGate />
+        <Palette />
+        {notice && (
+          <div role="status" className="fixed right-4 bottom-4 z-50 rounded-md border bg-popover px-3 py-2 text-[12px] font-medium text-popover-foreground shadow-md">
+            {notice}
+          </div>
+        )}
+      </>
+    )
+  }
   const why = !problem ? null : problem.code === 'answered' ? words.problem.answered(problem.detail) : problem.code === 'form' ? words.problem.form(problem.detail)
     : problem.code === 'refused' ? words.problem.refused : null  // silent: the banner says it already
   const project = route.view === 'project' ? projects.find((candidate) => candidate.label === route.project) : undefined
@@ -245,6 +277,7 @@ function Shell() {
       <PrSheet />
       <ModeDialog />
       <NewSessionDialog />
+      <PairDialog />
       <Palette />
       {notice && (
         <div role="status" className="fixed right-4 bottom-16 z-50 rounded-md border bg-popover px-3 py-2 text-[12px] font-medium text-popover-foreground shadow-md md:bottom-4">

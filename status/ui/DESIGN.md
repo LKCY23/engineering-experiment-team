@@ -1,6 +1,6 @@
 # DESIGN.md
 
-Team status: the page of the status tool. Third design round, 5 Dec 2026 (1.0 interactive control plane). A refinement of Round 2: preserves the Linear-inspired visual system and tokens while extending the five screens from read-only monitoring into an authenticated control plane.
+Team status: the page of the status tool. Fourth design round, 5 Dec 2026 (0.18.0 mobile device pairing refinement). Preserves the Round 3 Linear-inspired visual system and tokens while adding QR + 6-digit device pairing and per-device revocation.
 
 ## 1. Surface & Mode
 - **Scenario**: 2. Product app & control plane (Refinement of 0.2)
@@ -40,6 +40,7 @@ Dark, then light.
 - **PR Diff Sheet (`Sheet`, `680px` desktop / `100vw` mobile)**: Head SHA, check triad (`tests`, `team-check`, `review-gate`), `R1`–`R6` badges, `+add/-del` file list, horizontally scrollable `<Mono>` unified diff (`bg-positive/10` / `bg-danger/10`), comment/close strip, and commit-pinned squash merge.
 - **Project Controls, Board & Roles (`Board` / `Roles` / Header)**: Interactive `Manual` / `Autopilot` mode capsule opening `ModeDialog` (mode switch with natural stop phrase, return-to-manual summary report, standing `allow-reserved` toggles for `R2`/`R3`/`R5`/`R6` with `R1`/`R4` locked, parallel writing-worker stepper `0`–`6`), plus `+ New session` dialog (linked worktree). On `Board`, project waiting items collapse to a compact single-line strip (`~40px` per row, keeping the 4-column task board above the fold; `AskUserQuestion` rows open `RolePanel` on click). On `Roles`, the duplicate waiting section is omitted so the role list leads immediately, with waiting roles surfacing an inline amber request summary in their row.
 - **Language & Keys**: `Cmd/Ctrl+K` command menu; Escape closes sheets/dialogs; every UI word lives in `src/words.ts` in both English and Chinese (`WORDS.zh` stays pure Chinese outside `GitHub` and `Claude`).
+- **Device Pairing & Management (`PairDialog` & `PairingGate`, 0.18.0)**: Quiet `Devices <n>` hairline button in the top header beside `Jump to ⌘K` (plus `Cmd/Ctrl+K` entry; hidden on read-only LAN). `PairDialog` (`Dialog`, `490px`) separates sections by `1px border-t` hairlines: reachable route selector pills (`Public encrypted`, `Private network`, `Local network`), side-by-side high-contrast SVG QR code (`144×144px` on white pad) + copyable `<Mono>` origin + `tabular-nums` 6-digit one-time pairing code (`90s` live countdown with refresh), and flat `divide-y` authorized device rows with inline `Revoke` confirmation. Unauthenticated mobile/browser entry renders `PairingGate` (`390px`-friendly centered 6-cell numeric OTP input with `44px+` touch targets, auto-advance/paste, and 90-day session footer).
 
 ## 5. Hard Bans for This Project
 - No emoji or unicode glyphs as UI icons; Lucide only.

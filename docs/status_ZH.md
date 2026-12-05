@@ -236,6 +236,11 @@ flowchart LR
 | `POST /api/projects/<p>/mode` | 1.0 | 切换 `manual` / `autopilot` 与常驻 `allow-reserved` | `{mode, end?, allowed_reserved?}`（切回 `manual` 返回期间决策报告；`R1` 与 `R4` 始终拒绝） |
 | `POST /api/projects/<p>/worker-limit` | 1.0 | 修改写工作者上限 | `{limit}` |
 | `POST /api/internal/wait` | 1.0 | 本机 `status_bridge.py` 等待 | 仅限 `127.0.0.1` + `X-Team-Bridge` |
+| `GET /pair?c=<ticket>` | 0.18 | 一次性二维码配对跳转 | 消费 90 秒票据，签发 90 天 `HttpOnly` 设备 Cookie（HTTPS 附加 `Secure`），`303` 跳转至 `/?paired=1` 或 `/?pair_error=expired` |
+| `GET /api/devices` | 0.18 | 配对信息与已授权设备列表 | `{routes[], ticket, devices[], last_paired_name}`（需鉴权且 `can_write`） |
+| `POST /api/pair/new` | 0.18 | 重新生成一次性配对票据 | `{}` -> `{ticket}`（替换旧未消费票据） |
+| `POST /api/pair/verify` | 0.18 | 核验 6 位数字配对码 | `{code}`（校验可达范围与 `Origin`；最多 5 次尝试；签发 90 天设备 Cookie） |
+| `POST /api/devices/<id>/revoke` | 0.18 | 移除单台已绑定设备 | `{}` -> `{revoked, device}`（拒绝移除 `master` 或当前会话） |
 
 ## 6. 命令与安装运行环境
 
@@ -252,9 +257,10 @@ uv run python -m status.server serve [--port 8765] [--reach local|lan|public] [-
 uv run python -m status.server start [--port …] [--reach …] [--public-origin …] [--allow-lan-writes]
                                                          the same in the background; run again, it finds the page that runs
 uv run python -m status.server stop                      end the page that runs in the background
+uv run python -m status.server pair                      mint a 90s one-time 6-digit code and QR pairing links
 ```
 
-项目列表（`projects.json`）、浏览器密钥（`token`）、回环桥接密钥（`bridge.secret`，`0600`）、运行状态（`server.json`）与日志（`server.log`，`0600`）全部保存在项目之外的 `~/.claude/team-status/`。`start` 将服务作为独立后台进程启动直到电脑重启，并会自动重启旧 `VERSION` 的后台进程。`serve` 提供由 `pnpm --dir status/ui build` 编译出的 `status/ui/dist`。
+项目列表（`projects.json`）、浏览器密钥（`token`）、已绑定设备（`devices.json`，`0600`）、回环桥接密钥（`bridge.secret`，`0600`）、运行状态（`server.json`）与日志（`server.log`，`0600`）全部保存在项目之外的 `~/.claude/team-status/`。`start` 将服务作为独立后台进程启动直到电脑重启，并会自动重启旧 `VERSION` 的后台进程。`serve` 提供由 `pnpm --dir status/ui build` 编译出的 `status/ui/dist`。
 
 **作者命令与安装运行环境。** 在任意 Claude Code 会话中键入：
 
