@@ -2,6 +2,13 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.18.3, 6 Dec 2026
+
+Version-aware `/team-deploy settings` and changelog correction (`docs/workflow-slimming.md`, Section 5.1):
+
+- **Match required status checks to the project's installed release (`author/skills/team-deploy/act.py`):** `settings_differences()` and `settings()` now require `review-gate` only on fresh installations or when `project.installed >= 0.16.0`; on projects still running `< 0.16.0`, they require only `tests` and `team-check` and print a note to run `/team-update` first, preventing premature `review-gate` enforcement from stalling open pre-`0.16.0` pull requests.
+- **Fix `0.16.0` changelog value (`CHANGELOG.md`):** Correct `"request_filing": "author"` to `"request_filing": "manual"` in the `0.16.0` release entry to match `tools/check.py` and `skills/team-coordinate/reference/lessons-and-requests.md`.
+
 ## 0.18.2, 5 Dec 2026
 
 Historical finding-answer compatibility for project updates:
@@ -48,7 +55,7 @@ Field hardening from the first live research project (`project tia`, Stages 1–
 - **Ten-check `check.py --task` and pre-pass verification (`I-3`, #104):** `check.py --task <id>` now runs ten checks — adding protocol checks, strict `Inner check` answer formatting, non-overlapping project checks, default-branch freshness while `in progress`, and pull-request `tests` CI status (with `--offline` to skip GitHub). Owners run it before hand-over, and the Reviewer runs it before pushing a `"pass"` verdict.
 - **Split CI merge gate (`I-2`, #105):** `team-check` now stays green on sound pre-review task pull requests (failing only on record faults or post-`pass` gate violations) while posting a required commit status `review-gate` (`pending` before pass, `success` after a valid pass or on non-task PRs, `failure` on gate violations), keeping two CI jobs.
 - **Remove Reviewer self-tasks (`F-4`, #103):** `S<stage>-V<number>` Reviewer-owned tasks are removed; independent stage checks run as standard `S<stage>-T<number>` tasks owned by another role and reviewed at the normal gate. Historical dropped `S<n>-V<n>` folders remain readable.
-- **Automatic de-identified `TR-*` filing (`I-1`):** `team/project.json` supports `"request_filing": "auto"` (default when omitted) so the Coordinator may file de-identified `TR-*` requests directly from `drafted` once checked; setting `"request_filing": "author"` restores pre-filing author approval.
+- **Automatic de-identified `TR-*` filing (`I-1`):** `team/project.json` supports `"request_filing": "auto"` (default when omitted) so the Coordinator may file de-identified `TR-*` requests directly from `drafted` once checked; setting `"request_filing": "manual"` restores pre-filing author approval.
 
 **After this update, run `/team-deploy settings`** so GitHub adds `review-gate` to the default branch's required status checks (alongside `tests` and `team-check`). Adding `"request_filing": "auto"` to `team/project.json` is optional — projects without the field default to `"auto"`.
 

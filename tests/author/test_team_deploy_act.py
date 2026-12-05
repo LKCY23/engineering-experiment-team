@@ -220,12 +220,36 @@ def test_the_settings_are_shown_and_set_only_where_the_author_typed_it(place):
     place.gh(repo={"allow_auto_merge": False}, protection={"enforce_admins": {"enabled": True}, "allow_force_pushes": {"enabled": False},
                                                              "required_status_checks": {"contexts": ["lint"], "strict": True}})
     text = place.step("settings")
-    assert "allow_auto_merge is False" in text and "tests, team-check, review-gate are not required" in text and "/team-deploy settings" in text
+    assert "allow_auto_merge is False" in text and "tests, team-check are not required" in text and "/team-deploy settings" in text
+    assert "review-gate, are not required" not in text and "0.1.0 installed (< 0.16.0)" in text
     assert not any(call.startswith("api -X") for call in place.project.gh_calls())
     place.typed("settings")
     assert "Set: " in place.step("settings")
     assert any(call.startswith("api -X PATCH") for call in place.project.gh_calls())
     assert any(call.startswith("api -X PUT repos/{owner}/{repo}/branches/main/protection") for call in place.project.gh_calls())
+
+
+def test_settings_require_review_gate_only_from_0_16_0_onwards(place):
+    protection = {"enforce_admins": {"enabled": True}, "required_status_checks": {"contexts": ["tests", "team-check"], "strict": False}}
+    place.gh(protection=protection)
+    lock = place.project.root / "team" / "deploy-lock.json"
+    data = json.loads(lock.read_text(encoding="utf-8"))
+    data["team_version"] = "0.15.0"
+    lock.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    commit(place.project.root, "lock 0.15.0")
+    git(place.project.root, "push", "-q", "origin", "main")
+    pre = place.step("settings")
+    assert "as the team wants them" in pre and "0.15.0 installed (< 0.16.0)" in pre
+    assert not any(call.startswith("api -X") for call in place.project.gh_calls())
+
+    data["team_version"] = "0.16.0"
+    lock.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    commit(place.project.root, "lock 0.16.0")
+    git(place.project.root, "push", "-q", "origin", "main")
+    post = place.step("settings")
+    assert "the checks review-gate are not required on main" in post
+    place.typed("settings")
+    assert "Set: the checks review-gate are not required on main" in place.step("settings")
 
 
 def test_finish_waits_for_the_merge_and_takes_only_its_own_worktree(place):
