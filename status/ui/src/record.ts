@@ -1,5 +1,5 @@
 // The status record as the server sends it (`/status.json`; docs/status.md, Section 6), and its turn into what the page draws.
-import type { Asks, Happening, HappeningCode, Mode, Problem, Project, Reach, ReservedClass, Role, SessionState, Stage, Task, Waiting, WaitingKind } from './model'
+import type { Asks, Delegation, Happening, HappeningCode, Mode, PrCheck, Problem, Project, Reach, ReservedClass, Role, SessionState, Stage, Task, Waiting, WaitingKind } from './model'
 
 export const RECORD_VERSION = 1
 
@@ -19,6 +19,7 @@ interface ServerWaiting {
   pr: number | null; url: string | null; task: string | null; role: string | null
   occasion: string | null; asks: Asks | null; session: string | null
   approval_id?: string; reserved?: ReservedClass[]; head_oid?: string | null
+  pr_checks?: PrCheck[]; delegation?: Delegation
 }
 interface ServerHappening { at: string | null; role: string | null; task: string | null; kind: Happening['kind']; text: string; code: HappeningCode | null; detail: string | null }
 export interface ServerProject {
@@ -86,6 +87,8 @@ function waiting(from: ServerWaiting, now: number): Waiting {
     ...(from.approval_id ? { approvalId: from.approval_id } : {}),
     ...(from.reserved ? { reserved: from.reserved } : {}),
     ...(from.head_oid ? { headOid: from.head_oid } : {}),
+    ...(from.pr_checks ? { prChecks: from.pr_checks } : {}),
+    ...(from.delegation ? { delegation: from.delegation } : {}),
   }
 }
 

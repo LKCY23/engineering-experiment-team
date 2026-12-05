@@ -149,3 +149,65 @@ def test_comment_pr_and_delegation_approval_and_mode_switch_and_worker_limit(pro
     slash = actions.execute_slash_command(project.root, "/team-worker-parallel 3")
     assert "3" in slash["text"]
     assert all(entry.get("via") == "dashboard" for entry in authorlib.commands(project.root))
+
+
+def test_project_record_populates_pr_reserved_checks_and_proposed_delegation(project):
+    delegations = project.read("team/delegations.md") + (
+        "\n## G-4 · Stand-in hyperparameter sweeps\n"
+        "Kind of decision: hyperparameter sweeps\n"
+        "Who decides:      Coordinator\n"
+        "Bounds:           max 5 seeds under configs/**\n"
+        "Told:             at the close of the stage\n"
+        "Given:            2026-12-05\n"
+        "Status:           proposed\n"
+    )
+    project.write("team/delegations.md", delegations)
+    board = project.read("team/board.md").rstrip() + (
+        "\n| 1 | 2026-12-05 | Approve delegation G-4 for sweeps | S1-T1 | Coordinator |\n"
+    )
+    project.write("team/board.md", board)
+    project.commit("add proposed G-4 and author-list row")
+    project.git("push", "-q", "origin", "main")
+
+    pulls = {
+        "team/update-0.18.0": {
+            "number": 48,
+            "title": "Team: update the Engineering Experiment Team to 0.18.0",
+            "state": "OPEN",
+            "isDraft": False,
+            "headRefName": "team/update-0.18.0",
+            "headRefOid": "cafebabe12345678",
+            "url": "https://example.invalid/pr/48",
+            "body": "",
+            "updatedAt": "2026-12-05T10:00:00Z",
+            "labels": [{"name": "needs-author"}],
+            "files": [
+                {"path": ".claude/agents/analyst.md", "additions": 2, "deletions": 1},
+            ],
+            "statusCheckRollup": [
+                {"name": "tests", "conclusion": "SUCCESS"},
+                {"name": "team-check", "conclusion": "SUCCESS"},
+                {"name": "review-gate", "conclusion": "SUCCESS"},
+            ],
+        },
+    }
+    rec = build.project_record(project.root, pulls=pulls, ask_github=False)
+    by_id = {item["id"]: item for item in rec["waiting"]}
+
+    pr_item = by_id["pr-48"]
+    assert pr_item["head_oid"] == "cafebabe12345678"
+    assert pr_item["reserved"] == ["R1"]
+    assert pr_item["pr_checks"] == [
+        {"name": "tests", "state": "passing"},
+        {"name": "team-check", "state": "passing"},
+        {"name": "review-gate", "state": "passing"},
+    ]
+
+    del_item = by_id["list-1"]
+    assert del_item["kind"] == "approve"
+    assert del_item["delegation"] == {
+        "id": "G-4",
+        "role": "Coordinator",
+        "bounds": "max 5 seeds under configs/**",
+        "status": "proposed",
+    }

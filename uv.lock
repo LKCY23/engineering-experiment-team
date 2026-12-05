@@ -235,7 +235,7 @@ wheels = [
 
 [[package]]
 name = "engineering-experiment-team"
-version = "0.18.0"
+version = "0.18.1"
 source = { virtual = "." }
 dependencies = [
     { name = "claude-agent-sdk" },

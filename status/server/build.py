@@ -30,7 +30,7 @@ STEP = {"proposed": 0, "approved": 1, "in progress": 2, "changes requested": 2, 
 NO_GITHUB = {"code": "github", "text": "GitHub did not answer; pull requests and checks are missing"}
 # An open pull request may wait for the author, so every one is asked for, with its checks and its text. Of the others
 # only the number and the link are shown, for the tasks of the board.
-PR_OPEN = ("open", "number,title,headRefName,headRefOid,state,labels,statusCheckRollup,updatedAt,url,body")
+PR_OPEN = ("open", "number,title,headRefName,headRefOid,state,labels,statusCheckRollup,updatedAt,url,body,files")
 PR_ALL = ("all", "number,title,headRefName,state,labels,updatedAt,url")
 PR_LIMIT = "10000"                # `gh` needs a number: it stops at the last pull request, page by page
 _STAGE_HEADING = re.compile(r"^#{2,4}\s*Stage\s+(\d+)\s*[:.·—-]?\s*(.*?)\s*$", re.M)
@@ -142,8 +142,14 @@ def stages_of(plan, tasks):
     return found
 
 
-def waiting_pulls(pulls):
+def waiting_pulls(pulls, root=None, pmap=None):
     """The pull requests that wait for the author: those CI marked `needs-author`."""
+    reserved_map = None
+    if root is not None and pmap is not None:
+        try:
+            reserved_map = teamlib.ProjectMap.at(root, pmap.default_ref())
+        except teamlib.TeamError:
+            reserved_map = pmap
     found = []
     for pull in (pulls or {}).values():
         labels = [label.get("name") for label in pull.get("labels") or []]
@@ -152,11 +158,19 @@ def waiting_pulls(pulls):
         occasion = re.search(r"^Occasion:\s*(.+)$", pull.get("body") or "", re.M)
         approves = bool(occasion and re.search(r"task list|close of the stage", occasion.group(1)))
         task = teamlib.task_of_branch(pull.get("headRefName") or "")
-        found.append({"id": "pr-%s" % pull.get("number"), "kind": "approve" if approves else "merge",
-                      "title": pull.get("title") or "", "where": (occasion.group(1).strip() if occasion else "Reserved path"),
-                      "occasion": occasion.group(1).strip() if occasion else None, "asks": None, "session": None,
-                      "at": pull.get("updatedAt"), "pr": pull.get("number"), "url": pull.get("url"), "task": task, "role": None,
-                      **({"head_oid": pull["headRefOid"]} if pull.get("headRefOid") else {})})
+        entry = {"id": "pr-%s" % pull.get("number"), "kind": "approve" if approves else "merge",
+                 "title": pull.get("title") or "", "where": (occasion.group(1).strip() if occasion else "Reserved path"),
+                 "occasion": occasion.group(1).strip() if occasion else None, "asks": None, "session": None,
+                 "at": pull.get("updatedAt"), "pr": pull.get("number"), "url": pull.get("url"), "task": task, "role": None}
+        if pull.get("headRefOid"):
+            entry["head_oid"] = pull["headRefOid"]
+        if reserved_map is not None:
+            classes = sorted({cls for item in (pull.get("files") or []) for cls in reserved_map.reserved_classes(item.get("path", ""))})
+            if classes:
+                entry["reserved"] = classes
+        if pull.get("statusCheckRollup") is not None:
+            entry["pr_checks"] = authorlib.check_triad(pull.get("statusCheckRollup") or [])
+        found.append(entry)
     return found
 
 
@@ -176,19 +190,39 @@ def since_when(text, now):
     return None
 
 
-def listed(board, waiting, now):
+def listed(board, waiting, now, root=None, pmap=None):
     """The rows of the board's list for the author that no pull request of `waiting` already shows."""
     shown = {item["pr"] for item in waiting}
+    delegations = {}
+    if root is not None and pmap is not None:
+        text, _ = newest(root, ("records", pmap.remote + "/records", pmap.default_ref(), pmap.default_branch), pmap.path("delegations"))
+        if text:
+            delegations = teamlib.delegations(text)
     found = []
     for row in teamlib.author_list(board) or []:
-        pull = re.search(r"\b(?:PR|pull request)\s*#?(\d+)", " ".join(row.values()), re.I)
+        joined = " ".join(row.values())
+        pull = re.search(r"\b(?:PR|pull request)\s*#?(\d+)", joined, re.I)
         if pull and int(pull.group(1)) in shown:
             continue
         task = teamlib.TASK_ID.search(row.get("Blocks", ""))
-        found.append({"id": "list-%s" % row.get("No."), "kind": "decide", "title": row.get("What") or "",
-                      "where": row.get("Settle it with") or "", "occasion": None, "asks": None, "session": None,
-                      "at": since_when(row.get("Since") or "", now),
-                      "pr": None, "url": None, "task": task.group(0) if task else None, "role": None})
+        entry = {"id": "list-%s" % row.get("No."), "kind": "decide", "title": row.get("What") or "",
+                 "where": row.get("Settle it with") or "", "occasion": None, "asks": None, "session": None,
+                 "at": since_when(row.get("Since") or "", now),
+                 "pr": None, "url": None, "task": task.group(0) if task else None, "role": None}
+        match_g = re.search(r"\b(G-\d+)\b", joined, re.I)
+        if match_g:
+            gid = match_g.group(1).upper()
+            info = delegations.get(gid)
+            if info and (info.get("fields", {}).get("Status", "")).startswith("proposed"):
+                fields = info["fields"]
+                entry["kind"] = "approve"
+                entry["delegation"] = {
+                    "id": gid,
+                    "role": fields.get("Who decides") or fields.get("Role") or "Coordinator",
+                    "bounds": fields.get("Bounds") or info.get("title") or "",
+                    "status": "proposed",
+                }
+        found.append(entry)
     return found
 
 
@@ -320,7 +354,7 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
     approvals = broker.pending_for_project(root) if broker is not None else []
     approval_by_session = {item["session_id"]: item for item in approvals}
 
-    waiting = waiting_pulls(pulls)
+    waiting = waiting_pulls(pulls, root=root, pmap=pmap)
     covered_approvals = set()
     for role in roles:
         if role["state"] == "waiting":
@@ -347,7 +381,7 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
             "at": appr["created_at"], "pr": None, "url": None,
             "task": appr.get("task"), "role": appr.get("role"),
         })
-    waiting += listed(board, waiting, now)
+    waiting += listed(board, waiting, now, root=root, pmap=pmap)
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
     happenings = []
