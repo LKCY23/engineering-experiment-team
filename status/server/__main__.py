@@ -7,7 +7,8 @@ import sys
 import time
 
 from . import background, build
-from .web import DEFAULT_REACH, REACH, Projects, Status, addresses, serve, the_token
+from .pairing import PairingStore
+from .web import DEFAULT_REACH, REACH, Projects, Status, addresses, pair_routes, serve, the_token
 
 COLUMNS = ("Not started", "In work", "In review", "Done")
 REACH_WORDS = {"local": "this computer only", "lan": "this computer and the local network",
@@ -107,6 +108,7 @@ def main(argv=None):
     command.add_argument("--allow-lan-writes", action="store_true", help="allow POST/PATCH writes over unencrypted LAN")
     command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
     commands.add_parser("stop", help="end the page that runs in the background")
+    commands.add_parser("pair", help="mint a one-time 90s code and pairing link for a mobile device")
     args = parse.parse_args(argv)
     projects = Projects()
     try:
@@ -153,6 +155,19 @@ def main(argv=None):
                            public_origin=wanted["public_origin"]))
         elif args.command == "stop":
             print("The page is stopped." if background.stop() else "No page runs in the background.")
+        elif args.command == "pair":
+            found = background.running()
+            port = (found or {}).get("port") or 8765
+            reach = (found or {}).get("reach") or DEFAULT_REACH
+            public_origin = (found or {}).get("public_origin")
+            allow_lan_writes = bool((found or {}).get("allow_lan_writes", False))
+            ticket = PairingStore().mint_ticket()
+            code = ticket["code"]
+            print("One-time pairing code (valid for %ds): %s %s" % (ticket["ttl_seconds"], code[:3], code[3:]))
+            for route in pair_routes(reach, port, public_origin=public_origin, allow_lan_writes=allow_lan_writes):
+                print("  %-12s %s/pair?c=%s" % (route["id"] + ":", route["origin"], ticket["ticket"]))
+            if found is None:
+                print("Note: no background server was detected; start it first with: python -m status.server start")
         elif args.command == "serve":
             token = None if args.no_token else the_token()
             server = serve(args.port, token, ask_github=not args.no_github, reach=args.reach,

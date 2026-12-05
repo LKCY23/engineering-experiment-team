@@ -1,7 +1,7 @@
 // Every word the page itself says, in both languages. `zh` has the type of `en`, so a word that one of them lacks does
 // not build. What the team wrote (titles, messages, branch names, the labels of projects) is shown as it was written.
 // The Chinese terms are those of the team's own documents (docs/DESIGN_ZH.md, Sections 3 and 5).
-import type { Asks, CheckState, Happening, Reach, ReservedClass, SessionState, Task, Waiting, WaitingKind } from './model'
+import type { Asks, CheckState, Happening, PairRouteKind, Reach, ReservedClass, SessionState, Task, Waiting, WaitingKind } from './model'
 
 export type Language = 'en' | 'zh'
 export const LANGUAGES: Language[] = ['en', 'zh']
@@ -46,6 +46,7 @@ const en = {
     normal: 'Work is going on',
     review: 'Autopilot & high-risk review',
     readonly: 'LAN read-only mode',
+    unpaired: 'Device not paired yet',
     quiet: 'Nothing needs you',
     down: 'The server does not answer',
     none: 'No project is on the list',
@@ -224,6 +225,43 @@ const en = {
   initialPromptPlaceholder: 'Describe what this role session should start on…',
   startSessionButton: 'Start session',
   sessionStarted: (role: string) => `Started ${role} session.`,
+
+  // 0.18 mobile device pairing & management
+  devicesButton: 'Devices',
+  pairMenuAction: 'Pair phone & manage devices',
+  pairDialogTitle: 'Pair phone & manage devices',
+  pairDialogDesc: 'Scan the code or enter the one-time 6-digit code on your phone. Each device gets its own revocable session.',
+  pairRouteLabel: 'Mobile entry address',
+  pairRouteKind: { local: 'This computer', https: 'Public encrypted', tailscale: 'Private network', lan: 'Local network' } as Record<PairRouteKind | 'local', string>,
+  pairRecommended: 'Recommended',
+  pairCodeHint: 'Scan with your phone camera, or open the address below and enter this 6-digit code (ideal for Home Screen icons):',
+  copyAddress: 'Copy',
+  refreshCode: 'New code',
+  codeValidFor: (time: string) => `Valid for ${time} · single-use`,
+  codeExpiringSoon: (time: string) => `Expiring in ${time} · single-use`,
+  codeExpired: 'Pairing code expired',
+  regenerateCode: 'Generate new',
+  authorizedDevices: (count: number) => `Authorized devices · ${count}`,
+  deviceSlidingNote: '90-day sliding session',
+  thisDevice: 'This device',
+  revokeDevice: 'Revoke',
+  confirmRevokeAsk: 'Revoke?',
+  noPairedPhones: 'No paired mobile devices yet. Devices appear here once paired.',
+  devicePairedBanner: (name: string) => `Paired ${name}. A fresh code is ready.`,
+  devicePairedToast: 'Device paired.',
+  deviceRevokedToast: (name: string) => `Revoked ${name}.`,
+  simulateScanDemo: 'Simulate phone scan',
+  fastForwardExpiryDemo: 'Expire code',
+  gateBadge: 'Device pairing',
+  gateDesc: 'Open “Devices” in the top bar on your computer, then enter the 6-digit pairing code shown on screen.',
+  gateOtpLabel: '6-digit pairing code',
+  gateFillSample: (code: string) => `Fill sample code (${code})`,
+  gateSubmit: 'Verify & pair this device',
+  gateFooter: 'Your device session stays in a secure browser credential (90 days) without sharing the master secret, and can be revoked from your computer anytime.',
+  gateInvalidCode: (left: number) => `Invalid or expired code (${left} attempts remaining).`,
+  gateExpiredQr: 'This pairing link has expired or was already used. Refresh the code on your computer or enter a new 6-digit code below.',
+  gateTestExpiredDemo: 'Preview expired link',
+  exitUnpairedSample: 'Back to inbox sample',
 }
 
 export type Words = typeof en
@@ -248,6 +286,7 @@ const zh: Words = {
     normal: '工作正在进行',
     review: '自动驾驶与高风险审查',
     readonly: '局域网只读模式',
+    unpaired: '尚未绑定本设备',
     quiet: '没有等你处理的事',
     down: '服务器没有回应',
     none: '列表中没有项目',
@@ -419,6 +458,43 @@ const zh: Words = {
   initialPromptPlaceholder: '说明这个角色会话应从哪项工作开始…',
   startSessionButton: '启动会话',
   sessionStarted: (role) => `已启动${named(ZH_ROLE, role)}会话。`,
+
+  // 0.18 手机扫码配对与设备管理
+  devicesButton: '设备',
+  pairMenuAction: '连接手机与设备管理',
+  pairDialogTitle: '连接手机与设备管理',
+  pairDialogDesc: '用手机扫码或输入 6 位一次性配对码。每台设备独立授权，可随时移除。',
+  pairRouteLabel: '手机访问入口',
+  pairRouteKind: { local: '本机', https: '公网加密', tailscale: '私网通道', lan: '局域网' },
+  pairRecommended: '推荐',
+  pairCodeHint: '用手机相机直接扫码，或打开下方地址输入 6 位配对码（适合添加到手机主屏幕）：',
+  copyAddress: '复制',
+  refreshCode: '换一个',
+  codeValidFor: (time) => `有效期 ${time} · 仅限一次`,
+  codeExpiringSoon: (time) => `即将过期 ${time} · 仅限一次`,
+  codeExpired: '配对码已过期',
+  regenerateCode: '重新生成',
+  authorizedDevices: (count) => `已授权设备 · ${count}`,
+  deviceSlidingNote: '90 天滑动续期',
+  thisDevice: '当前设备',
+  revokeDevice: '移除',
+  confirmRevokeAsk: '确认移除？',
+  noPairedPhones: '暂无已绑定的手机设备，扫码绑定后会显示在这里。',
+  devicePairedBanner: (name) => `已绑定 ${name}，已自动生成新配对码。`,
+  devicePairedToast: '已绑定本设备。',
+  deviceRevokedToast: (name) => `已移除 ${name}。`,
+  simulateScanDemo: '模拟手机扫码',
+  fastForwardExpiryDemo: '快进到过期',
+  gateBadge: '设备绑定',
+  gateDesc: '在电脑端看板右上角点击“设备”，输入屏幕上显示的 6 位配对码即可绑定本机。',
+  gateOtpLabel: '6 位配对码',
+  gateFillSample: (code) => `填入示例码（${code}）`,
+  gateSubmit: '验证并绑定本设备',
+  gateFooter: '绑定凭证安全保存在当前浏览器中（90 天有效），无需传输主密钥，可随时在电脑端移除。',
+  gateInvalidCode: (left) => `配对码无效或已过期（剩余 ${left} 次尝试）。`,
+  gateExpiredQr: '该配对链接已过期或已被使用，请在电脑端刷新配对码，或在下方输入新的 6 位配对码。',
+  gateTestExpiredDemo: '预览过期提示',
+  exitUnpairedSample: '返回收件箱示例',
 }
 
 export const WORDS: Record<Language, Words> = { en, zh }

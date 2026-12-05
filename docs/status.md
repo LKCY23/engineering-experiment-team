@@ -236,6 +236,11 @@ Core logic from `hooks/author_command.py` moves into pure-stdlib `tools/authorli
 | `POST /api/projects/<p>/mode` | 1.0 | Switch `manual` / `autopilot` and standing `allow-reserved` | `{mode, end?, allowed_reserved?}` (returns decision report on return to `manual`; `R1` and `R4` always refused) |
 | `POST /api/projects/<p>/worker-limit` | 1.0 | Set writing-worker limit | `{limit}` |
 | `POST /api/internal/wait` | 1.0 | Local `status_bridge.py` wait | `127.0.0.1` + `X-Team-Bridge` only |
+| `GET /pair?c=<ticket>` | 0.18 | One-time QR pairing redirect | Consumes 90s ticket, sets 90-day `HttpOnly` device cookie (`Secure` on HTTPS), redirects `303` to `/?paired=1` or `/?pair_error=expired` |
+| `GET /api/devices` | 0.18 | Pairing info and authorized devices | `{routes[], ticket, devices[], last_paired_name}` (requires auth + `can_write`) |
+| `POST /api/pair/new` | 0.18 | Regenerate one-time pairing ticket | `{}` -> `{ticket}` (replaces any active ticket) |
+| `POST /api/pair/verify` | 0.18 | Redeem 6-digit pairing code | `{code}` (reach + `Origin` checked; 5 attempts; sets 90-day device cookie) |
+| `POST /api/devices/<id>/revoke` | 0.18 | Revoke one paired device | `{}` -> `{revoked, device}` (refuses `master` or current session) |
 
 ## 6. Commands and installation runtime
 
@@ -252,9 +257,10 @@ uv run python -m status.server serve [--port 8765] [--reach local|lan|public] [-
 uv run python -m status.server start [--port …] [--reach …] [--public-origin …] [--allow-lan-writes]
                                                          the same in the background; run again, it finds the page that runs
 uv run python -m status.server stop                      end the page that runs in the background
+uv run python -m status.server pair                      mint a 90s one-time 6-digit code and QR pairing links
 ```
 
-The project list (`projects.json`), browser secret (`token`), loopback bridge secret (`bridge.secret`, `0600`), running server metadata (`server.json`) and server log (`server.log`, `0600`) live in `~/.claude/team-status/`, outside every project. `start` runs the server in its own session until the computer restarts, and automatically restarts a server from an older `VERSION`. `serve` answers from `status/ui/dist`, built with `pnpm --dir status/ui build`.
+The project list (`projects.json`), browser secret (`token`), paired devices (`devices.json`, `0600`), loopback bridge secret (`bridge.secret`, `0600`), running server metadata (`server.json`) and server log (`server.log`, `0600`) live in `~/.claude/team-status/`, outside every project. `start` runs the server in its own session until the computer restarts, and automatically restarts a server from an older `VERSION`. `serve` answers from `status/ui/dist`, built with `pnpm --dir status/ui build`.
 
 **The author's command and installed runtime.** From any Claude Code session:
 

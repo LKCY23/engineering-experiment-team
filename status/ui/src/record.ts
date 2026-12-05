@@ -34,11 +34,11 @@ export interface ServerProject {
 }
 export interface ServerStatus {
   v: number; made_at: string; projects: ServerProject[]
-  csrf?: string; can_write?: boolean; reach?: Reach
+  csrf?: string; can_write?: boolean; reach?: Reach; device_count?: number
 }
 
 export interface Unreadable { label: string; error: string }
-export interface Status { projects: Project[]; unreadable: Unreadable[]; csrf?: string; canWrite?: boolean; reach?: Reach }
+export interface Status { projects: Project[]; unreadable: Unreadable[]; csrf?: string; canWrite?: boolean; reach?: Reach; deviceCount?: number }
 
 /** Whole minutes from a time of the record to now; a missing time counts as now. */
 export function minutes(at: string | null, now: number): number {
@@ -135,5 +135,6 @@ export function fromRecord(status: ServerStatus, now: number): Status {
     ...(status.csrf !== undefined ? { csrf: status.csrf } : {}),
     ...(status.can_write !== undefined ? { canWrite: status.can_write } : {}),
     ...(status.reach !== undefined ? { reach: status.reach } : {}),
+    ...(status.device_count !== undefined ? { deviceCount: status.device_count } : {}),
   }
 }

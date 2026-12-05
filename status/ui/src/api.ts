@@ -1,9 +1,42 @@
 // Client API (1.0 REST endpoints) plus pure state transitions used in offline `?sample` prototype mode.
 import { LOCKED_RESERVED } from './model'
-import type { PrCheck, PrFile, Project, PullDetail, QueuedMessage, ReservedClass, Role, TurnMessage } from './model'
+import type { PairRouteKind, PrCheck, PrFile, Project, PullDetail, QueuedMessage, ReservedClass, Role, TurnMessage } from './model'
 import { minutes } from './record'
 
 export type ApprovalDecision = 'allow' | 'allow_session' | 'deny' | 'fallback_local'
+
+export interface ServerPairRoute {
+  id: PairRouteKind
+  origin: string
+  recommended?: boolean
+  read_only?: boolean
+}
+export interface ServerPairTicket {
+  code: string
+  ticket: string
+  expires_at: string
+  ttl_seconds: number
+}
+export interface ServerDeviceItem {
+  id: string
+  name: string
+  kind: 'computer' | 'phone'
+  via: PairRouteKind | 'local'
+  paired_at: string | null
+  last_seen: string | null
+  current: boolean
+}
+export interface ServerDevicesResponse {
+  routes: ServerPairRoute[]
+  ticket: ServerPairTicket
+  devices: ServerDeviceItem[]
+  last_paired_name: string | null
+}
+export interface VerifyPairResult {
+  ok: boolean
+  attemptsLeft: number
+  error?: string
+}
 
 export interface LiveClient {
   csrf?: string
@@ -127,6 +160,24 @@ export const liveApi = {
     request('POST', `/api/projects/${encodeURIComponent(project)}/mode`, payload, csrf),
   setWorkerLimit: (project: string, limit: number, csrf?: string) =>
     request('POST', `/api/projects/${encodeURIComponent(project)}/worker-limit`, { limit }, csrf),
+  getDevices: () => getJson<ServerDevicesResponse>('/api/devices'),
+  newPairTicket: (csrf?: string) => request<{ ticket: ServerPairTicket }>('POST', '/api/pair/new', {}, csrf),
+  revokeDevice: (deviceId: string, csrf?: string) =>
+    request<{ revoked: string }>('POST', `/api/devices/${encodeURIComponent(deviceId)}/revoke`, {}, csrf),
+  verifyPairCode: async (code: string): Promise<VerifyPairResult> => {
+    const response = await fetch('/api/pair/verify', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    })
+    let body: { ok?: boolean; error?: string; attempts_left?: number } = {}
+    try {
+      body = (await response.json()) as { ok?: boolean; error?: string; attempts_left?: number }
+    } catch { /* non-JSON error */ }
+    if (response.ok && body.ok) return { ok: true, attemptsLeft: 5 }
+    return { ok: false, attemptsLeft: typeof body.attempts_left === 'number' ? body.attempts_left : 0, error: body.error }
+  },
 }
 
 // --- Pure state transitions for stateful `?sample` prototype & L2 unit tests ---
