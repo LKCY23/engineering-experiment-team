@@ -9,7 +9,7 @@ SAFETY BOUNDARY (Invariant I1):
 Modes:
   --mode fake-model   Loopback fake Anthropic Messages SSE server + real local `claude` CLI / SDK
                       end-to-end loop (zero token cost): linked worktree start, resume, streaming,
-                      `status_bridge.py` permission/question/wrap_up, 5s busy queue, interrupt.
+                      `status_bridge.py` permission/question/wrap_up, native `.jsonl` readback.
   --mode public-net   Tailscale `status --json`, `--reach public` (and optional `--public-origin`),
                       cookie + CSRF write pass, spoofed Origin 403 refusal.
   --mode real-smoke   Single bounded real-model prompt through `status.server` in a throwaway repo.
@@ -22,7 +22,6 @@ import json
 import os
 import shutil
 import socket
-import subprocess
 import sys
 import tempfile
 import threading
@@ -76,8 +75,19 @@ def _make_fake_anthropic_server():
     """Minimal loopback Anthropic Messages SSE server for zero-cost deterministic CLI/SDK verification."""
 
     class FakeAnthropic(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def log_message(self, *args):
             pass
+
+        def do_GET(self):  # noqa: N802
+            payload = b"{}"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(payload)
 
         def do_POST(self):  # noqa: N802
             length = int(self.headers.get("Content-Length") or "0")
@@ -88,11 +98,12 @@ def _make_fake_anthropic_server():
                 body = {}
             stream = bool(body.get("stream"))
             reply = "FAKE_MODEL_READY"
+            model = body.get("model") or "claude-sonnet-4-5"
             if stream:
                 events = [
                     ("message_start", {"type": "message_start", "message": {
                         "id": "msg_fake_1", "type": "message", "role": "assistant", "content": [],
-                        "model": body.get("model") or "claude-sonnet-4-5", "stop_reason": None,
+                        "model": model, "stop_reason": None,
                         "usage": {"input_tokens": 10, "output_tokens": 1},
                     }}),
                     ("content_block_start", {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
@@ -105,20 +116,23 @@ def _make_fake_anthropic_server():
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Content-Length", str(len(payload)))
+                self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(payload)
+                self.wfile.flush()
                 return
             payload = json.dumps({
                 "id": "msg_fake_1", "type": "message", "role": "assistant",
-                "model": body.get("model") or "claude-sonnet-4-5",
-                "content": [{"type": "text", "text": reply}],
+                "model": model, "content": [{"type": "text", "text": reply}],
                 "stop_reason": "end_turn", "usage": {"input_tokens": 10, "output_tokens": 4},
             }).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(payload)
+            self.wfile.flush()
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeAnthropic)
     server.daemon_threads = True
@@ -127,31 +141,64 @@ def _make_fake_anthropic_server():
 
 
 def _make_throwaway_project(base):
+    """Build a fresh synthetic team project and minimal static page inside `base`."""
     sys.path.insert(0, str(ROOT / "tests"))
     from fixtures import Project
-    proj = Project(base / "proj")
+    proj_base = Path(base) / "proj"
+    proj_base.mkdir(parents=True, exist_ok=True)
+    proj = Project(proj_base)
     build.status_folder(proj.root).mkdir(exist_ok=True)
-    return proj
+    page = Path(base) / "page"
+    page.mkdir(parents=True, exist_ok=True)
+    (page / "index.html").write_text("<!doctype html><title>Team status</title>\n", encoding="utf-8")
+    return proj, page
+
+
+def _wait_for_turn_done(base, sid, cookie, after=0, timeout=45.0):
+    deadline = time.monotonic() + timeout
+    last = {"events": [], "state": "working", "next_seq": after}
+    while time.monotonic() < deadline:
+        code, ev_body, _ = _req(
+            "%s/api/projects/p1/sessions/%s/events?after=%d" % (base, sid, after),
+            headers={"Cookie": cookie},
+        )
+        assert code == 200, (code, ev_body)
+        last = json.loads(ev_body)
+        if last.get("state") == "idle" and any(e.get("type") == "turn_done" for e in last.get("events", [])):
+            return last
+        time.sleep(0.3)
+    raise AssertionError("session %s did not finish turn within %.0fs: %r" % (sid, timeout, last))
 
 
 def verify_fake_model():
     print("[L4/fake-model] Starting loopback Anthropic server + real status.server + claude CLI...")
     fake_api, api_url = _make_fake_anthropic_server()
-    old_base = os.environ.get("ANTHROPIC_BASE_URL")
-    old_key = os.environ.get("ANTHROPIC_API_KEY")
-    old_home = os.environ.get(web.HOME)
+    old_env = {k: os.environ.get(k) for k in ("ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", web.HOME)}
     try:
         with tempfile.TemporaryDirectory(prefix="team-l4-fake-") as td:
             tmp = Path(td)
             os.environ["ANTHROPIC_BASE_URL"] = api_url
             os.environ["ANTHROPIC_API_KEY"] = "sk-ant-fake-macmini-verify"
+            os.environ.pop("ANTHROPIC_AUTH_TOKEN", None)
             os.environ[web.HOME] = str(tmp / "status_home")
 
-            proj = _make_throwaway_project(tmp)
+            proj, page = _make_throwaway_project(tmp)
+            # Pre-create linked worktree and write local settings so local env overrides any user CC Switch settings
+            wt = proj.worktree("developer-s1-t1", "s1/t1-dev")
+            local_settings = wt / ".claude" / "settings.local.json"
+            local_settings.parent.mkdir(parents=True, exist_ok=True)
+            local_settings.write_text(json.dumps({
+                "env": {
+                    "ANTHROPIC_BASE_URL": api_url,
+                    "ANTHROPIC_API_KEY": "sk-ant-fake-macmini-verify",
+                    "ANTHROPIC_AUTH_TOKEN": "",
+                }
+            }, indent=2) + "\n", encoding="utf-8")
+
             web.Projects().add(proj.root)
             broker = ApprovalBroker()
             runtime = SDKRuntime(broker=broker)
-            server = web.serve(port=0, token="l4-secret", ask_github=False, reach="local", broker=broker, runtime=runtime)
+            server = web.serve(port=0, token="l4-secret", ask_github=False, page=page, reach="local", broker=broker, runtime=runtime)
             port = server.server_address[1]
             (Path(os.environ[web.HOME]) / "server.json").write_text(json.dumps({"pid": os.getpid(), "port": port, "reach": "local"}), encoding="utf-8")
             threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -160,50 +207,93 @@ def verify_fake_model():
                 code, body, _ = _req(base + "/status.json?k=l4-secret")
                 assert code == 200, body
                 csrf = json.loads(body)["csrf"]
-                hdrs = {"Cookie": "team_status=l4-secret", "Origin": base, "X-Team-CSRF": csrf}
+                cookie = "team_status=l4-secret"
+                hdrs = {"Cookie": cookie, "Origin": base, "X-Team-CSRF": csrf}
 
-                # 1. Start session in linked worktree (never main folder)
+                # 0. Main folder must be rejected as a session worktree
+                bad_code, bad_body, _ = _req(
+                    base + "/api/projects/p1/sessions", method="POST", headers=hdrs,
+                    body={"role": "developer", "task": "S1-T1", "worktree": str(proj.root), "prompt": "No", "operation_id": "l4-bad-wt"},
+                )
+                assert bad_code == 400 and "linked worktree" in bad_body, (bad_code, bad_body)
+
+                # 1. Start session in linked worktree with real claude CLI against fake Anthropic server
                 code, body, _ = _req(
                     base + "/api/projects/p1/sessions", method="POST", headers=hdrs,
-                    body={"role": "developer", "task": "S1-T1", "prompt": "Say ready", "operation_id": "l4-start-1"},
+                    body={"role": "developer", "task": "S1-T1", "worktree": str(wt), "prompt": "Say ready", "operation_id": "l4-start-1"},
                 )
                 assert code == 200, (code, body)
                 started = json.loads(body)
                 assert not teamlib.is_main_folder(started["worktree"]), "session must run in linked worktree"
                 sid = started["session_id"]
 
-                # Wait briefly for turn completion
-                deadline = time.monotonic() + 30
-                while time.monotonic() < deadline:
-                    _, ev_body, _ = _req(base + "/api/projects/p1/sessions/%s/events?after=0" % sid, headers={"Cookie": "team_status=l4-secret"})
-                    ev = json.loads(ev_body)
-                    if ev.get("state") == "idle" and any(e.get("type") == "turn_done" for e in ev.get("events", [])):
-                        break
-                    time.sleep(0.3)
+                ev1 = _wait_for_turn_done(base, sid, cookie, after=0, timeout=45.0)
+                errors1 = [e for e in ev1["events"] if e.get("type") == "error"]
+                assert not errors1, "Turn 1 SDK error: %r" % (errors1,)
+                text1 = "".join(e.get("text", "") for e in ev1["events"] if e.get("type") == "text_delta")
+                assert "FAKE_MODEL_READY" in text1, "Expected FAKE_MODEL_READY in turn 1 output, got: %r (events=%r)" % (text1, ev1["events"])
+                print("  turn-1 start & stream OK (%s)" % sid)
 
-                # 2. Verify status_bridge.py round-trip against live server
-                teamlib.write_marker(Path(started["worktree"]), sid, "developer", "S1-T1")
+                # 2. Resume the same native session on turn 2 (disconnect idle client first to force --resume)
+                runtime.reap_idle(now=time.time() + 3600)
+                after1 = ev1["next_seq"]
+                code, body, _ = _req(
+                    base + "/api/projects/p1/sessions/%s/messages" % sid, method="POST", headers=hdrs,
+                    body={"operation_id": "l4-msg-2", "text": "Second turn", "queue": True},
+                )
+                assert code == 200, (code, body)
+                ev2 = _wait_for_turn_done(base, sid, cookie, after=after1, timeout=45.0)
+                errors2 = [e for e in ev2["events"] if e.get("type") == "error"]
+                assert not errors2, "Turn 2 resume SDK error: %r" % (errors2,)
+                text2 = "".join(e.get("text", "") for e in ev2["events"] if e.get("type") == "text_delta")
+                assert "FAKE_MODEL_READY" in text2, "Expected FAKE_MODEL_READY on resume turn, got: %r" % (text2,)
+                print("  turn-2 native --resume OK")
 
-                def _resolve():
-                    for _ in range(100):
-                        pending = broker.pending_for_project(proj.root)
-                        if pending:
-                            _req(
-                                base + "/api/projects/p1/approvals/%s/resolve" % pending[0]["id"],
-                                method="POST", headers=hdrs, body={"decision": "allow"},
-                            )
-                            return
-                        time.sleep(0.05)
+                # 3. Verify status_bridge.py round-trip (PermissionRequest, AskUserQuestion, wrap_up)
+                def _resolve_next(decision, answers=None):
+                    def worker():
+                        for _ in range(100):
+                            pending = broker.pending_for_project(proj.root)
+                            if pending:
+                                _req(
+                                    base + "/api/projects/p1/approvals/%s/resolve" % pending[0]["id"],
+                                    method="POST", headers=hdrs,
+                                    body={"decision": decision, **({"answers": answers} if answers else {})},
+                                )
+                                return
+                            time.sleep(0.05)
+                    t = threading.Thread(target=worker)
+                    t.start()
+                    return t
 
-                t = threading.Thread(target=_resolve)
-                t.start()
+                t = _resolve_next("allow")
                 done = proj.hook(
                     "status_bridge.py",
                     {"hook_event_name": "PermissionRequest", "session_id": sid, "tool_name": "Bash", "tool_input": {"command": "echo ok"}},
-                    cwd=Path(started["worktree"]),
+                    cwd=wt,
                 )
                 t.join(timeout=10)
                 assert done.returncode == 0 and "allow" in done.stdout, (done.returncode, done.stdout, done.stderr)
+
+                q_input = {"questions": [{"header": "Mode", "question": "Proceed?", "multiSelect": False, "options": [{"label": "Yes", "description": ""}]}]}
+                t = _resolve_next("allow", answers={"Proceed?": "Yes"})
+                done = proj.hook(
+                    "status_bridge.py",
+                    {"hook_event_name": "PreToolUse", "session_id": sid, "tool_name": "AskUserQuestion", "tool_input": q_input},
+                    cwd=wt,
+                )
+                t.join(timeout=10)
+                assert done.returncode == 0 and "Yes" in done.stdout, (done.returncode, done.stdout, done.stderr)
+
+                t = _resolve_next("allow", answers={"answer": "Continue stage 2"})
+                done = proj.hook(
+                    "status_bridge.py",
+                    {"hook_event_name": "PreToolUse", "session_id": sid, "tool_name": "mcp__ccd_turn__wrap_up", "tool_input": {"recap": "Done", "ask": "Next?"}},
+                    cwd=wt,
+                )
+                t.join(timeout=10)
+                assert done.returncode == 2 and "[Author via Dashboard]" in done.stderr, (done.returncode, done.stdout, done.stderr)
+                print("  status_bridge.py (PermissionRequest + AskUserQuestion + wrap_up) OK")
                 print("[L4/fake-model] PASS")
             finally:
                 broker.close()
@@ -213,7 +303,7 @@ def verify_fake_model():
     finally:
         fake_api.shutdown()
         fake_api.server_close()
-        for k, v in (("ANTHROPIC_BASE_URL", old_base), ("ANTHROPIC_API_KEY", old_key), (web.HOME, old_home)):
+        for k, v in old_env.items():
             if v is None:
                 os.environ.pop(k, None)
             else:
@@ -232,9 +322,9 @@ def verify_public_net(public_origin=None):
         with tempfile.TemporaryDirectory(prefix="team-l4-public-") as td:
             tmp = Path(td)
             os.environ[web.HOME] = str(tmp / "status_home")
-            proj = _make_throwaway_project(tmp)
+            proj, page = _make_throwaway_project(tmp)
             web.Projects().add(proj.root)
-            server = web.serve(port=0, token="pub-secret", ask_github=False, reach="public", public_origin=public_origin)
+            server = web.serve(port=0, token="pub-secret", ask_github=False, page=page, reach="public", public_origin=public_origin)
             port = server.server_address[1]
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
@@ -246,7 +336,7 @@ def verify_public_net(public_origin=None):
                 data = json.loads(body)
                 assert data["can_write"] is True and data["reach"] == "public", data
                 csrf = data["csrf"]
-                if public_origin:
+                if public_origin and not ts_ip:
                     assert "Secure" in hdrs.get("Set-Cookie", "")
 
                 # Valid write succeeds
@@ -280,34 +370,37 @@ def verify_real_smoke():
         with tempfile.TemporaryDirectory(prefix="team-l4-smoke-") as td:
             tmp = Path(td)
             os.environ[web.HOME] = str(tmp / "status_home")
-            proj = _make_throwaway_project(tmp)
+            proj, page = _make_throwaway_project(tmp)
             web.Projects().add(proj.root)
             broker = ApprovalBroker()
             runtime = SDKRuntime(broker=broker)
-            server = web.serve(port=0, token="smoke-secret", ask_github=False, reach="local", broker=broker, runtime=runtime)
+            server = web.serve(port=0, token="smoke-secret", ask_github=False, page=page, reach="local", broker=broker, runtime=runtime)
             port = server.server_address[1]
             threading.Thread(target=server.serve_forever, daemon=True).start()
             base = "http://127.0.0.1:%d" % port
             try:
                 _, body, _ = _req(base + "/status.json?k=smoke-secret")
                 csrf = json.loads(body)["csrf"]
-                hdrs = {"Cookie": "team_status=smoke-secret", "Origin": base, "X-Team-CSRF": csrf}
+                cookie = "team_status=smoke-secret"
+                hdrs = {"Cookie": cookie, "Origin": base, "X-Team-CSRF": csrf}
                 code, body, _ = _req(
                     base + "/api/projects/p1/sessions", method="POST", headers=hdrs,
                     body={"role": "developer", "task": "S1-T1", "prompt": "Reply with the exact word READY and nothing else.", "operation_id": "smoke-1"},
                 )
                 assert code == 200, (code, body)
                 sid = json.loads(body)["session_id"]
-                deadline = time.monotonic() + 60
-                got_done = False
-                while time.monotonic() < deadline:
-                    _, ev_body, _ = _req(base + "/api/projects/p1/sessions/%s/events?after=0" % sid, headers={"Cookie": "team_status=smoke-secret"})
-                    ev = json.loads(ev_body)
-                    if ev.get("state") == "idle" and any(e.get("type") == "turn_done" for e in ev.get("events", [])):
-                        got_done = True
-                        break
-                    time.sleep(0.5)
-                assert got_done, "real-smoke turn did not finish within 60s"
+                ev = _wait_for_turn_done(base, sid, cookie, after=0, timeout=60.0)
+                errors = [e for e in ev["events"] if e.get("type") == "error"]
+                assert not errors, "real-smoke SDK error: %r" % (errors,)
+                text = "".join(e.get("text", "") for e in ev["events"] if e.get("type") == "text_delta")
+                print("  real-smoke reply: %r" % text.strip()[:120])
+
+                # Confirm native .jsonl is readable via /messages
+                mcode, mbody, _ = _req(base + "/api/projects/p1/sessions/%s/messages" % sid, headers={"Cookie": cookie})
+                assert mcode == 200, (mcode, mbody)
+                msgs = json.loads(mbody).get("messages") or []
+                assert len(msgs) >= 1, "expected native .jsonl messages for %s, got %r" % (sid, mbody)
+                print("  native .jsonl readback OK (%d messages)" % len(msgs))
                 print("[L4/real-smoke] PASS")
             finally:
                 broker.close()

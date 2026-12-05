@@ -10,6 +10,7 @@ import shutil
 import sys
 import threading
 import time
+import uuid
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,6 +66,7 @@ class SessionSlot:
         self.last_sdk_write_ms = 0.0
         self.last_used_at = time.time()
         self.drain_task: asyncio.Task | None = None
+        self.started_fresh = False
 
     def append_event(self, kind, **payload):
         self.seq += 1
@@ -89,6 +91,8 @@ def _default_client_factory(options):
         cli_path=cli,
         cwd=options["cwd"],
         resume=options.get("resume"),
+        session_id=options.get("session_id"),
+        system_prompt={"type": "preset", "preset": "claude_code"},
         setting_sources=["user", "project", "local"],
         permission_mode="default",
         include_partial_messages=True,
@@ -98,7 +102,7 @@ def _default_client_factory(options):
     return claude_agent_sdk.ClaudeSDKClient(options=sdk_opts)
 
 
-def _extract_stream_events(message):
+def _extract_stream_events(message, saw_text=False, saw_thinking=False):
     """Normalise an SDK message (real SDK dataclass or test dict) into `(kind, payload)` pairs."""
     if isinstance(message, dict):
         mtype = message.get("type")
@@ -120,9 +124,9 @@ def _extract_stream_events(message):
         out = []
         for block in getattr(message, "content", None) or []:
             bcls = type(block).__name__
-            if bcls == "ThinkingBlock":
+            if bcls == "ThinkingBlock" and not saw_thinking:
                 out.append(("thinking_delta", {"thinking": getattr(block, "thinking", "")}))
-            elif bcls == "TextBlock":
+            elif bcls == "TextBlock" and not saw_text:
                 out.append(("text_delta", {"text": getattr(block, "text", "")}))
             elif bcls == "ToolUseBlock":
                 out.append(("tool_use", {
@@ -400,21 +404,30 @@ class SDKRuntime:
             )
 
         client = slot.active_client
+        saw_text = False
+        saw_thinking = False
         try:
             if client is None:
+                is_new = bool(agent or slot.started_fresh)
                 options = {
                     "cwd": slot.cwd,
-                    "resume": None if agent else slot.session_id,
+                    "resume": None if is_new else slot.session_id,
+                    "session_id": slot.session_id if is_new else None,
                     "agent": agent,
                     "can_use_tool": can_use_tool,
                 }
                 client = self._make_client(options)
                 await client.connect()
                 slot.active_client = client
+                slot.started_fresh = False
             await client.query(text)
             async for message in client.receive_response():
                 slot.last_sdk_write_ms = time.time() * 1000.0
-                for kind, payload in _extract_stream_events(message):
+                for kind, payload in _extract_stream_events(message, saw_text=saw_text, saw_thinking=saw_thinking):
+                    if kind == "text_delta":
+                        saw_text = True
+                    elif kind == "thinking_delta":
+                        saw_thinking = True
                     with self._lock:
                         slot.append_event(kind, **payload)
         except Exception as error:  # noqa: BLE001
@@ -575,7 +588,7 @@ class SDKRuntime:
 
         self._check_sdk_available()
         wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree)
-        session_id = "sess-" + secrets.token_hex(8)
+        session_id = str(uuid.uuid4())
         task_name = "records" if role_name == "coordinator" else (task or "records")
         teamlib.write_marker(wt, session_id, role_name, task_name)
 
@@ -594,6 +607,7 @@ class SDKRuntime:
             }) + "\n")
 
         slot = self._get_or_create_slot(project, root, session_id, cwd=wt, role=role_name, task=None if task_name == "records" else task_name)
+        slot.started_fresh = True
         authorlib.typed(Path(root), session_id, "start session %s (%s)" % (role_name, task_name), str(wt), via="dashboard")
 
         prompt_text = str(prompt or "").strip()
