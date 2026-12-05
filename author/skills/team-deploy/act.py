@@ -106,6 +106,12 @@ def newest_release():
 # the steps
 
 
+def required_checks(project):
+    if project.installed and version(project.installed) < (0, 16, 0):
+        return ("tests", "team-check")
+    return ("tests", "team-check", "review-gate")
+
+
 def settings_differences(project):
     repo = json.loads(project.gh("api", "repos/{owner}/{repo}"))
     wanted = {"allow_squash_merge": True, "allow_merge_commit": False, "allow_rebase_merge": False,
@@ -117,7 +123,7 @@ def settings_differences(project):
     except ValueError:
         protection = {}
     checks = (protection.get("required_status_checks") or {}).get("contexts") or []
-    missing = [name for name in ("tests", "team-check", "review-gate") if name not in checks]
+    missing = [name for name in required_checks(project) if name not in checks]
     if missing:
         found.append("the checks %s are not required on %s" % (", ".join(missing), project.base))
     if not (protection.get("enforce_admins") or {}).get("enabled"):
@@ -293,15 +299,19 @@ def merge(project, words, typed):
 
 def settings(project, words, typed):
     found, wanted, protection, checks = settings_differences(project)
+    needed = required_checks(project)
+    note = (["Note: %s has %s installed (< 0.16.0), so `review-gate` was not required; run `/team-update` first and `/team-deploy settings` afterwards to add it."
+             % (project.base, project.installed)]
+            if "review-gate" not in needed and "review-gate" not in checks else [])
     if not found:
-        return ["The repository's settings are as the team wants them."]
+        return ["The repository's settings are as the team wants them."] + note
     if "settings" not in typed.split():
-        return ["Differences: " + "; ".join(found), "The author sets exactly these by typing `/team-deploy settings`."]
+        return ["Differences: " + "; ".join(found), "The author sets exactly these by typing `/team-deploy settings`."] + note
     project.gh("api", "-X", "PATCH", "repos/{owner}/{repo}", *[part for key, value in wanted.items()
                                                               for part in ("-F", "%s=%s" % (key, str(value).lower()))])
     reviews = protection.get("required_pull_request_reviews") or {}
     body = {"required_status_checks": {"strict": bool((protection.get("required_status_checks") or {}).get("strict")),
-                                       "contexts": sorted(set(checks) | {"tests", "team-check", "review-gate"})},
+                                       "contexts": sorted(set(checks) | set(needed))},
             "enforce_admins": True,
             "required_pull_request_reviews": {
                 "dismiss_stale_reviews": bool(reviews.get("dismiss_stale_reviews")),
@@ -317,7 +327,7 @@ def settings(project, words, typed):
     if sent.returncode != 0:
         raise Stop("the repository was set, the protection was not: " + sent.stderr.strip()[-300:])
     left, *_ = settings_differences(project)
-    return ["Set: " + "; ".join(found)] + (["Still different: " + "; ".join(left)] if left else ["Read back: as the team wants them."])
+    return ["Set: " + "; ".join(found)] + (["Still different: " + "; ".join(left)] if left else ["Read back: as the team wants them."]) + note
 
 
 def finish(project, words, typed):
