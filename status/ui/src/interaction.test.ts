@@ -89,6 +89,21 @@ describe('1.0 record mapping and hard-limit guards', () => {
           at: '2026-12-05T07:59:00Z', pr: null, url: null, task: 'S1-T2', role: 'developer',
           occasion: null, session: 'Developer · S1-T2',
           asks: { what: 'question' as unknown as 'answer', tool: 'AskUserQuestion', worker: false },
+        }, {
+          id: 'pr-48', kind: 'merge', title: 'Update team', where: 'Reserved path',
+          at: '2026-12-05T07:58:00Z', pr: 48, url: 'https://example.invalid/pr/48', task: null, role: null,
+          occasion: null, session: null, asks: null,
+          head_oid: 'cafebabe1234', reserved: ['R1'],
+          pr_checks: [
+            { name: 'tests', state: 'passing' },
+            { name: 'team-check', state: 'passing' },
+            { name: 'review-gate', state: 'passing' },
+          ],
+        }, {
+          id: 'list-1', kind: 'approve', title: 'Approve delegation G-4', where: 'Coordinator',
+          at: '2026-12-05T07:57:00Z', pr: null, url: null, task: 'S1-T1', role: null,
+          occasion: null, session: null, asks: null,
+          delegation: { id: 'G-4', role: 'Coordinator', bounds: 'max 5 seeds', status: 'proposed' },
         }],
         roles: [{
           role: 'developer', task: 'S1-T2', session_id: 's-1', session: 'Developer · S1-T2',
@@ -105,6 +120,12 @@ describe('1.0 record mapping and hard-limit guards', () => {
     expect(parsed.reach).toBe('lan')
     expect(parsed.projects[0].waiting[0].approvalId).toBe('appr-1')
     expect(parsed.projects[0].waiting[0].asks?.what).toBe('answer')
+    expect(parsed.projects[0].waiting[1].headOid).toBe('cafebabe1234')
+    expect(parsed.projects[0].waiting[1].reserved).toEqual(['R1'])
+    expect(parsed.projects[0].waiting[1].prChecks?.map((c) => c.name)).toEqual(['tests', 'team-check', 'review-gate'])
+    expect(parsed.projects[0].waiting[2].delegation).toEqual({
+      id: 'G-4', role: 'Coordinator', bounds: 'max 5 seeds', status: 'proposed',
+    })
     expect(parsed.projects[0].roles[0].queuedCount).toBe(2)
     expect(parsed.projects[0].roles[0].title).toBe('Custom Title')
     expect(parsed.projects[0].mode?.allowedReserved).toEqual(['R2', 'R3'])

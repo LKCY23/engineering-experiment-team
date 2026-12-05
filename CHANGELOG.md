@@ -2,6 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.18.1, 5 Dec 2026
+
+Fix live pull-request inspection and reserved-path confirmation in the status dashboard:
+
+- **Live PR reserved classes, CI check triad, and proposed delegations (`status/server/build.py`):** Include `files` in open-PR GitHub queries (`PR_OPEN`) so `waiting_pulls()` computes `reserved` classes (`R1`–`R6`) and `pr_checks` (`tests` / `team-check` / `review-gate`) on every `needs-author` PR, and enrich `G-<n>` board rows with `delegation` metadata in `listed()`.
+- **Live record mapping (`status/ui/src/record.ts`):** Map `pr_checks` to `prChecks` and `delegation` to `delegation` on `ServerWaiting` items.
+- **Always allow `Inspect diff` & `PrSheet` on live PRs (`status/ui/src/views.tsx`):** Stop gating `Inspect diff` and row clicks on `project.pulls?.[item.pr]` (which only exists in `?sample` mode), so live `needs-author` PRs open the diff & merge drawer directly and `R1`/`R4` PRs trigger the reserved-path confirmation dialog instead of failing with `confirm_reserved_required`.
+
 ## 0.18.0, 5 Dec 2026
 
 Mobile QR + 6-digit device pairing and per-device session revocation for the status dashboard (`docs/status.md`, Section 5.3; `status/ui/DESIGN.md`, Round 4):

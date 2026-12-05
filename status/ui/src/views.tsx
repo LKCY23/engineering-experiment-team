@@ -52,7 +52,7 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
   const btnSize = compact ? 'xs' : 'sm'
 
   const openTarget = () => {
-    if (item.pr && pull) { open({ kind: 'pr', project: project.label, pr: item.pr }); return }
+    if (item.pr) { open({ kind: 'pr', project: project.label, pr: item.pr }); return }
     if (role && item.asks) { open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' }); return }
     if (item.task) { open({ kind: 'task', project: project.label, id: item.task }); return }
     if (role) open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' })
@@ -94,14 +94,17 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
               <MessageSquare data-icon="inline-start" aria-hidden="true" />{words.answerInSession}
             </Button>
           )}
-          {item.pr && pull && (
+          {item.pr && (
             <Button size={btnSize} variant="outline" className={compact ? 'max-md:h-9' : 'max-md:h-10'} onClick={() => open({ kind: 'pr', project: project.label, pr: item.pr! })}>
               <FileDiff data-icon="inline-start" aria-hidden="true" />{words.inspectDiff}
             </Button>
           )}
           {item.pr && (
             <Button size={btnSize} disabled={!canWrite} className={compact ? 'max-md:h-9' : 'max-md:h-10'}
-              onClick={() => { if (reserved.length > 0) setConfirmOpen(true); else mergePr(project.label, item.pr!, headOid, false) }}>
+              onClick={() => {
+                if (!item.headOid && !pull?.headOid) { open({ kind: 'pr', project: project.label, pr: item.pr! }); return }
+                if (reserved.length > 0) setConfirmOpen(true); else mergePr(project.label, item.pr!, headOid, false)
+              }}>
               <GitMerge data-icon="inline-start" aria-hidden="true" />{words.mergePull(item.pr)}
             </Button>
           )}
