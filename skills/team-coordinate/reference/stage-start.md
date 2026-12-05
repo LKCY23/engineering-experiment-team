@@ -6,7 +6,7 @@
 |---|---|
 | 1 | Read the stage in the published plan: what is built, what is run, and its "done when" |
 | 2 | Split it into tasks. Each task has one owner, one kind of work and one branch. A change that several tasks need, such as a shared interface, is a task of its own and merges first |
-| 3 | Give each task an id `S<stage>-T<number>`, never reused, and a branch `s<stage>/t<number>-<short-name>`. A check task of the Reviewer's own is `S<stage>-V<number>` |
+| 3 | Give each task an id `S<stage>-T<number>`, never reused, and a branch `s<stage>/t<number>-<short-name>`. An independent check of a stage is a task of another role, reviewed at the normal gate |
 | 4 | Check that no two open tasks share a folder in their `may_write` lists. Compare what each task will produce with the six reserved classes (`reference/pull-requests.md` of the skill `team-protocol`, Section 4) and with the map's `reserved`: where a class has no path for it, such as results on held-out data, name the path to the author with the task list |
 | 5 | Decide for each task whether it needs parallel pieces, by Section 3, step 2. What is the author's to decide there goes with the list: for each task that needs more writing workers than the limit, or a sub-session, name the task, the number and the gain under `Asked of you` in the records pull request of step 9 |
 | 6 | Add the tasks to the board, in the state `proposed` |

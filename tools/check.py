@@ -2,9 +2,10 @@
 """The check tool of the Engineering Experiment Team: `team check`.
 
     check.py [--closing]                     the checks of the whole project; at the close of a stage, with --closing
-    check.py --task <id>                     the eight checks of one task
+    check.py --task <id> [--offline]         the ten checks of one task
     check.py --task <id> --pr-body           print the body of the task's pull request
     check.py --ci                            the team-check job of CI
+    check.py --review-gate                   the review-gate status of CI
     check.py --reserved-gate                 the reserved gate of CI
     check.py --workers                       list the workers that sessions of this worktree started, and what each left
     check.py --workers <worker id>           print the report that the team kept of one of them
@@ -263,23 +264,28 @@ def header_problems(project, path, kind, name_id):
     return problems, header
 
 
-def check_headers(project, report, number, only_task=None, unique=True):
+def check_headers(project, report, number, only_task=None, unique=True, skip_task=None):
     seen = {}
     issues = {}
     log = folder_of(project, "decision_log")
     log_text = read(log) if log is not None and log.is_file() else ""
+    skip_prefix = (project.pmap.path("tasks") + "/" + skip_task + "/") if skip_task else None
     for path, kind, name_id in record_files(project, only_task):
+        if skip_prefix and teamlib.relative(path, project.root).startswith(skip_prefix):
+            continue
         problems, header = header_problems(project, path, kind, name_id)
         for problem in problems:
             report.fail(number, problem)
         if older_index(kind, header):
             report.note("check %d: %s says `type: note`, the form before the index had a type. At its next change "
                         "the Librarian makes it `type: index`" % (number, teamlib.relative(path, project.root)))
-        if kind == "request" and header.get("status") in ("approved", "filed", "released", "declined"):
-            # the author's approval is a log entry that names the request
-            if not re.search(r"\b%s\b" % re.escape(str(header.get("id"))), log_text):
-                report.fail(number, "%s: the status is %r, but no entry of the decision log names %s"
-                            % (teamlib.relative(path, project.root), header["status"], header.get("id")))
+        if kind == "request":
+            need_log = ("approved", "filed", "released", "declined") if project.pmap.request_filing == "manual" else ("approved",)
+            if header.get("status") in need_log:
+                # the author's approval is a log entry that names the request
+                if not re.search(r"\b%s\b" % re.escape(str(header.get("id"))), log_text):
+                    report.fail(number, "%s: the status is %r, but no entry of the decision log names %s"
+                                % (teamlib.relative(path, project.root), header["status"], header.get("id")))
         if kind == "request" and header.get("issue"):
             if header["issue"] in issues:
                 report.fail(number, "the requests %s and %s share the issue %s"
@@ -320,6 +326,9 @@ def protocol_problems(project, task_id):
     """What the checking protocol finds in one task folder: (number of its check 1 to 6, message)."""
     found = []
     this = task(project, task_id)
+    if "-V" in task_id and "dropped.md" not in this.files:
+        found.append((1, "%s: check tasks of the Reviewer's own (S<stage>-V<number>) are not used; drop it with "
+                         "dropped.md and give the check to another role as S<stage>-T<number>" % task_id))
     folder = project.pmap.path("tasks") + "/" + task_id + "/"
     for number in this.rounds("report"):
         inner_name, report_name = "inner-%d.md" % number, "report-%d.md" % number
@@ -924,7 +933,7 @@ def team_check(project, closing=False):
 
 
 # ---------------------------------------------------------------------------
-# --task: the eight checks of one task (docs/task-workflow.md, Section 14)
+# --task: the ten checks of one task (docs/task-workflow.md, Section 14)
 
 TASK_CHECKS = [
     (1, "The branch, the folder and the pull request's title carry the same task id"),
@@ -935,26 +944,100 @@ TASK_CHECKS = [
     (6, "At a hand-over, the branch is not behind the default branch"),
     (7, "Every record has a complete header"),
     (8, "The pull request's body equals what the tool produces"),
+    (9, "The records keep the checking protocol, and the project's other checks pass"),
+    (10, "On the pull request, the tests check has not failed, and at a pass has passed on the reviewed commit"),
 ]
+
+_INNER_LINE = re.compile(r"^\s*F\d+\s+(?:fixed in \S+|open:\s*\S)")
+_FAIL_CONCLUSIONS = ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED")
 
 
 def pull_request(project, branch):
-    """The title and body of the pull request of a branch: from the event CI gives, or from GitHub."""
+    """The title, body, head commit and checks of the pull request of a branch: from CI's event or from GitHub."""
     event = os.environ.get("GITHUB_EVENT_PATH")
     if event and os.path.isfile(event):
         data = json.loads(read(event)).get("pull_request")
         if data:
             return {"title": data.get("title") or "", "body": data.get("body") or ""}
     try:
-        done = subprocess.run(["gh", "pr", "view", branch, "--json", "title,body"], cwd=str(project.root),
-                              capture_output=True, text=True, timeout=60)
+        done = subprocess.run(["gh", "pr", "view", branch, "--json", "title,body,headRefOid,statusCheckRollup"],
+                              cwd=str(project.root), capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise teamlib.TeamError("GitHub could not be asked: %s" % error)
     if done.returncode != 0:
         raise teamlib.TeamError("GitHub could not be asked: gh pr view %s: %s"
                                 % (branch, done.stderr.strip() or "exit code %d" % done.returncode))
     data = json.loads(done.stdout)
-    return {"title": data.get("title") or "", "body": data.get("body") or ""}
+    out = {"title": data.get("title") or "", "body": data.get("body") or ""}
+    if "headRefOid" in data:
+        out["headRefOid"] = data.get("headRefOid") or ""
+    if "statusCheckRollup" in data:
+        out["statusCheckRollup"] = data.get("statusCheckRollup") or []
+    return out
+
+
+def check_task_protocol_and_project(project, report, task_id, this):
+    """Check 9 of --task: task protocol checks, Inner check & finding form, and non-overlapping project checks."""
+    for number, message in protocol_problems(project, task_id):
+        if number not in (1, 6):
+            report.fail(9, "protocol check %d: %s" % (number, message))
+    for number in this.rounds("report"):
+        _, body = this.record("report-%d.md" % number)
+        inner_text = teamlib.labelled(body).get("Inner check", "")
+        for extra in inner_text.split("\n")[1:]:
+            if extra.strip() and not _INNER_LINE.match(extra):
+                report.fail(9, "report-%d.md: `Inner check` line out of form (%r); begin each line `F<n> fixed in <commit>` "
+                               "or `F<n> open: <why>`" % (number, extra.strip()))
+    for kind in ("inner", "review"):
+        for number in this.rounds(kind):
+            name = "%s-%d.md" % (kind, number)
+            header, body = this.record(name)
+            parsed = teamlib.findings(body)
+            if kind == "review" and header.get("verdict") == "changes requested" and not parsed:
+                report.fail(9, "%s: verdict is \"changes requested\", but no finding is readable in the protocol's form" % name)
+            bad = teamlib.bad_finding_lines(body)
+            if bad or any(item.get("inline_header") for item in parsed):
+                sample = bad[0] if bad else next(item["id"] for item in parsed if item.get("inline_header"))
+                report.fail(9, "%s: finding header out of form (%r); write `F<n>` alone on its line and `Weight:` on its own line"
+                               % (name, sample))
+    sub = Report("project", TEAM_CHECKS)
+    judged(sub, 1, check_headers, project, sub, 1, None, True, task_id)
+    judged(sub, 2, check_board, project, sub)
+    judged(sub, 3, check_notes, project, sub)
+    judged(sub, 4, check_logs_and_archive, project, sub)
+    judged(sub, 6, check_provenance, project, sub)
+    judged(sub, 7, check_links, project, sub)
+    judged(sub, 8, check_lock, project, sub)
+    judged(sub, 10, check_decisions, project, sub, False)
+    judged(sub, 11, check_lessons, project, sub)
+    for number, messages in sub.failures.items():
+        for message in messages:
+            report.fail(9, "project check %d: %s" % (number, message))
+
+
+def check_pr_tests(project, report, this, request):
+    """Check 10 of --task: tests CI check on the pull request (when GitHub returned statusCheckRollup)."""
+    rollup = request.get("statusCheckRollup")
+    if rollup is None:
+        return
+    tests_status = ""
+    for item in rollup:
+        if (item.get("name") or item.get("context")) == "tests":
+            tests_status = (item.get("conclusion") or item.get("state") or "").upper()
+            break
+    if tests_status in _FAIL_CONCLUSIONS:
+        report.fail(10, "the pull request's `tests` check failed (%s)" % tests_status.lower())
+        return
+    if this.state() == "passed":
+        pr_head = request.get("headRefOid") or ""
+        head = teamlib.git(project.root, "rev-parse", "HEAD", check=False)
+        reviews = this.rounds("review")
+        reviewed = str(this.record("review-%d.md" % reviews[-1])[0].get("commit") or "") if reviews else ""
+        if pr_head and not head.startswith(pr_head) and (not reviewed or not pr_head.startswith(reviewed)):
+            report.fail(10, "the pull request's head %s does not match the reviewed commit %s" % (pr_head[:12], reviewed[:12]))
+        if tests_status != "SUCCESS":
+            report.fail(10, "before a verdict of pass, the pull request's `tests` check must have passed (found %s)"
+                            % (tests_status.lower() or "missing"))
 
 
 def round_order_problems(project, this):
@@ -985,6 +1068,9 @@ def task_checks(project, task_id, github=True):
     if not teamlib.TASK_ID.fullmatch(task_id):
         raise teamlib.TeamError("%r is not a task id" % task_id)
     report = Report("team check: the %d checks of the task %s" % (len(TASK_CHECKS), task_id), TASK_CHECKS)
+    if "-V" in task_id:
+        report.fail(1, "%s: check tasks of the Reviewer's own (S<stage>-V<number>) are not used; give the check to "
+                       "another role as S<stage>-T<number>" % task_id)
     this = task(project, task_id)
     if not this.exists():
         raise teamlib.TeamError("the task %s has no folder under %s in this checkout" % (task_id, project.pmap.path("tasks")))
@@ -1046,6 +1132,10 @@ def task_checks(project, task_id, github=True):
                               check=False) or ref
         if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", tip, "HEAD"):
             report.fail(6, "the branch was behind %s at the hand-over: merge it in before the hand-over" % ref)
+    elif this.state() == "in progress":
+        ref = project.pmap.default_ref()
+        if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", ref, "HEAD"):
+            report.fail(6, "the branch is behind %s: merge it in before the hand-over" % ref)
     judged(report, 7, check_headers, project, report, 7, only_task=task_id, unique=False)
     if github and request is not None:
         produced = pr_body(project, task_id)
@@ -1057,6 +1147,9 @@ def task_checks(project, task_id, github=True):
             else:
                 report.note("check 8: the pull request's body is not what `check.py --task %s --pr-body` prints: refresh "
                             "it at your hand-over" % task_id)
+    judged(report, 9, check_task_protocol_and_project, project, report, task_id, this)
+    if github and request is not None:
+        judged(report, 10, check_pr_tests, project, report, this, request)
     return report
 
 
@@ -1178,14 +1271,73 @@ def merge_gate(project, task_id):
     name = "review-%d.md" % reviews[-1]
     header, _ = this.record(name)
     added = commit_that_added(project, project.pmap.path("tasks") + "/" + task_id + "/" + name)
+    head = teamlib.git(project.root, "rev-parse", "HEAD")
     before = teamlib.git(project.root, "rev-parse", "--verify", "--quiet", added + "^", check=False) if added else ""
     named = str(header.get("commit") or "")
     if not added:
         report.fail(2, "%s is not committed" % name)
-    elif len(named) < 7 or not before.startswith(named):
-        report.fail(2, "%s names the commit %r, and the commit before the review is %s: the review was "
-                    "not made on the state that would be merged" % (name, named, before[:12]))
+    else:
+        if added != head:
+            later = teamlib.git(project.root, "rev-list", "--count", added + "..HEAD")
+            report.fail(2, "%s commits follow %s, whose verdict is \"pass\"" % (later, name))
+        if len(named) < 7 or not before.startswith(named):
+            report.fail(2, "%s names the commit %r, and the commit before the review is %s: the review was "
+                        "not made on the state that would be merged" % (name, named, before[:12]))
     return report
+
+
+def gate_faults(project, task_id):
+    """Real faults of the merge gate alone: fails only if a passing review is mismatched or followed by a commit.
+    While a task is still awaiting a passing review, this passes with a note so `team-check` stays green and
+    `review-gate` reports `pending` (issue 105 / TR-6)."""
+    report = Report("team check: the gate of the pull request of %s" % task_id, GATE_CHECKS)
+    this = task(project, task_id)
+    passes = [number for number in this.rounds("review") if this.verdict(number) == "pass"]
+    if not passes:
+        report.note("waiting for a passing review on this commit (reported as `pending` by `review-gate`)")
+        return report
+    name = "review-%d.md" % passes[-1]
+    if this.state() != "passed":
+        report.fail(1, "%s has verdict \"pass\", but the task's folder now shows \"%s\"" % (name, this.state()))
+    header, _ = this.record(name)
+    added = commit_that_added(project, project.pmap.path("tasks") + "/" + task_id + "/" + name)
+    head = teamlib.git(project.root, "rev-parse", "HEAD")
+    before = teamlib.git(project.root, "rev-parse", "--verify", "--quiet", added + "^", check=False) if added else ""
+    named = str(header.get("commit") or "")
+    if not added:
+        report.fail(2, "%s is not committed" % name)
+    else:
+        if added != head:
+            later = teamlib.git(project.root, "rev-list", "--count", added + "..HEAD")
+            report.fail(2, "%s commits follow %s, whose verdict is \"pass\"" % (later, name))
+        if len(named) < 7 or not before.startswith(named):
+            report.fail(2, "%s names the commit %r, and the commit before the review is %s: the review was "
+                        "not made on the state that would be merged" % (name, named, before[:12]))
+    return report
+
+
+def review_gate_status(project):
+    """Commit status `(state, description)` for the `review-gate` required check on a pull request."""
+    branch = current_branch(project)
+    task_id = teamlib.task_of_branch(branch) if branch else None
+    if not task_id:
+        return "success", "No task review gate applies"
+    this = task(project, task_id)
+    if not this.exists():
+        return "pending", "Waiting for the task's brief and passing review"
+    faults = gate_faults(project, task_id)
+    if not faults.ok():
+        return "failure", "Passing review does not cover the head commit"
+    gate = merge_gate(project, task_id)
+    if gate.ok():
+        return "success", "Passing review recorded for this commit"
+    return "pending", "Waiting for a passing review on this commit"
+
+
+def command_review_gate(project):
+    state, description = review_gate_status(project)
+    sys.stdout.write("state=%s\ndescription=%s\n" % (state, description))
+    return 0
 
 
 def other_pull_request(project, branch):
@@ -1225,7 +1377,7 @@ def command_ci(project):
         task_id = teamlib.task_of_branch(branch) if branch else None
         if task_id:
             reports.append(task_checks(project, task_id))
-            reports.append(merge_gate(project, task_id))
+            reports.append(gate_faults(project, task_id))
         else:
             reports.append(other_pull_request(project, branch))
     reports.append(team_check(project))
@@ -2158,9 +2310,15 @@ def command_issue_body(project, request_id):
     if path is None or not path.is_file():
         raise teamlib.TeamError("there is no request %s in %s" % (request_id, project.pmap.path("requests")))
     header, body = teamlib.split_record(read(path))
-    if header.get("status") != "approved":
-        raise teamlib.TeamError("the request %s has the status %r. Only a request that the author approved is filed, "
-                                "and only once" % (request_id, header.get("status")))
+    allowed = ("drafted", "approved") if project.pmap.request_filing == "auto" else ("approved",)
+    if header.get("status") not in allowed:
+        raise teamlib.TeamError("the request %s has the status %r. Only a request that %s is filed, "
+                                "and only once" % (request_id, header.get("status"),
+                                                   "is drafted or approved" if project.pmap.request_filing == "auto"
+                                                   else "the author approved"))
+    if header.get("issue"):
+        raise teamlib.TeamError("the request %s has already been filed, as issue %s. A request is filed once"
+                                % (request_id, header.get("issue")))
     match = re.search(r"^## Issue\s*\n(.*?)(?=^## |\Z)", body, re.S | re.M)
     if not match or not match.group(1).strip():
         raise teamlib.TeamError("the request %s has no part \"## Issue\"" % request_id)
@@ -2198,10 +2356,12 @@ def finish(report):
 
 def parser():
     parse = argparse.ArgumentParser(prog="check.py", description="The check tool of the Engineering Experiment Team.")
-    parse.add_argument("--task", metavar="ID", help="the eight checks of one task")
+    parse.add_argument("--task", metavar="ID", help="the ten checks of one task")
+    parse.add_argument("--offline", action="store_true", help="with --task: skip the GitHub checks")
     parse.add_argument("--pr-body", action="store_true", help="with --task: print the body of the task's pull request")
     parse.add_argument("--closing", action="store_true", help="at the close of a stage: unmarked entries fail")
     parse.add_argument("--ci", action="store_true", help="the team-check job of CI")
+    parse.add_argument("--review-gate", action="store_true", help="the review-gate status of CI")
     parse.add_argument("--reserved-gate", action="store_true", help="the reserved gate of CI: list the reserved paths a pull request changes")
     parse.add_argument("--workers", metavar="WORKER", nargs="?", const="", default=None,
                        help="list the workers that sessions of this worktree started; with a worker's id, or the "
@@ -2231,6 +2391,8 @@ def main(arguments):
     options = parser().parse_args(arguments)
     if options.pr_body and not options.task:
         return wrong_call("--pr-body needs --task <id>")
+    if options.offline and not options.task:
+        return wrong_call("--offline needs --task <id>")
     if bool(options.request) != bool(options.issue_body):
         return wrong_call("--request <id> and --issue-body go together")
     if options.stage is not None and not options.learning_report:
@@ -2253,6 +2415,8 @@ def main(arguments):
             return command_accept_note(project, options.accept_note)
         if options.reserved_gate:
             return command_reserved_gate(project)
+        if options.review_gate:
+            return command_review_gate(project)
         if options.ci:
             return command_ci(project)
         if options.workers is not None:
@@ -2269,7 +2433,7 @@ def main(arguments):
             sys.stdout.write(pr_body(project, options.task))
             return 0
         if options.task:
-            return finish(task_checks(project, options.task))
+            return finish(task_checks(project, options.task, github=not options.offline))
         return finish(team_check(project, closing=options.closing))
     except teamlib.TeamError as error:
         sys.stderr.write("[team check] " + str(error) + "\n")

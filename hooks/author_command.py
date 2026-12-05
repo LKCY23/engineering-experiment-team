@@ -40,7 +40,7 @@ import installed  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
-CHECKS = ("tests", "team-check")
+CHECKS = ("tests", "team-check", "review-gate")
 
 
 class Typed:
@@ -121,23 +121,11 @@ def roles_now(typed):
 
 
 def stay_awake(seconds=None):
-    """Keep a Mac from sleeping while the team is in autopilot; the process that does, or None."""
-    program = shutil.which("caffeinate")
-    if not program:
-        return None
-    return subprocess.Popen([program, "-i"] + (["-t", str(int(seconds))] if seconds else []), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, start_new_session=True).pid
+    return authorlib.stay_awake(seconds)
 
 
 def may_sleep(pid):
-    if not pid:
-        return
-    try:
-        name = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True).stdout
-        if "caffeinate" in name:  # the number may be another program's by now
-            os.kill(int(pid), signal.SIGTERM)
-    except (OSError, ValueError):
-        pass
+    authorlib.may_sleep(pid)
 
 
 FETCH_WAIT = 20  # seconds: GitHub out of reach must not keep the author's return waiting
@@ -176,6 +164,16 @@ def team_mode(typed):
     first, _, rest = typed.words.partition(" ")
     if not typed.words:
         return ["The mode: %s." % mode.line()] + roles_now(typed) + author_list(typed), False
+    if first in ("allow-reserved", "clear-reserved"):
+        classes = [part.strip(",") for part in rest.split() if part.strip(",")]
+        try:
+            updated = authorlib.allow_reserved(typed.root, classes) if first == "allow-reserved" else authorlib.clear_reserved(typed.root, classes)
+        except ValueError as error:
+            raise Refusal("%s. Nothing was changed" % error)
+        if updated:
+            return ["Standing reserved merge permission in manual mode: %s (excluding `records` plan changes, R1, R4, and sealed paths)."
+                    % ", ".join(updated), "The mode: %s." % authorlib.mode(typed.root).line()], False
+        return ["Standing reserved merge permission in manual mode is cleared.", "The mode: %s." % authorlib.mode(typed.root).line()], False
     if first == "manual" and not rest:
         if old.get("mode") != "autopilot":
             may_sleep(old.get("awake"))  # a record that is not read any more may still keep the computer awake
@@ -196,13 +194,16 @@ def team_mode(typed):
         report = since_then(typed, old.get("since", 0), old.get("typed"), now, upto)
         may_sleep(old.get("awake"))
         last = dict({key: old[key] for key in ("since", "typed", "end") if key in old}, upto=upto)
-        authorlib.set_mode(typed.root, {"mode": "manual", "since": now, "last": last})
+        saved = {"mode": "manual", "since": now, "last": last}
+        if mode.allowed_reserved:
+            saved["allowed_reserved"] = mode.allowed_reserved
+        authorlib.set_mode(typed.root, saved)
         return head + report + author_list(typed) + (
             ["You are the Coordinator: stop the hourly check, log the return, and take the author through the decisions one "
              "by one (`reference/autopilot.md` of the skill `team-coordinate`)."] if typed.role == "coordinator" else []), True
     if first != "autopilot":
-        raise Refusal("`/team-mode` takes nothing, `manual`, or `autopilot` with an end or a limit in your words after it. "
-                      "Nothing was changed")
+        raise Refusal("`/team-mode` takes nothing, `manual`, or `autopilot` with an end or a limit in your words after it, "
+                      "or `allow-reserved <class...>` / `clear-reserved`. Nothing was changed")
     if typed.pmap.default_ref() is None:
         raise Refusal("the project has no default branch to read. Nothing was changed")
     try:
@@ -217,6 +218,8 @@ def team_mode(typed):
     since = old.get("since") if mode.autopilot else None
     data = {"mode": "autopilot", "since": since or int(time.time()), "typed": typed.line, "words": rest, "session": typed.session,
             "awake": stay_awake(plain["end"] - time.time() if plain and plain.get("end") else None)}
+    if mode.allowed_reserved:
+        data["allowed_reserved"] = mode.allowed_reserved
     if plain is None:
         data["unread"] = True
     else:
@@ -259,7 +262,8 @@ def pull_request(typed, number):
     results = {}
     for check in data.get("statusCheckRollup") or []:
         results[check.get("name") or check.get("context")] = (check.get("conclusion") or check.get("state") or "").upper()
-    green = all(results.get(name) == "SUCCESS" for name in CHECKS)
+    green = all(results.get(name) == "SUCCESS" for name in ("tests", "team-check")) \
+        and results.get("review-gate", "SUCCESS") == "SUCCESS"
     return data, names, classes, green
 
 

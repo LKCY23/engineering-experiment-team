@@ -32,14 +32,14 @@ Every change starts as one issue in the team repository, labelled by its kind: `
 
 ### 3.2 A request from a project, in short
 
-A request is written in the project, approved by the author, and only then filed as an issue in the team repository. The issue holds only the generic part; the evidence stays in the project.
+A request is written in the project and filed as an issue in the team repository once `check.py --issue-body` screens it (or after the author approves it when `request_filing` is `manual`). The issue holds only the generic part; the evidence stays in the project.
 
 | # | Step | Who | When |
 |---|---|---|---|
 | 1 | Propose | A role, to the Coordinator | When it finds a fault in a team file, or when it proposes a lesson with the scope `team` |
 | 2 | Draft | Coordinator | Writes the request file in the project (Section 3.3) |
-| 3 | Approve | Author | At the stage review. A fault that blocks work is brought to the author at once, as a decision request |
-| 4 | File | Coordinator | Opens the issue from the approved request, and records its number |
+| 3 | Approve | Author | Only when `request_filing` is `manual`: at the stage review, or at once for a blocking fault |
+| 4 | File | Coordinator | Opens the issue from the screened request (or approved request under `manual`), and records its number |
 | 5 | Settle | Maintainer and author | Take it up as a change, or close it with a reason (Section 3.6) |
 | 6 | Close in the project | Coordinator | At the next update of the team, from the release notes |
 
@@ -74,7 +74,7 @@ The review, the finding and the commits in this project that show it.
 
 | Status | Meaning | Set by |
 |---|---|---|
-| `drafted` | Written, waiting for the stage review | Coordinator |
+| `drafted` | Written, ready to screen and file under `auto` (or waiting for the stage review under `manual`) | Coordinator |
 | `approved` | The author approved filing it. The log entry quotes the author's words | Coordinator, after the review |
 | `withheld` | The author decided not to file it | Coordinator, after the review |
 | `filed` | The issue exists; its number is in the header | Coordinator |
@@ -98,7 +98,7 @@ At the stage review the author reads the issue part against this table before ap
 
 ### 3.5 Filing
 
-The Coordinator files exactly the issue part of an approved request:
+The Coordinator files exactly the issue part of a drafted request under `auto` (the default), or of an approved request when `request_filing` is `manual`:
 
 ```
 python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file -
@@ -108,9 +108,9 @@ It then writes the issue's number into the request file, sets its status to `fil
 
 | Held by | Rule |
 |---|---|
-| The command guard | Allows `gh issue create` on the team repository only for the Coordinator, only with `--request` naming a request whose status is `approved`, and only once per request. Lets the Coordinator read there, with `gh release view`, `gh release list` and `gh issue view`. Refuses every other command on the team repository: comments, edits, closing, pushes and pull requests |
+| The command guard | Allows `gh issue create` on the team repository only for the Coordinator, only with `--request` naming a `drafted` or `approved` request (only `approved` when `request_filing` is `manual`), and only once per request. Lets the Coordinator read there, with `gh release view`, `gh release list` and `gh issue view`. Refuses every other command on the team repository: comments, edits, closing, pushes and pull requests |
 | `check.py --issue-body` | Prints only the issue part. As a simple screen, it refuses an issue part that names a path outside the team's files, or holds anything that looks like data: tables of numbers, run ids, file contents |
-| `team check` | Every request is in a valid status; every `filed` request has an issue number and an approval in the log; no two requests share an issue |
+| `team check` | Every request is in a valid status; every `filed` request has an issue number (and an approval in the log when `request_filing` is `manual`); no two requests share an issue |
 
 ### 3.6 Settling an issue in the team repository
 

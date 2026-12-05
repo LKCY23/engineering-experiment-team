@@ -286,6 +286,10 @@ class ProjectMap:
     def learning(self):
         return self.data.get("learning", "on") == "on"
 
+    @property
+    def request_filing(self):
+        return self.data.get("request_filing", "auto")
+
     def commands(self, kind):
         return list(self.data.get("commands", {}).get(kind, []))
 
@@ -524,11 +528,18 @@ def first_line(body):
 
 
 _FINDING_ID = re.compile(r"^\s*(F\d+)\s*$")
+_FINDING_INLINE = re.compile(r"^\s*(F\d+)\s*(?:[·•—–:-]|\s-\s)\s*(blocks|to fix|note|question)\s*$", re.I)
+_FINDING_ANY = re.compile(r"^\s*(F\d+)\b(.*)$")
 _FINDING_FIELD = re.compile(r"^\s*(Statement|Evidence|Affects|Weight):\s*(.*)$")
 
 
 def findings(body):
-    """The findings of an inner check or a review, each with its fields."""
+    """The findings of an inner check or a review, each with its fields.
+
+    Reads both canonical standalone `F<n>` lines and historical inline `F<n> · <weight>` lines
+    (marked `inline_header: True` so active-task checks can refuse the non-standard form while
+    historical merged records still have every finding checked for an answer).
+    """
     found = []
     current = None
     field = None
@@ -536,6 +547,12 @@ def findings(body):
         start = _FINDING_ID.match(line)
         if start:
             current = {"id": start.group(1)}
+            found.append(current)
+            field = None
+            continue
+        inline = _FINDING_INLINE.match(line)
+        if inline:
+            current = {"id": inline.group(1), "weight": inline.group(2).lower(), "inline_header": True}
             found.append(current)
             field = None
             continue
@@ -550,6 +567,22 @@ def findings(body):
         elif line.strip():
             current = None
     return found
+
+
+def bad_finding_lines(body):
+    """Lines inside a `Findings:` block that start with `F<n>` but are not standalone `F<n>`."""
+    bad, inside = [], False
+    for line in body.split("\n"):
+        label = _LABEL.match(line)
+        if label:
+            inside = label.group(1) == "Findings"
+            continue
+        if not inside:
+            continue
+        match = _FINDING_ANY.match(line)
+        if match and match.group(2).strip():
+            bad.append(line.strip())
+    return bad
 
 
 _ANSWER = re.compile(r"^\s*(?:(review-\d+)\s+)?(F\d+)\s+(.*)$")

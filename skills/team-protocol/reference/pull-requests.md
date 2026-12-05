@@ -15,7 +15,7 @@ There are three kinds. Each has its own title and its own body.
 | Draft and ready | Opened as a draft at the first push. The owner marks it ready at the first hand-over at the end of the task, and it stays ready through later rounds. At an earlier hand-over point named in the brief it stays a draft |
 | Commits | Each message begins with the task id |
 | The body is produced, not typed | `python3 .claude/team/check.py --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
-| `team-check` before the pass | GitHub's check `team-check` stays red on a task's pull request until a review passes. Before that, what counts is `python3 .claude/team/check.py --task <id>`, run by you before the push of every hand-over: its eight checks pass. The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
+| `team-check` before the pass | GitHub's `team-check` job stays green on a sound pre-review pull request while the required commit status `review-gate` stays pending until a review passes. Before every hand-over push, run `python3 .claude/team/check.py --task <id>`: all ten checks pass (including protocol checks and the pull request's `tests` status). The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
 | Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one, or the Coordinator in autopilot. No role merges, except that the Coordinator switches on auto-merge |
 
@@ -49,6 +49,7 @@ git switch --detach origin/s1/t3-loaders
 # ... the outer check ...
 git add team/tasks/S1-T3/review-1.md && git commit -m "S1-T3: review 1, changes requested"
 python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
+python3 .claude/team/check.py --task S1-T3
 git push origin HEAD:s1/t3-loaders
 ```
 

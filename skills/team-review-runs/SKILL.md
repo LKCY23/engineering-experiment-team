@@ -42,4 +42,4 @@ Your pass names the commit you reviewed. The runs are then launched at the merge
 
 ## Findings and the verdict
 
-Write each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, and the list of what you could not check is empty or the Coordinator has accepted it in writing.
+Write each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `python3 .claude/team/check.py --task <id>` passes before you push.

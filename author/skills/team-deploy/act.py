@@ -117,7 +117,7 @@ def settings_differences(project):
     except ValueError:
         protection = {}
     checks = (protection.get("required_status_checks") or {}).get("contexts") or []
-    missing = [name for name in ("tests", "team-check") if name not in checks]
+    missing = [name for name in ("tests", "team-check", "review-gate") if name not in checks]
     if missing:
         found.append("the checks %s are not required on %s" % (", ".join(missing), project.base))
     if not (protection.get("enforce_admins") or {}).get("enabled"):
@@ -301,7 +301,7 @@ def settings(project, words, typed):
                                                               for part in ("-F", "%s=%s" % (key, str(value).lower()))])
     reviews = protection.get("required_pull_request_reviews") or {}
     body = {"required_status_checks": {"strict": bool((protection.get("required_status_checks") or {}).get("strict")),
-                                       "contexts": sorted(set(checks) | {"tests", "team-check"})},
+                                       "contexts": sorted(set(checks) | {"tests", "team-check", "review-gate"})},
             "enforce_admins": True,
             "required_pull_request_reviews": {
                 "dismiss_stale_reviews": bool(reviews.get("dismiss_stale_reviews")),

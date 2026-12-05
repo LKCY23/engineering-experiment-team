@@ -80,7 +80,7 @@ def test_workers_are_of_the_roles_own_kind_and_one_level_deep(name):
     if name == "coordinator":
         assert "have no brief, so you use no writing worker" in section and "inner check" not in section
     elif name == "reviewer":
-        assert "only on a check task of your own, where your brief turns it on" in section
+        assert "own no task and have no brief" in section
         assert "never on a task you review" in section
     else:
         assert "only where your brief turns it on, under `workers`" in section

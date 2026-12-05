@@ -39,24 +39,46 @@ NOT_RECORDED = ("It was NOT recorded. The command guard records this command whe
 
 
 def recorded(arguments):
-    """What the guard has just recorded for one of the other commands."""
+    """Commit and confirm what the command guard staged for one of the other commands."""
     root = teamlib.project_root(os.getcwd())
     if root is None:
         sys.stderr.write("this folder is not inside a project of the team: no team/project.json above it\n")
         return 2
     if arguments[0] == "decided":
-        if len(arguments) != 4 or not authorlib.was_decided(root, *arguments[1:3]):
+        if len(arguments) != 4:
+            sys.stderr.write(NOT_RECORDED)
+            return 2
+        pending = authorlib.read_pending(root, "decided", FRESH_SECONDS)
+        if pending and (pending["payload"].get("rule"), pending["payload"].get("entry")) == tuple(arguments[1:3]):
+            payload = pending["payload"]
+            authorlib.decided(root, payload["rule"], payload["entry"], payload["sentence"], pending.get("session", ""))
+            authorlib.clear_pending(root, "decided")
+        elif not authorlib.was_decided(root, *arguments[1:3]):
             sys.stderr.write(NOT_RECORDED)
             return 2
         print("Recorded for the author's review: %s, %s (%s)" % (arguments[2], arguments[1], authorlib.RULES[arguments[1]]))
         return 0
     if arguments[0] == "mode-reading":
+        pending = authorlib.read_pending(root, "mode-reading", FRESH_SECONDS)
+        if pending and pending["payload"].get("arguments") == list(arguments[1:]):
+            found = pending["payload"].get("found") or {}
+            data = dict(authorlib.raw_mode(root), **found)
+            data.pop("unread", None)
+            if found.get("end"):
+                data["awake"] = authorlib.refresh_awake(root, found["end"])
+            authorlib.set_mode(root, data)
+            authorlib.clear_pending(root, "mode-reading")
         mode = authorlib.mode(root)
         if not mode.autopilot or mode.unread:
             sys.stderr.write(NOT_RECORDED)
             return 2
         print("The author's words are read as: %s. Show the author this line. Typing the command again corrects it." % mode.line())
         return 0
+    pending = authorlib.read_pending(root, "approval-reading", FRESH_SECONDS)
+    if pending and pending["payload"].get("arguments") == list(arguments[1:]):
+        payload = pending["payload"]
+        authorlib.keep_reading(root, pending.get("session", ""), payload.get("items", []), payload.get("shown", ()))
+        authorlib.clear_pending(root, "approval-reading")
     shown = authorlib.shown_reading(root, FRESH_SECONDS)
     if not shown:
         sys.stderr.write(NOT_RECORDED)

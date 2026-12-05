@@ -1,7 +1,7 @@
 ---
 name: team-mode
-description: Shows or switches the mode of the project, manual or autopilot. Typed by the author, in any session of the project, as /team-mode, /team-mode autopilot or /team-mode manual.
-argument-hint: "[autopilot [until when, or a limit, in your words] | manual]"
+description: Shows or switches the mode of the project, manual or autopilot, or sets standing manual-mode reserved merge classes. Typed by the author, in any session of the project, as /team-mode, /team-mode autopilot, /team-mode manual, /team-mode allow-reserved R2 or /team-mode clear-reserved.
+argument-hint: "[autopilot [until when, or a limit, in your words] | manual | allow-reserved <class...> | clear-reserved [<class...>]]"
 disable-model-invocation: true
 ---
 

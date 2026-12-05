@@ -169,7 +169,7 @@ def test_1_the_reviewer_s_detached_checkout_with_its_unpushed_review_names_the_t
     review = project.worktree("review", start="origin/s1/t2-work", detach=True)
     project.review("S1-T2", 1, review)
     before_push = body_of(project, review)
-    assert "team check:      8 of 8 passed" in before_push, before_push
+    assert "team check:      10 of 10 passed" in before_push, before_push
     github(project, review, body=before_push)
     code, output, _ = task_check(project, review)
     assert code == 0, output
@@ -274,12 +274,12 @@ def test_9_1_after_the_squash_merge_the_records_arrive_together_and_that_is_in_o
 # --- the eight checks of a task ---
 
 
-def test_a_sound_task_passes_all_eight(project):
+def test_a_sound_task_passes_all_ten(project):
     tree = handed_over(project)
     github(project, tree)
     code, output, _ = task_check(project, tree)
     assert code == 0, output
-    assert "8 of 8 passed" in output
+    assert "10 of 10 passed" in output
     assert project.gh_calls()[-1].startswith("pr view s1/t2-work --json")
 
 
@@ -486,14 +486,15 @@ def test_5_an_uncommitted_change_after_a_pass(project):
 
 def test_5_work_after_a_review_that_asked_for_changes_is_the_next_round(project):
     tree = handed_over(project)
-    project.review("S1-T2", 1, tree, verdict="changes requested")
+    finding = "Findings:\nF1\nStatement: the seed is not passed on\nEvidence:  src/model.py:1\nAffects:   every run\nWeight:    blocks\n"
+    project.review("S1-T2", 1, tree, verdict="changes requested", findings=finding)
     project.work("S1-T2", tree, text="VALUE = 3\n")
     github(project, tree)
     code, output, _ = task_check(project, tree)
     assert code == 0, output
 
 
-def test_6_holds_only_at_a_hand_over(project):
+def test_6_also_catches_in_progress_branch_behind_default_branch(project):
     project.add_task("S1-T2")
     project.commit("Records: S1-T2 added")
     project.git("push", "-q", "origin", "main")
@@ -502,6 +503,11 @@ def test_6_holds_only_at_a_hand_over(project):
     project.commit("another task, merged")
     project.git("push", "-q", "origin", "main")
     project.git("fetch", "-q", "origin", cwd=tree)
+    github(project, tree)
+    _, output, _ = task_check(project, tree)
+    only(output, 6)
+    assert "the branch is behind origin/main: merge it in before the hand-over" in output
+    project.git("merge", "-q", "--no-edit", "origin/main", cwd=tree)
     github(project, tree)
     code, output, _ = task_check(project, tree)
     assert code == 0, output
@@ -596,7 +602,7 @@ def test_the_body_at_the_first_push_when_only_the_brief_exists(project):
     assert "Records, in team/tasks/S1-T2/:\n  brief.md\n\n" in body
     assert "  [ ] python -m pytest tests   not yet run by the Reviewer" in body
     assert "Not done:        the work is not handed over yet" in body
-    assert "team check:      8 of 8 passed" in body
+    assert "team check:      10 of 10 passed" in body
 
 
 def check_tool():
@@ -668,13 +674,13 @@ def test_the_body_after_changes_were_requested_and_after_the_pass(project):
     assert "  round 2:  inner-2.md · report-2.md · review-2.md (pass, on commit 8a1b2c3)\n" in body
     assert "  [x] python -m pytest tests   passed\n" in body
     assert "Open findings:   none\n" in body
-    assert "team check:      8 of 8 passed" in body
+    assert "team check:      10 of 10 passed" in body
 
 
 def test_the_body_counts_a_check_that_fails(project):
     tree = handed_over(project)
     project.write("configs/e2.toml", "seed = 2\n", tree)
-    assert "team check:      7 of 8 passed" in body_of(project, tree)
+    assert "team check:      9 of 10 passed" in body_of(project, tree)
 
 
 def test_pr_body_needs_a_task(project):
@@ -706,4 +712,85 @@ def test_an_inner_check_that_lists_no_command_gets_a_note_and_no_failure(project
     project.write(path, project.read(path, tree).replace("Findings: none", "Ran: nothing\n\nFindings: none"), tree)
     after = task_check(project, tree)[1]
     assert "lists no command under" not in after and failed(after) == failed(before)
+
+
+# --- checks 9 and 10 (field hardening: F-3 / #107 and I-3 / #104) ---
+
+
+def test_9_active_inline_finding_header_and_empty_changes_requested_fail(project):
+    tree = handed_over(project)
+    project.review("S1-T2", 1, tree, verdict="changes requested")
+    github(project, tree)
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [9], output
+    assert 'verdict is "changes requested", but no finding is readable' in output
+    inline = "Findings:\nF1 · blocks\nStatement: seed not passed\nEvidence:  src/model.py:1\nAffects:   every run\n"
+    project.write("team/tasks/S1-T2/review-1.md",
+                  project.read("team/tasks/S1-T2/review-1.md", tree).replace("Findings: none\n", inline), tree)
+    project.commit("S1-T2: inline finding header", tree)
+    github(project, tree)
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [9], output
+    assert "finding header out of form" in output
+
+
+def test_9_inner_check_answer_form_and_project_checks(project):
+    project.add_task("S1-T2")
+    project.commit("Records: S1-T2 added")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T2")
+    project.work("S1-T2", tree)
+    finding = "Findings:\nF1\nStatement: a setting is written in the code\nEvidence:  src/model.py:1\nAffects:   every run\n"
+    project.inner("S1-T2", 1, tree, findings=finding)
+    project.report("S1-T2", 1, tree, inner_answers="  F1 done\n")
+    github(project, tree)
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [9], output
+    assert "begin each line `F<n> fixed in <commit>` or `F<n> open: <why>`" in output
+    project.write("team/tasks/S1-T2/report-1.md",
+                  project.read("team/tasks/S1-T2/report-1.md", tree).replace("  F1 done\n", "  F1 fixed in 8a1b2c3\n"), tree)
+    project.commit("S1-T2: fix inner answer line", tree)
+    github(project, tree)
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+    # A project-level fault (broken link in a file of the task) is caught by check 9 too.
+    project.write("team/tasks/S1-T2/report-1.md",
+                  project.read("team/tasks/S1-T2/report-1.md", tree) + "\nSee [missing](../../../src/does-not-exist.py).\n", tree)
+    project.commit("S1-T2: broken reference", tree)
+    github(project, tree)
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [9], output
+    assert "does-not-exist.py" in output
+
+
+def test_10_pr_tests_status_and_offline(project):
+    tree = handed_over(project)
+    head = project.head(tree)
+    body = body_of(project, tree)
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": head,
+                                            "statusCheckRollup": [{"name": "tests", "conclusion": "FAILURE"}]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [10], output
+    assert "the pull request's `tests` check failed (failure)" in output
+    # Offline mode skips GitHub altogether.
+    before_calls = len(project.gh_calls())
+    project.fake_gh({})
+    code, output, _ = check(project, "--task", "S1-T2", "--offline", cwd=tree)
+    assert code == 0 and len(project.gh_calls()) == before_calls, output
+    # At a pass, tests must be SUCCESS on the reviewed commit (headRefOid == HEAD^).
+    reviewed = project.head(tree)
+    project.review("S1-T2", 1, tree)
+    body = body_of(project, tree)
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": reviewed,
+                                            "statusCheckRollup": [{"name": "tests", "status": "IN_PROGRESS", "conclusion": ""}]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [10], output
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": "deadbeef",
+                                            "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS"}]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [10], output
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS"}]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
 

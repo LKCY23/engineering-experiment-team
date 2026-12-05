@@ -1,6 +1,7 @@
 """What the author types, and the two modes (docs/commands-and-modes.md)."""
 import json
 import os
+import shlex
 import sys
 import time
 
@@ -34,6 +35,15 @@ def bash(project, command, session):
     return project.hook("command_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "session_id": session})
 
 
+def run_role(project, command, session):
+    """Simulate a Bash call to role.py that passes both the command guard and Claude Code's host permission check."""
+    done = bash(project, command, session)
+    if done.returncode == 0:
+        parts = shlex.split(command)
+        done = project.tool("role.py", *parts[2:])
+    return done
+
+
 def refused(done, *words):
     assert done.returncode == 2, "allowed, but must be refused: " + done.stdout
     for word in words:
@@ -56,7 +66,7 @@ def team(project):
     project.git("fetch", "-q", "origin")
     project.bin.mkdir(exist_ok=True)
     awake = project.bin / "caffeinate"
-    awake.write_text("#!/bin/sh\ntouch '%s/awake'\n" % project.base)
+    awake.write_text("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> '%s/awake'\n" % project.base)
     awake.chmod(0o755)
     role(project, "coordinator", "records")
     role(project, "reviewer")
@@ -164,7 +174,7 @@ def test_the_words_of_older_releases_are_refused_and_change_nothing(team, words)
 
 def test_the_return_to_manual_does_not_wait_for_github_that_cannot_be_reached(team):
     said(typed(team, "team-mode", "autopilot"))
-    bash(team, DECIDED % "A4", "session-coordinator")
+    assert run_role(team, DECIDED % "A4", "session-coordinator").returncode == 0
     team.git("remote", "set-url", "origin", str(team.base / "nowhere.git"))
     text = said(typed(team, "team-mode", "manual"))
     assert "The mode is manual again" in text and "GitHub could not be reached" in text and "- D-325, A4" in text
@@ -185,7 +195,7 @@ def test_manual_typed_again_shows_the_report_of_the_last_autopilot(team):
     assert "It was manual before as well" in said(typed(team, "team-mode", "manual"))
     earlier(team, 600)
     said(typed(team, "team-mode", "autopilot"))
-    bash(team, DECIDED % "A4", "session-coordinator")
+    assert run_role(team, DECIDED % "A4", "session-coordinator").returncode == 0
     first = said(typed(team, "team-mode", "manual"))
     again = said(typed(team, "team-mode", "manual"))
     assert "The mode is manual again" in first and "The mode is manual, as it was. The last autopilot began on" in again
@@ -211,7 +221,7 @@ def test_free_words_are_read_by_the_coordinator_and_hold_no_rule_until_then(team
     assert all(mode.rule(name, teamlib.ProjectMap.load(team.root)) for name in authorlib.RULES)
     reading = "python3 .claude/team/role.py mode-reading --end 23:59 --off A4 --bar S2-T1 --watch 'until something looks odd'"
     assert refused(bash(team, reading, "session-developer"), "the Coordinator's session")
-    assert bash(team, reading, "session-coordinator").returncode == 0
+    assert run_role(team, reading, "session-coordinator").returncode == 0
     mode = authorlib.mode(team.root)
     assert not mode.unread and mode.rule("A4", teamlib.ProjectMap.load(team.root)) and not mode.rule("A5", teamlib.ProjectMap.load(team.root))
     assert "watched by the Coordinator alone" in mode.line()
@@ -327,9 +337,9 @@ def test_the_coordinator_decides_and_only_in_autopilot(team):
     for other in ("session-reviewer", "session-developer", "session-of-the-author"):
         assert refused(bash(team, DECIDED % "A4", other), "the Coordinator's session decides")
     assert bash(team, DECIDED % "A4", "session-coordinator").returncode == 0
-    assert authorlib.was_decided(team.root, "A4", "D-325") and not authorlib.was_decided(team.root, "A6", "D-325")
     done = team.tool("role.py", "decided", "A4", "D-325", "x")
     assert done.returncode == 0 and "Recorded for the author's review: D-325, A4" in done.stdout
+    assert authorlib.was_decided(team.root, "A4", "D-325") and not authorlib.was_decided(team.root, "A6", "D-325")
 
 
 @pytest.mark.parametrize("sentence, passes", [("取前一个工作日，因为不读取测试日", True), ("取前一个工作日", False)])
@@ -371,7 +381,7 @@ def test_by_a_rule_that_is_off_nothing_is_decided(team):
 def test_the_return_lists_what_was_decided_in_the_author_s_place(team):
     said(typed(team, "team-mode", "autopilot"))
     for _ in range(2):  # said twice, it is listed once
-        bash(team, DECIDED % "A4", "session-coordinator")
+        assert run_role(team, DECIDED % "A4", "session-coordinator").returncode == 0
     text = said(typed(team, "team-mode", "manual"))
     assert text.count("- D-325, A4 (the plan: what it leaves open, or a change of it): the working day before") == 1
 
@@ -406,7 +416,7 @@ def test_the_return_lists_what_the_record_holds_as_typed_in_autopilot(team):
 def test_a_new_end_keeps_what_was_decided_since_the_hand_over(team):
     said(typed(team, "team-mode", "autopilot"))
     authorlib.set_mode(team.root, dict(authorlib.raw_mode(team.root), since=int(time.time()) - 600))
-    bash(team, DECIDED % "A4", "session-coordinator")
+    assert run_role(team, DECIDED % "A4", "session-coordinator").returncode == 0
     since = authorlib.raw_mode(team.root)["since"]
     said(typed(team, "team-mode", "autopilot 8h"))
     assert authorlib.raw_mode(team.root)["since"] == since
@@ -578,7 +588,7 @@ def test_free_words_approve_nothing_until_the_author_confirms_the_reading(team):
     assert refused(typed(team, "team-approve", "yes", session="session-B"), "no reading to confirm")
     assert refused(typed(team, "team-approve", "yes"), "no reading to confirm"), "the wrong session took it away"
     said(typed(team, "team-approve", "the new package and the delegation"))
-    bash(team, READ, "session-A")
+    assert run_role(team, READ, "session-A").returncode == 0
     text = said(typed(team, "team-approve", "yes"))
     assert "PR 14" in text and "G-1 is approved" in text and len(merges(team)) == 1
 
@@ -586,11 +596,11 @@ def test_free_words_approve_nothing_until_the_author_confirms_the_reading(team):
 def test_a_reading_is_dropped_by_anything_else_and_by_a_change(team):
     pull_request(team, ["data/list.csv"])
     said(typed(team, "team-approve", "the new package"))
-    bash(team, READ, "session-A")
+    assert run_role(team, READ, "session-A").returncode == 0
     said(typed(team, "team-approve"))
     assert refused(typed(team, "team-approve", "yes"), "no reading to confirm")
     said(typed(team, "team-approve", "the new package"))
-    bash(team, READ, "session-A")
+    assert run_role(team, READ, "session-A").returncode == 0
     data = json.loads((authorlib.folder(team.root) / "reading.json").read_text())
     data["items"][0]["at"] = "another"
     (authorlib.folder(team.root) / "reading.json").write_text(json.dumps(data))
@@ -740,10 +750,78 @@ def entry(rule="A4", left="option 2"):
 def test_an_entry_of_autopilot_can_be_reviewed(team, text, recorded, why):
     said(typed(team, "team-mode", "autopilot"))
     if recorded:
-        bash(team, DECIDED % "A4", "session-coordinator")
+        assert run_role(team, DECIDED % "A4", "session-coordinator").returncode == 0
     team.write("plan/decision-log.md", team.read("plan/decision-log.md").rstrip("\n") + "\n" + text)
     output = team.tool("check.py").stdout
     if why:
         assert why in output
     else:
         assert "rights check 2" not in output and "await the author's mark" in output and "D-325" in output
+
+
+# --- H3: natural time phrases, caffeinate timeout refresh, two-phase role commit, manual allow-reserved ---
+
+
+@pytest.mark.parametrize("words, part", [
+    ("work until 1:00", "until"), ("run for 4h", "until"), ("keep going through stage 2", "to the close of stage 2"),
+    ("工作到 01:00", "until"), ("继续运行 3 小时", "until"), ("到第2阶段结束", "to the close of stage 2"),
+])
+def test_natural_leading_verbs_and_chinese_ends_are_read_directly(team, words, part):
+    text = said(typed(team, "team-mode", "autopilot " + words))
+    assert part in text.split("\n")[1]
+    assert not authorlib.mode(team.root).unread
+
+
+def test_host_refused_role_py_leaves_mode_and_decisions_unchanged(team):
+    """Issue 106 (TR-4): command_guard stages pending state; only role.py execution commits it."""
+    said(typed(team, "team-mode", "autopilot tonight, stop on blockers", session="session-coordinator"))
+    first = "python3 .claude/team/role.py mode-reading --end 23:59 --watch 'wrong reading'"
+    assert bash(team, first, "session-coordinator").returncode == 0
+    # Host permission prompt refuses the Bash call -> role.py never runs.
+    assert authorlib.mode(team.root).unread, "mode must remain unread when role.py never executed"
+    corrected = "python3 .claude/team/role.py mode-reading --end 23:59 --watch 'stop on blockers'"
+    assert run_role(team, corrected, "session-coordinator").returncode == 0
+    mode = authorlib.mode(team.root)
+    assert not mode.unread and "stop on blockers" in mode.line() and "wrong reading" not in mode.line()
+    for _ in range(50):
+        if (team.base / "awake").exists() and "-t " in (team.base / "awake").read_text():
+            break
+        time.sleep(0.05)
+    assert "-t " in (team.base / "awake").read_text(), "mode-reading --end must refresh caffeinate with -t"
+    # Same two-phase guarantee for decided:
+    assert bash(team, DECIDED % "A4", "session-coordinator").returncode == 0
+    assert not authorlib.was_decided(team.root, "A4", "D-325")
+    assert team.tool("role.py", "decided", "A4", "D-325", "x").returncode == 0
+    assert authorlib.was_decided(team.root, "A4", "D-325")
+
+
+def test_standing_reserved_merge_word_in_manual_mode(team):
+    """Issue 102 (TR-1): /team-mode allow-reserved R2 permits non-records R2 merges in manual mode."""
+    assert refused(typed(team, "team-mode", "allow-reserved R1"), "in every mode", "Nothing was changed")
+    assert refused(typed(team, "team-mode", "allow-reserved R4"), "in every mode", "Nothing was changed")
+    assert refused(typed(team, "team-mode", "allow-reserved R9"), "no reserved class", "Nothing was changed")
+    text = said(typed(team, "team-mode", "allow-reserved R2"))
+    assert "R2" in text and "reserved merges allowed: R2" in authorlib.mode(team.root).line()
+    assert "Standing reserved merge word in manual mode: R2" in line(team, "session-coordinator")
+    # Non-records R2 PR merges in manual mode with --match-head-commit and audit entry:
+    pull_request(team, ["plan/research-plan.md"])
+    assert refused(bash(team, "gh pr merge 14 --auto --squash", "session-coordinator"), "--match-head-commit " + HEAD)
+    assert bash(team, MERGE, "session-coordinator").returncode == 0
+    assert authorlib.was_decided(team.root, "A3", "PR 14")
+    # Unlisted reserved class R5 still waits:
+    pull_request(team, ["data/list.csv"])
+    assert refused(bash(team, MERGE, "session-coordinator"), "reserved", "the mode is manual")
+    # Option A: records PR changing the main research plan still waits in manual mode:
+    view = {"number": 14, "title": "Records: plan change", "state": "OPEN", "isDraft": False, "headRefOid": HEAD,
+            "headRefName": "records", "files": [{"path": "plan/research-plan.md"}],
+            "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS"}, {"name": "team-check", "conclusion": "SUCCESS"}]}
+    team.fake_gh({"pr view 14 --json number": json.dumps(view), "pr view 14 --json files": "plan/research-plan.md\n"})
+    assert refused(bash(team, MERGE, "session-coordinator"), "research plan waits for the author")
+    # Preserved across autopilot -> manual transition, and cleared cleanly:
+    said(typed(team, "team-mode", "autopilot 1h"))
+    said(typed(team, "team-mode", "manual"))
+    assert authorlib.mode(team.root).allowed_reserved == ["R2"]
+    assert "cleared" in said(typed(team, "team-mode", "clear-reserved"))
+    assert authorlib.mode(team.root).allowed_reserved == []
+    pull_request(team, ["plan/research-plan.md"])
+    assert refused(bash(team, MERGE, "session-coordinator"), "the mode is manual")

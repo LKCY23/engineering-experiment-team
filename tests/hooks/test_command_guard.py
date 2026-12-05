@@ -373,10 +373,17 @@ def test_when_github_cannot_list_the_issues_the_filing_is_refused(project):
     assert refused(bash(project, FILE), "could not ask GitHub")
 
 
-@pytest.mark.parametrize("status", ["drafted", "withheld", "filed", "released", "declined"])
-def test_only_an_approved_request_is_filed(project, status):
-    request(project, status=status)
+def test_drafted_request_is_allowed_by_default_and_refused_under_manual(project):
+    request(project, status="drafted")
+    assert allowed(bash(project, FILE))
+    project.set_map(request_filing="manual")
     assert refused(bash(project, FILE), "Only a request the author has approved is filed")
+
+
+@pytest.mark.parametrize("status", ["withheld", "filed", "released", "declined"])
+def test_only_a_request_open_for_filing_is_filed(project, status):
+    request(project, status=status)
+    assert refused(bash(project, FILE), "has the status '%s'" % status)
 
 
 def test_a_request_whose_issue_exists_is_not_filed_again(project):

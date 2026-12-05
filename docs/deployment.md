@@ -82,7 +82,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `commands` | `launch`: the commands that launch runs or send code to a compute host, allowed only in a launch worktree whose checkout is clean and is the pinned commit (task workflow, Section 10). `never`: commands that are always refused |
 | `default_branch` | The branch that pull requests go into |
 | `remote` | The project's own remote, to which task branches are pushed. No role pushes to any other remote |
-| `team_repository` | The team repository on GitHub, as `owner/name`. The only other repository in which the Coordinator may do anything: open the issue of an approved request |
+| `team_repository` | The team repository on GitHub, as `owner/name`. The only other repository in which the Coordinator may do anything: open the issue of a request |
 | `project_label` | A short label that names this project in the team repository's issues, in place of its repository name |
 | `setup` | The command that prepares a fresh worktree: its environment and its links to data. Run when a worktree is created |
 | `code_skill` | The skill a Developer loads before it changes experiment code, if the project has one |
@@ -90,6 +90,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `learning` | `on` or `off`: whether the roles read their lessons (learning design, Section 8) |
 | `decision_log_form` | `default`: the decision log has the team's own form, and `team check` checks its entries. `own`: the project keeps the form it already has; those checks are not run, and `team check` says so (decision rights, Section 8). Of such a log it checks only that the text of a written entry stays as it is: headings, tables and code blocks, where a project may keep a status or an index, may change (D-53) |
 | `autopilot` | What holds in autopilot (`docs/commands-and-modes.md`, Section 4). `wait`: reserved path patterns on which a pull request waits for the author then as well; R1 and R4 always wait. `off`: rules of A2 to A6 that do not hold in this project. A map without the field: every rule holds, and no further path waits. The older entry `merge` has no effect |
+| `request_filing` | `auto` or `manual`: whether the Coordinator files a drafted request to `team_repository` once `check.py --issue-body` screens it (`auto`, the default when omitted), or waits for the author's approval (`manual`, for confidential projects targeting a public team repository; maintenance design, Section 3.5) |
 
 At installation the script drafts this file. It looks for files the project already has, fills in what it finds, and writes `TODO` where it cannot tell. The author completes and approves it. `status` reports every `TODO` and every path that does not exist.
 
@@ -145,7 +146,8 @@ At installation the script drafts this file. It looks for files the project alre
   "tools": {"math_proof": ""},
   "learning": "on",
   "decision_log_form": "default",
-  "autopilot": {"wait": [], "off": []}
+  "autopilot": {"wait": [], "off": []},
+  "request_filing": "auto"
 }
 ```
 

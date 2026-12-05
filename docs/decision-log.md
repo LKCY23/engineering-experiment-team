@@ -1545,3 +1545,40 @@ Not taken:  taking the old words beside the new (the author: "don't support old 
 Evidence:   tests/hooks/test_autopilot.py; tests/status/test_status.py; status/ui/src/record.test.ts;
             docs/dependencies.md, entry 89
 ```
+
+```
+D-71 · 2026-12-05 · field hardening from the first live project (issues 102 to 107) · class 3 · decided by the author: "可以按照你推荐的来"
+Trigger:    stages 1 and 2 of the first live research project (`project tia`, running v0.15.0) surfaced six team
+            requests (#102–#107), a natural-language `/team-mode autopilot work until 1:00` parsing gap (`F-1`), and
+            author friction from approving each de-identified `TR-*` issue individually (`I-1`). The author decided to
+            ship this field-hardening pass as v0.16.0 before Dashboard 1.0 (`docs/status.md`, parked on
+            `draft/status-1.0`)
+Decision:   all eight items across four clusters (`docs/field-hardening.md`), shipped together as v0.16.0:
+            (C1, Mode & guard) `authorlib.plain_end` accepts leading English and Chinese verbs (`work until 1:00`,
+            `工作到 1:00`) and `role.py mode-reading` refreshes `caffeinate -t` (`F-1`); `command_guard` stages
+            `role.py decided|mode-reading|approval-reading` into a pending envelope that `role.py` commits only when
+            executed so host-refused calls leave author state untouched (`F-2`, #106); `/team-mode allow-reserved` and
+            `/team-mode clear-reserved` grant standing manual-mode permission for reserved classes (excluding R1, R4,
+            sealed paths, `autopilot.wait`, delegations changes beyond proposal/withdrawal, stage-note acceptance, and
+            Option A: `records` pull requests changing `paths.plan`) persisted across mode switches (`I-4`, #102).
+            (C2, Checks & CI) `teamlib.findings` parses historical inline `F<n> · <weight>` headers while `check.py --task`
+            rejects inline headers and empty `verdict: changes requested` on active tasks (`F-3`, #107); `check.py --task`
+            expands to ten checks (adding protocol/project checks, strict `Inner check` answer form, `in progress`
+            freshness, and PR `tests` CI status, plus `--offline`) and the Reviewer runs it before a `pass` (`I-3`, #104);
+            CI splits `team-check` (green on sound pre-review PRs, red on record or post-pass gate faults) from a new
+            required commit status `review-gate` (`pending` before pass, `success` after valid pass or on non-task PRs,
+            `failure` on gate faults), keeping two CI jobs (`I-2`, #105).
+            (C3, Role boundary) Option `(b)` for #103 (`F-4`): remove Reviewer-owned `S<stage>-V<number>` tasks; independent
+            stage checks run as standard `S<stage>-T<number>` tasks owned by another role and reviewed at the normal gate,
+            while `TASK_ID` keeps reading historical dropped `S<n>-V<n>` folders.
+            (C4, Feedback loop) Default `request_filing: "auto"` in `team/project.json` lets the Coordinator file
+            de-identified `TR-*` issues directly from `drafted` once checked; `"author"` restores pre-filing approval (`I-1`)
+Changes:    docs/DESIGN.md (Section 3.1, 5.2), docs/task-workflow.md (Sections 13–14), docs/commands-and-modes.md,
+            docs/deployment.md (Section 4), docs/maintenance.md (Section 3)
+Not taken:  allowing the Reviewer to review its own `S<stage>-V<number>` tasks (option a of #103); bundling Dashboard 1.0
+            with field hardening; adding a third CI job for `review-gate` (would add an extra billed minute per run, D-39);
+            letting `allow-reserved R2` merge `records` edits to the research plan in `manual` mode
+Evidence:   docs/field-hardening.md; tests/hooks/test_autopilot.py; tests/hooks/test_role_set.py;
+            tests/hooks/test_command_guard.py; tests/tools/test_check_task.py; tests/tools/test_check_project.py;
+            tests/tools/test_check_workflow.py; tests/ci/test_team_ci.py; tests/author/test_team_deploy_act.py
+```

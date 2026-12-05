@@ -334,9 +334,9 @@ After a squash merge git sees no merge, and the remote branch is gone. A branch,
 | Way | Which pull requests | What happens after the Reviewer's pass |
 |---|---|---|
 | Automatic | Every pull request that touches no reserved path | The Coordinator switches on auto-merge. GitHub merges as soon as the required checks pass |
-| Reserved | Every pull request that touches a reserved path (Section 13.2) | The author decides, as in Section 13.4. In autopilot, with one account for all, the Coordinator merges it at the commit that was reviewed, and the merge is listed for the author's review; R1 and R4 wait |
+| Reserved | Every pull request that touches a reserved path (Section 13.2) | The author decides, as in Section 13.4. In manual mode, classes opened with `/team-mode allow-reserved` (except `records` changes to the plan) may be merged by the Coordinator; in autopilot, with one account for all, the Coordinator merges it at the commit that was reviewed, and the merge is listed for the author's review; R1 and R4 wait |
 
-Either way, nothing is merged before the Reviewer's pass, because the team-check job (Section 13.3) fails until the review of the newest commit says "pass".
+Either way, nothing is merged before the Reviewer's pass, because the required commit status `review-gate` (Section 13.3) stays pending until the review of the newest commit says "pass".
 
 ### 13.2 The reserved paths
 
@@ -366,7 +366,7 @@ Two workflows, both among the team's files. `.github/workflows/team-ci.yml` runs
 | Job | What it does | Required for the merge |
 |---|---|---|
 | tests | Runs the project's CI test command, `ci_tests` in the project map | Yes |
-| team-check | First the reserved gate, on a pull request: it lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Then it runs `check.py --ci`, whatever the gate did. For a task's pull request: the task's records are complete; the newest review says "pass" for the commit before it; nothing follows that review; every changed file lies inside the brief's folders. For a records or deployment pull request: the checks of that kind. A deployment may also create the plan and the two logs, where the default branch has none. The job fails when the check fails, and when a reserved pull request could not be labelled or commented on | Yes |
+| team-check | First the reserved gate, on a pull request: it lists the changed files and matches them against `reserved`, read from the default branch and never from the pull request. If any match, it labels the pull request `needs-author` and names the paths and classes in a comment. Next it runs `check.py --review-gate` and sets the commit status `review-gate` (`pending` before a task's pass, `success` once a valid pass covers the head commit or on a non-task pull request, `failure` on a fault). Then it runs `check.py --ci`, whatever the gate did: on a task pull request before the Reviewer's pass it fails only on record faults, so a sound pre-review pull request stays green while `review-gate` holds the merge; once a review says "pass", nothing may follow that review and every changed file must lie inside the brief's folders. For a records or deployment pull request: the checks of that kind. A deployment may also create the plan and the two logs, where the default branch has none. The job fails when `check.py --ci` fails, and when a reserved pull request could not be labelled or commented on | Yes |
 | default-branch | In `team-ci-default.yml`, on a push to the default branch: runs `ci_tests`, and then `check.py --ci` on the project as merged, whatever the tests did. It shows two pull requests that pass alone and fail together | No |
 
 GitHub's machines have no licences and none of the raw data that git does not hold. So `ci_tests` runs only the tests that need neither. The Reviewer's local check still runs every test and remains the main check; CI is the automatic gate behind it.
@@ -389,12 +389,12 @@ In both modes the command guard refuses the following:
 
 | Refused | Exception |
 |---|---|
-| `gh pr merge` | The Coordinator, for a pull request that touches no reserved path, with `--auto --squash`. The guard decides this itself: it reads the changed files from GitHub and matches them against `reserved` on the default branch |
+| `gh pr merge` | The Coordinator, for a pull request that touches no reserved path, with `--auto --squash`, or for a reserved class permitted by autopilot (A3) or `/team-mode allow-reserved` (excluding R1, R4, sealed paths, `autopilot.wait`, and `records` plan edits in manual mode). The guard decides this itself: it reads the changed files from GitHub and matches them against `reserved` on the default branch |
 | Removing the label `needs-author` | None |
 | `gh api` calls and `gh repo edit` that change settings, protection, rulesets or collaborators | None |
 | `gh auth` commands | None |
 | Setting any of Claude Code's model or effort environment variables in a command | None |
-| Any `gh` command on the team repository | The Coordinator's `gh issue create` for an approved request, and its reading with `gh release view`, `gh release list` and `gh issue view` (maintenance design, Section 3.5) |
+| Any `gh` command on the team repository | The Coordinator's `gh issue create` for a `drafted` or `approved` request (as `request_filing` in the map allows), and its reading with `gh release view`, `gh release list` and `gh issue view` (maintenance design, Section 3.5) |
 | Pushes to the default branch, and force pushes | None |
 
 Switching from single to machine: an R1 pull request that changes `github_identity`, then `update`, which installs the CODEOWNERS block. The author adds the machine account as a collaborator and changes the protection (Section 13.6).
@@ -406,7 +406,7 @@ Switching from single to machine: an R1 pull request that changes `github_identi
 | 1 | Reviewer | Commits the review with the verdict "pass", and pushes it |
 | 2 | GitHub | Runs CI on that commit |
 | 3 | Coordinator | Not reserved: runs `gh pr merge <number> --auto --squash`. Reserved: puts the pull request on the author's list, with its classes and log entries, and tells the author |
-| 4 | GitHub, or the author | Not reserved: GitHub merges when tests and team-check pass. If a check fails, nothing is merged, and the Coordinator sends the task back to its owner. Reserved, single mode: the author merges with the squash button. Reserved, machine mode: the author approves the review, and GitHub merges when the checks pass |
+| 4 | GitHub, or the author | Not reserved: GitHub merges when `tests`, `team-check` and `review-gate` pass. If a check fails, nothing is merged, and the Coordinator sends the task back to its owner. Reserved, single mode: the author merges with the squash button (or the Coordinator where `/team-mode allow-reserved` or autopilot A3 permits it). Reserved, machine mode: the author approves the review, and GitHub merges when the checks pass |
 | 5 | Coordinator | Confirms the merge, and starts the closing of Section 12 |
 
 At the close of each stage the Coordinator runs `check.py --reserved-merges <stage>`, which lists every merge of the stage that touched a reserved path. The author sees the list at the stage review, so nothing reserved reaches the default branch unseen. The first stage begins with the commit that deployed the team: an earlier commit belongs to no stage, whatever its title says.
@@ -421,7 +421,7 @@ The author changes these on GitHub; no agent may.
 | Allow auto-merge | On | On |
 | Delete branches after merge (W8) | On | On |
 | Default branch: pull request required; no exemption for admins | On | On |
-| Default branch: required checks `tests` and `team-check` | On | On |
+| Default branch: required checks `tests`, `team-check` and `review-gate` | On | On |
 | Default branch: review from code owners required | Off | On, with no further approval required |
 | Collaborators | None | The machine account, with write access |
 
@@ -465,6 +465,8 @@ What `team check` verifies for a task:
 | 6 | At a hand-over, the branch is not behind the default branch |
 | 7 | Every record has a complete header |
 | 8 | The pull request's body equals what the tool produces |
+| 9 | The records keep the checking protocol, and the project's other checks pass |
+| 10 | On the pull request, the tests check has not failed, and at a pass has passed on the reviewed commit |
 
 ## 15. One example, and the decisions
 

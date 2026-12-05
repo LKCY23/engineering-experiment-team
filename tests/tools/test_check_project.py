@@ -631,6 +631,21 @@ def test_9_3_every_finding_of_a_review_is_answered_in_the_next_report(sound):
     assert "protocol check 3: S1-T1: the finding F2 of review-1.md is not answered in report-2.md" in output
 
 
+def test_9_3_historical_inline_finding_header_is_parsed_for_merged_tasks(sound):
+    """F-3 (#107): merged historical reviews using `F1 · blocks` still pass when answered and fail when unanswered."""
+    second_round(sound, "  F1 fixed in 8a1b2c3\n  F2 answer: 366\n")
+    path = "team/tasks/S1-T1/review-1.md"
+    inline = sound.read(path).replace("F1\nStatement:", "F1 · blocks\nStatement:").replace("Weight:    blocks\n", "")
+    sound.write(path, inline)
+    code, output, _ = check(sound)
+    assert code == 0, output
+    report = "team/tasks/S1-T1/report-2.md"
+    sound.write(report, sound.read(report).replace("  F1 fixed in 8a1b2c3\n", ""))
+    _, output, _ = check(sound)
+    only(output, 9)
+    assert "protocol check 3: S1-T1: the finding F1 of review-1.md is not answered in report-2.md" in output
+
+
 def test_9_5_a_withdrawn_finding_names_its_evidence(sound):
     answers = "  F1 disputed: the brief allows it\n  F2 answer: 366\n"
     second_round(sound, answers, "Earlier findings:\n  review-1 F1 withdrawn: brief.md, the first \"done when\"\n  review-1 F2 answered\n")
@@ -896,3 +911,13 @@ def test_11_a_lesson_may_move_to_the_second_part_of_its_file(sound):
     sound.write(path, text[:start] + text[end:] + "\n" + entry)
     code, output, _ = check(sound)
     assert code == 0, output
+
+
+def test_9_a_dropped_historical_v_task_passes_but_an_active_one_fails(sound):
+    """Issue 103 (TR-2): historical dropped S1-V1 remains valid, while an active S1-V1 is refused."""
+    sound.write("team/tasks/S1-V1/dropped.md", "Dropped: D-464.\n")
+    code, output, _ = check(sound)
+    assert code == 0, output
+    sound.write("team/tasks/S1-V2/brief.md", sound.brief("S1-V2"))
+    _, output, _ = check(sound)
+    assert 9 in failed(output) and "S1-V2" in output and "not used" in output

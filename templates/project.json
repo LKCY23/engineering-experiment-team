@@ -49,5 +49,6 @@
   "tools": {"math_proof": ""},
   "learning": "on",
   "decision_log_form": "default",
-  "autopilot": {"wait": [], "off": []}
+  "autopilot": {"wait": [], "off": []},
+  "request_filing": "auto"
 }

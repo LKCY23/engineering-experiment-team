@@ -436,7 +436,7 @@ def test_ci_a_task_s_pull_request_passes_once_the_reviewer_passed_its_newest_com
     head = checkout_of(project, "s1/t2-work")
     code, output, _ = ci(project, head, "s1/t2-work", TITLE, body_of(project, tree))
     assert code == 0, output
-    assert "8 of 8 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
+    assert "10 of 10 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
     assert project.gh_calls() == [], "CI reads the pull request from its event"
 
 
@@ -453,24 +453,55 @@ def test_ci_a_passed_task_passes_after_records_merged_during_its_review(project)
     head = checkout_of(project, "s1/t2-work")
     code, output, _ = ci(project, head, "s1/t2-work", TITLE, body_of(project, tree))
     assert code == 0, output
-    assert "8 of 8 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
+    assert "10 of 10 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
 
-def test_ci_fails_until_the_review_says_pass(project):
+
+def review_gate(project, tree, branch, title, body="", event="pull_request", tmp=None):
+    path = (tmp or project.base) / "event.json"
+    path.write_text(json.dumps({"pull_request": {"title": title, "body": body}} if event == "pull_request" else {}))
+    env = {"GITHUB_EVENT_NAME": event, "GITHUB_EVENT_PATH": str(path), "GITHUB_HEAD_REF": branch if event == "pull_request" else ""}
+    project.fake_gh({})
+    return check(project, "--review-gate", cwd=tree, env=env)
+
+
+def test_ci_passes_and_review_gate_is_pending_until_the_review_says_pass(project):
+    """I-2 (#105): a sound pre-review task PR keeps team-check green while review-gate stays pending."""
     tree = handed_over(project)
     project.git("push", "-q", cwd=tree)
     head = checkout_of(project, "s1/t2-work")
-    code, output, _ = ci(project, head, "s1/t2-work", TITLE, body_of(project, tree))
-    assert code == 2
-    assert "8 of 8 passed" in output and "0 of 2 passed" in output
-    assert 'the task\'s folder shows "handed over": the Reviewer has not passed the newest hand-over' in output
+    body = body_of(project, tree)
+    code, output, _ = ci(project, head, "s1/t2-work", TITLE, body)
+    assert code == 0, output
+    assert "10 of 10 passed" in output and "11 of 11 passed" in output
+    code, gate_out, _ = review_gate(project, head, "s1/t2-work", TITLE, body)
+    assert code == 0 and "state=pending" in gate_out, gate_out
 
 
-def test_ci_fails_when_changes_were_requested(project):
+def test_ci_and_review_gate_when_changes_were_requested(project):
     tree = handed_over(project)
-    project.review("S1-T2", 1, tree, verdict="changes requested")
+    finding = "Findings:\nF1\nStatement: seed not passed\nEvidence:  src/model.py:1\nAffects:   every run\nWeight:    blocks\n"
+    project.review("S1-T2", 1, tree, verdict="changes requested", findings=finding)
     project.git("push", "-q", cwd=tree)
-    code, output, _ = ci(project, checkout_of(project, "s1/t2-work"), "s1/t2-work", TITLE, body_of(project, tree))
-    assert code == 2 and "0 of 2 passed" in output
+    head = checkout_of(project, "s1/t2-work")
+    body = body_of(project, tree)
+    code, output, _ = ci(project, head, "s1/t2-work", TITLE, body)
+    assert code == 0, output
+    code, gate_out, _ = review_gate(project, head, "s1/t2-work", TITLE, body)
+    assert code == 0 and "state=pending" in gate_out, gate_out
+
+
+def test_review_gate_succeeds_after_pass_and_on_records_and_fails_on_faults(project):
+    tree = passed_and_pushed(project)
+    head = checkout_of(project, "s1/t2-work")
+    code, gate_out, _ = review_gate(project, head, "s1/t2-work", TITLE, body_of(project, tree))
+    assert code == 0 and "state=success" in gate_out, gate_out
+    project.work("S1-T2", tree, text="VALUE = 3\n")
+    project.git("push", "-q", cwd=tree)
+    code, gate_out, _ = review_gate(project, checkout_of(project, "s1/t2-work", "ci2"), "s1/t2-work", TITLE, body_of(project, tree))
+    assert code == 0 and "state=failure" in gate_out, gate_out
+    records = records_branch(project)
+    code, gate_out, _ = review_gate(project, records, "records", "Records: stage 1, task list for approval")
+    assert code == 0 and "state=success" in gate_out, gate_out
 
 
 def test_ci_fails_when_the_review_was_made_on_another_commit(project):
@@ -491,7 +522,7 @@ def test_ci_fails_when_a_commit_follows_the_pass(project):
     project.git("push", "-q", cwd=tree)
     code, output, _ = ci(project, checkout_of(project, "s1/t2-work"), "s1/t2-work", TITLE, body_of(project, tree))
     assert code == 2
-    assert "7 of 8 passed" in output and 'commits follow review-1.md, whose verdict is "pass"' in output
+    assert "9 of 10 passed" in output and 'commits follow review-1.md, whose verdict is "pass"' in output
 
 
 def test_ci_fails_when_a_check_of_the_project_fails(project):
@@ -910,8 +941,18 @@ def test_the_example_request_of_the_skill_is_printed_once_it_is_approved(project
     assert "## " not in output and "The review, the finding and the commits" not in output, "only the issue part is printed"
 
 
-@pytest.mark.parametrize("status", ["drafted", "withheld", "filed", "released", "declined"])
-def test_a_request_that_is_not_approved_is_not_printed(project, status):
+def test_a_drafted_request_is_printed_under_default_auto_and_refused_under_manual(project):
+    code, output, error = request(project, status="drafted")
+    assert code == 0, error
+    assert output.startswith("Title:     Code review:")
+    project.set_map(request_filing="manual")
+    code, output, error = request(project, status="drafted")
+    assert code == 2 and output == ""
+    assert "the request TR-3 has the status 'drafted'" in error
+
+
+@pytest.mark.parametrize("status", ["withheld", "filed", "released", "declined"])
+def test_a_request_that_is_not_open_for_filing_is_not_printed(project, status):
     code, output, error = request(project, status=status)
     assert code == 2 and output == ""
     assert "the request TR-3 has the status '%s'" % status in error
@@ -978,11 +1019,18 @@ def test_a_request_without_an_issue_part(project):
 # what `team check` holds for requests (docs/maintenance.md, Section 3.5)
 
 
-def test_an_approved_request_needs_a_log_entry_that_names_it(project):
+def test_an_approved_request_needs_a_log_entry_and_filed_needs_one_only_under_manual(project):
     project.write("team/requests/TR-3.md", REQUEST.replace("status: drafted", "status: approved"))
     _, output, _ = check(project)
     only(output, 1)
     assert "the status is 'approved', but no entry of the decision log names TR-3" in output
+    filed = REQUEST.replace("status: drafted", "status: filed").replace("issue:", "issue: 14")
+    project.write("team/requests/TR-3.md", filed)
+    assert check(project)[0] == 0, "default auto filing requires no author approval log entry"
+    project.set_map(request_filing="manual")
+    _, output, _ = check(project)
+    only(output, 1)
+    assert "the status is 'filed', but no entry of the decision log names TR-3" in output
     project.write("plan/decision-log.md", project.read("plan/decision-log.md")
                   + "\n### D-1 · 2026-12-16 · the request TR-3 · class 3 · decided\nDecision:   filed\nAuthor:     \"file it\"\n")
     assert check(project)[0] == 0

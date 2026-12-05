@@ -1,6 +1,7 @@
 # Slash commands and the two modes: the complete design
 
-> Version 1.3, 2 Dec 2026, by the maintainer. Accepted by the author: version 1.1 with the answers of Section 15, and what D-66 and D-70 change with their merges.
+> Version 1.4, 5 Dec 2026, by the maintainer. Accepted by the author: version 1.1 with the answers of Section 15, and what D-66, D-70 and D-71 change with their merges.
+> Changed since 1.3: natural leading verbs in `/team-mode autopilot` (such as `work until 1:00` or `工作到 1:00`) are read directly and `caffeinate -t` refreshes when `role.py mode-reading` commits an end time; `command_guard` stages `role.py decided|mode-reading|approval-reading` into a pending file that `role.py` commits only when it actually runs; `/team-mode allow-reserved` and `/team-mode clear-reserved` grant standing manual-mode reserved merge permission (R2, R3, R5, R6; never R1, R4, sealed paths, `autopilot.wait`, or `records` changes to the plan) persisted across mode switches (D-71).
 > Changed since 1.2: the modes are called manual and autopilot, in the commands, the records and the texts, and the old words are refused (D-70). The return to manual waits at most 20 seconds for GitHub, and typed again shows the last report. In autopilot a stage note stays submitted.
 > Changed in 1.2: the system sandbox is gone (`docs/protection.md`, D-66). The author's record is closed by the write guard and by the command guard, by its name, and `/team-mode here` lists what it holds as typed while the author was away.
 > Changed in 1.1: while the author is away the Coordinator decides by itself, a change of the plan and every pull request included, and only the four hard limits wait; the second key is gone; looking things up and downloading what is public needs no word of the author (D-64).
@@ -110,6 +111,8 @@ A frozen item is never edited in place: a change is a new version, and every run
 | `/team-mode autopilot` | Hands over until taken back |
 | `/team-mode autopilot <your words>` | The same, with an end or a limit in your own words, in any language (Section 4.5) |
 | `/team-mode manual` | Takes back at once. Shows what was merged, what was decided, what the record holds as typed in between, what waits. GitHub gets 20 seconds: where it cannot be reached, the report says so and names the merges this computer last saw. Typed again, it shows the same report |
+| `/team-mode allow-reserved <class...>` | Grants standing manual-mode permission for the Coordinator to merge reserved pull requests whose classes all lie in the allowed set (`R2`, `R3`, `R5`, `R6`; never `R1`, `R4`, sealed paths, `autopilot.wait`, or `records` edits to the plan). Stored in `mode.json` (`allowed_reserved`) and preserved across `manual` and `autopilot` switches |
+| `/team-mode clear-reserved [<class...>]` | Revokes the named standing manual-mode classes, or clears all of them when none are named |
 | Anything else after the command | Refused, and nothing changes. The words of the releases before 0.15.0, `away` and `here`, are refused as well |
 
 Typed in the Coordinator's session, `autopilot` also lets that session go on in the same turn: it reads the board, starts the role sessions that this stage and the next need, and sets its hourly check (Section 8). Typed elsewhere, the mode holds at once, and the answer says which sessions are missing.
@@ -136,8 +139,8 @@ A project can narrow the mode in its map, without a release:
 
 | # | Step |
 |---|---|
-| 1 | The hook switches to autopilot at once and keeps the words as typed. Plain forms, such as `8h`, `until 08:00` and `stage 3`, it reads itself |
-| 2 | Any other words the Coordinator reads in the same turn and records as a fixed form: an end time, a last stage, tasks that do not start, rules that are off. It may ask one question, because the author is still there |
+| 1 | The hook switches to autopilot at once and keeps the words as typed. Plain forms — including natural leading verbs such as `8h`, `until 08:00`, `work until 1:00`, `run for 2h`, `工作到 1:00` and `stage 3` — it reads itself |
+| 2 | Any other words the Coordinator reads in the same turn and records as a fixed form with `role.py mode-reading`: an end time, a last stage, tasks that do not start, rules that are off. When an end time is committed, `role.py` also refreshes `caffeinate -t` to match it. It may ask one question, because the author is still there |
 | 3 | It shows the reading in one line: "Autopilot until 2 Dec 08:00 or the close of stage 3, whichever comes first. The plan waits for you." Retyping the command corrects it |
 
 | Rule | Why |
@@ -164,7 +167,7 @@ At an end the team finishes nothing new: running work is handed over and merged 
 python3 .claude/team/role.py decided A4 D-325 "non-working days use the working day before, since no test day is read"
 ```
 
-The command guard records it, as it records a role: it knows which session calls, so no other role decides. The record lies in the git folder, closed as in Section 3. Without it `team check` fails on the entry, on the author's machine, so the list that the author reviews is complete.
+The command guard validates the call (checking the session's role and arguments) and stages a pending envelope in the git folder, and `role.py` commits it into `mode.json` only when the shell command actually executes — so a host-refused call leaves the author's record untouched. Without the committed record `team check` fails on the entry, on the author's machine, so the list that the author reviews is complete.
 
 The Reviewer's checks of the work stay what they are: a task still needs its pass before it merges. What is gone is the Reviewer's yes to a decision.
 
@@ -174,7 +177,7 @@ The Reviewer's checks of the work stay what they are: a task still needs its pas
 |---|---|
 | `author_command.py` (new; `UserPromptExpansion`) | Carries out the typed commands |
 | Write guard, command guard | Close the author's record to every session's edit tools, and to commands that name it |
-| Command guard, merge check | Reads the mode. Autopilot: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `autopilot.wait`; the merge is recorded; `check.py --accept-note` is refused (Section 4.3). The delegations rule of Section 3 |
+| Command guard, merge check | Reads the mode. Autopilot: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `autopilot.wait`; the merge is recorded; `check.py --accept-note` is refused (Section 4.3). Manual: the Coordinator may also merge a reserved pull request whose classes are all in `allowed_reserved` (set by `/team-mode allow-reserved`), except R1, R4, sealed paths, `autopilot.wait`, and `records` edits to the plan. The delegations rule of Section 3 |
 | Question guard (on `AskUserQuestion` and on the app's closing box, role sessions) | Autopilot: refuses, and says that the Coordinator decides. A closing box without a question passes. Tried for the dialog on the path the app uses: refused, the session went on. Not tried in the app: the closing box |
 | Permission guard (new; on `PermissionRequest`, role sessions) | Autopilot: refuses the request, so that no session hangs on a question nobody answers. A role is told that the Coordinator decides; the Coordinator, that it decides itself. Not tried |
 | Session guard (new; on the tools that start, message, schedule or type) | Refuses a text with a line that begins with `/team-`. For a role it also refuses the terminal tool, which no guard reads. Not tried |
@@ -217,7 +220,7 @@ Evidence:   ...
 | The app stops passing on the notes of ended turns after many of them | A role sends the Coordinator a message at every hand-over, verdict and block. Last night such messages arrived |
 | Every session is idle and nobody notices, or a usage limit stopped one | An hourly check of the Coordinator: read the board, wake who has work. It ends with `/team-mode manual`. Not tried |
 | A permission question hangs a session | The permission guard. The hook also sees the mode of the session where the command was typed, and warns if it is not the automatic one |
-| The Mac falls asleep | The hook starts `caffeinate -i` and ends it when the mode is manual again. A closed lid still stops everything |
+| The Mac falls asleep | The hook starts `caffeinate -i` (with `-t` when an end time is known) and ends it when the mode is manual again; `role.py mode-reading` refreshes `-t` if the Coordinator commits an end time from free text. A closed lid still stops everything |
 | Nothing can move any more | One push notification with the list. Not one per task |
 
 ## 9. The commands
@@ -225,7 +228,7 @@ Evidence:   ...
 | Command | Typed where | What the hook does | What the session does |
 |---|---|---|---|
 | `/team-coordinate` | A session of the project | Nothing | Becomes the Coordinator, as today |
-| `/team-mode [autopilot [your words] \| manual]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
+| `/team-mode [autopilot [your words] \| manual \| allow-reserved <class...> \| clear-reserved [<class...>]]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
 | `/team-approve [PR 14 ... \| G-4 ... \| all \| your words]` | Any session of the project | Below | Shows the answer |
 | `/team-worker-parallel [N]` | Any session of the project | Records the number; it holds from the next start of a writing worker | Shows the answer |
 | `/team-dashboard [local \| lan \| public \| stop]` | Any session, in or outside a project | Connects this project, starts or stops the page, gives the addresses | Shows them |

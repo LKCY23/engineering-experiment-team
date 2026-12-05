@@ -32,14 +32,14 @@
 
 ### 3.2 来自项目的请求，概要
 
-请求在项目中写成，经作者批准，然后才作为议题提交到团队仓库。议题只包含通用的部分；证据留在项目中。
+请求在项目中写成，经 `check.py --issue-body` 筛查通过后即可作为议题提交到团队仓库（当 `request_filing` 为 `manual` 时须先经作者批准）。议题只包含通用的部分；证据留在项目中。
 
 | # | 步骤 | 由谁 | 何时 |
 |---|---|---|---|
 | 1 | 提议 | 某个角色，向协调者 | 它在团队文件中发现故障时，或它提议一条范围为 `team` 的经验时 |
 | 2 | 起草 | 协调者 | 在项目中写出请求文件（第 3.3 节） |
-| 3 | 批准 | 作者 | 在阶段复核时。妨碍工作的故障立即以决策请求的形式交给作者 |
-| 4 | 提交 | 协调者 | 根据已批准的请求打开议题，并记录其编号 |
+| 3 | 批准 | 作者 | 仅在 `request_filing` 为 `manual` 时：于阶段复核时，或妨碍工作的故障立即提交 |
+| 4 | 提交 | 协调者 | 根据筛查通过的请求（或在 `manual` 下根据已批准的请求）打开议题，并记录其编号 |
 | 5 | 了结 | 维护者和作者 | 把它作为一处改动接手，或附理由关闭（第 3.6 节） |
 | 6 | 在项目中结案 | 协调者 | 在下一次更新团队时，依据发布说明 |
 
@@ -74,7 +74,7 @@ Evidence:  project p1, team/requests/TR-3.md, commit 4f2c9e1
 
 | 状态 | 含义 | 由谁设定 |
 |---|---|---|
-| `drafted` | 已写好，等待阶段复核 | 协调者 |
+| `drafted` | 已写好，在 `auto` 下可筛查后直接提交（或在 `manual` 下等待阶段复核） | 协调者 |
 | `approved` | 作者批准提交。日志条目引用作者的原话 | 协调者，在复核之后 |
 | `withheld` | 作者决定不提交 | 协调者，在复核之后 |
 | `filed` | 议题已存在；其编号写在文件头中 | 协调者 |
@@ -98,7 +98,7 @@ Evidence:  project p1, team/requests/TR-3.md, commit 4f2c9e1
 
 ### 3.5 提交
 
-协调者只提交一项已批准请求的议题部分：
+协调者在默认的 `auto` 模式下直接提交已起草请求的议题部分，或在 `request_filing` 为 `manual` 时只提交已批准请求的议题部分：
 
 ```
 python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file -
@@ -108,9 +108,9 @@ python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --re
 
 | 由什么落实 | 规则 |
 |---|---|
-| 命令守卫 | 只允许协调者在团队仓库上运行 `gh issue create`，只允许带有指向状态为 `approved` 的请求的 `--request`，并且每项请求只允许一次。允许协调者用 `gh release view`、`gh release list` 和 `gh issue view` 在那里读取。拒绝团队仓库上的其他一切命令：评论、编辑、关闭、推送和拉取请求 |
+| 命令守卫 | 只允许协调者在团队仓库上运行 `gh issue create`，只允许带有指向状态为 `drafted` 或 `approved` 的请求的 `--request`（当 `request_filing` 为 `manual` 时仅限 `approved`），并且每项请求只允许一次。允许协调者用 `gh release view`、`gh release list` 和 `gh issue view` 在那里读取。拒绝团队仓库上的其他一切命令：评论、编辑、关闭、推送和拉取请求 |
 | `check.py --issue-body` | 只输出议题部分。作为一道简单的筛查，如果议题部分提到团队文件之外的路径，或含有看起来像数据的内容（数字表格、运行编号、文件内容），就拒绝 |
-| `team check` | 每项请求的状态都有效；每项 `filed` 的请求都有议题编号，并在日志中有批准记录；没有两项请求共用一个议题 |
+| `team check` | 每项请求的状态都有效；每项 `filed` 的请求都有议题编号（在 `request_filing` 为 `manual` 时还须在日志中有批准记录）；没有两项请求共用一个议题 |
 
 ### 3.6 在团队仓库中了结一个议题
 
