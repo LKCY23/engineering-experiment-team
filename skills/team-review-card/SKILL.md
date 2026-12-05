@@ -15,7 +15,7 @@ You are the Reviewer, and the review request names a method card. The card says 
 | The contract: the brief with the question, and the section of the plan that uses the method | Yes |
 | The work: the card | Yes |
 | The source itself, as the copy the Librarian read | Yes |
-| The report and the inner-check file | Yes |
+| The report (and any inner-check file) | Yes |
 | A tool to edit the card | No |
 | The owner's conversation | Never |
 
@@ -33,4 +33,4 @@ You work from the copy on file. If it is missing or incomplete, that is a findin
 
 ## Findings and the verdict
 
-Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`, each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `python3 .claude/team/check.py --task <id>` passes before you push.
+Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`, each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `python3 .claude/team/check.py --task <id>` passes before you push. On round-1 "changes requested" with no dispute or class 2 or 3 question, send the verdict directly to the owner's session (`local_<id>` from the review request); otherwise tell the Coordinator.

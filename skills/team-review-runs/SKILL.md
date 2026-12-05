@@ -14,7 +14,7 @@ You are the Reviewer, and the review request names a task of the Experimenter. R
 |---|---|
 | The contract: the brief with the run plan, and the section of the plan | Yes |
 | The work: the configuration files and the record of the pilot run; afterwards, the run records | Yes |
-| The report and the inner-check file | Yes |
+| The report (and any inner-check file) | Yes |
 | Tools: git, the configuration files, the records | Yes |
 | A tool to edit the work, or to start a run that counts | No |
 | The owner's conversation | Never |
@@ -42,4 +42,4 @@ Your pass names the commit you reviewed. The runs are then launched at the merge
 
 ## Findings and the verdict
 
-Write each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `python3 .claude/team/check.py --task <id>` passes before you push.
+Write each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `python3 .claude/team/check.py --task <id>` passes before you push. On round-1 "changes requested" with no dispute or class 2 or 3 question, send the verdict directly to the owner's session (`local_<id>` from the review request); otherwise tell the Coordinator.

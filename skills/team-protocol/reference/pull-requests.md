@@ -12,7 +12,7 @@ There are three kinds. Each has its own title and its own body.
 
 | Point | Rule |
 |---|---|
-| Draft and ready | Opened as a draft at the first push. The owner marks it ready at the first hand-over at the end of the task, and it stays ready through later rounds. At an earlier hand-over point named in the brief it stays a draft |
+| Draft and ready | Opened as a draft at the first push. One task has one hand-over: the owner marks the pull request ready at the first hand-over, and it stays ready through later rounds |
 | Commits | Each message begins with the task id |
 | The body is produced, not typed | `python3 .claude/team/check.py --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
 | `team-check` before the pass | GitHub's `team-check` job stays green on a sound pre-review pull request while the required commit status `review-gate` stays pending until a review passes. Before every hand-over push, run `python3 .claude/team/check.py --task <id>`: all ten checks pass (including protocol checks and the pull request's `tests` status). The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
@@ -32,7 +32,7 @@ git switch -c s1/t3-loaders --no-track origin/main
 git add team/tasks/S1-T3/brief.md && git commit -m "S1-T3: brief"
 git push origin s1/t3-loaders
 python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --head s1/t3-loaders --title "S1-T3: loaders for the two data sources" --body-file -
-# ... the work, the inner check, the report ...
+# ... the work, the self-check, the report ...
 git merge origin/main
 python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
 python3 .claude/team/check.py --task S1-T3

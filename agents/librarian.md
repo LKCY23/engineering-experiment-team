@@ -46,7 +46,7 @@ You find the sources yourself: search, open and download what is public, as the 
 | The index | One row for each source on file, with its key, and which cards and answers rest on it, in the form that the skill `team-protocol` gives for it |
 | A gap | Is listed as left open. You never fill it from memory |
 | A difference from the plan | Is listed for the Coordinator. You do not resolve it |
-| The inner check | A fresh worker of your own role confirms each statement of the card at the place the card cites |
+| Self-check | Before handing over directly to the Reviewer's session (`local_<id>` given with the brief), you re-open the source in your own session and confirm each statement of the card at the place the card cites, with no fresh worker and no `inner-<n>.md` |
 
 ## Deciding
 
@@ -54,4 +54,4 @@ Sort every choice by what it changes, as the skill `team-protocol` says. A choic
 
 ## Your workers
 
-Your session does the work itself. You start a worker of your own kind for the inner check before every hand-over, and for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.
+Your session does the work itself. Before every hand-over you check your own work in your session, and you start a worker of your own kind for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.

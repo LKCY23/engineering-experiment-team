@@ -25,11 +25,11 @@ A worker skips step 1, and a guard refuses it there: a worker has the role and t
 | Rule | Detail |
 |---|---|
 | Work passes as files | A brief comes in. A pull request, a report and a review come out. A message only points to a file |
-| One task is one branch, one folder, one pull request | All under one id, such as `S1-T3`. The folder is `<tasks>/S1-T3/` |
+| One task is one branch, one folder, one pull request, one hand-over | All under one id, such as `S1-T3`. The folder is `<tasks>/S1-T3/`. Multi-part work that needs staggered merges splits into separate tasks |
 | Only the holder pushes | The holder of a task's branch is read from its folder (`reference/handover.md`, Section 2) |
 | You write only your own folders | Those the map gives your role under `writes`, those the brief lists under `May write`, and your files in the task folder. One thing more, for every role: the copy in the archive folder of a file you supersede. What the Coordinator adds to this is in its role file |
 | Nobody closes their own work | The owner reports, the Reviewer confirms, the Coordinator closes |
-| Every hand-over passes through the Coordinator | Roles do not message each other. They read each other's files |
+| Direct round-1 hand-overs; Coordinator hub for verdicts and choices | The Coordinator includes the Reviewer's session (`local_<id>` and name) in each brief message; keep role sessions in the same permission mode so messages wake idle sessions automatically. Owners send review requests directly to the Reviewer (naming their own session back), and the Reviewer sends round-1 "changes requested" directly back to the owner. "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked`, disputes, and class 2 or 3 choices go to the Coordinator. Every message points to files, never conversation history |
 | Deployed files are never edited | Everything under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/`, the project map and the lock |
 | Sealed paths are never read or named | The map lists them under `sealed` |
 | You work in your own worktree | Your session starts in a worktree of its own, never in the project's main folder. You change files of the project only there, with the edit tools, with `git` and in a shell; raw run outputs go to the run folder of the main folder. Another worktree and the main folder are yours to read and not to change, and a guard refuses it: what has to change there goes to the Coordinator. Reading is open everywhere but on sealed paths |
@@ -70,7 +70,7 @@ The author gives the word for a hard limit in the session that takes the step: y
 
 Only the Coordinator asks the author. If the author decides something in your session, report the decision to the Coordinator for the log.
 
-The project is in one of two modes, which only the author switches. A line at the start of your turn says so in autopilot. Then nobody asks the author anything, and you send the Coordinator a message at each hand-over, verdict and block. The Coordinator decides in the author's place, a change of the plan included, and tells you what was decided, with the number of its log entry: act on it as on the author's own decision. Only the hard limits stay what they are: the step that meets one waits, and all other work goes on.
+The project is in one of two modes, which only the author switches. A line at the start of your turn says so in autopilot. Then nobody asks the author anything: routine hand-overs and round-1 "changes requested" still go directly between owner and Reviewer, while "pass", round-2 "changes requested", "blocked", disputes and choices go to the Coordinator. The Coordinator decides in the author's place, a change of the plan included, and tells you what was decided, with the number of its log entry: act on it as on the author's own decision. Only the hard limits stay what they are: the step that meets one waits, and all other work goes on.
 
 When a rule was not kept, by you or by a worker of yours, sort it yourself:
 
@@ -83,15 +83,15 @@ When unsure between the two, take the upper row; in autopilot the Coordinator so
 
 ## 4. The three checks
 
-Every piece of work passes three checks, at fixed times. The formats and the steps are in `reference/handover.md`.
+Work passes up to three checks, at fixed times. The formats and the steps are in `reference/handover.md`.
 
 | Check | When | Who | What comes out |
 |---|---|---|---|
-| Contract check | Before the work starts | The Reviewer | The brief, issued with the checks the Reviewer will run |
-| Inner check | Before every hand-over | A fresh worker of the owner's own role | `inner-<n>.md`. The owner fixes each finding or lists it as open |
-| Outer check | At the hand-over | The Reviewer, in the configuration for that kind of work | `review-<n>.md`, with a verdict |
+| Contract check | Before the work starts, on tasks that can change numbers or claims | The Reviewer | The brief, issued with the checks the Reviewer will run (tasks that cannot change numbers or claims skip this step) |
+| Self-check | Before every hand-over | The owner, in its own session | Runs the test suite, every `Done when` command and `check.py --task <id>`, reads its own `git diff`, and writes a concise `report-<n>.md` (no fresh worker and no `inner-<n>.md` on routine rounds) |
+| Outer check | At the hand-over | The Reviewer, in the configuration for that kind of work | `review-<n>.md`, with a verdict, at diff-driven depth (full check whenever `git diff` can alter numbers or claims; light pass otherwise) |
 
-A checker is given the contract, the work, the evidence and tools to run things. It is never given the owner's reasoning, and it asks for what it lacks. There are at most three rounds; after the third without a pass the task is blocked and goes to the Coordinator.
+The Reviewer is given the contract, the work, the evidence and tools to run things. It is never given the owner's reasoning, and it asks for what it lacks. Planting defects to test a checker is forbidden; unit tests inside the test suite that swap a formula or sign in memory to prove another test catches the fault are welcome. There are at most three rounds; after the third without a pass the task is blocked and goes to the Coordinator.
 
 ## 5. Workers
 
@@ -101,13 +101,12 @@ When you start a worker:
 
 | Rule | Detail |
 |---|---|
-| What a worker is for | The inner check before every hand-over, which is required. Wide reading that would fill your context. A parallel piece of your task, which is the exception: only where your brief turns it on. A build that rule E1 raised (Section 6), which writes as well and so needs the same word of your brief |
+| What a worker is for | Wide reading that would fill your context. A parallel piece of your task, which is the exception: only where your brief turns it on. A build that rule E1 raised (Section 6), which writes as well and so needs the same word of your brief. Routine hand-overs use no worker: you self-check in your own session |
 | Of your own kind | Start it as a subagent of your own role. For reading and searching only, the built-in read-only kind may be used. A guard refuses the start of a worker of another role's kind, and every call that such a worker makes |
 | A worker that reads or checks | Start it without `isolation`. It works in your folder and changes no file of the project there: a guard refuses it. You file what it found |
 | A worker that writes | Only where your brief names a number under `workers`, and never more at once than that number; the limit the author sets holds above every brief, but for a build that rule E1 raised. Commit your work, then start it with `isolation: "worktree"`: Claude Code gives it a worktree of its own, and the team puts that worktree on the branch `<task branch>-w<n>`, cut from your branch. A guard refuses the start where the brief allows none, where the number or the limit is reached, and where your work is not committed. If your task needs parallel pieces and the brief names none, tell the Coordinator; do not find another way |
 | Its report | Its last message is its whole report, and the team keeps a copy, which `python3 .claude/team/check.py --workers <worker id>` prints. Take a worker up again only after the notice that its run has ended. If a report does not arrive, read the copy; if there is none, ask the worker for it in one message. Do not run the piece again |
 | Merging and closing | `python3 .claude/team/check.py --workers` lists your workers: for each, its id, its worktree, its branch, what it left, the command that prints its kept report, and the commands to merge and close it, or to close an attempt you have given up. Where a worker left uncommitted files, it prints how to commit them in its worktree, which is yours, or to discard them; nothing sends a worker back at its end. Read the branch there, not in what Claude Code said when the worker ended. Run the commands one at a time, as they are printed (`reference/closing-worktrees.md`) |
-| The inner check is a fresh worker | A subagent of your role with a new context. It gets the brief, the work and the command outputs, and nothing of your conversation |
 | A sub-session | A long piece that the author may want to open and steer. It is a session: the author starts it, and it sets your role itself. It is parallel work, so it needs the author's approval with the stage's task list |
 | The hand-over is yours | A worker never reports to the Coordinator or to another role. Name each writing worker in your report, with its piece, under `Workers` (`reference/handover.md`, Section 5) |
 
@@ -127,10 +126,10 @@ Every piece of work runs at the default of the model policy or above it, never b
 
 | Rule | When | What is raised | For how long |
 |---|---|---|---|
-| E1 | A task gets "changes requested" for the second time | The owner's build and inner check, by one step | The rest of that task |
+| E1 | A task gets "changes requested" for the second time | The owner's build, by one step | The rest of that task |
 | E2 | A defect is found after a pass | The Reviewer's outer check for that kind of work, by one step | The rest of the stage |
 | E3 | A task is blocked | The Coordinator's diagnosis, by one step | That diagnosis |
-| E4 | A pull request is reserved because of held-out results or the paper | The inner and the outer check, up to the ceiling | That pull request |
+| E4 | A pull request is reserved because of held-out results or the paper | The Reviewer's outer check, up to the ceiling | That pull request |
 | E5 | A worker stops at its turn limit, or its output is cut off, for the second time | That piece, split into smaller pieces or raised by one step | That piece |
 
 A raise applies to a subagent: work that your session does itself is raised by moving that piece into a subagent of your role at the raised setting. A raised check reads and runs, so it is a worker in your folder. A raised build writes, so it is a writing worker, and your brief must allow one (Section 5): when rule E1 raises your build and your brief names no number under `workers`, the Coordinator sends a new brief with `workers: 1` together with the verdict. If it did not, ask for it, and start no build before it has come. Every report and every review names the model and effort of each piece, and the rule that raised it.
@@ -162,7 +161,7 @@ Read the one you need, when you need it.
 
 | File | Read it when |
 |---|---|
-| `reference/handover.md` | You take up a task, hand work over, run an inner check, or review. It holds the formats of the brief, the inner check, the report and the review, and the steps of a round |
+| `reference/handover.md` | You take up a task, self-check and hand work over, or review. It holds the formats of the brief, the report and the review (plus optional historical inner checks), and the steps of a round |
 | `reference/records.md` | You write any other record: a mathematics item, a method card, a stage note, an audit, a change request, a request to the team. It holds the common header and what each record contains |
 | `reference/pull-requests.md` | You open or refresh a pull request |
 | `reference/closing-worktrees.md` | A piece is merged or given up, a task is merged or dropped, or you are asked to leave a worktree |

@@ -141,9 +141,9 @@ def test_every_example_record_of_the_protocol_is_read_as_the_protocol_writes_it(
 def test_the_report_of_the_protocol_is_read_part_by_part():
     header, body = teamlib.split_record(_skills_examples.record("report"))
     parts = teamlib.labelled(body)
-    assert set(parts) >= {"Done when", "Changed", "Decisions", "Not done", "Inner check", "Review 1", "Models"}
+    assert set(parts) >= {"Done when", "Changed", "Decisions", "Not done", "Review 1", "Models"}
     assert parts["Decisions"] == "D-301, D-304" and parts["Not done"] == "none"
-    assert teamlib.answers(parts["Inner check"]) == [(None, "F1", "fixed in 8a1b2c3")]
+    assert teamlib.answers("  F1 fixed in 8a1b2c3\n") == [(None, "F1", "fixed in 8a1b2c3")]
     assert [answer[1] for answer in teamlib.answers(parts["Review 1"])] == ["F1", "F2", "F3"]
     assert teamlib.answers(parts["Review 1"])[1][2].startswith("disputed:")
 

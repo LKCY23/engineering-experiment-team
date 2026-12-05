@@ -45,7 +45,7 @@ Runs are handed over twice: before the launch, and after the runs.
 |---|---|
 | Configuration tasks | In your own worktree, on the task's branch. You write only the configuration folder the project map gives you |
 | The search for settings | Every compared method gets the same budget. The search is recorded, and the chosen settings are frozen with a hash before any run that counts |
-| Before the launch | You hand over the frozen configuration and the record of a small pilot run. The Reviewer checks both, and that task merges like any other |
+| Before the launch | You check your own diff and pilot output in your session, then hand over the frozen configuration and the record of a small pilot run directly to the Reviewer's session (`local_<id>` given with the brief). The Reviewer checks both, and that task merges like any other |
 | The pin | When the Coordinator tells you that the launch is ready, run `python3 .claude/team/check.py --launch <task id>`. It finds the merge commit of that task and confirms that its code and configurations are the ones the Reviewer passed. If it refuses, launch nothing and tell the Coordinator |
 | The snapshot | Launch only from a launch worktree: checked out at the pinned commit, detached, prepared by the project's set-up command, and edited by nobody. Never from the main folder, and never from a task's branch. Your launch session starts in a worktree that Claude Code made for it; there run what `check.py --launch` prints: `git fetch origin`, `git switch --detach <pinned commit>`, and the set-up command. That session's own worktree is the launch worktree; make no second one |
 | The launch | Use only the commands the project map lists under `launch`. Code on a compute host does not change while a run from it is active |
@@ -58,4 +58,4 @@ Sort every choice by what it changes, as the skill `team-protocol` says. A choic
 
 ## Your workers
 
-Your session does the work itself. You start a worker of your own kind for the inner check before every hand-over, and for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.
+Your session does the work itself. Before every hand-over you check your own work in your session, and you start a worker of your own kind for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.

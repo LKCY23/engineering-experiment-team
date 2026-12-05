@@ -1,7 +1,7 @@
 # Checking protocol
 
-> **Version 1.3, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.2: the command line of `math-proof` names a run folder that git ignores (Section 7, D-41). Changes in 1.2: the inner check lists the commands its worker ran (Section 3, D-35). Changes in 1.1: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
+> **Version 1.4, 6 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.3: `v0.19.0` workflow slimming (`docs/workflow-slimming.md`, D-73) replaces the routine fresh-worker inner check with owner in-session self-check (keeping `inner-<n>.md` optional for historical tasks), runs the upfront contract check on tasks that can change numbers or claims, sets outer-check depth from `git diff`, enforces one hand-over per task, and clarifies unit-test mutation assertions under item 6 of Section 9. Changes in 1.3: the command line of `math-proof` names a run folder that git ignores (Section 7, D-41). Changes in 1.2: the inner check lists the commands its worker ran (Section 3, D-35). Changes in 1.1: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
 > This file is the full text of the protocol. `docs/DESIGN.md` summarises it in its Section 5.8 and points here. It replaces decision 14 of the design.
 > Section 9 lists what was settled. Section 10 gives the sources it rests on.
 > The Chinese version is `docs/checking-protocol_ZH.md`, section for section and table for table.
@@ -15,62 +15,58 @@ Two failures pull in opposite directions.
 | A role that checks its own work passes too much | It reads past its own errors and rates its own output highly | Anthropic's long-running harness; Huang et al.; Chain-of-Verification |
 | An independent checker judges badly | It lacks what the role knew, so it misses real problems or raises false alarms | Luo et al.; MAST; Cognition |
 
-The protocol answers both with two levels of checking. Inside the role, a fresh worker checks the work before it is handed over. Across roles, the Reviewer checks it at the hand-over. Neither checker receives the owner's reasoning. Each receives the contract, the work, the evidence and tools to run things, and each may ask for what it lacks.
+The protocol answers both by combining executable self-checking in the owner's session with one independent cross-role outer check by the Reviewer (preceded by an upfront contract check on tasks that can change numbers or claims). The Reviewer never receives the owner's reasoning: it receives the contract, the work, the evidence and tools to run things, inspects `git diff` first, and asks for what it lacks.
 
 ## 2. The three checks
 
-Every piece of work passes the same three checks, at fixed times.
+Work passes up to three checks, at fixed times.
 
 | Check | When | Who | What it checks | What comes out |
 |---|---|---|---|---|
-| Contract check | Before the work starts | The Reviewer's session | The brief's "done when". It adds the checks it will run later, and flags any condition that no command can test | The brief, issued with these additions |
-| Inner check | Before every hand-over | A fresh worker of the owner's own role | The work against the contract | Findings in the task folder. The owner fixes each one or lists it as open |
-| Outer check | At the hand-over | The Reviewer's session | Runs everything itself, works through the standing list, looks for anything else that makes the result wrong | A review with a verdict |
+| Contract check | Before the work starts, on tasks that can change numbers or claims | The Reviewer's session | The brief's "done when". It adds the checks it will run later, and flags any condition that no command can test | The brief, issued with these additions (skipped when `Numbers` is `no`) |
+| Self-check | Before every hand-over | The owner, in its own session | Runs the test suite, every `Done when` command and `check.py --task`, and reads its own `git diff` against the default branch | A concise `report-<n>.md` in the task folder |
+| Outer check | At the hand-over | The Reviewer's session | Inspects `git diff` first: runs everything itself at diff-driven depth (full reference-value and re-derivation check whenever the diff can alter numbers or claims; light pass otherwise) | A review with a verdict |
 
 After the outer check the pull request is merged: by GitHub once the checks pass, or by the author when it is reserved (task workflow, Section 13).
 
-The inner check is the first level and the outer check is the second. There are no other levels.
+The owner's executable self-check prepares the hand-over and the Reviewer's outer check is the independent gate. There are no other levels.
 
 When work is handed over:
 
 | Work | Owner | Hand-over points |
 |---|---|---|
-| A code task | Developer | Its end. Earlier points, if the brief names them |
+| A code task | Developer | Its end. One task has one hand-over |
 | Runs | Experimenter | Before launch: the frozen configuration and a small pilot run. After the runs: the run records, complete |
 | Results | Analyst | The stage note with its tables |
 | A mathematics item | Mathematician | The written item |
 | A method card | Librarian | The card, before the method is built |
 
-For long or costly work the brief names earlier hand-over points. The same inner and outer checks run there, on the part that is done.
+One task has one hand-over. Multi-part work that needs staggered merges splits into separate tasks.
 
-## 3. The fresh worker
+## 3. Owner self-check and historical inner checks
 
-It has one use in this protocol: the inner check.
+Routine rounds run self-check inside the owner's session rather than spawning a fresh worker.
 
 | Question | Answer |
 |---|---|
-| What is it? | A subagent started from the role's own role file. It has a new context and knows nothing of the session's conversation |
-| Who starts it? | The session of the role that did the work |
-| When? | Once before every hand-over, when the session considers the work done |
-| What is it given? | The brief, the work, and the evidence: each command as run, with its output |
-| What may it do? | Read the whole repository and run things. It does not edit the work |
-| How does it get what it lacks? | It asks. Its questions come back with its findings; the session answers once, in writing |
-| What does it hand back? | The commands it ran and the calls that were refused to it; findings, each with evidence; and its questions. They are filed as `inner-<n>.md` |
-| What happens to its findings? | The session fixes each one, or lists it as open in its report. None is dropped: the Reviewer reads the file |
+| Who runs it? | The owner's own session, before every hand-over |
+| What does it run? | The test suite, every `Done when` command of the brief, and `python3 .claude/team/check.py --task <id>` |
+| What does it read? | Its own `git diff` against the default branch, line by line, verifying scope, edge cases and tests |
+| Does it write `inner-<n>.md`? | No on routine rounds. `inner-<n>.md` is optional and validated by `check.py` whenever present on historical tasks |
+| What about mutation assertions in tests? | Unit tests inside `tests/` that swap a formula or sign in memory and assert that another test catches the fault are encouraged; planting defects to test a checker remains forbidden |
 
-A role's session may still start workers for parallel pieces of its work, as the design allows. That is outside this protocol.
+A role's session may still start workers for wide reading or for parallel pieces where the brief turns them on, as the design allows.
 
 ## 4. The report: facts only
 
-The owner's report carries no explanation and no argument for the work.
+The owner's report is concise and carries no explanation and no argument for the work.
 
 ```
 First line:  task · state · link of the pull request
-Done when:   each command as run, with its output
+Done when:   each command as run, with exit status and key lines
 Changed:     the folders touched
 Decisions:   the log-entry numbers received
 Not done:    what is missing
-Inner check: the findings fixed, with the commit; the findings left open
 ```
 
 When a checker needs something the report does not say, it asks. The Reviewer writes its question as a finding of the kind "question", and the owner answers it in its next report, as a fact with evidence.
@@ -83,11 +79,11 @@ What the Reviewer's session is given:
 |---|---|
 | The contract: the brief with its "done when" and the Reviewer's added checks, the specification with its reference values, the method card, the section of the plan | Yes |
 | The work: the branch or the files | Yes |
-| The report and the inner-check file | Yes |
+| The report (and any inner-check file) | Yes |
 | Tools to run and to inspect; no tool to edit the work | Yes |
 | The owner's conversation | Never |
 
-The Reviewer works in one configuration per kind of work. The hand-over names the kind, and the Reviewer's session loads that configuration. Each one is a skill of its own, which carries the tools it uses and its working method. A new kind of work needs a new configuration; the role file stays as it is.
+The Reviewer works in one configuration per kind of work. The hand-over names the kind, and the Reviewer's session loads that configuration and inspects `git diff` against the default branch first: whenever the diff can alter numbers, model behaviour, data selection or claims, it runs the full check (reference values, re-derivation) regardless of what the brief's `Numbers` line stated; only when the diff itself cannot alter numbers or claims does it take the light pass (contract commands, folder bounds, green CI). Each configuration is a skill of its own, which carries the tools it uses and its working method. A new kind of work needs a new configuration; the role file stays as it is.
 
 | Configuration | Skill | Tools | Working method |
 |---|---|---|---|
@@ -131,7 +127,7 @@ When the owner disputes a finding and the Reviewer keeps it, the dispute goes to
 
 | Check | Who | What it does |
 |---|---|---|
-| Inner | A fresh worker of the Mathematician's role | Reads only the written item, line by line. Reports every step that does not follow from the ones before |
+| Self-check | The Mathematician, in its own session | Reads the written item line by line, runs every script under `checks/`, and confirms every step follows from the ones before |
 | Outer | The Reviewer's session, in its mathematics configuration | Recomputes the reference values and runs the numerical checks on small cases again, with Python. Checks the steps. Runs `math-proof` on the statement. Lists every result taken from the literature, for the Librarian to verify |
 | Author | The author | Reads whatever enters the paper |
 
@@ -156,19 +152,18 @@ The files of one task:
 
 ```
 team/tasks/S1-T3/
-  brief.md      Coordinator, with the Reviewer's added checks
-  inner-1.md    Fresh worker of the owner's role: findings, questions, the session's answers
-  report-1.md   Owner: facts only
+  brief.md      Coordinator (with the Reviewer's added checks when Numbers is yes)
+  report-1.md   Owner: concise facts only
   review-1.md   Reviewer: commands run, findings with weights, verdict
-  inner-2.md  report-2.md  review-2.md
+  report-2.md  review-2.md   (inner-<n>.md optional, validated when present on legacy tasks)
 ```
 
 What `team check` verifies:
 
 | # | Check |
 |---|---|
-| 1 | Every report has an inner-check file of the same round, committed before it |
-| 2 | Every finding of an inner check appears in the report as fixed or as open |
+| 1 | Whenever an `inner-<n>.md` file exists for a round, it was committed before that round's `report-<n>.md` |
+| 2 | Whenever an `inner-<n>.md` file exists, every finding in it appears in that round's report as fixed or as open |
 | 3 | Every finding of a review is answered in the next report |
 | 4 | A task is "passed" only with a review whose verdict is "pass" |
 | 5 | Every withdrawn finding names its evidence |
@@ -178,11 +173,10 @@ One example, a code task:
 
 | Step | What happens |
 |---|---|
-| Contract check | The draft brief says: the loaders build every training day; a test proves that a test day is refused. The Reviewer adds: "I will also build one day by hand and compare" |
-| Inner check | The Developer's session considers the task done and starts a fresh worker with the brief, the change and the command outputs. The worker finds that a setting is written in the code, and asks why one helper function is public. The session moves the setting to the configuration and answers the question |
-| Hand-over | The Developer opens the pull request. Its report lists the commands with their output, and the inner finding as fixed, with the commit |
-| Outer check | The Reviewer's session runs the commands, and all pass. Its hand-built day agrees. It finds F1: a test day can be opened through the public helper. Weight: blocks. Verdict: changes requested |
-| Round 2 | The Developer closes the helper. A new fresh worker checks again and finds nothing. The Reviewer runs everything again, and no path opens a test day. Verdict: pass |
+| Contract check | Because the task alters loader alignment (`Numbers: yes`), the draft brief goes to the Reviewer: the loaders build every training day and a test proves that a test day is refused. The Reviewer adds: "I will also build one day by hand and compare" |
+| Self-check & hand-over | The Developer runs `pytest`, the `Done when` commands and `check.py --task`, reads its own `git diff`, catches a hardcoded tolerance and moves it to configuration, opens the pull request with a concise `report-1.md`, and sends the review request directly to the Reviewer's session |
+| Outer check | The Reviewer inspects `git diff`, runs the commands, and compares its hand-built day. It finds F1: a test day can be opened through a public helper. Weight: blocks. Verdict: changes requested, sent directly back to the Developer's session |
+| Round 2 | The Developer closes the helper, self-checks and pushes `report-2.md`. The Reviewer runs everything again, and no path opens a test day. Verdict: pass, sent to the Coordinator |
 
 ## 9. Limits, and what is settled
 
@@ -190,20 +184,20 @@ What the protocol does not solve:
 
 | Limit | What stands behind it |
 |---|---|
-| Owner, fresh worker and Reviewer are the same underlying model, and share its blind spots | Checks that run; reference values worked out apart from the code; the author's merge |
-| Finding an error is harder for a model than fixing one | The contract and the standing lists point the checkers at things they can run |
-| A fresh worker may edit the work in spite of its instruction, since it has its role's tools | The Reviewer sees every change in the pull request; a hook can be added if it happens |
+| Owner and Reviewer are the same underlying model, and share its blind spots | Checks that run; reference values worked out apart from the code; the author's merge |
+| Finding an error is harder for a model than fixing one | The contract, `git diff` inspection and the standing lists point the Reviewer at things it can run |
+| Self-check in the owner's session shares the owner's context | The independent Reviewer outer check, plus cheap direct round-1 return and post-`pass` tracking (`Event: defect after pass`) |
 
-Settled by the author on 28 Nov 2026:
+Settled by the author on 28 Nov 2026, with items 1, 2, 4 and 6 revised in `v0.19.0` on 6 Dec 2026 (`docs/workflow-slimming.md`, D-73):
 
 | # | Decision |
 |---|---|
-| 1 | Three checks at fixed times: contract check, inner check, outer check |
-| 2 | A fresh worker is used for the inner check, by the owner's own role, before every hand-over |
-| 3 | The report holds facts only; a checker that needs more asks |
-| 4 | Two levels by structure: inner and outer. No further levels |
-| 5 | At most three rounds |
-| 6 | No planted-defect drill. A defect found after a pass is logged |
+| 1 | Owner in-session self-check and Reviewer outer check on every task; upfront contract check on tasks that can change numbers or claims |
+| 2 | Routine rounds spawn no fresh worker and write no `inner-<n>.md` (kept optional for historical tasks) |
+| 3 | The report holds concise facts only; the Reviewer asks when it needs more |
+| 4 | One independent cross-role checker (the Reviewer), whose depth follows `git diff`. No further levels |
+| 5 | At most three rounds, and one hand-over per task |
+| 6 | No planted-defect drill against a checker; unit tests in `tests/` that swap a formula or sign in memory to prove another test catches the fault are encouraged. A defect found after a pass is logged |
 | 7 | No checker of another model family |
 | 8 | The Reviewer does the outer check of mathematics |
 | 9 | The Reviewer works in one configuration per kind of work, each with its own tools and working method |

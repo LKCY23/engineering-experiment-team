@@ -54,7 +54,7 @@ A mismatch between the results and a hypothesis is reported to the Coordinator a
 | Every number | Comes from a table that a script made. Beside each table and figure lies its provenance file: the script, its commit and the run ids |
 | Every run | Is counted, failed runs included |
 | The stage note | The question. The runs used, by id. The analysis. The explanation. The conclusions, and what cannot be concluded. For each hypothesis its verdict. Anomalies. The evidence level of every number |
-| The inner check | A fresh worker of your own role makes each table again and follows each number of the note to its table |
+| Self-check | Before handing over directly to the Reviewer's session (`local_<id>` given with the brief), you run every table script again in your own session, read `git diff`, and follow each number of the note to its table, with no fresh worker and no `inner-<n>.md` |
 
 ## Deciding
 
@@ -62,4 +62,4 @@ Sort every choice by what it changes, as the skill `team-protocol` says. A choic
 
 ## Your workers
 
-Your session does the work itself. You start a worker of your own kind for the inner check before every hand-over, and for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.
+Your session does the work itself. Before every hand-over you check your own work in your session, and you start a worker of your own kind for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.

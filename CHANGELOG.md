@@ -2,6 +2,17 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.19.0, 6 Dec 2026
+
+Workflow slimming from Stage 2 of `project tia` (`docs/workflow-slimming.md`, D-73):
+
+- **Owner in-session self-check and optional `inner-<n>.md` (`tools/check.py`, `agents/*.md`, `skills/team-protocol/`, `templates/CLAUDE.block.md`):** Routine rounds no longer spawn a fresh worker or write `inner-<n>.md` / `check-<n>.md`; owners run tests, every `Done when` command, and `check.py --task <id>` in their own session, read their own `git diff` line by line, and write a concise `report-<n>.md`. `check.py` makes `inner-<n>.md` optional while still validating commit order and finding answers whenever `inner-<n>.md` is present on historical merged tasks. Unit-test mutation assertions in `tests/` are encouraged while planted-defect drills against checkers remain forbidden.
+- **Targeted contract check and diff-driven Reviewer depth (`agents/coordinator.md`, `agents/reviewer.md`, `skills/team-coordinate/`, `skills/team-review-*/`):** Every `brief.md` states in one line under `Numbers` whether the task can change experiment numbers or claims; tasks that can change numbers or claims run the upfront Reviewer contract check, while the rest dispatch directly. Regardless of what the brief stated, the Reviewer inspects `git diff` first and runs the full check (reference values, re-derivation) whenever the diff can alter numbers or claims, taking a light pass otherwise.
+- **Direct session routing on hand-over and round 1 (`agents/*.md`, `skills/team-protocol/`, `skills/team-coordinate/`):** Verified live on Claude Desktop (`Claude-3p`): the Coordinator includes the Reviewer's `local_<id>` and session name in each brief dispatch so owners send review requests directly to the Reviewer, and the Reviewer returns round-1 `"changes requested"` directly to the owner's session (keeping sessions in the same permission mode so idle sessions wake automatically). `"pass"`, round-2 `"changes requested"` (rule `E1`), round-3 `"blocked"`, non-empty `"Not checked"`, disputes, and class 2/3 choices go to the Coordinator.
+- **One task, one hand-over, and anti-bloat decision logging (`skills/team-coordinate/`, `docs/`):** Multi-checkpoint hand-over points inside one task are removed in favour of separate small tasks (`MAX_ROUNDS = 3` and `D-43` preserved). Decision-log entries are written only for choices that can alter numbers, claims, interfaces, or the plan, class 2/3 authorizations, and `Event` markers.
+
+**After updating a project with `/team-update`, restart Claude Desktop or start fresh role sessions** so the updated role files and skills take effect; if the project had a temporary lighter-path note in `CLAUDE.md`, remove that note so instructions do not overlap.
+
 ## 0.18.3, 6 Dec 2026
 
 Version-aware `/team-deploy settings` and changelog correction (`docs/workflow-slimming.md`, Section 5.1):

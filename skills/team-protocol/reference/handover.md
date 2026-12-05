@@ -5,7 +5,7 @@ The task folder, `<tasks>/<id>/`, holds the records of one task in the order the
 | File | Written by | When |
 |---|---|---|
 | `brief.md` | The owner, word for word as the Coordinator sent it | The first commit of the branch. Never rewritten. A change arrives as `brief-2.md`, which names what it replaces |
-| `inner-<n>.md` | The owner, as its fresh worker reported it | Before each hand-over |
+| `inner-<n>.md` | The owner, as its fresh worker reported it | Optional: not written on routine rounds; validated before `report-<n>.md` when present on historical tasks |
 | `report-<n>.md` | The owner | At each hand-over |
 | `review-<n>.md` | The Reviewer | After each outer check |
 
@@ -13,7 +13,7 @@ The task folder, `<tasks>/<id>/`, holds the records of one task in the order the
 
 ## 1. The brief
 
-Written by the Coordinator; the Reviewer adds the checks it will run, and flags any "done when" that no command can test.
+Written by the Coordinator. Every brief states in one line under `Numbers` whether the task can change experiment numbers or claims, with its reason; when `Numbers` is yes, the Reviewer runs the contract check to add the checks it will run and flag any "done when" that no command can test. When `Numbers` is no, the Coordinator sends the brief directly.
 
 ```
 ---
@@ -35,6 +35,7 @@ ai-drafted: true
 
 Objective:  one or two sentences
 Kind:       code
+Numbers:    yes — aligns raw timestamps into training days
 Plan:       version 1.0, Section 6, stage 1
 Read first: the files named here
 Inputs:     specification M-004; method card smith2021
@@ -47,17 +48,18 @@ Reviewer's checks:
   - I will also build one day by hand from the raw file and compare
 Decisions:  class 1: go on. Class 2: send the entry text, wait for its number, go on.
             Class 3 or a hard limit: stop and send the question.
-Hand over:  at the end; a pull request, and report-1.md in this folder
+Hand over:  at the end; one task has one hand-over: a pull request, and report-1.md in this folder
 ```
 
 | Field | Values |
 |---|---|
 | `kind` | `code`, `runs`, `results`, `mathematics` or `card` |
+| `Numbers` | `yes` or `no`, with a one-line reason. When `yes`, the brief goes through the Reviewer's contract check before dispatch; when `no`, `Reviewer's checks` may be omitted and the Reviewer still checks `git diff` at review time |
 | `owner` | The role that does the work: `developer` for code, `experimenter` for runs, `analyst` for results, `mathematician` for mathematics, `librarian` for a card |
 | `may_write` | Path patterns, besides the role's own folders, that this task may change |
 | `workers` | Only where the task has parallel pieces, or a build that rule E1 raised: the number of writing workers its owner may use at once. A brief without it allows none. The body then has a line `Parallel:`, after `May write:`, which names the pieces, their folders and the gain; for a raised build it names the rule E1 in their place. For parallel pieces the number is at most the limit of writing workers, which the author sets with `/team-worker-parallel` and which is otherwise the team's own, 2; a raised build has its one worker whatever the limit. A sub-session has no header field: the line `Parallel:` names it, with the log entry of the author's decision |
 | `Done when` | One condition for each line that begins with `- `, its command in backticks. A line indented under it without a dash continues that condition, such as the output it must print. No command of a condition deletes anything: one that needs an empty folder names a new folder under `.scratch/` |
-| `Hand over` | Names any earlier hand-over point. At such a point the pull request stays a draft |
+| `Hand over` | One task has one hand-over, at the end of the task. Multi-part work that needs staggered merges splits into separate tasks |
 
 ## 2. The baton
 
@@ -83,9 +85,9 @@ Weight:    blocks | to fix | note | question
 
 Only the Reviewer gives a weight; an inner check gives none. A finding of the weight `question` asks for a fact the report does not give, and the owner answers it in its next report.
 
-## 4. The inner check
+## 4. Historical inner-check record (optional)
 
-The owner's session starts a fresh worker of its own role, once before every hand-over. The worker gets the brief, the work and each command as run with its output. It reads and runs; it does not edit the work. Its findings and its questions are filed as it wrote them, and the session answers the questions once, in writing.
+Routine rounds do not start a fresh worker or write `inner-<n>.md`: the owner checks its own work in its own session before handing over. When an `inner-<n>.md` file is present (on historical tasks, or where an optional check worker was filed), `check.py` still validates this form, its commit order before `report-<n>.md`, and its answers under `Inner check` in `report-<n>.md`:
 
 ```
 ---
@@ -123,7 +125,7 @@ Under `Ran`, the worker lists every command it ran, in order, one to a line, and
 
 ## 5. The report
 
-Written by the owner. Facts only: no explanation, and no argument for the work.
+Written by the owner, concisely. Facts only: exit status and key summary lines for each command, changed paths, decision IDs, and answers to review findings — no prose essay and no argument for the work.
 
 ```
 ---
@@ -147,21 +149,19 @@ Done when:
 Changed:     src/loaders/, tests/loaders/
 Decisions:   D-301, D-304
 Not done:    none
-Inner check: inner-2.md
-  F1 fixed in 8a1b2c3
 Review 1:
   F1 fixed in 8a1b2c3
   F2 disputed: the brief's second "done when" allows it; see brief.md
   F3 answer: 366, counted by `ls data/days | wc -l`
-Models:      build opus/high · inner check opus/high
+Models:      build opus/high
              round 2: build opus/xhigh, raised by E1
 ```
 
 | Field | Rule |
 |---|---|
-| First line | The task, its state, and the link of the pull request. At an earlier hand-over point, name the point after the state |
-| `Done when` | Every command of the brief, as run, with its output |
-| `Inner check` | Every finding of this round's inner check, as `fixed in <commit>` or `open: <why>`. None is dropped |
+| First line | The task, its state, and the link of the pull request |
+| `Done when` | Every command of the brief, as run, with exit status and key output lines only |
+| `Inner check` | Optional: included only when an `inner-<n>.md` file exists for this round, listing every finding as `fixed in <commit>` or `open: <why>` |
 | `Review <n-1>` | From round 2 on: every finding of the last review, as `fixed in <commit>`, `disputed: <evidence>`, or `answer: <fact>` |
 | `Workers` | Only where you used writing workers: a field `Workers:` before `Models`, with one line for each, as `<its branch>: <its piece>, merged in <commit>` or `<its branch>: <its piece>, given up` |
 | `Models` | The model and effort of each piece of work, and the rule that raised it, if any, by its name: `E1` to `E5`. Name a rule here only where it raised something: the learning report counts every rule this field names, and the words "raised by E<n>" anywhere else in the file |
@@ -180,7 +180,7 @@ date: 2026-12-06
 status: submitted
 verdict: pass
 commit: 8a1b2c3
-inputs: [report-2.md, inner-2.md]
+inputs: [report-2.md]
 ai-drafted: true
 ---
 
@@ -222,17 +222,17 @@ The owner:
 | 1 | Set the role. Fetch. Cut the branch named in the brief from the tip of the default branch. Save the brief as `brief.md` and commit it alone. Push, and open the pull request as a draft |
 | 2 | Do the work, in commits that begin with the task id |
 | 3 | Merge the default branch in, if it has moved. Never rebase once a review exists |
-| 4 | Start the inner check. File `inner-<n>.md` and commit it. Fix what it found, or list it as open |
-| 5 | Write `report-<n>.md` and commit it. Refresh the pull request's body. Run `python3 .claude/team/check.py --task <id>`: all ten checks pass before you push. Push. Mark the pull request ready, unless this is an earlier hand-over point. Tell the Coordinator |
-| 6 | On "changes requested": pull with `git pull --ff-only origin <branch>`, answer every finding, and start the next round at step 2 |
+| 4 | Self-check in your own session: run the test suite and every `Done when` command, and read your own `git diff` against the default branch line by line. Do not start a fresh worker or write `inner-<n>.md` |
+| 5 | Write `report-<n>.md` and commit it. Refresh the pull request's body. Run `python3 .claude/team/check.py --task <id>`: all ten checks pass before you push. Push. Mark the pull request ready. Send the review request directly to the Reviewer's session (`local_<id>` given with the brief; or look it up with `list_sessions` `{"linked": true}`), naming the task id, the branch, the kind of work, and your own session |
+| 6 | On "changes requested" (received directly from the Reviewer after round 1, or from the Coordinator with rule E1 after round 2): pull with `git pull --ff-only origin <branch>`, answer every finding, and start the next round at step 2 |
 
 The Reviewer:
 
 | # | Step |
 |---|---|
 | 1 | Set the role. Fetch, and check out the tip of the task's branch, detached |
-| 2 | Load the configuration for the kind of work the review request names |
+| 2 | Load the configuration for the kind of work the review request names, and inspect `git diff` against the default branch first: run the full check whenever the diff can alter numbers, model behaviour, data selection or claims, regardless of what the brief's `Numbers` line stated; take a light pass only when the diff itself cannot alter numbers or claims |
 | 3 | Do the outer check. Write `review-<n>.md` and commit it. Before a "pass" verdict, run `python3 .claude/team/check.py --task <id>` so every record and the pull request's `tests` check pass |
-| 4 | Refresh the pull request's body, then push the review to the task's branch with `git push origin HEAD:<branch>`. Tell the Coordinator the verdict |
+| 4 | Refresh the pull request's body, then push the review to the task's branch with `git push origin HEAD:<branch>`. On round-1 "changes requested" with no dispute or class 2 or 3 question, send the verdict directly to the owner's session (`local_<id>` from the review request); on "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked` or a dispute, tell the Coordinator |
 
 The commands of both are in `reference/pull-requests.md`.

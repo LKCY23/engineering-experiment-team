@@ -50,11 +50,11 @@ Lists are written on one line, in square brackets, with commas.
 | Decision log | `decision_log` | Coordinator only | `team check`: lines are only added |
 | Experiment log | `experiment_log` | Coordinator only | The Reviewer, in the audit |
 | Board | `board` | Coordinator only | `team check`, against the task folders |
-| Task folder | `tasks` | Brief: Coordinator. Inner check: the owner, as its fresh worker reported it. Report: owner. Review: Reviewer | `team check`: complete before "passed" |
+| Task folder | `tasks` | Brief: Coordinator. Report: owner. Inner check: the owner, as its fresh worker reported it (optional, on legacy tasks). Review: Reviewer | `team check`: complete before "passed" |
 | Change request | `changes` | Coordinator | Author |
 | Request to the team | `requests` | Coordinator | Author, at the stage review |
 | Lessons | `lessons` | Coordinator | Author, at the stage review |
-| Mathematics item | `math` | Mathematician | A fresh worker of its role, then the Reviewer; the author for what enters the paper |
+| Mathematics item | `math` | Mathematician | Self-checked in its session, then the Reviewer; the author for what enters the paper |
 | Reference index, cards, answers | `references` | Librarian | The Reviewer, when the method is reviewed; the asking role for an answer |
 | Configuration | `configs` | Experimenter | The Reviewer, before launch |
 | Run record | `runs` | The runner, never a role | The Reviewer, in the audit |
@@ -73,7 +73,7 @@ Lists are written on one line, in square brackets, with commas.
 | `proof.md` or `derivation.md` | The steps, ending in a status section: proved, checked numerically, sketched or open |
 | `checks/` | Scripts, and their output on small cases |
 | `reference-values.json` | Numbers for the Reviewer's tests, each with how it was computed |
-| `check-<n>.md` | The fresh worker's findings: every step that does not follow from the ones before. Header `type: check`, with the common header |
+| `check-<n>.md` | Optional historical check findings (`type: check`, with the common header); not written on routine rounds |
 
 The status section states what the item claims, and is written before the hand-over. A claim of "proved" holds once the review of the item's task says "pass": the pass is recorded in that review, and nothing in the item is edited after it. Until then the claim is only the Mathematician's. A result taken from the literature is listed as such, for the Librarian to verify; it is never stated as verified from memory.
 

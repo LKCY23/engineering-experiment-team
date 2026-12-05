@@ -84,7 +84,7 @@ def test_workers_are_of_the_roles_own_kind_and_one_level_deep(name):
         assert "never on a task you review" in section
     else:
         assert "only where your brief turns it on, under `workers`" in section
-        assert "the inner check before every hand-over" in section
+        assert "check your own work in your session" in section
 
 
 @pytest.mark.parametrize("name", [role for role in ROLES if role != "coordinator"])
