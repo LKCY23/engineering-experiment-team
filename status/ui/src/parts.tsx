@@ -1,8 +1,8 @@
-import { CircleAlert, CircleCheck, CircleDashed, CirclePause, CircleX, GitPullRequest, Hand, ListChecks, Loader } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleDashed, CirclePause, CircleX, Clock, GitPullRequest, Hand, ListChecks, Loader, ShieldAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { STEPS } from './model'
-import type { Role, SessionState, Task, WaitingKind } from './model'
+import { LOCKED_RESERVED, STEPS } from './model'
+import type { PrCheck, ReservedClass, Role, SessionState, Task, WaitingKind } from './model'
 import { useWords } from './state'
 import { span } from './words'
 
@@ -29,7 +29,7 @@ function StateIcon({ state, className }: { state: SessionState; className?: stri
 export function SessionMark({ role, className }: { role: Pick<Role, 'state' | 'ago'>; className?: string }) {
   const words = useWords()
   return (
-    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', STATE_TONE[role.state], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums', STATE_TONE[role.state], className)}>
       <StateIcon state={role.state} />
       <span className={cn(role.state === 'waiting' && 'font-medium')}>{words.sessionState[role.state]}</span>
       {role.state !== 'ended' && <span className="text-muted-foreground">· {span(words, role.ago)}</span>}
@@ -97,6 +97,39 @@ export function Checks({ checks }: { checks?: Task['checks'] }) {
   )
 }
 
+/** One required check in the v0.16.0 triad (`tests`, `team-check`, `review-gate`). */
+export function PrCheckPill({ check }: { check: PrCheck }) {
+  const words = useWords()
+  return (
+    <span className={cn('inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] whitespace-nowrap',
+      check.state === 'passing' && 'border-positive/30 text-positive',
+      check.state === 'failing' && 'border-danger/40 text-danger',
+      check.state === 'pending' && 'border-warning/40 text-warning',
+      check.state === 'running' && 'border-border text-muted-foreground')}>
+      {check.state === 'passing' && <CircleCheck className="size-3 shrink-0" aria-hidden="true" />}
+      {check.state === 'failing' && <CircleX className="size-3 shrink-0" aria-hidden="true" />}
+      {check.state === 'pending' && <Clock className="size-3 shrink-0" aria-hidden="true" />}
+      {check.state === 'running' && <Loader className="size-3 shrink-0 motion-safe:animate-spin motion-safe:[animation-duration:2.4s]" aria-hidden="true" />}
+      <Mono className="text-[11px]">{check.name}</Mono>
+      <span className="text-muted-foreground">· {words.checkState[check.state]}</span>
+    </span>
+  )
+}
+
+/** A reserved path class badge (`R1`–`R6`); hard limits `R1` and `R4` carry a quiet shield mark. */
+export function ReservedPill({ cls, labelled = false }: { cls: ReservedClass; labelled?: boolean }) {
+  const words = useWords()
+  const hard = LOCKED_RESERVED.includes(cls)
+  return (
+    <span className={cn('inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] whitespace-nowrap',
+      hard ? 'border-danger/40 text-danger' : 'border-warning/35 text-warning')}>
+      {hard && <ShieldAlert className="size-3 shrink-0" aria-hidden="true" />}
+      <Mono className="text-[11px] font-medium">{cls}</Mono>
+      {labelled && <span className="text-muted-foreground">{words.reservedClassName[cls]}</span>}
+    </span>
+  )
+}
+
 export function WaitingIcon({ kind }: { kind: WaitingKind }) {
   const className = 'size-4 shrink-0 text-warning'
   if (kind === 'merge') return <GitPullRequest className={className} aria-hidden="true" />
@@ -105,11 +138,14 @@ export function WaitingIcon({ kind }: { kind: WaitingKind }) {
   return <CircleAlert className={className} aria-hidden="true" />
 }
 
-export function SectionTitle({ children, count }: { children: ReactNode; count?: number }) {
+export function SectionTitle({ children, count, action }: { children: ReactNode; count?: number; action?: ReactNode }) {
   return (
-    <h2 className="flex items-baseline gap-2 px-4 pt-6 pb-2 text-[12px] font-medium text-muted-foreground md:px-6">
-      {children}
-      {count !== undefined && <span className="font-normal tabular-nums">{count}</span>}
-    </h2>
+    <div className="flex items-center justify-between gap-2 px-4 pt-6 pb-2 md:px-6">
+      <h2 className="flex items-baseline gap-2 text-[12px] font-medium text-muted-foreground">
+        {children}
+        {count !== undefined && <span className="font-normal tabular-nums">{count}</span>}
+      </h2>
+      {action}
+    </div>
   )
 }

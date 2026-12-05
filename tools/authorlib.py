@@ -73,9 +73,12 @@ def _lines(root, name):
     return found
 
 
-def typed(root, session, command, result):
+def typed(root, session, command, result, via=None):
     """Keep one command as the author typed it, and what came of it."""
-    _append(root, "commands.jsonl", {"session": session, "typed": command, "result": result})
+    entry = {"session": session, "typed": command, "result": result}
+    if via:
+        entry["via"] = via
+    _append(root, "commands.jsonl", entry)
 
 
 def commands(root, since=0):
@@ -461,3 +464,274 @@ def tell(root, session, autopilot):
         return
     known = [name for name in _read(root, "told.json").get("autopilot", []) if name != session]
     _write(root, "told.json", {"autopilot": known + [session] if autopilot else known})
+
+
+# ---------------------------------------------------------------------------
+# shared pull-request, delegation and mode control actions (1.0 control plane)
+
+CHECK_TRIAD = ("tests", "team-check", "review-gate")
+FETCH_WAIT = 20
+
+
+def _run_cmd(root, args, run=subprocess.run, timeout=60):
+    try:
+        return run(list(args), cwd=str(root), capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise teamlib.TeamError("%s could not be run (%s)" % (args[0], error))
+
+
+def _gh(root, *args, run=subprocess.run, timeout=60):
+    done = _run_cmd(root, ["gh", *args], run=run, timeout=timeout)
+    if done.returncode != 0:
+        raise teamlib.TeamError("GitHub could not be asked (gh %s: %s)"
+                                % (" ".join(args[:3]), (done.stderr or "").strip() or "exit code %d" % done.returncode))
+    return done.stdout
+
+
+def check_triad(rollup):
+    """Normalise GitHub statusCheckRollup into the three required team checks (`tests`, `team-check`, `review-gate`)."""
+    raw = {}
+    for item in rollup or []:
+        name = item.get("name") or item.get("context") or ""
+        if name:
+            raw[name] = (item.get("conclusion") or item.get("state") or item.get("status") or "").upper()
+
+    def map_state(code):
+        if code in ("SUCCESS", "NEUTRAL", "SKIPPED"):
+            return "passing"
+        if code in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"):
+            return "failing"
+        if code in ("IN_PROGRESS", "QUEUED", "REQUESTED", "WAITING"):
+            return "running"
+        return "pending"
+
+    out = []
+    for name in CHECK_TRIAD:
+        if name in raw:
+            out.append({"name": name, "state": map_state(raw[name])})
+        elif name == "review-gate" and raw.get("tests") == "SUCCESS" and raw.get("team-check") == "SUCCESS":
+            out.append({"name": name, "state": "passing"})
+        else:
+            out.append({"name": name, "state": "pending"})
+    return out
+
+
+def inspect_pr(root, number, run=subprocess.run):
+    """Read one pull request's metadata, changed files, reserved classes (R1-R6), checks and comments."""
+    fields = "number,title,state,isDraft,headRefOid,headRefName,url,body,files,comments,statusCheckRollup"
+    data = json.loads(_gh(root, "pr", "view", str(number), "--json", fields, run=run))
+    pmap = teamlib.ProjectMap.load(root)
+    try:
+        reserved_map = teamlib.ProjectMap.at(root, pmap.default_ref())
+    except teamlib.TeamError:
+        reserved_map = pmap
+    files = []
+    classes = set()
+    for item in data.get("files") or []:
+        path = item.get("path", "")
+        matched = reserved_map.reserved_classes(path)
+        classes.update(matched)
+        files.append({
+            "path": path,
+            "additions": int(item.get("additions") or 0),
+            "deletions": int(item.get("deletions") or 0),
+            "reserved": matched[0] if matched else None,
+            "reserved_classes": matched,
+        })
+    comments = []
+    for entry in data.get("comments") or []:
+        author = entry.get("author") or {}
+        comments.append({
+            "author": author.get("login") or "author",
+            "created_at": entry.get("createdAt") or "",
+            "body": entry.get("body") or "",
+        })
+    state = (data.get("state") or "").upper()
+    return {
+        "number": int(data.get("number") or number),
+        "title": data.get("title") or "",
+        "branch": data.get("headRefName") or "",
+        "head_oid": data.get("headRefOid") or "",
+        "url": data.get("url") or "",
+        "state": state,
+        "draft": bool(data.get("isDraft")),
+        "merged": state == "MERGED",
+        "closed": state == "CLOSED",
+        "body": data.get("body") or "",
+        "files": files,
+        "reserved_classes": sorted(classes),
+        "checks": check_triad(data.get("statusCheckRollup") or []),
+        "comments": comments,
+    }
+
+
+def diff_pr(root, number, max_bytes=131072, run=subprocess.run):
+    """Fetch a pull request's unified diff, bounded cleanly to `max_bytes` UTF-8 bytes."""
+    raw = _gh(root, "pr", "diff", str(number), run=run)
+    encoded = raw.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return {"diff": raw, "truncated": False}
+    trimmed = encoded[:max_bytes].decode("utf-8", "ignore") + "\n... [diff truncated]"
+    return {"diff": trimmed, "truncated": True}
+
+
+def merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboard", session="", run=subprocess.run):
+    """Approve and squash-merge a pull request pinned to `expected_oid`, enforcing reserved-path confirmation."""
+    detail = inspect_pr(root, number, run=run)
+    if detail["state"] != "OPEN" or detail["draft"]:
+        why = "a draft" if detail["draft"] else detail["state"].lower()
+        raise ValueError("pr_not_open: PR %d is %s and cannot be merged" % (number, why))
+    if not expected_oid or detail["head_oid"] != expected_oid:
+        raise ValueError("head_oid_mismatch: PR %d is at %s, expected %s"
+                         % (number, detail["head_oid"][:12], str(expected_oid)[:12]))
+    reserved = detail["reserved_classes"]
+    if reserved and not confirm_reserved:
+        raise ValueError("confirm_reserved_required: PR %d touches reserved classes (%s)" % (number, ", ".join(reserved)))
+    _gh(root, "pr", "merge", str(number), "--squash", "--auto", "--match-head-commit", expected_oid, run=run)
+    new_state = json.loads(_gh(root, "pr", "view", str(number), "--json", "state", run=run)).get("state", "OPEN")
+    summary = "PR %d at %s (%s): %s" % (
+        number, expected_oid[:7], ", ".join(reserved) or "no reserved path",
+        "merged" if new_state == "MERGED" else "approved for auto-merge",
+    )
+    typed(root, session, "merge PR %d @ %s" % (number, expected_oid[:7]), summary, via=actor)
+    return {"number": number, "head_oid": expected_oid, "state": new_state, "merged": new_state == "MERGED",
+            "reserved_classes": reserved, "summary": summary}
+
+
+def comment_pr(root, number, body="", close=False, actor="dashboard", session="", run=subprocess.run):
+    """Post a comment on a pull request and/or close it, writing the action to `commands.jsonl`."""
+    text = (body or "").strip()
+    if not text and not close:
+        raise ValueError("comment body or close=True is required")
+    if text:
+        _gh(root, "pr", "comment", str(number), "--body", text, run=run)
+    if close:
+        _gh(root, "pr", "close", str(number), run=run)
+    action = "close PR %d" % number if close and not text else (
+        "comment and close PR %d" % number if close else "comment on PR %d" % number)
+    typed(root, session, action, "ok", via=actor)
+    return {"number": number, "commented": bool(text), "closed": bool(close)}
+
+
+def approve_delegation_item(root, gid, actor="dashboard", session="", run=subprocess.run):
+    """Approve a proposed delegation `G-<n>` pinned to its SHA-256 text on `records` or the default branch."""
+    key = str(gid or "").strip().upper()
+    pmap = teamlib.ProjectMap.load(root)
+    try:
+        _run_cmd(root, ["git", "fetch", "-q", pmap.remote], run=run, timeout=FETCH_WAIT)
+    except teamlib.TeamError:
+        pass
+    path = pmap.path("delegations")
+    found = None
+    for ref in (pmap.remote + "/records", "records", pmap.default_ref()):
+        entry = teamlib.delegations(teamlib.show(root, ref, path) or "").get(key)
+        if entry is not None:
+            found = (teamlib.delegation_text(key, entry), entry["fields"].get("Status", ""))
+            break
+    if found is None:
+        raise ValueError("%s is not in the delegations file on `records` or the default branch" % key)
+    text, status = found
+    if not status.startswith("proposed"):
+        raise ValueError("%s is %s already" % (key, status))
+    approve_delegation(root, key, text)
+    title = text.split("\n", 1)[0].lstrip("# ").strip()
+    typed(root, session, "approve %s" % key, "approved: " + title, via=actor)
+    return {"gid": key, "status": "approved", "title": title}
+
+
+def autopilot_report(root, since, began=None, until=None, upto=None, run=subprocess.run):
+    """Build the structured report of merges, Coordinator decisions and commands during an autopilot span."""
+    pmap = teamlib.ProjectMap.load(root)
+    fetched = False
+    try:
+        fetched = _run_cmd(root, ["git", "fetch", "-q", pmap.remote], run=run, timeout=FETCH_WAIT).returncode == 0
+    except teamlib.TeamError:
+        fetched = False
+    bounds = ["--since=@%d" % (int(since) + 1)] + (["--until=@%d" % int(until)] if until else [])
+    log_done = _run_cmd(root, ["git", "log", "--format=%s", *bounds, pmap.default_ref()], run=run)
+    merged = [line for line in (log_done.stdout or "").splitlines() if line][:30]
+    made = [one for one in decisions(root, since) if not until or (one.get("t") or 0) <= until]
+    decided_lines = ["%s (%s): %s" % (one.get("entry"), one.get("rule"), one.get("sentence")) for one in made]
+    kept = [one for one in commands(root)[:upto] if (one.get("t") or 0) >= since and one.get("typed") != began]
+    typed_lines = ["%s: %s" % (stamp(one.get("t")), one.get("typed")) for one in kept[:30]]
+    return {"fetched": fetched, "merged": merged, "decided": decided_lines, "typed": typed_lines}
+
+
+def switch_mode(root, target_mode, end_words="", allowed_reserved=None, actor="dashboard", session="", run=subprocess.run):
+    """Switch project mode between `manual` and `autopilot` and/or set standing manual `allowed_reserved` classes."""
+    target = str(target_mode or "").strip().lower()
+    if target not in ("manual", "autopilot"):
+        raise ValueError("mode must be `manual` or `autopilot`")
+    if allowed_reserved is not None:
+        if not isinstance(allowed_reserved, list):
+            raise ValueError("allowed_reserved must be a list of reserved classes")
+        cleaned = []
+        for item in allowed_reserved:
+            upper = str(item).upper()
+            if upper not in RESERVED_CLASSES:
+                raise ValueError("%r is no reserved class. Classes are %s" % (item, ", ".join(RESERVED_CLASSES)))
+            if upper in NEVER_AUTOPILOT:
+                raise ValueError("%s waits for the author in every mode and cannot be allowed" % upper)
+            if upper not in cleaned:
+                cleaned.append(upper)
+        cleaned.sort()
+        data = dict(raw_mode(root))
+        if cleaned:
+            data["allowed_reserved"] = cleaned
+        else:
+            data.pop("allowed_reserved", None)
+        set_mode(root, data)
+        typed(root, session, "allow-reserved " + (" ".join(cleaned) or "none"), "ok", via=actor)
+
+    old = raw_mode(root)
+    cur = mode(root)
+    report = None
+    if target == "manual":
+        if old.get("mode") == "autopilot":
+            now = int(time.time())
+            upto = len(commands(root))
+            report = autopilot_report(root, old.get("since", 0), old.get("typed"), now, upto, run=run)
+            may_sleep(old.get("awake"))
+            last = dict({k: old[k] for k in ("since", "typed", "end") if k in old}, upto=upto)
+            saved = {"mode": "manual", "since": now, "last": last, "last_report": report}
+            if cur.allowed_reserved:
+                saved["allowed_reserved"] = cur.allowed_reserved
+            set_mode(root, saved)
+            typed(root, session, "/team-mode manual", "manual", via=actor)
+        else:
+            may_sleep(old.get("awake"))
+            report = old.get("last_report")
+    else:
+        plain = plain_end(end_words or "")
+        if plain is None:
+            raise ValueError("dashboard autopilot requires a plain end such as `8h`, `until 08:00`, `stage 3`, or empty")
+        since = old.get("since") if cur.autopilot else None
+        awake_pid = refresh_awake(root, plain.get("end"))
+        saved = {"mode": "autopilot", "since": since or int(time.time()),
+                 "typed": ("/team-mode autopilot " + (end_words or "")).strip(),
+                 "words": (end_words or "").strip(), "session": session, "awake": awake_pid}
+        if cur.allowed_reserved:
+            saved["allowed_reserved"] = cur.allowed_reserved
+        saved.update(plain)
+        set_mode(root, saved)
+        typed(root, session, saved["typed"], mode(root).line(), via=actor)
+
+    final = mode(root)
+    return {
+        "mode": "autopilot" if final.autopilot else "manual",
+        "autopilot": final.autopilot,
+        "allowed_reserved": final.allowed_reserved,
+        "end": final.data.get("end"),
+        "stage": final.data.get("last_stage"),
+        "report": report,
+    }
+
+
+def change_worker_limit(root, limit, actor="dashboard", session=""):
+    """Update the writing-worker parallel limit with audit logging."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0 or limit > 12:
+        raise ValueError("limit must be an integer between 0 and 12")
+    cmd = "/team-worker-parallel %d" % limit
+    set_workers(root, limit, cmd)
+    typed(root, session, cmd, "limit=%d" % limit, via=actor)
+    return {"limit": limit}

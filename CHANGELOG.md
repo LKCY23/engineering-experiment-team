@@ -2,6 +2,19 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.17.0, 5 Dec 2026
+
+Dashboard 1.0 interactive control plane and unified native Claude Code sessions (`docs/status.md`, D-72; M1–M5 built and verified offline, M6 live verifier scripted for Mac mini):
+
+- **Unified native session transcripts & live control (`F1`, `F4`):** `status/server/native_sessions.py` reads native `~/.claude/projects/<slug>/<session_id>.jsonl` transcripts (with stdlib fallback, `16 KB` folded tool output with on-demand expansion, Claude Desktop `local_*.json` custom title lookup, and a 5-second `is_busy_externally` write guard); `hooks/status_recorder.py` records `transcript_path` into `team-status/sessions/<id>.json`; `status/server/sdk_runtime.py` drives native turns via official Python `claude-agent-sdk` (`resume=session_id`), idempotent `operation_id` ledger, editable/cancellable queue with auto-drain, `/team-*` slash bypass, `interrupt()`, 10-minute idle client reaper, and linked-worktree enforcement for new role sessions.
+- **GitHub pull request & team control actions (`F2`):** Pure-stdlib `tools/authorlib.py` and `status/server/actions.py` share PR inspection/bounded diff (`R1`–`R6` badges and `tests`/`team-check`/`review-gate` check triad), `headRefOid`-pinned squash merges with reserved-path confirmation (`R1`/`R4` hard-limit modal), PR comment/close, SHA-256 pinned `G-<n>` delegation approvals, `manual` ↔ `autopilot` switching with standing manual `allow-reserved` toggles and return reports, and writing-worker limit changes — every mutation audited to `team-author/commands.jsonl` with `"via": "dashboard"`.
+- **Unified approval & `AskUserQuestion` broker (`F3`):** `status/server/broker.py` arbitrates both SDK `can_use_tool` turns and desktop-started turns forwarded by the new pure-stdlib `hooks/status_bridge.py` (`PermissionRequest`, `AskUserQuestion`, and `mcp__ccd_turn__wrap_up` with silent `exit(0)` fallback when off, in autopilot, unreachable, or timed out).
+- **Security gateway & `--reach public` dual topologies:** `status/server/web.py` enforces `daemon_threads = True`, `Cookie` + `Origin` + `X-Team-CSRF` on all `POST`/`PATCH` routes, Tailscale `100.64.0.0/10` + `--public-origin https://...` (with `Secure` cookie), read-only default on unencrypted `lan` (`--allow-lan-writes` opt-in), loopback `X-Team-Bridge` on `/api/internal/wait`, and `team-status` protection in `hooks/write_guard.py` and `hooks/command_guard.py`.
+- **Redesigned bilingual control-plane UI (`status/ui/`):** Full expanded Inbox workbench, compact single-line `Needs you` strip on Board, clean Roles list with inline amber request summaries, 600px `RolePanel` conversation & overview drawer, 680px `PrSheet` diff & merge drawer, `ModeDialog` (`manual`/`autopilot`, `allow-reserved`, worker limit), `NewSessionDialog`, and `LAN · Read-only` gate.
+- **Mac mini L4 verifier & offline MacBook boundary:** `tests/conftest.py` enforces `TEAM_FORBID_LIVE_CLAUDE=1` and isolated `tmp_path` directories for offline tests; `scripts/verify_macmini_live.py --on-mac-mini` provides the gated L4 live CLI/SDK/`--reach public` verification suite for Mac mini.
+
+**After this update, restart Claude Desktop or start fresh sessions** so `.claude/settings.json` loads `hooks/status_bridge.py`. Installed copies automatically sync `.venv` via `uv sync --locked` when starting `/team-dashboard` (and fall back cleanly to read-only/GitHub mode if `uv` is unavailable).
+
 ## 0.16.0, 5 Dec 2026
 
 Field hardening from the first live research project (`project tia`, Stages 1–2): four fixes and four workflow improvements (`docs/field-hardening.md`, D-71; closes #102, #103, #104, #105, #106, #107).

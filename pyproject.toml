@@ -1,13 +1,15 @@
-# The development environment of this repository. Nothing here is deployed:
-# the hooks and tools that a project receives use only Python's standard library.
+# The environment of this repository and its installed copy (`status.server` uses `claude-agent-sdk`).
+# Nothing here is deployed into projects: deployed `hooks/*.py` and `tools/*.py` use Python 3.12 stdlib only.
 #   uv sync          build .venv from uv.lock
 #   uv run pytest    run the tests
 [project]
 name = "engineering-experiment-team"
-version = "0.16.0"  # equals the file VERSION; a test of tests/repo/ compares them (P1-1)
+version = "0.17.0"  # equals the file VERSION; a test of tests/repo/ compares them (P1-1)
 description = "A team of Claude Code agents for planning, building, running and checking engineering experiments"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "claude-agent-sdk>=0.1.46",
+]
 
 [dependency-groups]
 dev = [

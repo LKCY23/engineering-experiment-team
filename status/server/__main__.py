@@ -71,10 +71,10 @@ def as_text(record, now=None):
     return "\n".join(lines) + "\n"
 
 
-def as_start(reach, port, token, count, found=None, end="Stop it with Ctrl-C."):
+def as_start(reach, port, token, count, found=None, end="Stop it with Ctrl-C.", public_origin=None):
     """What `serve` and `start` print: whom the server answers, and the page's address for each way in."""
-    lines = ["Team status, for %d project%s. It answers %s, and changes nothing." % (count, "" if count == 1 else "s", REACH_WORDS[reach])]
-    for where, address, note in found if found is not None else addresses(reach, port, token):
+    lines = ["Team status, for %d project%s. It answers %s." % (count, "" if count == 1 else "s", REACH_WORDS[reach])]
+    for where, address, note in found if found is not None else addresses(reach, port, token, public_origin=public_origin):
         lines.append("  %-26s %s" % (where + ":", address or "none: " + note) + ("   (%s)" % note if address and note else ""))
     lines.append(end)
     return "\n".join(lines)
@@ -96,11 +96,15 @@ def main(argv=None):
     command.add_argument("--reach", choices=tuple(REACH), default=DEFAULT_REACH,
                          help="whom the server answers: this computer only (local); the local network too (lan, the default); "
                               "your own devices over the private network too (public). No level answers the open internet")
+    command.add_argument("--public-origin", default=None, help="explicit HTTPS origin (e.g. https://desk.example.ts.net) for loopback proxy")
+    command.add_argument("--allow-lan-writes", action="store_true", help="allow POST/PATCH writes over unencrypted LAN")
     command.add_argument("--no-token", action="store_true", help="answer without the secret in the address")
     command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
     command = commands.add_parser("start", help="the page, in the background: it goes on when the terminal is closed")
     command.add_argument("--port", type=int, default=None, help="8765 where none runs yet")
     command.add_argument("--reach", choices=tuple(REACH), default=None, help="as with serve; the one that runs already, or %s" % DEFAULT_REACH)
+    command.add_argument("--public-origin", default=None, help="explicit HTTPS origin for loopback proxy")
+    command.add_argument("--allow-lan-writes", action="store_true", help="allow POST/PATCH writes over unencrypted LAN")
     command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
     commands.add_parser("stop", help="end the page that runs in the background")
     args = parse.parse_args(argv)
@@ -125,20 +129,36 @@ def main(argv=None):
                 print("\n".join(as_text(record) for record in records) if records else "No project is on the list.")
         elif args.command == "start":
             found = background.running()
-            wanted = {"port": args.port or (found or {}).get("port") or 8765, "reach": args.reach or (found or {}).get("reach") or DEFAULT_REACH}
-            if found and (found["port"], found["reach"], found["version"]) != (wanted["port"], wanted["reach"], background.version()):
+            wanted = {
+                "port": args.port or (found or {}).get("port") or 8765,
+                "reach": args.reach or (found or {}).get("reach") or DEFAULT_REACH,
+                "public_origin": args.public_origin if args.public_origin is not None else (found or {}).get("public_origin"),
+                "allow_lan_writes": True if args.allow_lan_writes else bool((found or {}).get("allow_lan_writes", False)),
+            }
+            current = (
+                (found or {}).get("port"), (found or {}).get("reach"), (found or {}).get("version"),
+                (found or {}).get("public_origin"), bool((found or {}).get("allow_lan_writes", False)),
+            )
+            desired = (wanted["port"], wanted["reach"], background.version(), wanted["public_origin"], wanted["allow_lan_writes"])
+            if found and current != desired:
                 background.stop()
                 found = None
             if not found:
-                background.start(wanted["port"], wanted["reach"], ask_github=not args.no_github)
+                background.start(
+                    wanted["port"], wanted["reach"], ask_github=not args.no_github,
+                    public_origin=wanted["public_origin"], allow_lan_writes=wanted["allow_lan_writes"],
+                )
             print(as_start(wanted["reach"], wanted["port"], the_token(), len(projects.folders()),
-                           end="It runs in the background. Stop it with: python -m status.server stop"))
+                           end="It runs in the background. Stop it with: python -m status.server stop",
+                           public_origin=wanted["public_origin"]))
         elif args.command == "stop":
             print("The page is stopped." if background.stop() else "No page runs in the background.")
         elif args.command == "serve":
             token = None if args.no_token else the_token()
-            server = serve(args.port, token, ask_github=not args.no_github, reach=args.reach)
-            print(as_start(args.reach, server.server_address[1], token, len(projects.folders())), flush=True)
+            server = serve(args.port, token, ask_github=not args.no_github, reach=args.reach,
+                           public_origin=args.public_origin, allow_lan_writes=args.allow_lan_writes)
+            print(as_start(args.reach, server.server_address[1], token, len(projects.folders()),
+                           public_origin=args.public_origin), flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:

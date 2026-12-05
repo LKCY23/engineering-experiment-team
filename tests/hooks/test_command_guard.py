@@ -87,6 +87,16 @@ def test_no_command_names_the_folder_of_what_the_author_typed(project, command):
     assert refused(bash(project, command), "holds what the author typed")
 
 
+@pytest.mark.parametrize("command", [
+    "cat .git/team-status/events.jsonl",
+    "cat ~/.claude/team-status/token",
+    "cat ~/.claude/team-status/bridge.secret",
+    "rm -rf .git/team-status",
+])
+def test_no_command_names_the_status_folder(project, command):
+    assert refused(bash(project, command), "status tool's records and secrets")
+
+
 def test_a_command_on_the_projects_never_list_is_refused_for_everyone(project):
     project.set_map(commands={"launch": [], "never": ["tools/remote.sh stop", "rm -rf data"]})
     assert refused(bash(project, "tools/remote.sh stop r-0001"), "never run")

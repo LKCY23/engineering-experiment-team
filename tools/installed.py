@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -128,3 +129,19 @@ def links(here):
         link.symlink_to(target)
         done.append(name)
     return done
+
+
+def ensure_venv(here):
+    """Ensure `<here>/.venv` is synced via `uv sync --locked` when `uv` is present; return its Python or `sys.executable`."""
+    folder = Path(here)
+    venv_python = folder / ".venv" / "bin" / "python"
+    if os.environ.get("TEAM_SKIP_VENV_SYNC") != "1" and (folder / "pyproject.toml").is_file():
+        uv = shutil.which("uv")
+        if uv:
+            try:
+                subprocess.run([uv, "sync", "--locked", "--quiet"], cwd=str(folder), capture_output=True, timeout=180)
+            except (OSError, subprocess.SubprocessError):
+                pass
+    if venv_python.is_file() and os.access(venv_python, os.X_OK):
+        return venv_python
+    return Path(sys.executable)

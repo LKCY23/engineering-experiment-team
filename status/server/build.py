@@ -19,6 +19,7 @@ import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 
 from . import events as live  # noqa: E402
+from . import native_sessions  # noqa: E402
 
 VERSION = 1                       # the form of the record; the page refuses a form it does not know
 FOLDER = "team-status"
@@ -29,7 +30,7 @@ STEP = {"proposed": 0, "approved": 1, "in progress": 2, "changes requested": 2, 
 NO_GITHUB = {"code": "github", "text": "GitHub did not answer; pull requests and checks are missing"}
 # An open pull request may wait for the author, so every one is asked for, with its checks and its text. Of the others
 # only the number and the link are shown, for the tasks of the board.
-PR_OPEN = ("open", "number,title,headRefName,state,labels,statusCheckRollup,updatedAt,url,body")
+PR_OPEN = ("open", "number,title,headRefName,headRefOid,state,labels,statusCheckRollup,updatedAt,url,body")
 PR_ALL = ("all", "number,title,headRefName,state,labels,updatedAt,url")
 PR_LIMIT = "10000"                # `gh` needs a number: it stops at the last pull request, page by page
 _STAGE_HEADING = re.compile(r"^#{2,4}\s*Stage\s+(\d+)\s*[:.·—-]?\s*(.*?)\s*$", re.M)
@@ -154,7 +155,8 @@ def waiting_pulls(pulls):
         found.append({"id": "pr-%s" % pull.get("number"), "kind": "approve" if approves else "merge",
                       "title": pull.get("title") or "", "where": (occasion.group(1).strip() if occasion else "Reserved path"),
                       "occasion": occasion.group(1).strip() if occasion else None, "asks": None, "session": None,
-                      "at": pull.get("updatedAt"), "pr": pull.get("number"), "url": pull.get("url"), "task": task, "role": None})
+                      "at": pull.get("updatedAt"), "pr": pull.get("number"), "url": pull.get("url"), "task": task, "role": None,
+                      **({"head_oid": pull["headRefOid"]} if pull.get("headRefOid") else {})})
     return found
 
 
@@ -194,8 +196,17 @@ def mode_of(root):
     """Whether the team is in autopilot, since when, and until when."""
     mode = authorlib.mode(root)
     data = mode.data
-    return {"autopilot": mode.autopilot, "since": iso(data["since"]) if data.get("since") else None,
-            "end": iso(data["end"]) if data.get("end") else None, "stage": data.get("last_stage")}
+    raw = authorlib.raw_mode(root)
+    out = {"autopilot": mode.autopilot, "since": iso(data["since"]) if data.get("since") else None,
+           "end": iso(data["end"]) if data.get("end") else None, "stage": data.get("last_stage")}
+    if mode.allowed_reserved:
+        out["allowed_reserved"] = mode.allowed_reserved
+    limit, limit_since = teamlib.worker_limit(root)
+    if limit_since is not None:
+        out["worker_limit"] = limit
+    if isinstance(raw.get("last_report"), dict):
+        out["last_report"] = raw["last_report"]
+    return out
 
 
 def markers_of(root):
@@ -228,12 +239,13 @@ def writing_workers(root):
     return by_session
 
 
-def roles_of(root, sessions, now):
+def roles_of(root, sessions, now, broker=None, runtime=None):
     """One line per role that has a session: the role's newest session that is not long ended.
 
     A session without a role marker is not the team's and is left out.
     """
     writing = writing_workers(root)
+    titles = native_sessions.desktop_titles()
     chosen = {}
     for marker in markers_of(root):
         session = sessions.get(marker["session"])
@@ -252,18 +264,36 @@ def roles_of(root, sessions, now):
         task = marker.get("task") if marker.get("task") != "records" else None
         workers = writing.get(session["id"], [])
         reading = [worker for worker in session["workers"].values() if worker["id"] not in {own["id"] for own in workers}]
-        found.append({
+        item = {
             "role": role, "task": task, "session_id": session["id"],
             "session": session["title"] or "%s · %s" % (role.capitalize(), task or "records"),
             "state": session["state"], "since": iso(session["since"]), "seen": iso(session["seen"]),
             "waiting_for": session["waiting_for"], "asks": session["asks"], "last": live.last_message(status_folder(root), session["id"]) or session["text"],
             "said_at": iso(session["said_at"]),
             "workers": workers + [{"id": worker["id"], "branch": None, "writes": False} for worker in reading],
-        })
+        }
+        custom_title = titles.get(session["id"])
+        if custom_title:
+            item["title"] = custom_title
+        tpath = native_sessions.resolve_transcript_path(root, session["id"])
+        last_sdk = runtime.last_sdk_write_ms(root, session["id"]) if runtime is not None else 0.0
+        if tpath is not None and native_sessions.is_busy_externally(tpath, last_sdk_write_ms=last_sdk, now_ms=now * 1000.0):
+            item["busy_externally"] = True
+        if runtime is not None:
+            q_count = runtime.queued_count(root, session["id"])
+            if q_count:
+                item["queued_count"] = q_count
+        if broker is not None:
+            pending = broker.pending_for_session(root, session["id"])
+            if pending:
+                item["pending_approval_id"] = pending[0]["id"]
+                item["state"] = "waiting"
+                item["asks"] = pending[0]["asks"]
+        found.append(item)
     return found
 
 
-def project_record(root, now=None, pulls=None, ask_github=True):
+def project_record(root, now=None, pulls=None, ask_github=True, broker=None, runtime=None):
     """The record of one project, made from its main folder. `pulls` may be given by a caller that keeps them."""
     root = Path(root)
     now = now or time.time()
@@ -285,17 +315,38 @@ def project_record(root, now=None, pulls=None, ask_github=True):
     folder = status_folder(root)
     lines = live.read_events(folder) if folder.is_dir() else []
     sessions = live.sessions(lines, now)
-    roles = roles_of(root, sessions, now)
+    roles = roles_of(root, sessions, now, broker=broker, runtime=runtime)
     by_session = {role["session_id"]: role for role in roles}
+    approvals = broker.pending_for_project(root) if broker is not None else []
+    approval_by_session = {item["session_id"]: item for item in approvals}
 
     waiting = waiting_pulls(pulls)
+    covered_approvals = set()
     for role in roles:
         if role["state"] == "waiting":
-            asked = role["waiting_for"] or "Your answer"
-            waiting.append({"id": "session-" + role["session_id"], "kind": "answer",
-                            "title": "The %s asks for %s" % (role["role"], asked[0].lower() + asked[1:]),
-                            "where": "Session “%s”" % role["session"], "occasion": None, "asks": role["asks"], "session": role["session"], "at": role["since"], "pr": None, "url": None,
-                            "task": role["task"], "role": role["role"]})
+            appr = approval_by_session.get(role["session_id"])
+            if appr:
+                covered_approvals.add(appr["id"])
+            asked = role["waiting_for"] or (appr["title"] if appr else "Your answer")
+            entry = {"id": appr["id"] if appr else ("session-" + role["session_id"]), "kind": "answer",
+                     "title": appr["title"] if appr else ("The %s asks for %s" % (role["role"], asked[0].lower() + asked[1:])),
+                     "where": "Session “%s”" % role["session"], "occasion": None,
+                     "asks": appr["asks"] if appr else role["asks"], "session": role["session"],
+                     "at": appr["created_at"] if appr else role["since"], "pr": None, "url": None,
+                     "task": role["task"], "role": role["role"]}
+            if appr:
+                entry["approval_id"] = appr["id"]
+            waiting.append(entry)
+    for appr in approvals:
+        if appr["id"] in covered_approvals:
+            continue
+        waiting.append({
+            "id": appr["id"], "approval_id": appr["id"], "kind": "answer",
+            "title": appr["title"], "where": "Session “%s”" % (appr.get("role") or appr["session_id"]),
+            "occasion": None, "asks": appr["asks"], "session": appr["session_id"],
+            "at": appr["created_at"], "pr": None, "url": None,
+            "task": appr.get("task"), "role": appr.get("role"),
+        })
     waiting += listed(board, waiting, now)
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
@@ -308,10 +359,13 @@ def project_record(root, now=None, pulls=None, ask_github=True):
         if len(happenings) >= HAPPENINGS:
             break
 
-    return {
+    result = {
         "v": VERSION, "label": pmap.data.get("project_label") or root.name, "root": str(root), "team": teamlib.team_version(root),
         "made_at": iso(now), "turned_on": folder.is_dir(), "mode": mode_of(root), "board_from": board_ref,
         "stage": (open_stages[0] if open_stages else (closed[-1] if closed else (stages[0]["n"] if stages else 0))),
         "stages": stages, "waiting": waiting, "roles": roles, "tasks": tasks, "events": happenings,
         "github": {"ok": pulls is not None, "asked": ask_github}, "problems": problems,
     }
+    if approvals:
+        result["approvals"] = approvals
+    return result

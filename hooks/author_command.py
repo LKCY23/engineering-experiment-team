@@ -419,8 +419,9 @@ def team_update(typed):
 
 
 def page(top, *args):
+    python = str(installed.ensure_venv(top))
     try:
-        done = subprocess.run([sys.executable, "-m", "status.server"] + list(args), cwd=top, capture_output=True, text=True,
+        done = subprocess.run([python, "-m", "status.server"] + list(args), cwd=top, capture_output=True, text=True,
                               timeout=90)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise Refusal("the page's program could not be run (%s)" % error)
@@ -469,10 +470,29 @@ def team_dashboard(typed):
     for name in (project, str(typed.root)):
         given = given.replace(" ".join(name.split()), "")
     left = given.split()
-    if any(word not in REACHES + ("stop", "forget") for word in left) or len(left) > 1:
-        raise Refusal("inside a project, `/team-dashboard` takes nothing, `local`, `lan`, `public`, `stop` or `forget`. "
+    public_origin = None
+    allow_lan_writes = False
+    positional = []
+    idx = 0
+    while idx < len(left):
+        token = left[idx]
+        if token == "--allow-lan-writes":
+            allow_lan_writes = True
+            idx += 1
+        elif token == "--public-origin" and idx + 1 < len(left):
+            public_origin = left[idx + 1]
+            idx += 2
+        elif token.startswith("--public-origin="):
+            public_origin = token.split("=", 1)[1]
+            idx += 1
+        else:
+            positional.append(token)
+            idx += 1
+    if any(word not in REACHES + ("stop", "forget") for word in positional) or len(positional) > 1:
+        raise Refusal("inside a project, `/team-dashboard` takes nothing, `local`, `lan`, `public`, `stop` or `forget` "
+                      "(plus optional `--public-origin <https://...>` and `--allow-lan-writes`). "
                       "Another project is connected from its own sessions. Nothing was changed")
-    order = left[0] if left else ""
+    order = positional[0] if positional else ""
     if order == "stop":
         return page(top, "stop")[1], False
     if order == "forget":
@@ -483,7 +503,14 @@ def team_dashboard(typed):
     if code != 0:
         raise Refusal("the project was not connected: " + " ".join(lines))
     lines = said + built + lines
-    code, more = page(top, "start", *(["--reach", order] if order else []))
+    start_args = []
+    if order:
+        start_args += ["--reach", order]
+    if public_origin:
+        start_args += ["--public-origin", public_origin]
+    if allow_lan_writes:
+        start_args.append("--allow-lan-writes")
+    code, more = page(top, "start", *start_args)
     lines += more
     if code != 0:
         raise Refusal("the page was not started: " + " ".join(more))

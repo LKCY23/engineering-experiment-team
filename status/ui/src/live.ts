@@ -1,5 +1,5 @@
 // The page asks the server for the status record every few seconds and keeps the last answer it got.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fromRecord, UnknownForm } from './record'
 import type { ServerStatus, Status } from './record'
 
@@ -29,6 +29,8 @@ export interface Live {
   problem: LiveProblem | null
   /** Now, ticking every second, so that "3m ago" keeps moving between two answers. */
   now: number
+  /** Trigger an immediate `/status.json` refresh after a mutation. */
+  refresh: () => void
 }
 
 export function useLive(enabled: boolean): Live {
@@ -36,9 +38,13 @@ export function useLive(enabled: boolean): Live {
   const [answered, setAnswered] = useState<number | null>(null)
   const [problem, setProblem] = useState<LiveProblem | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const askRef = useRef<(() => Promise<void>) | null>(null)
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) {
+      askRef.current = null
+      return
+    }
     let stopped = false
     const ask = async () => {
       try {
@@ -53,9 +59,10 @@ export function useLive(enabled: boolean): Live {
         if (!stopped) setProblem(problemOf(error))
       }
     }
+    askRef.current = ask
     void ask()
     const timer = window.setInterval(() => void ask(), EVERY)
-    return () => { stopped = true; window.clearInterval(timer) }
+    return () => { stopped = true; askRef.current = null; window.clearInterval(timer) }
   }, [enabled])
 
   useEffect(() => {
@@ -63,6 +70,10 @@ export function useLive(enabled: boolean): Live {
     return () => window.clearInterval(timer)
   }, [])
 
+  const refresh = useCallback(() => {
+    if (askRef.current) void askRef.current()
+  }, [])
+
   const down = enabled && (answered === null ? problem !== null : now - answered > DOWN_AFTER)
-  return { status, answered, down, problem, now }
+  return { status, answered, down, problem, now, refresh }
 }

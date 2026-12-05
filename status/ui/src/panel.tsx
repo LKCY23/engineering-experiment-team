@@ -1,8 +1,12 @@
-import { GitBranch } from 'lucide-react'
+import { FileDiff, GitBranch, MessageSquare, PanelRight } from 'lucide-react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { cn } from '@/lib/utils'
+import { ConversationView } from './conversation'
 import type { Happening, Project, Role, Task } from './model'
-import { Checks, Mono, RoleBadge, SessionMark, TaskPath, TaskState } from './parts'
+import { Checks, Mono, PrCheckPill, RoleBadge, SessionMark, TaskPath, TaskState } from './parts'
 import { useApp, useWords } from './state'
 import { CopyButton, PullRequestLink } from './views'
 import { happened, since, span } from './words'
@@ -36,7 +40,7 @@ function Recent({ events }: { events: Happening[] }) {
     <ol className="space-y-1.5">
       {events.slice(0, 5).map((event, index) => (
         <li key={index} className="flex gap-3">
-          <span className="w-12 shrink-0 text-right text-[12px] whitespace-nowrap text-muted-foreground">{span(words, event.ago)}</span>
+          <span className="w-12 shrink-0 text-right text-[12px] whitespace-nowrap text-muted-foreground tabular-nums">{span(words, event.ago)}</span>
           <span>{event.role && words.role(event.role)} <span className="text-muted-foreground">{happened(words, event)}</span></span>
         </li>
       ))}
@@ -44,64 +48,98 @@ function Recent({ events }: { events: Happening[] }) {
   )
 }
 
-function TaskFacts({ task }: { task: Task }) {
-  const words = useWords()
+function TaskFacts({ project, task }: { project: Project; task: Task }) {
+  const { open, words } = useApp()
+  const pull = task.pr ? project.pulls?.[task.pr] : undefined
+  const rows: [string, ReactNode][] = [
+    [words.state, <TaskState key="state" task={task} />],
+    ...(task.blocked ? [[words.blockedBy, task.blocked === true ? words.blockedOnBoard : task.blocked] as [string, ReactNode]] : []),
+    [words.owner, words.role(task.owner)],
+    ...(task.holder ? [[words.holdsBranch, words.holdsRound(words.holder[task.holder], task.round)] as [string, ReactNode]] : []),
+    ...(task.branch ? [[words.branch, <span key="branch" className="inline-flex items-center gap-1"><GitBranch className="size-3 text-muted-foreground" aria-hidden="true" /><Mono>{task.branch}</Mono></span>] as [string, ReactNode]] : []),
+    ...(task.pushAgo !== undefined ? [[words.lastPush, since(words, task.pushAgo)] as [string, ReactNode]] : []),
+    ...(task.checks && !pull ? [[words.checksTitle, <Checks key="checks" checks={task.checks} />] as [string, ReactNode]] : []),
+  ]
   return (
     <>
       <TaskPath task={task} labelled />
-      <div className="mt-4">
-        <Facts rows={[
-          [words.state, <TaskState task={task} />],
-          ...(task.blocked ? [[words.blockedBy, task.blocked === true ? words.blockedOnBoard : task.blocked] as [string, ReactNode]] : []),
-          [words.owner, words.role(task.owner)],
-          ...(task.holder ? [[words.holdsBranch, words.holdsRound(words.holder[task.holder], task.round)] as [string, ReactNode]] : []),
-          ...(task.branch ? [[words.branch, <span className="inline-flex items-center gap-1"><GitBranch className="size-3 text-muted-foreground" aria-hidden="true" /><Mono>{task.branch}</Mono></span>] as [string, ReactNode]] : []),
-          ...(task.pushAgo !== undefined ? [[words.lastPush, since(words, task.pushAgo)] as [string, ReactNode]] : []),
-          ...(task.checks ? [[words.checksTitle, <Checks checks={task.checks} />] as [string, ReactNode]] : []),
-        ]} />
-      </div>
-      {task.pr && <div className="mt-4"><PullRequestLink number={task.pr} url={task.prUrl} /></div>}
+      <div className="mt-4"><Facts rows={rows} /></div>
+      {pull && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {pull.checks.map((check) => <PrCheckPill key={check.name} check={check} />)}
+        </div>
+      )}
+      {task.pr && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {pull && (
+            <Button variant="outline" size="sm" className="max-md:h-10" onClick={() => open({ kind: 'pr', project: project.label, pr: task.pr! })}>
+              <FileDiff data-icon="inline-start" aria-hidden="true" />{words.inspectDiff}
+            </Button>
+          )}
+          <PullRequestLink number={task.pr} url={task.prUrl} />
+        </div>
+      )}
     </>
   )
 }
 
-function RolePanel({ project, role }: { project: Project; role: Role }) {
+function RolePanel({ project, role, initialTab = 'conversation' }: { project: Project; role: Role; initialTab?: 'conversation' | 'overview' }) {
   const words = useWords()
+  const [tab, setTab] = useState<'conversation' | 'overview'>(initialTab)
   const asks = role.asks ? words.asks(role.asks) : role.waitingFor
   const task = project.tasks.find((candidate) => candidate.id === role.task)
   return (
     <>
-      <SheetHeader className="px-5 pt-5 pb-4">
-        <div className="flex items-center gap-3">
+      <SheetHeader className="border-b px-5 pt-5 pb-3">
+        <div className="flex items-center gap-3 pr-6">
           <RoleBadge role={role.role} state={role.state} />
-          <div className="min-w-0">
-            <SheetTitle className="text-[16px]">{words.role(role.role)}</SheetTitle>
-            <SheetDescription asChild><div className="text-[13px]"><SessionMark role={role} />{asks && <span className="text-muted-foreground"> · {asks}</span>}</div></SheetDescription>
+          <div className="min-w-0 flex-1">
+            <SheetTitle className="truncate text-[16px]">{role.title ?? words.role(role.role)}</SheetTitle>
+            <SheetDescription asChild>
+              <div className="truncate text-[12px]">
+                {role.title && <span className="text-muted-foreground">{words.role(role.role)} · </span>}
+                <SessionMark role={role} />
+                {asks && <span className="text-muted-foreground"> · {asks}</span>}
+              </div>
+            </SheetDescription>
           </div>
         </div>
+        <div className="mt-3 flex items-center gap-1" role="tablist" aria-label={words.role(role.role)}>
+          <button type="button" role="tab" aria-selected={tab === 'conversation'} onClick={() => setTab('conversation')}
+            className={cn('inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-10 max-md:px-3',
+              tab === 'conversation' ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60')}>
+            <MessageSquare className="size-3.5" aria-hidden="true" />{words.conversationTab}
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}
+            className={cn('inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-10 max-md:px-3',
+              tab === 'overview' ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60')}>
+            <PanelRight className="size-3.5" aria-hidden="true" />{words.overviewTab}
+          </button>
+        </div>
       </SheetHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <Block title={words.lastMessage(since(words, role.ago))}>
-          <div className="max-w-[70ch] space-y-3 text-[14px] leading-relaxed">{(role.last.length ? role.last : [words.saidNothing]).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
-          <p className="mt-3 text-[12px] text-muted-foreground">{words.onlyNewest}</p>
-        </Block>
-        <Block title={words.whereToAnswer}>
-          <p className="mb-2">{words.sessionInApp(role.session)}</p>
-          <CopyButton text={role.session} label={words.copySession} />
-        </Block>
-        {task && (
-          <Block title={words.itsTask}>
-            <p className="mb-3 flex items-center gap-2 text-[14px]"><Mono className="text-muted-foreground">{task.id}</Mono><span className="font-medium">{task.title}</span></p>
-            <TaskFacts task={task} />
+
+      {tab === 'conversation' ? (
+        <ConversationView project={project} role={role} />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Block title={words.whereToAnswer}>
+            <p className="mb-2">{words.sessionInApp(role.session)}</p>
+            <CopyButton text={role.session} label={words.copySession} />
           </Block>
-        )}
-        <Block title={words.workers}>
-          {role.workers.length ? role.workers.map((worker) => (
-            <p key={worker.id} className="flex flex-wrap items-center gap-2"><span>{words.worker(worker.writes, worker.ended)}</span>{worker.branch ? <Mono className="text-muted-foreground">{worker.branch}</Mono> : <span className="text-muted-foreground">{words.noBranch}</span>}</p>
-          )) : <p className="text-muted-foreground">{words.none}</p>}
-        </Block>
-        <Block title={words.recent}><Recent events={project.events.filter((event) => event.role === role.role)} /></Block>
-      </div>
+          {task && (
+            <Block title={words.itsTask}>
+              <p className="mb-3 flex items-center gap-2 text-[14px]"><Mono className="text-muted-foreground">{task.id}</Mono><span className="font-medium">{task.title}</span></p>
+              <TaskFacts project={project} task={task} />
+            </Block>
+          )}
+          <Block title={words.workers}>
+            {role.workers.length ? role.workers.map((worker) => (
+              <p key={worker.id} className="flex flex-wrap items-center gap-2"><span>{words.worker(worker.writes, worker.ended)}</span>{worker.branch ? <Mono className="text-muted-foreground">{worker.branch}</Mono> : <span className="text-muted-foreground">{words.noBranch}</span>}</p>
+            )) : <p className="text-muted-foreground">{words.none}</p>}
+          </Block>
+          <Block title={words.recent}><Recent events={project.events.filter((event) => event.role === role.role)} /></Block>
+        </div>
+      )}
     </>
   )
 }
@@ -116,11 +154,11 @@ function TaskPanel({ project, task }: { project: Project; task: Task }) {
         <SheetTitle className="text-[16px]">{task.title}</SheetTitle>
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Block title={words.whereItIs}><TaskFacts task={task} /></Block>
+        <Block title={words.whereItIs}><TaskFacts project={project} task={task} /></Block>
         {holder && (
           <Block title={words.whoIsOnIt}>
             <button type="button" className="flex w-full items-center gap-3 rounded-md border p-2.5 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              onClick={() => open({ kind: 'role', project: project.label, id: holder.role })}>
+              onClick={() => open({ kind: 'role', project: project.label, id: holder.role, tab: 'conversation' })}>
               <RoleBadge role={holder.role} state={holder.state} />
               <span className="min-w-0 flex-1"><span className="block font-medium">{words.role(holder.role)}</span><SessionMark role={holder} className="text-[12px]" /></span>
             </button>
@@ -135,13 +173,14 @@ function TaskPanel({ project, task }: { project: Project; task: Task }) {
 /** A role or a task opens beside the list, and Escape closes it. */
 export function SidePanel() {
   const { panel, open, projects } = useApp()
-  const project = panel && projects.find((candidate) => candidate.label === panel.project)
+  const project = panel && panel.kind !== 'pr' ? projects.find((candidate) => candidate.label === panel.project) : undefined
   const role = panel?.kind === 'role' && project ? project.roles.find((candidate) => candidate.role === panel.id) : undefined
   const task = panel?.kind === 'task' && project ? project.tasks.find((candidate) => candidate.id === panel.id) : undefined
+  const isRole = Boolean(project && role)
   return (
     <Sheet open={Boolean(project && (role || task))} onOpenChange={(now) => { if (!now) open(null) }}>
-      <SheetContent className="w-full gap-0 p-0 sm:max-w-[460px]">
-        {project && role && <RolePanel project={project} role={role} />}
+      <SheetContent className={cn('gap-0 p-0 data-[side=right]:w-full', isRole ? 'data-[side=right]:sm:max-w-[600px]' : 'data-[side=right]:sm:max-w-[480px]')}>
+        {project && role && <RolePanel key={`${project.label}:${role.role}`} project={project} role={role} initialTab={panel?.kind === 'role' ? panel.tab : 'conversation'} />}
         {project && task && <TaskPanel project={project} task={task} />}
       </SheetContent>
     </Sheet>

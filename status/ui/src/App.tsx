@@ -1,12 +1,15 @@
-import { Activity, ChevronsUpDown, FolderGit2, Inbox, Languages, LayoutGrid, LayoutList, Moon, Search, SquareKanban, Sun, WifiOff } from 'lucide-react'
+import { Activity, ChevronsUpDown, FolderGit2, Inbox, Languages, LayoutGrid, LayoutList, Lock, Moon, Search, SquareKanban, Sun, WifiOff } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Kbd } from '@/components/ui/kbd'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { Mono, RoleBadge } from './parts'
+import { ModeDialog, NewSessionDialog } from './controls'
 import { SidePanel } from './panel'
+import { Mono, RoleBadge } from './parts'
+import { PrSheet } from './pr-sheet'
 import { AppProvider, useApp, useWords } from './state'
 import type { ProjectTab, Route, Sample } from './state'
 import { ActivityView, BoardView, InboxView, OverviewView, RolesView, UnknownProject } from './views'
@@ -14,7 +17,7 @@ import { LANGUAGE_NAME, LANGUAGES, LOCALE } from './words'
 import type { Language } from './words'
 
 const TABS: ProjectTab[] = ['board', 'roles', 'activity']
-const SAMPLES: Sample[] = ['normal', 'quiet', 'down', 'none']
+const SAMPLES: Sample[] = ['normal', 'review', 'readonly', 'quiet', 'down', 'none']
 
 function Count({ value }: { value: number }) {
   const words = useWords()
@@ -52,7 +55,7 @@ function Live() {
   if (down) return <span className="flex items-center gap-1.5 text-danger" role="status"><WifiOff className="size-3.5" aria-hidden="true" />{answered ? words.noAnswerSince(clock(answered, language)) : words.noAnswer}</span>
   if (sampling) return <span className="flex items-center gap-1.5 text-muted-foreground" role="status"><span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true" />{words.sample}</span>
   const seconds = answered ? Math.max(0, Math.round((now - answered) / 1000)) : 0
-  return <span className="flex items-center gap-1.5 text-muted-foreground" role="status"><span className="size-1.5 rounded-full bg-positive" aria-hidden="true" />{words.live(seconds)}</span>
+  return <span className="flex items-center gap-1.5 text-muted-foreground tabular-nums" role="status"><span className="size-1.5 rounded-full bg-positive" aria-hidden="true" />{words.live(seconds)}</span>
 }
 
 function Sidebar() {
@@ -97,7 +100,7 @@ function Sidebar() {
 }
 
 function Header() {
-  const { route, go, waiting, setPalette, dark, setDark, words } = useApp()
+  const { route, go, waiting, setPalette, dark, setDark, canWrite, down, words } = useApp()
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b px-4 md:px-6">
       <h1 className="min-w-0 truncate text-[14px] font-semibold">
@@ -110,7 +113,7 @@ function Header() {
           </>
         )}
       </h1>
-      {route.view === 'inbox' && waiting > 0 && <span className="text-muted-foreground">{words.needYou(waiting)}</span>}
+      {route.view === 'inbox' && waiting > 0 && <span className="text-muted-foreground tabular-nums">{words.needYou(waiting)}</span>}
       {route.view === 'project' && (
         <div className="hidden items-center gap-0.5 md:flex" role="tablist" aria-label={words.viewsOfProject}>
           {TABS.map((tab) => (
@@ -120,7 +123,12 @@ function Header() {
           ))}
         </div>
       )}
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex items-center gap-2">
+        {!canWrite && !down && (
+          <span className="inline-flex items-center gap-1 rounded border border-warning/40 px-2 py-0.5 text-[11px] font-medium text-warning">
+            <Lock className="size-3" aria-hidden="true" />{words.readOnlyBadge}
+          </span>
+        )}
         <button type="button" onClick={() => setPalette(true)}
           className="hidden h-7 items-center gap-2 rounded-md border px-2 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:flex">
           <Search className="size-3.5" aria-hidden="true" />{words.jumpTo}<Kbd>⌘K</Kbd>
@@ -142,7 +150,7 @@ function BottomBar() {
     <button type="button" disabled={!target} aria-current={active ? 'page' : undefined} onClick={() => target && go(target)}
       className={cn('relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors focus-visible:bg-muted focus-visible:outline-none disabled:opacity-40',
         active ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-      <span className="relative">{icon}{count > 0 && <span className="absolute -top-1 -right-2.5 rounded-full bg-warning px-1 text-[10px] leading-[14px] font-semibold text-background">{count}</span>}</span>
+      <span className="relative">{icon}{count > 0 && <span className="absolute -top-1 -right-2.5 rounded-full bg-warning px-1 text-[10px] leading-[14px] font-semibold text-background tabular-nums">{count}</span>}</span>
       {label}
     </button>
   )
@@ -175,7 +183,7 @@ function Palette() {
         {projects.map((project) => (
           <CommandGroup key={project.label} heading={project.label}>
             {project.roles.map((role) => (
-              <CommandItem key={role.role} value={`${project.label} ${role.role} ${words.role(role.role)}`} onSelect={run(() => { go({ view: 'project', project: project.label, tab: 'roles' }); open({ kind: 'role', project: project.label, id: role.role }) })}>
+              <CommandItem key={role.role} value={`${project.label} ${role.role} ${words.role(role.role)}`} onSelect={run(() => { go({ view: 'project', project: project.label, tab: 'roles' }); open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' }) })}>
                 <RoleBadge role={role.role} size="sm" /><span>{words.role(role.role)}</span>
               </CommandItem>
             ))}
@@ -203,7 +211,9 @@ function Palette() {
 }
 
 function Shell() {
-  const { route, projects, down, answered, problem, loading, words, language } = useApp()
+  const { route, sample, projects, down, canWrite, answered, problem, loading, notice, words, language } = useApp()
+  const mainRef = useRef<HTMLElement>(null)
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [route, sample])
   const why = !problem ? null : problem.code === 'answered' ? words.problem.answered(problem.detail) : problem.code === 'form' ? words.problem.form(problem.detail)
     : problem.code === 'refused' ? words.problem.refused : null  // silent: the banner says it already
   const project = route.view === 'project' ? projects.find((candidate) => candidate.label === route.project) : undefined
@@ -218,7 +228,13 @@ function Shell() {
             <p><span className="font-medium">{answered ? words.downSince(clock(answered, language)) : words.down}</span> <span className="text-muted-foreground">{answered ? `${words.fromThen} ` : ''}{words.checkServer}{why ? ` (${why})` : ''}</span></p>
           </div>
         )}
-        <main className="min-h-0 flex-1 overflow-y-auto pb-8">
+        {!down && !canWrite && (
+          <div className="flex items-center gap-2 border-b border-warning/30 bg-warning/8 px-4 py-2 text-[12px] text-warning md:px-6" role="status">
+            <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{words.readOnlyBanner}</span>
+          </div>
+        )}
+        <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto pb-8">
           {loading ? <p className="px-4 py-10 text-muted-foreground md:px-6" role="status">{words.asking}</p>
             : route.view === 'overview' ? <OverviewView /> : route.view === 'inbox' ? <InboxView /> : !project ? <UnknownProject label={route.project} />
             : route.tab === 'activity' ? <ActivityView project={project} /> : route.tab === 'roles' ? <RolesView project={project} /> : <BoardView key={project.label} project={project} />}
@@ -226,7 +242,15 @@ function Shell() {
         <BottomBar />
       </div>
       <SidePanel />
+      <PrSheet />
+      <ModeDialog />
+      <NewSessionDialog />
       <Palette />
+      {notice && (
+        <div role="status" className="fixed right-4 bottom-16 z-50 rounded-md border bg-popover px-3 py-2 text-[12px] font-medium text-popover-foreground shadow-md md:bottom-4">
+          {notice}
+        </div>
+      )}
     </div>
   )
 }

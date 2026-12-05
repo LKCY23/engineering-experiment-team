@@ -1,5 +1,5 @@
 // The status record as the server sends it (`/status.json`; docs/status.md, Section 6), and its turn into what the page draws.
-import type { Asks, Happening, HappeningCode, Problem, Project, Role, SessionState, Stage, Task, Waiting, WaitingKind } from './model'
+import type { Asks, Happening, HappeningCode, Mode, Problem, Project, Reach, ReservedClass, Role, SessionState, Stage, Task, Waiting, WaitingKind } from './model'
 
 export const RECORD_VERSION = 1
 
@@ -12,24 +12,33 @@ interface ServerRole {
   role: string; task: string | null; session_id: string; session: string; state: SessionState
   since: string | null; seen: string | null; waiting_for: string | null; asks: Asks | null; last: string; said_at: string | null
   workers: { id: string; branch: string | null; writes: boolean }[]
+  title?: string | null; busy_externally?: boolean; queued_count?: number
 }
 interface ServerWaiting {
   id: string; kind: WaitingKind; title: string; where: string; at: string | null
   pr: number | null; url: string | null; task: string | null; role: string | null
   occasion: string | null; asks: Asks | null; session: string | null
+  approval_id?: string; reserved?: ReservedClass[]; head_oid?: string | null
 }
 interface ServerHappening { at: string | null; role: string | null; task: string | null; kind: Happening['kind']; text: string; code: HappeningCode | null; detail: string | null }
 export interface ServerProject {
   v: number; label: string; root: string; error?: string
   team: string; made_at: string; turned_on: boolean; stage: number; stages: Stage[]
-  mode?: { autopilot: boolean; since: string | null; end: string | null; stage: number | null }
+  mode?: {
+    autopilot: boolean; since: string | null; end: string | null; stage: number | null
+    allowed_reserved?: ReservedClass[]; worker_limit?: number
+    last_report?: { merged?: string[]; decided?: string[]; waiting?: string[] }
+  }
   waiting: ServerWaiting[]; roles: ServerRole[]; tasks: ServerTask[]; events: ServerHappening[]
   github: { ok: boolean; asked: boolean }; problems: Problem[]
 }
-export interface ServerStatus { v: number; made_at: string; projects: ServerProject[] }
+export interface ServerStatus {
+  v: number; made_at: string; projects: ServerProject[]
+  csrf?: string; can_write?: boolean; reach?: Reach
+}
 
 export interface Unreadable { label: string; error: string }
-export interface Status { projects: Project[]; unreadable: Unreadable[] }
+export interface Status { projects: Project[]; unreadable: Unreadable[]; csrf?: string; canWrite?: boolean; reach?: Reach }
 
 /** Whole minutes from a time of the record to now; a missing time counts as now. */
 export function minutes(at: string | null, now: number): number {
@@ -50,11 +59,21 @@ function task(from: ServerTask, now: number): Task {
   }
 }
 
+function normalizeAsks(asks: Asks | null): Asks | undefined {
+  if (!asks) return undefined
+  const what = (asks.what as string) === 'question' ? 'answer' : asks.what
+  return { ...asks, what }
+}
+
 function role(from: ServerRole, now: number): Role {
   const paragraphs = from.last.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean)
   return {
     role: from.role, state: from.state, ago: minutes(from.since, now), session: from.session, task: from.task ?? undefined,
-    waitingFor: from.waiting_for ?? undefined, asks: from.asks ?? undefined, last: paragraphs,
+    ...(from.session_id ? { sessionId: from.session_id } : {}),
+    ...(from.title ? { title: from.title } : {}),
+    ...(from.busy_externally ? { busyExternally: true } : {}),
+    ...(from.queued_count ? { queuedCount: from.queued_count } : {}),
+    waitingFor: from.waiting_for ?? undefined, asks: normalizeAsks(from.asks), last: paragraphs,
     workers: from.workers.map((worker) => ({ id: worker.id, branch: worker.branch ?? undefined, writes: worker.writes, ended: false })),
   }
 }
@@ -63,7 +82,22 @@ function waiting(from: ServerWaiting, now: number): Waiting {
   return {
     id: from.id, kind: from.kind, title: from.title, where: from.where, ago: minutes(from.at, now),
     role: from.role ?? undefined, task: from.task ?? undefined, pr: from.pr ?? undefined, url: from.url ?? undefined,
-    session: from.session ?? undefined, asks: from.asks ?? undefined, occasion: from.occasion,
+    session: from.session ?? undefined, asks: normalizeAsks(from.asks), occasion: from.occasion,
+    ...(from.approval_id ? { approvalId: from.approval_id } : {}),
+    ...(from.reserved ? { reserved: from.reserved } : {}),
+    ...(from.head_oid ? { headOid: from.head_oid } : {}),
+  }
+}
+
+function modeOf(from: NonNullable<ServerProject['mode']>, now: number): Mode {
+  return {
+    autopilot: from.autopilot,
+    since: minutes(from.since, now),
+    end: from.end ?? undefined,
+    stage: from.stage ?? undefined,
+    ...(from.allowed_reserved !== undefined ? { allowedReserved: from.allowed_reserved } : {}),
+    ...(from.worker_limit !== undefined ? { workerLimit: from.worker_limit } : {}),
+    ...(from.last_report ? { lastReport: { merged: from.last_report.merged ?? [], decided: from.last_report.decided ?? [], waiting: from.last_report.waiting ?? [] } } : {}),
   }
 }
 
@@ -88,12 +122,18 @@ export function fromRecord(status: ServerStatus, now: number): Status {
     projects.push({
       label: from.label, stage: from.stage, team: from.team, stages: from.stages,
       problems: from.problems, turnedOn: from.turned_on,
-      mode: from.mode ? { autopilot: from.mode.autopilot, since: minutes(from.mode.since, now), end: from.mode.end ?? undefined, stage: from.mode.stage ?? undefined } : undefined,
+      mode: from.mode ? modeOf(from.mode, now) : undefined,
       waiting: from.waiting.map((item) => waiting(item, now)),
       roles: from.roles.map((item) => role(item, now)),
       tasks: from.tasks.map((item) => task(item, now)),
       events: from.events.map((item) => ({ ago: minutes(item.at, now), role: item.role ?? undefined, task: item.task ?? undefined, kind: item.kind, text: item.text, code: item.code ?? undefined, detail: item.detail ?? undefined })),
     })
   }
-  return { projects, unreadable }
+  return {
+    projects,
+    unreadable,
+    ...(status.csrf !== undefined ? { csrf: status.csrf } : {}),
+    ...(status.can_write !== undefined ? { canWrite: status.can_write } : {}),
+    ...(status.reach !== undefined ? { reach: status.reach } : {}),
+  }
 }

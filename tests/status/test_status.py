@@ -335,11 +335,11 @@ def test_the_server_serves_the_built_page_and_nothing_outside_it(served):
     assert "<title>Team status</title>" in get(served + "/../../etc/passwd?k=secret")[1]
 
 
-def test_the_server_has_no_request_that_changes_anything(served):
+def test_the_server_refuses_mutations_without_cookie_origin_and_csrf(served):
     request = urllib.request.Request(served + "/status.json?k=secret", data=b"{}", method="POST")
     with pytest.raises(urllib.error.HTTPError) as refused:
         urllib.request.urlopen(request, timeout=10)
-    assert refused.value.code == 501
+    assert refused.value.code == 403
 
 
 def test_what_happened_is_sent_in_words_and_as_a_code_the_page_can_put_into_a_language():
