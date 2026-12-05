@@ -208,3 +208,47 @@ def test_daemon_threads_enabled_and_addresses_include_public_origin():
                           private=lambda: ("100.64.0.9", "box.ts.net"),
                           public_origin="https://box.ts.net")
     assert ("Over HTTPS", "https://box.ts.net/?k=tok", "") in found
+
+
+def test_tailscale_path_candidates_and_four_state_diagnostics():
+    assert "/opt/homebrew/bin/tailscale" in web.TAILSCALE
+    assert "/usr/local/bin/tailscale" in web.TAILSCALE
+    assert "/Applications/Tailscale.app/Contents/MacOS/Tailscale" in web.TAILSCALE
+
+    # 1. Not installed / daemon absent
+    missing = web.addresses("public", 8765, "tok", lan=lambda: None, ask=lambda: None)
+    assert missing[2][1] is None
+    assert "Tailscale is not installed" in missing[2][2]
+    assert "https://tailscale.com/download" in missing[2][2]
+    assert "--public-origin" in missing[2][2]
+
+    # 2. Installed but Stopped (even with cached Self.TailscaleIPs)
+    stopped_raw = json.dumps({
+        "BackendState": "Stopped",
+        "Self": {"TailscaleIPs": ["100.107.14.57"], "DNSName": "mini.tail.ts.net."},
+    })
+    assert web.private_network_address(lambda: stopped_raw) == (None, None)
+    stopped = web.addresses("public", 8765, "tok", lan=lambda: None, ask=lambda: stopped_raw)
+    assert stopped[2][1] is None
+    assert "stopped" in stopped[2][2] and "tailscale up" in stopped[2][2]
+
+    # 3. Installed, NeedsLogin (with AuthURL and without AuthURL)
+    login_raw = json.dumps({"BackendState": "NeedsLogin", "AuthURL": "https://login.tailscale.com/a/demo"})
+    login = web.addresses("public", 8765, "tok", lan=lambda: None, ask=lambda: login_raw)
+    assert login[2][1] is None
+    assert "needs sign-in" in login[2][2] and "https://login.tailscale.com/a/demo" in login[2][2]
+    assert "needs sign-in" in web.tailscale_note(json.dumps({"BackendState": "NeedsLogin"}))
+
+    # 4. Other transitional state (e.g. Starting)
+    starting_raw = json.dumps({"BackendState": "Starting"})
+    starting = web.addresses("public", 8765, "tok", lan=lambda: None, ask=lambda: starting_raw)
+    assert starting[2][1] is None and "state: Starting" in starting[2][2]
+
+    # 5. Running -> returns live address + MagicDNS note
+    running_raw = json.dumps({
+        "BackendState": "Running",
+        "Self": {"TailscaleIPs": ["100.107.14.57"], "DNSName": "mini.tail.ts.net."},
+    })
+    running = web.addresses("public", 8765, "tok", lan=lambda: None, ask=lambda: running_raw)
+    assert running[2][1] == "http://100.107.14.57:8765/?k=tok"
+    assert "mini.tail.ts.net" in running[2][2]

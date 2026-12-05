@@ -29,7 +29,12 @@ REACH = {"local": ("local",), "lan": ("local", "lan"), "public": ("local", "lan"
 DEFAULT_REACH = "lan"
 LAN = tuple(ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"))
 PRIVATE_NETWORK = ipaddress.ip_network("100.64.0.0/10")  # the addresses Tailscale gives the devices of one account
-TAILSCALE = ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+TAILSCALE = (
+    "tailscale",
+    "/opt/homebrew/bin/tailscale",
+    "/usr/local/bin/tailscale",
+    "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+)
 
 
 class StatusHTTPServer(ThreadingHTTPServer):
@@ -103,21 +108,59 @@ def lan_address():
 
 def ask_tailscale():
     """What Tailscale's own command says of this computer, as text; None where it is not installed or does not answer."""
+    fallback = None
     for program in TAILSCALE:
         try:
             done = subprocess.run([program, "status", "--json"], capture_output=True, text=True, timeout=5)
         except (OSError, subprocess.SubprocessError):
             continue
-        if done.returncode == 0:
+        if done.returncode == 0 and done.stdout:
             return done.stdout
-    return None
+        if fallback is None and done.stdout and done.stdout.lstrip().startswith("{"):
+            fallback = done.stdout
+    return fallback
+
+
+def tailscale_note(raw):
+    """Human-readable diagnostic when Tailscale has no active 100.64.0.0/10 address."""
+    not_installed = (
+        "Tailscale is not installed or not connected on this computer "
+        "(install from https://tailscale.com/download, or pass --public-origin https://<host>)"
+    )
+    if not raw:
+        return not_installed
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return not_installed
+    if not isinstance(data, dict):
+        return not_installed
+    state = str(data.get("BackendState") or "")
+    if state == "NeedsLogin":
+        auth_url = str(data.get("AuthURL") or "").strip()
+        if auth_url:
+            return "Tailscale needs sign-in (open %s or run: tailscale up)" % auth_url
+        return "Tailscale needs sign-in (open the Tailscale app or run: tailscale up)"
+    if state == "Stopped":
+        return "Tailscale is installed but stopped (connect in the Tailscale app or run: tailscale up)"
+    if state and state != "Running":
+        return "Tailscale is installed but not connected (state: %s; check the Tailscale app or run: tailscale up)" % state
+    return not_installed
 
 
 def private_network_address(ask=ask_tailscale):
     """This computer's address and name in the private network, or (None, None)."""
     try:
-        me = json.loads(ask() or "{}").get("Self") or {}
-    except (ValueError, AttributeError):
+        data = json.loads(ask() or "{}")
+    except ValueError:
+        return None, None
+    if not isinstance(data, dict):
+        return None, None
+    state = data.get("BackendState")
+    if state and state != "Running":
+        return None, None
+    me = data.get("Self") or {}
+    if not isinstance(me, dict):
         return None, None
     address = next((item for item in me.get("TailscaleIPs") or [] if kind_of(item) == "public"), None)
     name = str(me.get("DNSName") or "").rstrip(".")
@@ -142,7 +185,7 @@ def allowed_origins(reach, port, public_origin=None, lan=lan_address, private=pr
     return origins
 
 
-def addresses(reach, port, token, lan=lan_address, private=private_network_address, public_origin=None):
+def addresses(reach, port, token, lan=lan_address, private=private_network_address, public_origin=None, ask=ask_tailscale):
     """The addresses the page has at this level, each with the secret: (where, address or None, a note)."""
     end = ":%d/%s" % (port, "?k=" + token if token else "")
     found = [("On this computer", "http://127.0.0.1" + end, "")]
@@ -151,10 +194,15 @@ def addresses(reach, port, token, lan=lan_address, private=private_network_addre
         found.append(("On the local network", "http://" + address + end if address else None,
                       "" if address else "this computer has no address on a local network now"))
     if "public" in REACH[reach]:
-        address, name = private()
+        raw = None
+        if private is private_network_address:
+            raw = ask()
+            address, name = private_network_address(lambda: raw)
+        else:
+            address, name = private()
         found.append(("Over the private network", "http://" + address + end if address else None,
                       ("or with the name %s in place of the number" % name if name else "") if address
-                      else "Tailscale is not installed or not connected on this computer"))
+                      else tailscale_note(raw)))
     if public_origin:
         normal = validate_public_origin(public_origin)
         found.append(("Over HTTPS", normal + ("/?k=" + token if token else "/"), ""))

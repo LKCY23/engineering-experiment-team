@@ -1,6 +1,6 @@
 # 状态工具
 
-> **1.0 版（M1 至 M5 已于 0.17.0 建成；M6 实机验收脚本已就绪，待在 Mac mini 执行），2026 年 12 月 5 日。基于作者决策建成（D-49 至 D-51、D-58、D-61、D-63、D-72）。**
+> **1.0 版（M1 至 M6 已于 0.17.0 建成并在 Mac mini 完成真机验收），2026 年 12 月 5 日。基于作者决策建成（D-49 至 D-51、D-58、D-61、D-63、D-72）。**
 > 用一个页面向作者展示什么在等待处理、各项目计划进行到哪一步、每个角色的会话此刻在做什么，并在 1.0 中拓展为面向原生 Claude Code 会话、GitHub 拉取请求、团队命令与 `--reach public` 远程访问的受鉴权控制面（参见 `docs/commands-and-modes.md`、`docs/protection_ZH.md`、`docs/deployment_ZH.md`、`docs/dependencies.md`、`docs/decision-log.md`）。
 > 第 10 节定义四层测试架构与 `--reach public` 专项验证计划；第 11 节区分 0.2 已建部分与 1.0 实施里程碑。
 > 英文版是 `docs/status.md`，本文与它逐节、逐表对应。
@@ -341,7 +341,7 @@ uv run python -m status.server stop                      end the page that runs 
 | 桌面端事件试测 | 已完成：`docs/dependencies.md` 第 73 条 |
 | 记录器、构建器、服务端、文本输出及对应测试 | 已建成 |
 | 只读前端页面（五视图、记录与双语词表测试） | 已建成；交互组件测试在 1.0（M4）补齐 |
-| 三级可达范围（`local`、`lan`、`public`） | `local` 与 `lan` 已在电脑和手机实测；`public` 已编写代码但待 1.0（M6 在 Mac mini）真机验收 |
+| 三级可达范围（`local`、`lan`、`public`） | `local` 与 `lan` 已在电脑和手机实测；`public` 已在 1.0（M6：Mac mini 实测 `100.64.0.0/10` Tailscale + MagicDNS + `--public-origin`）真机验收 |
 | 临时项目实时会话试用 | 已用单个桌面端角色会话验证；完整多角色团队实测待做 |
 | 中英文切换、`/team-dashboard` 与后台守护进程 | 已建成并试用 |
 | 收件箱展示开放变更请求 | 未建：变更请求尚无工具可读状态字段 |
@@ -355,4 +355,4 @@ uv run python -m status.server stop                      end the page that runs 
 | M3 | 统一 SDK 运行器与审批仲裁器（已于 0.17.0 建成） | `pyproject.toml` 接入 `claude-agent-sdk`、`status/server/broker.py`、`status/server/sdk_runtime.py`（含新建会话强制链接工作树规则）、`hooks/status_bridge.py`（`AskUserQuestion` + `mcp__ccd_turn__wrap_up`）、`hooks/settings-fragment.json`、`author/skills/team-dashboard/SKILL.md` | `uv run pytest tests/status/test_broker.py tests/status/test_sdk_runtime.py tests/hooks/test_status_bridge.py tests/hooks/test_settings_fragment.py tests/author/test_team_dashboard.py` |
 | M4 | 前端交互升级与 L2 组件测试（已于 0.17.0 建成） | `status/ui/src/api.ts`、`conversation.tsx`、`pr-sheet.tsx`，更新 `views.tsx`、`panel.tsx`、`App.tsx`、`model.ts`、`record.ts`、`words.ts`、`interaction.test.ts` | `pnpm --dir status/ui test && pnpm --dir status/ui build` |
 | M5 | 文档同步与 MacBook 全量回归（已于 0.17.0 建成） | 更新 `docs/status.md`（`_ZH.md`）、`docs/commands-and-modes.md`、`docs/deployment.md`（`_ZH.md`）、`docs/DESIGN.md`（`_ZH.md` 第 4.3、10 和 11.4 节）、`VERSION`、`CHANGELOG.md` | MacBook 上全量 `uv run pytest` 与 `pnpm --dir status/ui test && pnpm --dir status/ui build` 全绿且零 `claude` 调用 |
-| M6 | Mac mini 真 SDK 与 `--reach public` 验收（脚本就绪，待 Mac mini 执行） | `scripts/verify_macmini_live.py --on-mac-mini`（假模型真 CLI 闭环 + `public` 真私网 + 真模型冒烟）；更新 `docs/dependencies.md`（第 76 条与 SDK 条目）及 `docs/decision-log.md` | Mac mini 上 L4 全部通过并将实测证据写入 `docs/dependencies.md` |
+| M6 | Mac mini 真 SDK 与 `--reach public` 验收（2026 年 12 月 5 日实机通过） | `scripts/verify_macmini_live.py --on-mac-mini`（假模型真 CLI 闭环 + `public` 真私网 + 真模型冒烟）及双机跨设备 Tailscale 与 LAN 实测；更新 `docs/dependencies.md`（第 76 与 90 条）及 `docs/decision-log.md` | Mac mini 上 L4 全部通过（`Claude Code 2.1.306`、`claude-agent-sdk==0.2.190`、`Tailscale 1.106.4`）并将实测证据写入 `docs/dependencies.md` |
