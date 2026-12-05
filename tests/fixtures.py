@@ -290,17 +290,21 @@ class Project:
 
     def report(self, task_id, round_number, tree, owner="developer", decisions="none",
                inner_answers="", review_answers=""):
-        self.write("team/tasks/%s/report-%d.md" % (task_id, round_number),
-                   REPORT.format(id=task_id, round=round_number, owner=owner, decisions=decisions,
-                                 inner_answers=inner_answers, review_answers=review_answers), tree)
+        text = REPORT.format(id=task_id, round=round_number, owner=owner, decisions=decisions,
+                             inner_answers=inner_answers, review_answers=review_answers)
+        if not inner_answers and not (Path(tree or self.root) / ("team/tasks/%s/inner-%d.md" % (task_id, round_number))).is_file():
+            text = text.replace("Inner check: inner-%d.md\n" % round_number, "").replace(" · inner check opus/high", "")
+        self.write("team/tasks/%s/report-%d.md" % (task_id, round_number), text, tree)
         return self.commit("%s: report %d" % (task_id, round_number), tree)
 
     def review(self, task_id, round_number, tree, verdict="pass", findings="Findings: none\n", earlier="",
                commit=None):
         commit = commit or self.head(tree)
-        self.write("team/tasks/%s/review-%d.md" % (task_id, round_number),
-                   REVIEW.format(id=task_id, round=round_number, verdict=verdict, commit=commit,
-                                 findings=findings, earlier=earlier), tree)
+        text = REVIEW.format(id=task_id, round=round_number, verdict=verdict, commit=commit,
+                             findings=findings, earlier=earlier)
+        if not (Path(tree or self.root) / ("team/tasks/%s/inner-%d.md" % (task_id, round_number))).is_file():
+            text = text.replace(", inner-%d.md" % round_number, "")
+        self.write("team/tasks/%s/review-%d.md" % (task_id, round_number), text, tree)
         return self.commit("%s: review %d, %s" % (task_id, round_number, verdict), tree)
 
     def work(self, task_id, tree, path="src/model.py", text="VALUE = 2\n"):

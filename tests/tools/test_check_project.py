@@ -584,11 +584,24 @@ def test_8_no_lock(sound):
 # --- 9: the checking protocol, for what does not need a commit ---
 
 
-def test_9_1_a_report_without_its_inner_check(sound):
+def test_9_1_a_report_without_an_inner_check_passes_and_still_checks_review_answers(sound):
     (sound.root / "team/tasks/S1-T1/inner-1.md").unlink()
+    review_path = "team/tasks/S1-T1/review-1.md"
+    sound.write(review_path, sound.read(review_path).replace("inputs: [report-1.md, inner-1.md]", "inputs: [report-1.md]"))
+    report_path = "team/tasks/S1-T1/report-1.md"
+    sound.write(report_path, sound.read(report_path).replace("Inner check: inner-1.md\n", ""))
+    code, output, _ = check(sound)
+    assert code == 0, output
+    # Round 2 without inner-2.md still enforces answering every finding of review-1.md (protocol check 3).
+    findings = "Findings:\nF1\nStatement: seed not passed\nEvidence:  src/model.py:1\nAffects:   every run\nWeight:    blocks\n"
+    sound.write(review_path, sound.read(review_path).replace("verdict: pass", "verdict: changes requested")
+                .replace("· pass", "· changes requested").replace("Findings: none\n", findings))
+    sound.write("team/tasks/S1-T1/report-2.md", sound.read(report_path).replace("round: 1", "round: 2"))
+    sound.write("team/tasks/S1-T1/review-2.md", sound.read(review_path).replace("round: 1", "round: 2")
+                .replace("report-1.md", "report-2.md").replace(findings, "Findings: none\n").replace("changes requested", "pass"))
     _, output, _ = check(sound)
-    assert 9 in failed(output)
-    assert "protocol check 1: S1-T1: report-1.md has no inner-1.md" in output
+    only(output, 9)
+    assert "protocol check 3: S1-T1: the finding F1 of review-1.md is not answered in report-2.md" in output
 
 
 def test_9_2_a_finding_of_the_inner_check_that_the_report_drops(sound):

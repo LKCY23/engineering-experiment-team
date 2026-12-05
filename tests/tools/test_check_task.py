@@ -419,16 +419,16 @@ def test_project_4_what_the_default_branch_gained_after_the_branch_left_it_is_no
     code, output, _ = check(project, cwd=tree)
     assert "plan/decision-log.md was rewritten" in output
 
-def test_4_a_report_without_an_inner_check_and_a_review_without_a_report(project):
+def test_4_a_report_needs_no_inner_check_and_a_review_needs_a_report(project):
     project.add_task("S1-T2")
     project.commit("Records: S1-T2 added")
     project.git("push", "-q", "origin", "main")
     tree = project.start_task("S1-T2")
+    project.work("S1-T2", tree)
     project.report("S1-T2", 1, tree)
     github(project, tree)
-    _, output, _ = task_check(project, tree)
-    only(output, 4)
-    assert "report-1.md has no inner-1.md before it" in output
+    code, output, _ = task_check(project, tree)
+    assert code == 0 and failed(output) == [], output
     (tree / "team/tasks/S1-T2/report-1.md").unlink()
     project.commit("S1-T2: the report, taken back", tree)
     project.review("S1-T2", 1, tree, verdict="changes requested")
@@ -436,6 +436,25 @@ def test_4_a_report_without_an_inner_check_and_a_review_without_a_report(project
     _, output, _ = task_check(project, tree)
     assert 4 in failed(output)
     assert "review-1.md has no report-1.md before it" in output
+
+
+def test_4_two_rounds_without_inner_checks_pass_task_and_project_checks(project):
+    project.add_task("S1-T2")
+    project.commit("Records: S1-T2 added")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T2")
+    project.work("S1-T2", tree)
+    project.report("S1-T2", 1, tree)
+    finding = "Findings:\nF1\nStatement: seed not passed\nEvidence:  src/model.py:1\nAffects:   every run\nWeight:    blocks\n"
+    project.review("S1-T2", 1, tree, verdict="changes requested", findings=finding)
+    project.work("S1-T2", tree, text="VALUE = 3\n")
+    project.report("S1-T2", 2, tree, review_answers="Review 1:\n  F1 fixed in 8a1b2c3\n")
+    project.review("S1-T2", 2, tree)
+    github(project, tree)
+    code, output, _ = task_check(project, tree)
+    assert code == 0 and "10 of 10 passed" in output, output
+    code, proj_out, _ = check(project, cwd=tree)
+    assert code == 0 and failed(proj_out) == [], proj_out
 
 
 def test_4_a_round_begun_before_the_last_one_was_reviewed(project):

@@ -169,21 +169,17 @@ def test_a_task_written_from_the_skill_s_forms_passes_every_check(team, tmp_path
     project.write(task + "brief.md", brief + "\n", tree)
     project.commit("S1-T3: brief", tree)
     project.git("push", "-q", "-u", "origin", "s1/t3-loaders", cwd=tree)
-    project.write("src/loaders/align.py", "TOLERANCE = 1e-6\n", tree)
-    project.write("tests/loaders/test_align.py", "def test_it():\n    assert True\n", tree)
-    work = project.commit("S1-T3: loaders", tree)[:7]
-    project.write(task + "inner-1.md", forms["inner"].replace("4f2c9e1", work) + "\n", tree)
-    project.commit("S1-T3: inner check 1", tree)
     project.write("src/loaders/align.py", "from configs import TOLERANCE\n", tree)
-    fix = project.commit("S1-T3: the tolerance moves to the configuration", tree)[:7]
-    report = forms["report"].replace("round: 2", "round: 1").replace("8a1b2c3", fix).replace("inner-2.md", "inner-1.md")
+    project.write("tests/loaders/test_align.py", "def test_it():\n    assert True\n", tree)
+    fix = project.commit("S1-T3: loaders", tree)[:7]
+    report = forms["report"].replace("round: 2", "round: 1").replace("8a1b2c3", fix)
     report = re.sub(r"Review 1:\n(  .*\n)+", "", report).replace("\n             round 2: build opus/xhigh, raised by E1", "")
     report = report.replace("  $ python -m loaders.build --all-training-days\n  366 days built\n", "")
     report = report.replace("Decisions:   D-301, D-304", "Decisions:   none")
     project.write(task + "report-1.md", report + "\n", tree)
     handed = project.commit("S1-T3: report 1", tree)[:7]
     review = forms["review"].replace("round: 2", "round: 1").replace("8a1b2c3", handed)
-    review = review.replace("[report-2.md, inner-2.md]", "[report-1.md, inner-1.md]")
+    review = review.replace("[report-2.md]", "[report-1.md]")
     review = re.sub(r"Earlier findings:\n(  .*\n)+", "", review)
     review = review.replace("  [x] python -m loaders.build --all-training-days\n      366 days built\n", "")
     project.write(task + "review-1.md", review + "\n", tree)

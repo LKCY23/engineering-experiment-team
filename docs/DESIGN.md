@@ -61,8 +61,8 @@ Seven roles. Six are from the author's first design. The Experimenter was added 
 | **Coordinator** | The task list of each stage; the task board; both logs; the diagnosis when work is blocked; every question to the author | The published plan; reports; verdicts; the author's decisions | Briefs; log entries; change requests with options; the list of work ready to merge | Write code; launch a run; review or certify; merge; take a decision that is the author's, except in autopilot |
 | **Developer** | The code and tests of one task, on that task's branch | A brief; a specification or method card where one applies | A pull request and a report | Call its own work done; launch full runs; choose settings; change a test's expected value without a log entry; fetch new data without the author's approval |
 | **Experimenter** | Configuration files; the search for settings with an equal budget per method; launching, watching and pulling runs | Merged code; a brief with the run plan | Run records; a run report | Change code; run code that is not merged; repeat or drop a run without a log entry; interpret results |
-| **Reviewer** | Whether handed-over work is right: code, run plans, results, mathematics and method cards, each in its own configuration | The brief; the work; the owner's report and inner-check file; the specification | A review with a verdict at every hand-over | Repair what it reviews; review its own work; read the owner's conversation; soften a finding to let a stage close |
-| **Mathematician** | What "correct" means: formal statements, derivations, complexity, reference values on small cases, proofs with a status line | A question from the Coordinator; the plan; results that need explaining | A specification or proof, checked by a fresh worker of its own role and then by the Reviewer; reference values the Reviewer can test against | Write production code; call a claim proved before the Reviewer has passed it; state a result from the literature as verified |
+| **Reviewer** | Whether handed-over work is right: code, run plans, results, mathematics and method cards, each in its own configuration | The brief; the work; the owner's report (and any inner-check file); the specification | A review with a verdict at every hand-over | Repair what it reviews; review its own work; read the owner's conversation; soften a finding to let a stage close |
+| **Mathematician** | What "correct" means: formal statements, derivations, complexity, reference values on small cases, proofs with a status line | A question from the Coordinator; the plan; results that need explaining | A specification or proof, self-checked in its session and then checked by the Reviewer; reference values the Reviewer can test against | Write production code; call a claim proved before the Reviewer has passed it; state a result from the literature as verified |
 | **Librarian** | The reference index; one method card per method taken from the literature; answers to literature questions with a source for each statement | A question or a list of references | Cards; answers; a list of points where a source and the plan differ | Sign in to a publisher's site; state anything from memory; change code or the plan |
 | **Analyst** | What the results mean: data analysis and statistical analysis of the run records, leading to explanation, summary, conclusions, and a comparison with the author's hypotheses | Pulled results; the experiment-log section; the plan's claims and hypotheses | The stage note with its analysis, conclusions, tables and figures; the analysis scripts | Type a number by hand; leave out a failed run; bend the analysis toward an expected result; change code or run records |
 
@@ -117,7 +117,7 @@ Every role is one file in `agents/`, deployed to the project's `.claude/agents/`
 
 ### 4.2 How each role runs (decided 28 Nov 2026, decision 5)
 
-Every role has one session, and there are no parallel copies of a role. The session does the role's work itself. It starts a worker of its own kind for the independent check before a hand-over and for wide reading, and for a parallel piece only where the scheduling rule allows it (Section 5.7).
+Every role has one session, and there are no parallel copies of a role. The session does the role's work itself, including its self-check before handing over. It starts a worker of its own kind for wide reading, and for a parallel piece only where the scheduling rule allows it (Section 5.7). Keep all role sessions of a stage in the same permission mode so direct session messages wake idle sessions automatically.
 
 | Role | Where its session works | Started |
 |---|---|---|
@@ -168,7 +168,7 @@ One task is one branch, one pull request and one folder, all under one id.
 |---|---|
 | Id | `S<stage>-T<number>`, for example `S1-T3`. A Reviewer's own check task is `S1-V1` |
 | Branch | `s1/t3-<short-name>` |
-| Folder | `team/tasks/S1-T3/`, holding `brief.md`, `inner-1.md`, `report-1.md`, `review-1.md` and later rounds |
+| Folder | `team/tasks/S1-T3/`, holding `brief.md`, `report-1.md`, `review-1.md` and later rounds (plus optional `inner-1.md` on legacy tasks) |
 | Baton | The branch is held by one role at a time, as the board shows. Only the holder pushes |
 
 Because the brief, the code, the report and the verdict travel on one branch, merging the pull request files the whole task in the project's history.
@@ -181,7 +181,7 @@ Because the brief, the code, the report and the verdict travel on one branch, me
 | approved | Author | The stage's list is accepted (gate 1) |
 | in progress | Coordinator | The brief has been sent to the owner's session |
 | handed over | Owner | The pull request is open and the report is written |
-| in review | Coordinator | The review request has been sent to the Reviewer's session |
+| in review | Owner, or Coordinator | The review request has been sent to the Reviewer's session |
 | changes requested | Reviewer | Back to the same owner, which still has its context |
 | passed | Reviewer | Ready for the author |
 | merged | GitHub; the author for a reserved pull request | Gate 2, for a reserved pull request |
@@ -197,6 +197,7 @@ All three begin with the common header of Section 7.2.
 ```
 Objective:  one or two sentences
 Kind:       code | runs | results | mathematics | card
+Numbers:    yes | no, with a one-line reason
 Plan:       version and section this task carries out
 Read first: the files named here
 Inputs:     specification M-004; method card smith2021 (where they apply)
@@ -205,18 +206,17 @@ Must not:   what is special to this task; the role's and the project's rules alw
 Done when:  <command> gives <result>; <command> gives <result>
 Decisions:  class 1: go on. Class 2: send the entry text, wait for its number, go on.
             Class 3 or a hard limit: stop and send the question.
-Hand over:  at the end, and at any earlier point named here; a pull request, and report-1.md in this folder
+Hand over:  at the end; one task has one hand-over: a pull request, and report-1.md in this folder
 ```
 
 **Report**, written by the owner. It holds facts only, with no explanation:
 
 ```
 First line:  task · state · link of the pull request
-Done when:   each command as run, with its output
+Done when:   each command as run, with exit status and key lines
 Changed:     the folders touched
 Decisions:   the entry numbers received
 Not done:    what is missing
-Inner check: the findings fixed, with the commit; the findings left open
 ```
 
 **Review**, written by the Reviewer:
@@ -228,18 +228,18 @@ Findings:    each with its evidence, what it affects, and a weight
 Not checked: what the review did not cover
 ```
 
-A fourth file, `inner-<n>.md`, holds the findings of the owner's fresh worker (Section 5.8).
+An optional fourth file, `inner-<n>.md`, holds findings on legacy tasks where an inner-check worker was used (Section 5.8).
 
 ### 5.4 The standard chains
 
 | Chain | Steps, in order |
 |---|---|
-| Code | The Coordinator writes the brief, and the Reviewer adds its checks. The Mathematician or the Librarian supplies a specification or a card if the task needs one. The Developer builds, has a fresh worker of its role check the work, and hands over. The Reviewer reviews. GitHub merges, or the author when the pull request is reserved. The Coordinator closes |
+| Code | The Coordinator writes the brief (`Numbers: yes` or `no`), and the Reviewer runs the contract check when `Numbers` is `yes`. The Mathematician or the Librarian supplies a specification or a card if the task needs one. The Developer builds, checks its own work in its session, and hands over directly to the Reviewer. The Reviewer reviews at diff-driven depth. GitHub merges, or the author when the pull request is reserved. The Coordinator closes |
 | Run | The Coordinator opens the experiment-log section. The Experimenter freezes the configuration and makes a pilot run, and the Reviewer checks both before launch. The Experimenter then launches from a launch worktree at the commit the Reviewer passed, watches and pulls. The Analyst writes the note. The Reviewer checks the numbers. The Coordinator proposes what follows. The author accepts |
-| Mathematics | The Coordinator states the question. The Mathematician writes the item, and a fresh worker of its role checks it line by line. The Reviewer checks it in its mathematics configuration. Reference values become tests. Anything that enters the paper goes to the author |
+| Mathematics | The Coordinator states the question. The Mathematician writes the item and checks it line by line in its own session. The Reviewer checks it in its mathematics configuration. Reference values become tests. Anything that enters the paper goes to the author |
 | Literature | A role asks through the Coordinator. The Librarian answers with a source for each statement, or says that it could not be found |
 
-Every hand-over passes through the Coordinator. Roles do not message each other; they read each other's files.
+Routine hand-overs from owner to Reviewer and round-1 "changes requested" returns go directly between their sessions; "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked`, disputes, and class 2 or 3 choices go to the Coordinator (`docs/workflow-slimming.md`, D-73). Every message points to files, never conversation history.
 
 ### 5.5 When work is blocked
 
@@ -279,16 +279,16 @@ What a worker is for:
 
 | Use | What the worker does | When |
 |---|---|---|
-| The inner check | Checks the work with a fresh context, which has not seen the owner's reasoning | Before every hand-over. Required (Section 5.8) |
 | Reading | Wide reading or searching that would fill the session's context | When the session needs it |
 | A parallel piece | Writes one independent piece of the task | The exception: only as the last table of this section allows |
+| A raised build | Runs the build at the raised model or effort when rule E1 fires | After a second "changes requested" |
 
 Where a worker works decides what it may do:
 
 | Place | The worker may | Used for |
 |---|---|---|
-| The session's folder | Read, search and run. It changes no file of the project, only the scratch folder | The inner check; reading |
-| A worktree of its own, which Claude Code makes when the worker is started with `isolation: "worktree"` | Write and commit, on a branch of its own | A parallel piece: a writing worker |
+| The session's folder | Read, search and run. It changes no file of the project, only the scratch folder | Reading |
+| A worktree of its own, which Claude Code makes when the worker is started with `isolation: "worktree"` | Write and commit, on a branch of its own | A parallel piece, or a raised build: a writing worker |
 
 A worker changes no file in any other worktree, from either place. So two writers never share a folder, and a writing worker is known by where it is, not by what it says.
 
@@ -309,7 +309,7 @@ What holds throughout:
 |---|---|
 | A worker reports to its session | Never to the Coordinator or to another role. Its last message is its whole report. The hand-over is the session's |
 | A worker is never more than its session | The same role, the same task, the same rights. Nobody gains a role by being started |
-| No crossing of boundaries | A review counts only from the Reviewer's session. A role's own inner check never stands in for it |
+| No crossing of boundaries | A review counts only from the Reviewer's session. An owner's self-check never stands in for it |
 | A sub-session is a session | A long piece that the author may want to open and steer runs in a session that the author starts and that sets the role itself. It follows the life of a session, not of a worker, and it is parallel work in the sense of the table below |
 
 When work runs in parallel. This is the team's scheduling rule: no parallel work unless it is necessary.
@@ -324,13 +324,13 @@ The Coordinator turns parallel work on for a task only when all three hold: the 
 
 ### 5.8 Checking
 
-The full text is `docs/checking-protocol.md`, accepted on 28 Nov 2026. In short, every piece of work passes three checks at fixed times.
+The full text is `docs/checking-protocol.md`, accepted on 28 Nov 2026 and revised in `v0.19.0` (`docs/workflow-slimming.md`, D-73). In short, work passes up to three checks at fixed times.
 
 | Check | When | Who | What comes out |
 |---|---|---|---|
-| Contract check | Before the work starts | The Reviewer's session | The brief, issued with the checks the Reviewer will run |
-| Inner check | Before every hand-over | A fresh worker of the owner's own role | Findings, which the owner fixes or lists as open |
-| Outer check | At the hand-over | The Reviewer's session, in the configuration for that kind of work | A review with a verdict |
+| Contract check | Before the work starts, on tasks that can change numbers or claims | The Reviewer's session | The brief, issued with the checks the Reviewer will run |
+| Self-check | Before every hand-over | The owner, in its own session | Runs tests, `Done when` and `check.py --task`, reads its own `git diff`, and writes a concise report |
+| Outer check | At the hand-over | The Reviewer's session, in the configuration for that kind of work | A review with a verdict, at diff-driven depth |
 
 After the outer check the pull request is merged: by GitHub once the checks pass, or by the author when it is reserved. A checker is given the contract, the work, the evidence and tools to run things, never the owner's reasoning, and it asks for what it lacks. There are at most three rounds.
 
@@ -423,11 +423,11 @@ Paths are defaults. The project map can point any of them at a file the project 
 | Decision log | `plan/decision-log.md` | Coordinator only | Log | At the moment of a choice, before acting on it | The check tool: lines only added |
 | Experiment log | `plan/experiment-log.md` | Coordinator only | Log | Section opened before the first run; a run's row completed when it ends | Reviewer, in the audit |
 | Board | `team/board.md` | Coordinator only | Work item | At every change of a task's state | The check tool, against the task folders |
-| Task folder | `team/tasks/<id>/` | Brief: Coordinator. Inner check: the owner's fresh worker. Report: owner. Review: Reviewer | Work item | Section 5 | The check tool: complete before "passed" |
+| Task folder | `team/tasks/<id>/` | Brief: Coordinator. Report: owner (plus optional inner check on legacy tasks). Review: Reviewer | Work item | Section 5 | The check tool: complete before "passed" |
 | Change request | `team/changes/C-<n>.md` | Coordinator | Work item | Section 6.3 | Author |
 | Request to the team | `team/requests/TR-<n>.md` | Coordinator | Work item | When a role proposes a change to the team (maintenance design, Section 3) | Author, at the stage review |
 | Lessons | `team/lessons/<role>.md` | Coordinator | Knowledge | At the close of a stage, and when a defect is found after a pass | Author, at the stage review |
-| Mathematics item | `math/M-<n>-<name>/` | Mathematician | Knowledge | On a question from the Coordinator | A fresh worker of the Mathematician's role, then the Reviewer; the author for what enters the paper |
+| Mathematics item | `math/M-<n>-<name>/` | Mathematician | Knowledge | On a question from the Coordinator | Self-checked by the Mathematician, then the Reviewer; the author for what enters the paper |
 | Reference index and cards | `references/index.md`, `references/cards/<key>.md` | Librarian | Knowledge | Before a method from the literature is built | Reviewer, when the method is reviewed |
 | Literature answers | `references/answers/Q-<n>.md` | Librarian | Knowledge | On a question | The asking role |
 | Configuration | `configs/<experiment>.<ext>` | Experimenter | Machine-written once frozen | Frozen with a hash before the runs that count | Reviewer, in the audit |
@@ -441,7 +441,7 @@ Contents of the three knowledge records:
 
 | Record | Contains |
 |---|---|
-| Mathematics item | `statement.md`: the claim, the notation, where it is used. `proof.md` or `derivation.md`, ending in a status section: proved, checked numerically, sketched or open. `checks/`: scripts and their output on small cases. `reference-values.json`: numbers for the Reviewer's tests, with how each was computed. `check-1.md`: the fresh worker's findings |
+| Mathematics item | `statement.md`: the claim, the notation, where it is used. `proof.md` or `derivation.md`, ending in a status section: proved, checked numerically, sketched or open. `checks/`: scripts and their output on small cases. `reference-values.json`: numbers for the Reviewer's tests, with how each was computed |
 | Method card | The source and how much of it was read. What it defines, with page, section or equation for each item. The settings it reports. What our version must match. What the source leaves open. Where it differs from the plan |
 | Stage note | The question. The runs used, by id. The analysis: data and statistics. The explanation. The conclusions, and what cannot be concluded. For each hypothesis: supported, contradicted or not decided. Anomalies. The evidence level of every number |
 

@@ -1621,3 +1621,42 @@ Evidence:   status/server/{web.py,background.py,__main__.py,build.py,actions.py,
             tests/status/{test_public_reach.py,test_actions.py,test_native_sessions.py,test_broker.py,test_sdk_runtime.py};
             tests/hooks/test_status_bridge.py; status/ui/src/{prototype.test.ts,interaction.test.ts}
 ```
+
+```
+D-73 · 2026-12-06 · workflow slimming: single pipeline, in-session self-check, diff-driven review depth and direct round-1 session routing (v0.19.0) · class 3 · decided by the author
+Trigger:    in Stage 2 of `project tia` (`D-558`, `D-561`, `D-582`, `D-589`, `D-590`, `S2-T4`–`S2-T8`), 4 merged tasks
+            took 2 to 3.5 hours each (~930 lines of code vs ~52,000 words of records and 43 log entries): fresh-worker
+            inner checks missed a real voltage-unbalance formula error caught by the independent Reviewer (`S2-T7`),
+            writing `report-1.md` alone took 20 minutes (`S2-T5`), five hand-over checkpoints inside one task hit
+            `MAX_ROUNDS = 3` (`S2-T8`), and Coordinator courier relays slowed routine round-1 turns
+Decision:   shipped in two releases per `docs/workflow-slimming.md` (PR #118 approved and merged by the author):
+            (1) `v0.18.3` independent bugfix patch: `/team-deploy settings` (`author/skills/team-deploy/act.py`) checks
+            `project.installed` and requires `review-gate` only on fresh installs or `>= 0.16.0` (`D-582`), plus fixes
+            `"request_filing": "manual"` in `CHANGELOG.md`.
+            (2) `v0.19.0` workflow slimming, revising four settled protocol items while keeping one pipeline (`VERDICTS`,
+            `BOARD_STATES`, `MAX_ROUNDS = 3`, `D-43` no parallel work unless necessary, and `R1`/`R4`/`sealed` limits):
+            - Contract check: every `brief.md` states `Numbers: yes | no` with a one-line reason; `yes` runs the upfront
+              Reviewer contract check (`S2-T4`), `no` dispatches directly.
+            - Owner in-session self-check: routine rounds spawn no fresh worker and write no `inner-<n>.md` or
+              `check-<n>.md`; `tools/check.py` makes `inner-<n>.md` optional while validating commit order and finding
+              answers whenever `inner-<n>.md` is present on historical tasks. Unit-test mutation assertions in `tests/`
+              are encouraged; planted-defect drills against checkers remain forbidden.
+            - Diff-driven Reviewer depth: the Reviewer inspects `git diff` first and runs the full check (reference
+              values, re-derivation) whenever the diff can alter numbers or claims regardless of the brief's `Numbers`
+              line, taking a light pass otherwise.
+            - One task, one hand-over, anti-bloat logging, and direct round-1 session routing: verified empirically on
+              `mac-mini` isolated `Claude-3p` Desktop (`SendMessage` by `local_<id>` and session name both deliver from
+              a sibling session and wake an idle sibling session automatically when sessions share the same permission
+              mode); `Owner -> Reviewer` hand-overs and round-1 `"changes requested"` go directly between sessions, while
+              `"pass"`, round-2 `"changes requested"` (rule `E1`), round-3 `"blocked"`, non-empty `Not checked`, disputes
+              and class 2/3 choices go to the Coordinator.
+Changes:    docs/workflow-slimming.md (`_ZH.md`), docs/DESIGN.md (`_ZH.md`), docs/checking-protocol.md (`_ZH.md`),
+            docs/task-workflow.md (`_ZH.md`), docs/deployment.md (`_ZH.md`), docs/models.md (`_ZH.md`),
+            tools/check.py, templates/CLAUDE.block.md, agents/*.md, skills/team-protocol/, skills/team-coordinate/,
+            skills/team-review-*/
+Not taken:  splitting tasks into separate `path: light` / `high-risk` schemas; adding a `checkpoint` verdict or raising
+            `MAX_ROUNDS`; relaxing `D-43` into parallel-by-default work; adding a `role.py sessions` CLI command (role
+            markers store internal CLI UUIDs rather than Desktop `local_<id>` session identifiers)
+Evidence:   docs/workflow-slimming.md; tools/check.py; tests/tools/{test_check_task.py,test_check_project.py};
+            tests/roles/test_roles.py; tests/skills/; tests/repo/
+```

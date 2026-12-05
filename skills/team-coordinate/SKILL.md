@@ -54,11 +54,11 @@ At gate 4, and at every other hard limit, you ask, and the author gives the word
 
 ## 5. How you speak to a role
 
-Every hand-over passes through you. You send a role a message that points to files, and never the content of another role's conversation.
+Routine hand-overs (`Owner -> Reviewer`) and round-1 "changes requested" returns go directly between those sessions; "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked`, disputes, and class 2 or 3 choices come to you. Keep all role sessions of a stage in the same permission mode so direct messages wake idle sessions automatically. Every message points to files, and never holds the content of another role's conversation.
 
 | Message | Holds |
 |---|---|
-| A brief | The whole brief, as text, and the name of the branch. The owner saves it as `brief.md`, word for word |
-| A review request | The task id, the branch, and the kind of work. For a mathematics item, also the command line of `math-proof` with the statement file and the plugin's folder from the project map |
+| A brief | The whole brief, as text, the name of the branch, and the Reviewer's session (`local_<id>` and name, such as `reviewer-s1`). The owner saves the brief as `brief.md`, word for word |
+| A review request (sent by the owner, or by you on re-review) | The task id, the branch, the kind of work, and the owner's session (`local_<id>` and name). For a mathematics item, also the command line of `math-proof` with the statement file and the plugin's folder from the project map |
 | A log entry's number | The number, and the text as entered. No role needs to read the live log |
-| A verdict passed on | The task id, the verdict, and the file `review-<n>.md` |
+| A verdict passed on (round 2 or dispute) | The task id, the verdict, the file `review-<n>.md`, and `brief-2.md` where rule E1 applies |

@@ -1,7 +1,7 @@
 # Task workflow
 
-> **Version 1.18, 2 Dec 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.17: the two modes are called manual and autopilot (Section 13.1, D-70). Changes in 1.17: the leave check reminds of lessons and holds nothing for them; check 8 of a task fails once the task has passed (Sections 6 and 12.6, D-69). Changes in 1.16: the limit of writing workers holds when the author types it; nothing sends a worker back at its end (Sections 9 and 14, D-68). Changes in 1.15: nobody changes a leftover worktree; what is worth keeping is copied into one's own worktree, and the author removes it (Section 12.3, D-67). Changes in 1.14: what the sandbox asked of `git` is gone (Sections 10, 12 and 13; `docs/protection.md`, D-66). Changes in 1.13: while the author is away the Coordinator merges a reserved pull request, R1 and R4 excepted (Section 13.1, D-64). Changes in 1.12: the map alone reserves, the delegations file is judged by what changes in it, and code that guards held-out data is ordinary code (Sections 7, 8 and 13.2, D-59). Changes in 1.11: parallel work follows the scheduling rule of the design, Section 5.7, and a role's worker takes no second task (Section 9, D-42 and D-43); the leave check reads the records of a session's workers (Sections 12.3 and 12.6, D-42). Changes in 1.10: a subagent has the role of its session (Sections 3 and 14, D-37); a writing worker's worktree is the one Claude Code makes, and the leave check sees its branch (Sections 9 and 12, D-38); the reserved gate runs inside the job `team-check` (Section 13.3, D-39); the trial tried the items of Section 13.7 (D-40). Changes in 1.9: merged work is recognized by its content (Section 12.6); a stage note is set to accepted by the Coordinator's command, and that pull request is reserved (Section 13.2); the Coordinator reads the team's releases and issues (Section 13.4); D-35. Changes in 1.8: no role is set while the main folder and the worktree hold the team differently (Section 3, D-32). Changes in 1.7: `records` starts again from the default branch after each merge, and records pull requests are opened at the gates (D-29). Changes in 1.6: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24); the role markers are no longer removed at the close of a stage (D-27). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
+> **Version 1.19, 6 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.18: `v0.19.0` workflow slimming (`docs/workflow-slimming.md`, D-73) makes `inner-<n>.md` optional, replaces routine inner checks with owner self-check, routes hand-overs and round-1 "changes requested" directly between sessions, and enforces one hand-over per task (Sections 2, 5, 6, 11, 14 and 15). Changes in 1.18: the two modes are called manual and autopilot (Section 13.1, D-70). Changes in 1.17: the leave check reminds of lessons and holds nothing for them; check 8 of a task fails once the task has passed (Sections 6 and 12.6, D-69). Changes in 1.16: the limit of writing workers holds when the author types it; nothing sends a worker back at its end (Sections 9 and 14, D-68). Changes in 1.15: nobody changes a leftover worktree; what is worth keeping is copied into one's own worktree, and the author removes it (Section 12.3, D-67). Changes in 1.14: what the sandbox asked of `git` is gone (Sections 10, 12 and 13; `docs/protection.md`, D-66). Changes in 1.13: while the author is away the Coordinator merges a reserved pull request, R1 and R4 excepted (Section 13.1, D-64). Changes in 1.12: the map alone reserves, the delegations file is judged by what changes in it, and code that guards held-out data is ordinary code (Sections 7, 8 and 13.2, D-59). Changes in 1.11: parallel work follows the scheduling rule of the design, Section 5.7, and a role's worker takes no second task (Section 9, D-42 and D-43); the leave check reads the records of a session's workers (Sections 12.3 and 12.6, D-42). Changes in 1.10: a subagent has the role of its session (Sections 3 and 14, D-37); a writing worker's worktree is the one Claude Code makes, and the leave check sees its branch (Sections 9 and 12, D-38); the reserved gate runs inside the job `team-check` (Section 13.3, D-39); the trial tried the items of Section 13.7 (D-40). Changes in 1.9: merged work is recognized by its content (Section 12.6); a stage note is set to accepted by the Coordinator's command, and that pull request is reserved (Section 13.2); the Coordinator reads the team's releases and issues (Section 13.4); D-35. Changes in 1.8: no role is set while the main folder and the worktree hold the team differently (Section 3, D-32). Changes in 1.7: `records` starts again from the default branch after each merge, and records pull requests are opened at the gates (D-29). Changes in 1.6: a session merges the default branch itself, and a worker's worktree is made inside the session's own (D-24); the role markers are no longer removed at the close of a stage (D-27). Changes in 1.5: the check after every `git switch` and `git merge`, and a brief's condition may run over two lines (D-20, D-21). Changes in 1.4: a launch worktree is made by Claude Code, and the session detaches it at the pinned commit (D-19). Changes in 1.3: every push and pull names the remote and the branch, because a session cannot write `.git/config` under the sandbox (D-18). Changes in 1.2: a deployment's pull request may create the plan and the two logs, and a stage holds no commit from before the team was deployed (`docs/decision-log.md`, D-16). Changes in 1.1: a role is set for a task that is on the board, because the task's folder does not exist yet when its owner starts; the Coordinator, which has no task, sets `records` in a task's place (`docs/decision-log.md`, D-6).
 > The complete design for decision 7 of `docs/DESIGN.md`: how one task is kept together from its brief to its merge.
 > Section 15 lists the decisions.
 > The Chinese version is `docs/task-workflow_ZH.md`, section for section and table for table.
@@ -24,7 +24,7 @@ The folder holds the records of the task, in the order they are written:
 | File | Written by | When |
 |---|---|---|
 | `brief.md` | The owner, word for word as the Coordinator sent it | First commit of the branch. Never rewritten |
-| `inner-<n>.md` | The owner, as its fresh worker reported it | Before each hand-over |
+| `inner-<n>.md` | The owner, as its fresh worker reported it | Optional: validated before `report-<n>.md` when present on historical tasks |
 | `report-<n>.md` | The owner | At each hand-over |
 | `review-<n>.md` | The Reviewer | After each outer check |
 
@@ -72,14 +72,14 @@ The board repeats the holder for the reader. The folder is what counts.
 |---|---|---|---|
 | 1 | Coordinator | Adds the task to the board | proposed |
 | 2 | Author | Approves the stage's task list | approved |
-| 3 | Coordinator, Reviewer | The Coordinator drafts the brief, and the Reviewer adds the checks it will run | approved |
-| 4 | Coordinator | Sends the brief and the branch name to the owner's session | in progress |
+| 3 | Coordinator, Reviewer | The Coordinator drafts the brief (`Numbers: yes` or `no`); when `Numbers` is `yes`, the Reviewer adds the checks it will run | approved |
+| 4 | Coordinator | Sends the brief, the branch name, and the Reviewer's session (`local_<id>` and name) to the owner's session | in progress |
 | 5 | Owner | Sets its role with `role.py set`, which also gives it its lessons. Fetches. Cuts the branch from the tip of the default branch. Saves the brief as `brief.md` and commits it alone. Pushes, and opens the pull request as a draft | in progress |
 | 6 | Owner | Does the work, in commits that begin with the task id | in progress |
-| 7 | Owner | Merges the default branch in, if it has moved. Runs the inner check and commits `inner-<n>.md`. Fixes what it found | in progress |
-| 8 | Owner | Writes `report-<n>.md`. Refreshes the pull request's body. Runs `team check`. Pushes. Marks the pull request ready if it is still a draft. Tells the Coordinator | handed over |
-| 9 | Coordinator | Sends the review request to the Reviewer's session: the task id, the branch and the kind of work | in review |
-| 10 | Reviewer | Sets its role with `role.py set`. Fetches, and checks out the tip, detached. Loads the configuration for the kind of work. Does the outer check. Commits `review-<n>.md`, refreshes the pull request's body, pushes the review to the task's branch, and tells the Coordinator the verdict | changes requested, or passed |
+| 7 | Owner | Merges the default branch in, if it has moved. Self-checks in its own session (runs tests and `Done when`, and reads its own `git diff`) | in progress |
+| 8 | Owner | Writes a concise `report-<n>.md`. Refreshes the pull request's body. Runs `team check`. Pushes. Marks the pull request ready. Sends the review request directly to the Reviewer's session, naming its own session | handed over |
+| 9 | Owner (or Coordinator on re-review) | Delivers the review request to the Reviewer's session: the task id, the branch, the kind of work, and the owner's session | in review |
+| 10 | Reviewer | Sets its role with `role.py set`. Fetches, and checks out the tip, detached. Loads the configuration for the kind of work and inspects `git diff` first. Does the diff-driven outer check. Commits `review-<n>.md`, refreshes the pull request's body, pushes the review to the task's branch, and sends round-1 "changes requested" directly to the owner, or sends "pass", round-2 "changes requested" (rule E1), "blocked", non-empty `Not checked` or a dispute to the Coordinator | changes requested, or passed |
 | 11 | Owner, on "changes requested" | Pulls. Answers every finding. The next round starts at step 6. There are at most three rounds | in progress |
 | 12 | Coordinator, on "pass" | As in Section 13.5: not reserved, switches on auto-merge; reserved, puts the pull request on the author's list, with the log entries it rests on | passed |
 | 13 | GitHub, or the author | Merges: GitHub for a pull request that is not reserved, the author for one that is (Section 13.4) | merged |
@@ -103,7 +103,7 @@ Rules for a task's pull request:
 
 | Point | Rule |
 |---|---|
-| Draft and ready | The pull request is opened as a draft at the first push. The owner marks it ready at the first hand-over at the end of the task, and it stays ready through any later rounds. At an earlier hand-over point named in the brief it stays a draft. GitHub cannot merge a draft, so unfinished work cannot be merged by mistake |
+| Draft and ready | The pull request is opened as a draft at the first push. One task has one hand-over: the owner marks the pull request ready at the first hand-over, and it stays ready through any later rounds. GitHub cannot merge a draft, so unfinished work cannot be merged by mistake |
 | Commits | Each message begins with the task id |
 | The body is produced, not typed | `python3 .claude/team/check.py --task S1-T3 --pr-body` writes it from the brief, the records and the last check. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it. Check 8 of the task fails on a stale body once the task has passed, where a merge goes on it; before that it is a note |
 | A pass names its commit | The review states the commit it reviewed. After a pass nobody pushes, so exactly that state is merged |
@@ -121,8 +121,8 @@ State:           passed · round 2
 
 Records, in team/tasks/S1-T3/:
   brief.md
-  round 1:  inner-1.md · report-1.md · review-1.md (changes requested)
-  round 2:  inner-2.md · report-2.md · review-2.md (pass, on commit 4f2c9e1)
+  round 1:  report-1.md · review-1.md (changes requested)
+  round 2:  report-2.md · review-2.md (pass, on commit 4f2c9e1)
 
 Done when, as last run by the Reviewer:
   [x] <command>   passed
@@ -131,7 +131,7 @@ Done when, as last run by the Reviewer:
 Open findings:   none
 Not done:        none
 Log entries:     D-301, D-304
-team check:      8 of 8 passed
+team check:      10 of 10 passed
 ```
 
 The body of a records pull request:
@@ -232,7 +232,7 @@ A run must execute exactly the code and configurations that the Reviewer passed,
 
 | Case | What happens |
 |---|---|
-| An earlier hand-over point | The same branch and pull request, which stays a draft. The round number goes on, and the report names the point |
+| Multi-part work | One task has one hand-over. Work that needs staggered checkpoints splits into separate tasks |
 | The brief changes | The change arrives as `brief-2.md`, which says what it replaces. `brief.md` is never rewritten |
 | Blocked after three rounds | The pull request stays open as a draft. The Coordinator diagnoses the cause (Section 5.5 of the design) and either sends a changed brief or drops the task |
 | Dropped | The pull request is closed without a merge. The Coordinator copies the task folder to the `records` branch with a note, `dropped.md`, so that the record still reaches the default branch |
@@ -460,7 +460,7 @@ What `team check` verifies for a task:
 | 1 | The branch, the folder and the pull request's title carry the same task id |
 | 2 | Every changed file lies in the brief's `may_write`, in the role's folders, or in the task folder |
 | 3 | `brief.md` is unchanged since its first commit |
-| 4 | Each round has its records in order: inner check, report, review |
+| 4 | Each round has its records in order: report, review (and inner check before report when present) |
 | 5 | No commit follows a review with the verdict "pass" |
 | 6 | At a hand-over, the branch is not behind the default branch |
 | 7 | Every record has a complete header |
@@ -479,7 +479,7 @@ python3 .claude/team/role.py set developer S1-T3
 git add team/tasks/S1-T3/brief.md && git commit -m "S1-T3: brief"
 git push origin s1/t3-loaders
 python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --head s1/t3-loaders --title "S1-T3: loaders for the two data sources" --body-file -
-# ... the work, the inner check, the report ...
+# ... the work, the self-check, the report ...
 git merge origin/main
 python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
 python3 .claude/team/check.py --task S1-T3

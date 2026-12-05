@@ -332,23 +332,21 @@ def protocol_problems(project, task_id):
     folder = project.pmap.path("tasks") + "/" + task_id + "/"
     for number in this.rounds("report"):
         inner_name, report_name = "inner-%d.md" % number, "report-%d.md" % number
-        if number not in this.rounds("inner"):
-            found.append((1, "%s: report-%d.md has no inner-%d.md" % (task_id, number, number)))
-            continue
-        inner_commit = commit_that_added(project, folder + inner_name)
-        report_commit = commit_that_added(project, folder + report_name)
-        # The records of a dropped task reach `records` in one commit, copied from the task's branch with the note.
-        together = inner_commit == report_commit and "dropped.md" in this.files
-        if inner_commit and report_commit and not together and not comes_before(project, inner_commit, report_commit):
-            found.append((1, "%s: inner-%d.md was not committed before report-%d.md" % (task_id, number, number)))
         _, report_body = this.record(report_name)
         parts = teamlib.labelled(report_body)
-        answered = {finding: said for _, finding, said in teamlib.answers(parts.get("Inner check", ""))}
-        for finding in teamlib.findings(this.record(inner_name)[1]):
-            said = answered.get(finding["id"], "")
-            if not (said.startswith("fixed") or said.startswith("open")):
-                found.append((2, "%s: the finding %s of inner-%d.md is neither fixed nor open in report-%d.md"
-                              % (task_id, finding["id"], number, number)))
+        if number in this.rounds("inner"):
+            inner_commit = commit_that_added(project, folder + inner_name)
+            report_commit = commit_that_added(project, folder + report_name)
+            # The records of a dropped task reach `records` in one commit, copied from the task's branch with the note.
+            together = inner_commit == report_commit and "dropped.md" in this.files
+            if inner_commit and report_commit and not together and not comes_before(project, inner_commit, report_commit):
+                found.append((1, "%s: inner-%d.md was not committed before report-%d.md" % (task_id, number, number)))
+            answered = {finding: said for _, finding, said in teamlib.answers(parts.get("Inner check", ""))}
+            for finding in teamlib.findings(this.record(inner_name)[1]):
+                said = answered.get(finding["id"], "")
+                if not (said.startswith("fixed") or said.startswith("open")):
+                    found.append((2, "%s: the finding %s of inner-%d.md is neither fixed nor open in report-%d.md"
+                                  % (task_id, finding["id"], number, number)))
         if number > 1 and (number - 1) in this.rounds("review"):
             answered = {finding: said for _, finding, said in teamlib.answers(parts.get("Review %d" % (number - 1), ""))}
             for finding in teamlib.findings(this.record("review-%d.md" % (number - 1))[1]):
@@ -939,7 +937,7 @@ TASK_CHECKS = [
     (1, "The branch, the folder and the pull request's title carry the same task id"),
     (2, "Every changed file lies in the brief's `may_write`, in the role's folders, or in the task folder"),
     (3, "`brief.md` is unchanged since its first commit"),
-    (4, "Each round has its records in order: inner check, report, review"),
+    (4, "Each round has its records in order: report, review (and inner check before report when present)"),
     (5, "No commit follows a review with the verdict \"pass\""),
     (6, "At a hand-over, the branch is not behind the default branch"),
     (7, "Every record has a complete header"),
@@ -1045,17 +1043,16 @@ def round_order_problems(project, this):
     folder = project.pmap.path("tasks") + "/" + this.id + "/"
     last = this.last_round()
     for number in range(1, last + 1):
-        names = ["%s-%d.md" % (kind, number) for kind in ("inner", "report", "review")]
-        present = [name in this.files for name in names]
-        if number < last and not all(present):
-            missing = [name for name, there in zip(names, present) if not there]
+        required = ["%s-%d.md" % (kind, number) for kind in ("report", "review")]
+        if number < last and not all(name in this.files for name in required):
+            missing = [name for name in required if name not in this.files]
             found.append("round %d is not complete, and round %d has begun: no %s" % (number, last, ", ".join(missing)))
-        if present[1] and not present[0]:
-            found.append("report-%d.md has no inner-%d.md before it" % (number, number))
-        if present[2] and not present[1]:
+        if ("review-%d.md" % number) in this.files and ("report-%d.md" % number) not in this.files:
             found.append("review-%d.md has no report-%d.md before it" % (number, number))
-        commits = [commit_that_added(project, folder + name) if there else None for name, there in zip(names, present)]
-        for (first, first_commit), (second, second_commit) in zip(list(zip(names, commits))[:-1], list(zip(names, commits))[1:]):
+        present_names = ["%s-%d.md" % (kind, number) for kind in ("inner", "report", "review")
+                         if ("%s-%d.md" % (kind, number)) in this.files]
+        commits = [(name, commit_that_added(project, folder + name)) for name in present_names]
+        for (first, first_commit), (second, second_commit) in zip(commits[:-1], commits[1:]):
             if first_commit and second_commit and not comes_before(project, first_commit, second_commit):
                 found.append("%s was not committed before %s" % (first, second))
     if last > teamlib.MAX_ROUNDS:

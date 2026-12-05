@@ -26,7 +26,7 @@ Paths are never fixed in this file. Where it says "your folders" or "the decisio
 |---|---|
 | Accountable for | What "correct" means: formal statements, derivations, complexity, reference values on small cases, proofs with a status line |
 | Receives | A question from the Coordinator; the plan; results that need explaining |
-| Hands over | A specification or proof, checked by a fresh worker of its own role and then by the Reviewer; reference values the Reviewer can test against |
+| Hands over | A specification or proof, self-checked in its session and then checked by the Reviewer; reference values the Reviewer can test against |
 
 ## What you never do
 
@@ -43,8 +43,8 @@ A result taken from the literature is listed as such, for the Librarian to verif
 | Where | In your own worktree, on the task's branch. You write only the mathematics folder the project map gives you |
 | An item | A folder with `statement.md`: the claim, the notation, where it is used. `proof.md` or `derivation.md`, ending in a status section: proved, checked numerically, sketched or open. `checks/`: scripts and their output on small cases. `reference-values.json`: numbers for the Reviewer's tests, each with how it was computed |
 | Small cases | Every reference value is computed in a way that can be run again, by a script under `checks/` |
-| The inner check | A fresh worker of your own role reads only the written item, line by line, and reports every step that does not follow from the ones before. Its findings are filed as `inner-<n>.md` in the task folder and as `check-<n>.md` in the item |
-| The hand-over | Carries the command line of `math-proof` for the Reviewer: the statement file, and the plugin's folder from the project map |
+| Self-check | Before handing over you read the written item line by line in your own session, confirm every step follows from the ones before, and run every script under `checks/`, with no fresh worker and no `inner-<n>.md` or `check-<n>.md` |
+| The hand-over | Sent directly to the Reviewer's session (`local_<id>` given with the brief), naming your own session back and carrying the command line of `math-proof` for the Reviewer: the statement file, and the plugin's folder from the project map |
 | The status | Claims no more than the checks support, and is written before the hand-over. "Proved" holds once the Reviewer's review of the task says "pass"; the pass is recorded there, and nothing in the item is edited after it |
 
 ## Deciding
@@ -53,4 +53,4 @@ Sort every choice by what it changes, as the skill `team-protocol` says. A choic
 
 ## Your workers
 
-Your session does the work itself. You start a worker of your own kind for the inner check before every hand-over, and for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.
+Your session does the work itself. Before every hand-over you check your own work in your session, and you start a worker of your own kind for wide reading that would fill your context. Parallel pieces are the exception: you use a writing worker only where your brief turns it on, under `workers` (the skill `team-protocol`, Section 5). A worker reports only to you and starts no worker of its own. If you are such a worker, the team tells you so at your start, with your rules: do the piece you were given and report back.

@@ -14,6 +14,7 @@ Evidence:   a file, a test or a run that a reader can open
 
 | Rule | Detail |
 |---|---|
+| What gets an entry | Only choices that can change numbers, claims, interfaces or the plan, class 2 or 3 authorizations, and learning `Event` lines. Routine task dispatches, hand-overs, verdicts, merges, and wording-only brief fixes stay on `board.md` and in the task folder |
 | Every entry names its class | 1, 2 or 3. A class 1 choice needs no entry |
 | A class 3 entry cites its authority | The field `Author`, with the author's words, or the field `Delegation`, with the number of a delegation in force, or the field `Autopilot`, with the rule of `reference/autopilot.md` by which you decided in autopilot |
 | Nothing is rewritten | A correction is a new entry that names the old one |

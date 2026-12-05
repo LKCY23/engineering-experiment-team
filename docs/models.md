@@ -79,10 +79,10 @@ Each rule raises one piece of work by one step: first the effort, from `high` to
 
 | # | When | What is raised | For how long | Recorded in |
 |---|---|---|---|---|
-| E1 | A task gets "changes requested" for the second time | The owner's build and inner check, by one step | The rest of that task | The next report |
+| E1 | A task gets "changes requested" for the second time | The owner's build, by one step | The rest of that task | The next report |
 | E2 | A defect is found after a pass | The Reviewer's outer check for that kind of work, by one step | The rest of the stage | A log entry |
 | E3 | A task is blocked | The Coordinator's diagnosis, by one step | That diagnosis | The log entry of the block |
-| E4 | A pull request is reserved under R4 or R6: results on held-out data, or the paper | The inner and the outer check, up to the ceiling | That pull request | The review |
+| E4 | A pull request is reserved under R4 or R6: results on held-out data, or the paper | The Reviewer's outer check, up to the ceiling | That pull request | The review |
 | E5 | A worker stops at its turn limit, or its output is cut off, for the second time | That piece, split into smaller pieces or raised by one step | That piece | The report |
 
 The rules only raise, and nothing ever runs below its default.
@@ -104,8 +104,8 @@ A raise applies to a subagent. Work that a session does itself is raised by movi
 Every report and every review names the model and the effort of each piece of work, in Claude Code's values, and the rule that raised it, if any:
 
 ```
-Models:   build opus/medium · inner check opus/medium
-          round 3: build opus/high, raised by E1
+Models:   build opus/high
+          round 3: build opus/xhigh, raised by E1
 ```
 
 At the close of each stage the Coordinator tabulates, per role and kind of work: the tasks, the rounds per task, the defects found after a pass, the blocked tasks and the escalations. From that table it proposes raises of the defaults, as a change to the policy file:
