@@ -2,6 +2,12 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.18.2, 5 Dec 2026
+
+Historical finding-answer compatibility for project updates:
+
+- **Parse semicolon-joined finding answers (`tools/teamlib.py`):** `answers()` now splits top-level `;`-separated finding clauses on one line (such as `F1 fixed in ... (...; ...); F2 fixed in ...`) while preserving semicolons inside parentheses, so historical merged task reports continue to pass whole-project `check.py` after `0.16.0`'s inline finding header parser.
+
 ## 0.18.1, 5 Dec 2026
 
 Fix live pull-request inspection and reserved-path confirmation in the status dashboard:

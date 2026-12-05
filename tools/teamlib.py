@@ -587,15 +587,31 @@ def bad_finding_lines(body):
 
 
 _ANSWER = re.compile(r"^\s*(?:(review-\d+)\s+)?(F\d+)\s+(.*)$")
+_ANSWER_NEXT = re.compile(r"^\s*(?:review-\d+\s+)?F\d+\s+")
+
+
+def _answer_clauses(text):
+    for raw in text.split("\n"):
+        depth = 0
+        start = 0
+        for idx, ch in enumerate(raw):
+            if ch == "(":
+                depth += 1
+            elif ch == ")" and depth > 0:
+                depth -= 1
+            elif ch == ";" and depth == 0 and _ANSWER_NEXT.match(raw[idx + 1:]):
+                yield raw[start:idx]
+                start = idx + 1
+        yield raw[start:]
 
 
 def answers(text):
-    """Lines such as `F1 fixed in 4f2c9e1` or `review-1 F2 withdrawn: brief.md`.
+    """Lines such as `F1 fixed in 4f2c9e1` or `review-1 F2 withdrawn: brief.md` (including `; `-joined clauses).
 
     Returns (source, finding, what was said), with the source None where the line names none.
     """
     found = []
-    for line in text.split("\n"):
+    for line in _answer_clauses(text):
         match = _ANSWER.match(line)
         if match:
             found.append((match.group(1), match.group(2), match.group(3).strip()))
