@@ -1,6 +1,6 @@
 # The status tool
 
-> **Version 1.0 (M1 to M5 built in 0.17.0; M6 live verification scripted for Mac mini), 5 Dec 2026. Built on the author's decisions (D-49 to D-51, D-58, D-61, D-63, D-72).**
+> **Version 1.0 (M1 to M6 built and verified on Mac mini in 0.17.0), 5 Dec 2026. Built on the author's decisions (D-49 to D-51, D-58, D-61, D-63, D-72).**
 > One page that shows the author what waits for them, how far each project's plan is and what each role's session does right now, and in 1.0 extends into an authenticated control plane for native Claude Code sessions, GitHub pull requests, team commands and `--reach public` remote access (`docs/commands-and-modes.md`, `docs/protection.md`, `docs/deployment.md`, `docs/dependencies.md`, `docs/decision-log.md`).
 > Section 10 defines the four-layer test architecture and the `--reach public` verification plan; Section 11 distinguishes what is already built in 0.2 from the 1.0 implementation milestones.
 > The Chinese version is `docs/status_ZH.md`, section for section and table for table.
@@ -341,7 +341,7 @@ Clicking a role opens the unified `RolePanel` beside the list (overview + full n
 | A try of the events in the desktop app | Done: `docs/dependencies.md`, entry 73 |
 | The recorder, the builder, the server, the text form, with their tests | Built |
 | The read-only page (five screens, record and bilingual word tests) | Built; interactive screen tests are added in 1.0 (M4) |
-| The three levels of reach (`local`, `lan`, `public`) | `local` and `lan` tried on computer and phone; `public` built but untried until 1.0 (M6 on Mac mini) |
+| The three levels of reach (`local`, `lan`, `public`) | `local` and `lan` tried on computer and phone; `public` verified live on Mac mini in 1.0 (M6: `100.64.0.0/10` Tailscale + MagicDNS + `--public-origin`) |
 | Live session trial in a throwaway project | Done with one desktop role session; whole-team live trial pending |
 | English and Chinese switching, `/team-dashboard` and background server | Built and tried |
 | Open change requests in the inbox | Not built: a change request has no state the tool can read yet |
@@ -355,4 +355,4 @@ Clicking a role opens the unified `RolePanel` beside the list (overview + full n
 | M3 | Unified SDK runtime and approval broker (built in 0.17.0) | `pyproject.toml` `claude-agent-sdk`, `status/server/broker.py`, `status/server/sdk_runtime.py` (with linked-worktree enforcement for new sessions), `hooks/status_bridge.py` (`AskUserQuestion` + `mcp__ccd_turn__wrap_up`), `hooks/settings-fragment.json`, `author/skills/team-dashboard/SKILL.md` | `uv run pytest tests/status/test_broker.py tests/status/test_sdk_runtime.py tests/hooks/test_status_bridge.py tests/hooks/test_settings_fragment.py tests/author/test_team_dashboard.py` |
 | M4 | Interactive frontend and L2 tests (built in 0.17.0) | `status/ui/src/api.ts`, `conversation.tsx`, `pr-sheet.tsx`, updated `views.tsx`, `panel.tsx`, `App.tsx`, `model.ts`, `record.ts`, `words.ts`, `interaction.test.ts` | `pnpm --dir status/ui test && pnpm --dir status/ui build` |
 | M5 | Documentation sync and full MacBook regression (built in 0.17.0) | Updated `docs/status.md` (`_ZH.md`), `docs/commands-and-modes.md`, `docs/deployment.md` (`_ZH.md`), `docs/DESIGN.md` (`_ZH.md` Sections 4.3, 10 and 11.4), `VERSION`, `CHANGELOG.md` | Full `uv run pytest` and `pnpm --dir status/ui test && pnpm --dir status/ui build` pass on MacBook with zero `claude` calls |
-| M6 | Mac mini live SDK and `--reach public` verification (scripted; pending Mac mini run) | `scripts/verify_macmini_live.py --on-mac-mini` (fake-model CLI loop + live `public` network + real-model smoke); updated `docs/dependencies.md` (entry 76 + SDK entries) and `docs/decision-log.md` | All L4 checks pass on Mac mini and evidence is recorded in `docs/dependencies.md` |
+| M6 | Mac mini live SDK and `--reach public` verification (verified on 5 Dec 2026) | `scripts/verify_macmini_live.py --on-mac-mini` (fake-model CLI loop + live `public` network + real-model smoke) and two-device Tailscale + LAN cross-host trials; updated `docs/dependencies.md` (entries 76 and 90) and `docs/decision-log.md` | All L4 checks passed on Mac mini (`Claude Code 2.1.306`, `claude-agent-sdk==0.2.190`, `Tailscale 1.106.4`) and evidence is recorded in `docs/dependencies.md` |
