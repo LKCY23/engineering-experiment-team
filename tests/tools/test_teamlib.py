@@ -167,6 +167,18 @@ def test_earlier_findings_name_their_review():
     assert earlier[1] == ("review-1", "F2", 'withdrawn: brief.md, second "done when"')
 
 
+def test_semicolon_separated_answers_ignore_semicolons_in_parentheses():
+    line = "F1 fixed in 521cd39 (origin/main merged; check 6 passes); F2 fixed in 0c5b0f8 (derivation.md, ending in the status)"
+    assert teamlib.answers(line) == [
+        (None, "F1", "fixed in 521cd39 (origin/main merged; check 6 passes)"),
+        (None, "F2", "fixed in 0c5b0f8 (derivation.md, ending in the status)"),
+    ]
+    assert teamlib.answers("review-1 F2 withdrawn: brief.md; review-1 F3 open") == [
+        ("review-1", "F2", "withdrawn: brief.md"),
+        ("review-1", "F3", "open"),
+    ]
+
+
 # --- tasks ---
 
 def test_a_branch_names_its_task():
