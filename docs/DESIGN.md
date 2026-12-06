@@ -76,7 +76,7 @@ Seven roles. Six are from the author's first design. The Experimenter was added 
 |---|---|---|
 | The plan's "done when" | The author | What the stage must achieve |
 | A specification with reference values | The Mathematician | What the code must compute, with numbers for small cases |
-| A method card | The Librarian | What a method from the literature must match |
+| A method card | The Librarian (or Developer in a vertical baseline task, checked against the source by the Reviewer) | What a method from the literature must match |
 
 **The Analyst analyses the results and draws conclusions from them** (decided 28 Nov 2026, decision 3). It does data analysis and statistical analysis on the run records. From that it explains the results, summarises them, draws conclusions, and compares them with the author's hypotheses. The comparison is a conclusion and not a target: for each hypothesis the Analyst states whether the evidence supports it, contradicts it, or does not decide. A mismatch is reported to the Coordinator as a finding, and the Analyst does not resolve it.
 
@@ -123,7 +123,7 @@ Every role has one session, and there are no parallel copies of a role. The sess
 |---|---|---|
 | Coordinator | The session the author talks to. Started with the skill `/team-coordinate`, or with `claude --agent coordinator` | By the author |
 | Developer | Its own worktree, on the branch of the task in hand | By the Coordinator, when a stage has code tasks |
-| Experimenter | Its own worktree for configurations; for each launch, a launch worktree at the pinned commit (task workflow, Section 10) | By the Coordinator, when a stage has runs |
+| Experimenter | Its own worktree, on the branch of the runs task in hand (task workflow, Section 10) | By the Coordinator, when a stage has runs |
 | Reviewer | Its own worktree, on a clean checkout of the branch under review | By the Coordinator, with the first review request |
 | Mathematician, Librarian, Analyst | Each in its own worktree, writing only its own folders | By the Coordinator, when first needed |
 
@@ -234,8 +234,8 @@ An optional fourth file, `inner-<n>.md`, holds findings on legacy tasks where an
 
 | Chain | Steps, in order |
 |---|---|
-| Code | The Coordinator writes the brief (`Numbers: yes` or `no`), and the Reviewer runs the contract check when `Numbers` is `yes`. The Mathematician or the Librarian supplies a specification or a card if the task needs one. The Developer builds, checks its own work in its session, and hands over directly to the Reviewer. The Reviewer reviews at diff-driven depth. GitHub merges, or the author when the pull request is reserved. The Coordinator closes |
-| Run | The Coordinator opens the experiment-log section. The Experimenter freezes the configuration and makes a pilot run, and the Reviewer checks both before launch. The Experimenter then launches from a launch worktree at the commit the Reviewer passed, watches and pulls. The Analyst writes the note. The Reviewer checks the numbers. The Coordinator proposes what follows. The author accepts |
+| Code | The Coordinator writes the brief (`Numbers: yes` or `no`), and the Reviewer runs the contract check when `Numbers` is `yes`. The Mathematician supplies a minimal specification for the proposed method and claims of the paper; literature baselines default to vertical tasks where the Developer writes any concise card, code and tests together. The Developer builds, checks its own work in its session, and hands over directly to the Reviewer. The Reviewer reviews at diff-driven depth (verifying any method card against its source). GitHub merges, or the author when the pull request is reserved. The Coordinator closes |
+| Run | The Coordinator opens the experiment-log section. In a single runs pull request, the Experimenter prepares and commits configurations, confirms `check.py --launch`, launches in its task worktree, pulls the run records, records `run_commit`, and hands over to the Reviewer. The Analyst writes the note. The Reviewer checks the numbers. The Coordinator proposes what follows. The author accepts |
 | Mathematics | The Coordinator states the question. The Mathematician writes the item and checks it line by line in its own session. The Reviewer checks it in its mathematics configuration. Reference values become tests. Anything that enters the paper goes to the author |
 | Literature | A role asks through the Coordinator. The Librarian answers with a source for each statement, or says that it could not be found |
 
@@ -633,7 +633,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 | `check.py --ci` | The team-check job of CI | Task workflow, Section 13.3 |
 | `check.py --workers` | Lists the workers that sessions of a worktree started, what each left, and the commands to merge and close it, or to close an attempt that was given up. With a worker's id: prints the report that the team kept of that worker | Section 5.7 |
 | `check.py --leave` | The leave check before a worktree is closed | Task workflow, Section 12.6 |
-| `check.py --launch <task id>` | Finds the pinned commit, and confirms that it matches the pre-launch review | Task workflow, Section 10 |
+| `check.py --launch <task id>` | Confirms the runs branch contains the default branch and has a clean committed HEAD ready to launch | Task workflow, Section 10 |
 | `check.py --records` | Says whether the branch `records` starts again from the default branch, and prints the commands | Task workflow, Section 8 |
 | `check.py --accept-note <stage>` | Sets the note of a stage to accepted, on `records`, once its audit has passed. The pull request that carries it is reserved | Task workflow, Section 13.2 |
 | `check.py --reserved-merges <stage>` | Lists the stage's merges that touched a reserved path | Task workflow, Section 13.5 |
@@ -649,7 +649,7 @@ Test fixtures and the fixture experiment are different things. The tests of Phas
 |---|---|---|---|
 | `write_guard.py` | PreToolUse, `Edit\|Write` | A role writes only its folders, the brief's `may_write` and its task folder; each file of a task folder only by its writer; lessons and requests only by the Coordinator. A file of the project only in one of its own worktrees. As the managed-file guard: no edit to a deployed file, the project map, the lock or the role markers | Section 4.3; task workflow, Section 14; protection, Section 5; learning design, Section 9 |
 | `sealed_guard.py` | PreToolUse, `Read\|Bash` | No role reads a sealed path, or names one in a command | Section 4.3; protection, Section 5 |
-| `command_guard.py` | PreToolUse, `Bash` | Records a session's role at `role.py set`. Launch commands only in a launch worktree at the pinned commit. Pushes only by the holder, never to the default branch, never forced. No `git` command that changes another role's worktree or the main folder. The refusals of Section 13.4 of the task workflow. On the team repository, only the issue of an approved request. The project's `never` list | Task workflow, Sections 3, 10 and 13.4; protection, Section 5; maintenance design, Section 3.5 |
+| `command_guard.py` | PreToolUse, `Bash` | Records a session's role at `role.py set`. Launch commands only in the Experimenter's task worktree at a clean committed HEAD containing the default branch (and with zero unmerged config diff for held-out paths). Pushes only by the holder (or by the owner while a draft pull request has no review), never to the default branch, never forced. No `git` command that changes another role's worktree or the main folder. The refusals of Section 13.4 of the task workflow. On the team repository, only the issue of an approved request. The project's `never` list | Task workflow, Sections 3, 10 and 13.4; protection, Section 5; maintenance design, Section 3.5 |
 | `worker_guard.py` | PreToolUse, `Agent\|Task` | A session starts no worker of another role's kind, and a worker starts none. A writing worker is started only where the brief allows it, within the number it names, and from committed work | Section 5.7 |
 | `worker_life.py` | SubagentStart; SubagentStop; PreToolUse, `SubagentHandback` | Records a worker at its start, puts a writing worker's worktree on its branch, and gives the worker its rules. At its end it saves the report and what git shows, and refuses nothing. In the desktop app a run ends with the worker's hand-back, so the hook reads the report from that call; from the command line, when the worker stops | Section 5.7 |
 | `lessons.py` | SessionStart (`resume`, `compact`); SubagentStart | Puts the role's lessons into the context | Learning design, Section 9 |
@@ -669,7 +669,7 @@ A small, real experiment with a known answer, in a repository of its own, so tha
 | Question | Does simulated annealing find the optimum of small QUBO instances more often than a greedy baseline, under the same budget of evaluations? |
 | Known answer | No instance has more than 20 variables, so each optimum is found exactly by enumeration |
 | Why this one | It is close in kind to the experiment repository: a quadratic binary problem and a heuristic solver. It uses none of that repository's code, data or licences, and no quantum hardware |
-| Chains it carries | A code chain: the two solvers and the enumerator. A run chain: configuration, pilot, pre-launch review, launch worktree, runs, and the task "Runs, afterwards". A results chain: tables, stage note, audit. A mathematics item: the size of the search space and the success rate of random search. A method card: the paper that defines the annealing schedule. One lesson and one request, each through its whole cycle |
+| Chains it carries | A code chain: the two solvers and the enumerator. A run chain: configuration, clean launch, runs and records in one runs pull request. A results chain: tables, stage note, audit. A mathematics item: the size of the search space and the success rate of random search. A method card: the paper that defines the annealing schedule. One lesson and one request, each through its whole cycle |
 | Where it runs | On the author's computer, so that no compute host is needed |
 
 ### 11.6 What the trial must confirm

@@ -112,8 +112,18 @@ def test_what_the_project_itself_adds_to_the_main_folder_s_settings_does_not_mat
     assert set_role(deployed, "developer", "S1-T3").returncode == 0
 
 
+def test_non_claude_difference_does_not_block_role_set(deployed):
+    """A difference only in team_version or .github/ workflows does not block role.py set when .claude/ matches."""
+    lock = dict(LOCK, team_version="0.1.5", files={**LOCK["files"], ".github/workflows/team-ci.yml": "sha256:old"})
+    (deployed.root / teamlib.LOCK_FILE).write_text(json.dumps(lock))
+    (deployed.root / ".github/workflows/team-ci.yml").parent.mkdir(parents=True, exist_ok=True)
+    (deployed.root / ".github/workflows/team-ci.yml").write_text("old-ci\n")
+    (deployed.own / ".github/workflows/team-ci.yml").parent.mkdir(parents=True, exist_ok=True)
+    (deployed.own / ".github/workflows/team-ci.yml").write_text("new-ci\n")
+    assert set_role(deployed, "developer", "S1-T3").returncode == 0
+
+
 @pytest.mark.parametrize("path, content", [
-    (teamlib.LOCK_FILE, json.dumps(dict(LOCK, team_version="0.1.5"))),
     (teamlib.LOCK_FILE, None),
     (LOCKED, "an older developer\n"),
     (".claude/settings.json", json.dumps(dict(SETTINGS, sandbox={"enabled": False}))),
@@ -145,6 +155,7 @@ def test_role_py_says_so_where_the_main_folder_s_older_guard_recorded_the_role(d
     """The guard that runs is then the main folder's copy, which may not compare the two."""
     assert set_role(deployed, "developer", "S1-T3").returncode == 0
     (deployed.root / teamlib.LOCK_FILE).write_text(json.dumps(dict(LOCK, team_version="0.1.5")))
+    (deployed.root / LOCKED).write_text("an older developer\n")
     done = deployed.tool("role.py", "set", "developer", "S1-T3", cwd=deployed.own)
     assert done.returncode == 2
     assert "Do no work as developer" in done.stderr and "team 0.1.5 there, team 0.4.0 here" in done.stderr

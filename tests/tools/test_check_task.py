@@ -812,4 +812,87 @@ def test_10_pr_tests_status_and_offline(project):
                                             "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS"}]})})
     code, output, _ = task_check(project, tree)
     assert code == 0, output
+    # TR-8: a cancelled run superseded by a passing run on the same commit passes check 10.
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [
+                                                {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:05:00Z"},
+                                            ]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [
+                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T12:01:00Z"},
+                                            ]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+    # A solitary CANCELLED run or a later FAILURE still fails check 10.
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [{"name": "tests", "conclusion": "CANCELLED"}]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [10], output
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [
+                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "tests", "conclusion": "FAILURE", "completedAt": "2026-12-06T12:05:00Z"},
+                                            ]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [10], output
+    # A completed SUCCESS followed by an in-progress/queued duplicate (e.g. from gh pr edit) still counts as SUCCESS.
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [
+                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "tests", "status": "QUEUED", "conclusion": "", "startedAt": "2026-12-06T12:01:00Z"},
+                                            ]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+
+
+def test_9_runs_task_verifies_run_commit_and_allows_unrelated_main_merges(project):
+    project.add_task("S1-T5", kind="runs", owner="experimenter")
+    project.commit("Records: S1-T5")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T5", kind="runs", owner="experimenter", may_write=("configs/**", "runs/**"))
+    # Set brief inputs to watch src/model.py specifically
+    brief_text = project.read("team/tasks/S1-T5/brief.md", tree).replace("inputs: []", "inputs: [src/model.py]")
+    project.write("team/tasks/S1-T5/brief.md", brief_text, tree)
+    project.git("commit", "-q", "--amend", "--no-edit", "team/tasks/S1-T5/brief.md", cwd=tree)
+    run_sha = project.work("S1-T5", tree, path="configs/e1.toml", text="seed = 7\n")
+    project.work("S1-T5", tree, path="runs/SHA256SUMS", text="abc  r-0001.json\n")
+    # Missing run_commit fails check 9.
+    project.report("S1-T5", 1, tree, owner="experimenter")
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 2 and failed(output) == [9] and "run_commit" in output, output
+    # Recording run_commit passes check 9.
+    rep = project.read("team/tasks/S1-T5/report-1.md", tree).replace("status: submitted", "status: submitted\nrun_commit: " + run_sha[:12])
+    project.write("team/tasks/S1-T5/report-1.md", rep, tree)
+    project.commit("S1-T5: add run_commit", tree)
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 0, output
+    # Merging an unrelated change from main does NOT force a re-run.
+    project.write("src/other.py", "OTHER = 1\n")
+    project.commit("S1-T6: unrelated baseline (#9)")
+    project.git("push", "-q", "origin", "main")
+    project.git("merge", "--no-edit", "origin/main", cwd=tree)
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 0, output
+    # Editing config on the branch after run_commit fails check 9.
+    project.work("S1-T5", tree, path="configs/e1.toml", text="seed = 99\n")
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 2 and failed(output) == [9] and "configs/e1.toml" in output, output
+    # Re-running updates run_commit; then merging a main change to watched input src/model.py fails check 9.
+    new_sha = project.head(tree)
+    rep = project.read("team/tasks/S1-T5/report-1.md", tree).replace(run_sha[:12], new_sha)
+    project.write("team/tasks/S1-T5/report-1.md", rep, tree)
+    project.commit("S1-T5: update run_commit", tree)
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 0, output
+    project.write("src/model.py", "VALUE = 42\n")
+    project.commit("S1-T7: change watched model (#10)")
+    project.git("push", "-q", "origin", "main")
+    project.git("merge", "--no-edit", "origin/main", cwd=tree)
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 2 and failed(output) == [9] and "src/model.py" in output, output
+
 

@@ -67,7 +67,7 @@ def test_a_configuration_writes_the_review_in_the_form_of_the_protocol(skill):
 
 
 def test_the_runs_configuration_proves_what_ran():
-    text = spec.section(_skills.text("team-review-runs"), "After the runs")
+    text = spec.section(_skills.text("team-review-runs"), "The standing list")
     row = next(row for row in spec.table(spec.section(WORKFLOW, "10. The kinds of work"), "Part") if row[0] == "Prove")
     assert "computes the hash again from the commit's files and compares" in row[1]
     assert "Compute the hash again from the files of that commit and compare" in text

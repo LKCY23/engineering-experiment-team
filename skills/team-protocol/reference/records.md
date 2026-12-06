@@ -55,8 +55,8 @@ Lists are written on one line, in square brackets, with commas.
 | Request to the team | `requests` | Coordinator | Author, at the stage review |
 | Lessons | `lessons` | Coordinator | Author, at the stage review |
 | Mathematics item | `math` | Mathematician | Self-checked in its session, then the Reviewer; the author for what enters the paper |
-| Reference index, cards, answers | `references` | Librarian | The Reviewer, when the method is reviewed; the asking role for an answer |
-| Configuration | `configs` | Experimenter | The Reviewer, before launch |
+| Reference index, cards, answers | `references` | Librarian, or Developer in a vertical baseline task | The Reviewer, when the method is reviewed; the asking role for an answer |
+| Configuration | `configs` | Experimenter | The Reviewer, in the runs review |
 | Run record | `runs` | The runner, never a role | The Reviewer, in the audit |
 | Tables and figures | `results` | The Analyst's script | The Reviewer: made again in a clean checkout |
 | Stage note | `results` | Analyst | Reviewer |

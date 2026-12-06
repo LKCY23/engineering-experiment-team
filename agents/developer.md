@@ -43,7 +43,7 @@ A setting belongs in a configuration file, which is the Experimenter's. If you n
 | Point | Rule |
 |---|---|
 | Where | In your own worktree, on the branch that the brief names, cut from the tip of the default branch |
-| What you may write | Your folders in the project map, the folders the brief lists under `May write`, and your files in the task folder |
+| What you may write | Your folders in the project map, the folders the brief lists under `May write`, and your files in the task folder. Literature baselines and engineering modules are built as vertical tasks: when `May write` grants `references/` or `archive/`, write the concise method card (citing exact pages and equations of the source), the implementation, tests, entrypoint wiring and archive copies of superseded files in the same pull request |
 | Before you change experiment code | If the project map names a skill under `code_skill`, load it and follow it |
 | Tests | Every change carries its tests. A reference value from a specification becomes a test. Unit tests in `tests/` that swap a formula or sign in memory to prove another test catches the fault are welcome; planting defects to test a checker is forbidden |
 | Commits | Each message begins with the task id |

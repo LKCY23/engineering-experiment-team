@@ -248,13 +248,39 @@ def test_a_session_that_began_under_another_release_says_so(place):
     root = place.project.root
     teamlib.write_marker(root, "session-D", "developer", "S1-T1")
     assert context(told(place, session="session-D")) == ""
-    lock = place.project.read("team/deploy-lock.json").replace('"team_version": "0.1.0"', '"team_version": "0.2.0"')
-    place.project.write("team/deploy-lock.json", lock)
+    # A patch release that changes only CI or another role's skills does not ask developer to restart.
+    lock_data = json.loads(place.project.read("team/deploy-lock.json"))
+    lock_data["team_version"] = "0.2.0"
+    lock_data["files"][".github/workflows/team-ci.yml"] = "sha256:changed-ci"
+    lock_data["files"][".claude/skills/team-coordinate/SKILL.md"] = "sha256:changed-coord"
+    place.project.write("team/deploy-lock.json", json.dumps(lock_data, indent=2) + "\n")
+    assert context(told(place, session="session-D")) == ""
+    # Once developer's own agent file changes, the old session is told to start fresh.
+    lock_data["files"][".claude/agents/developer.md"] = "sha256:changed-dev"
+    place.project.write("team/deploy-lock.json", json.dumps(lock_data, indent=2) + "\n")
     assert "began under 0.1.0" in context(told(place, session="session-D")) and "started fresh" in context(told(place, session="session-D"))
     teamlib.write_marker(root, "session-D", "developer", "S1-T2")
     assert "began under 0.1.0" in context(told(place, session="session-D")), "a new task does not make an old session new"
     teamlib.write_marker(root, "session-E", "developer", "S1-T2")
     assert context(told(place, session="session-E")) == ""
+
+
+def test_legacy_marker_without_texts_resolves_historical_lock(place):
+    root = place.project.root
+    marker_path = teamlib._marker_path(root, "session-L")
+    marker_path.parent.mkdir(parents=True, exist_ok=True)
+    marker_path.write_text(json.dumps({
+        "session": "session-L", "role": "developer", "task": "S1-T1",
+        "folder": str(root), "set": 1, "team": "0.1.0",
+    }), encoding="utf-8")
+    lock_data = json.loads(place.project.read("team/deploy-lock.json"))
+    lock_data["team_version"] = "0.2.0"
+    lock_data["files"][".github/workflows/team-ci.yml"] = "sha256:changed-ci"
+    place.project.write("team/deploy-lock.json", json.dumps(lock_data, indent=2) + "\n")
+    assert context(told(place, session="session-L")) == ""
+    lock_data["files"][".claude/agents/developer.md"] = "sha256:changed-dev"
+    place.project.write("team/deploy-lock.json", json.dumps(lock_data, indent=2) + "\n")
+    assert "began under 0.1.0" in context(told(place, session="session-L"))
 
 
 @pytest.mark.parametrize("prompt, hint", [
@@ -264,3 +290,50 @@ def test_a_session_that_began_under_another_release_says_so(place):
 def test_a_command_inside_a_message_is_pointed_out(place, prompt, hint):
     text = context(told(place, prompt=prompt))
     assert ("Claude Code ran nothing" in text) is hint, text
+
+
+def test_after_merge_moves_byte_identical_untracked_files_aside_and_preserves_different_ones(tmp_path):
+    sys.path.insert(0, str(spec.ROOT / "author" / "skills" / "team-deploy"))
+    import after_merge
+
+    remote = tmp_path / "remote.git"
+    main_dir = tmp_path / "main"
+    other = tmp_path / "other"
+    git(tmp_path, "init", "--bare", "-q", "-b", "main", str(remote))
+    git(tmp_path, "clone", "-q", str(remote), str(main_dir))
+    git(main_dir, "config", "user.email", "t@example.invalid")
+    git(main_dir, "config", "user.name", "Test")
+    git(main_dir, "checkout", "-q", "-b", "main")
+    (main_dir / "README.md").write_text("hi\n", encoding="utf-8")
+    git(main_dir, "add", "README.md")
+    git(main_dir, "commit", "-q", "-m", "init")
+    git(main_dir, "push", "-q", "-u", "origin", "main")
+
+    # Push a new file from another clone while main has a byte-identical untracked copy.
+    git(tmp_path, "clone", "-q", str(remote), str(other))
+    git(other, "config", "user.email", "t@example.invalid")
+    git(other, "config", "user.name", "Test")
+    (other / "results").mkdir()
+    (other / "results" / "out.txt").write_text("same-bytes\n", encoding="utf-8")
+    git(other, "add", "results/out.txt")
+    git(other, "commit", "-q", "-m", "add out.txt")
+    git(other, "push", "-q", "origin", "main")
+
+    (main_dir / "results").mkdir()
+    (main_dir / "results" / "out.txt").write_text("same-bytes\n", encoding="utf-8")
+    ok, msg = after_merge.bring_up_to_date(main_dir, "origin", "main")
+    assert ok, msg
+    assert (main_dir / "results" / "out.txt").read_text(encoding="utf-8") == "same-bytes\n"
+    assert (main_dir / ".scratch" / "team-deploy-moved" / "results" / "out.txt").is_file()
+
+    # A divergent untracked file must NOT be overwritten and bring_up_to_date refuses safely.
+    (other / "results" / "diff.txt").write_text("remote-version\n", encoding="utf-8")
+    git(other, "add", "results/diff.txt")
+    git(other, "commit", "-q", "-m", "add diff.txt")
+    git(other, "push", "-q", "origin", "main")
+
+    (main_dir / "results" / "diff.txt").write_text("local-unsaved\n", encoding="utf-8")
+    ok, msg = after_merge.bring_up_to_date(main_dir, "origin", "main")
+    assert not ok and "in the way" in msg
+    assert (main_dir / "results" / "diff.txt").read_text(encoding="utf-8") == "local-unsaved\n"
+

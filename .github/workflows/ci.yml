@@ -1,5 +1,5 @@
 # The checks of this repository (docs/maintenance.md, Section 5).
-# Each one is a required check of the default branch, by the name given here.
+# Each job below is a required check of the default branch, by the name given here.
 name: ci
 
 on:
@@ -7,56 +7,101 @@ on:
   push:
     branches: [main]
 
+# Cancel superseded runs on pull requests; never cancel pushes to main.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 permissions:
   contents: read
 
 jobs:
-  check:
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: tests
-            select: tests
-          - name: documents
-            select: tests/repo/test_documents.py
-          - name: links
-            select: tests/repo/test_links.py
-          - name: role files
-            select: tests/repo/test_role_files.py
-          - name: version
-            select: tests/repo/test_version.py
-          - name: credentials
-            select: tests/repo/test_credentials.py
+  repo-checks:
+    name: repo-checks
+    runs-on: "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0  # the version check compares with the last release tag
-      - name: Install uv
-        run: pipx install uv
+      - name: Ensure uv
+        run: command -v uv >/dev/null || pipx install uv
+      - name: Sync dev tools
+        run: uv sync --locked --only-group dev
+      - name: Run repository checks
+        run: uv run --no-sync pytest tests/repo
+
+  tests:
+    name: tests
+    runs-on: "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
+            if changed="$(git diff --no-renames --name-only "$BASE_SHA...HEAD" 2>/dev/null)" \
+               && [ -n "$changed" ] \
+               && ! printf '%s\n' "$changed" | grep -qv '^status/ui/'; then
+              echo "Only status/ui/ changed; skipping Python test suite."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - name: Ensure uv
+        if: steps.scope.outputs.run == 'true'
+        run: command -v uv >/dev/null || pipx install uv
       - name: Build the environment
+        if: steps.scope.outputs.run == 'true'
         run: uv sync --locked
-      - name: ${{ matrix.name }}
-        run: uv run pytest ${{ matrix.select }}
+      - name: Run tests
+        if: steps.scope.outputs.run == 'true'
+        run: uv run --no-sync pytest tests --ignore=tests/repo -n 6
 
   status-page:
-    name: status page
-    runs-on: ubuntu-latest
+    name: status-page
+    runs-on: "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check scope
+        id: ui
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
+            if changed="$(git diff --no-renames --name-only "$BASE_SHA...HEAD" 2>/dev/null)" \
+               && [ -n "$changed" ] \
+               && ! printf '%s\n' "$changed" | grep -qE '^(status/ui/|\.github/workflows/ci\.yml)$'; then
+              echo "status/ui unchanged; skipping build."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v4
+        if: steps.ui.outputs.run == 'true' && runner.environment != 'self-hosted'
         with:
           version: 12
       - uses: actions/setup-node@v4
+        if: steps.ui.outputs.run == 'true' && runner.environment != 'self-hosted'
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: status/ui/pnpm-lock.yaml
       - name: Install the page's packages
+        if: steps.ui.outputs.run == 'true'
         run: pnpm --dir status/ui install --frozen-lockfile
       - name: Test and build the page
+        if: steps.ui.outputs.run == 'true'
         run: pnpm --dir status/ui test && pnpm --dir status/ui build

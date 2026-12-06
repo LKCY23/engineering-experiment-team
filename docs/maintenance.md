@@ -154,11 +154,11 @@ Migration:  the note, for a major change
 
 | Check | What it verifies | Required |
 |---|---|---|
-| tests | Every hook refuses its trial cases; every check of `team check` fails on a fixture built to break it; the cases of Section 10 of the deployment design pass on the fixture project | Yes |
-| documents | Every document that has a Chinese version matches it section for section and table for table, and in their code terms | Yes |
-| role files | Each role file's header parses, its name follows Claude Code's rules, and its description is short | Yes |
-| version | When a file under `agents/`, `skills/`, `hooks/`, `tools/`, `templates/` or `ci/` changes, `VERSION` rises and `CHANGELOG.md` has an entry | Yes |
-| links | Every link between the documents resolves | Yes |
+| repo-checks | Runs `tests/repo`: bilingual document parity, document links, role-file headers, `VERSION` and `CHANGELOG.md` release rules, credential scan, and the repository's CI workflow | Yes |
+| tests | Runs the rest of `tests/`: every hook refuses its trial cases; every check of `team check` fails on a fixture built to break it; the cases of Section 10 of the deployment design pass on the fixture project | Yes |
+| status-page | Tests and builds `status/ui` when `status/ui/` or `.github/workflows/ci.yml` changes (and on every push to `main`) | Yes |
+
+Every job defaults to `ubuntu-latest` and may be routed to another runner (such as a `self-hosted` machine) by setting the repository variable `TEAM_CI_RUNNER`.
 
 ## 6. Versions and releases
 

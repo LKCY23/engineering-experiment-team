@@ -351,55 +351,50 @@ def test_the_flag_of_an_earlier_release_changes_nothing(project):
 # --launch
 
 
-def merged_runs_task(project, **fields):
+def runs_task(project):
     project.add_task("S1-T2", kind="runs", owner="experimenter")
     project.commit("Records: S1-T2 added")
     project.git("push", "-q", "origin", "main")
     tree = project.start_task("S1-T2", kind="runs", owner="experimenter", may_write=("configs/**",))
     project.work("S1-T2", tree, path="configs/e2.toml", text="seed = 2\n")
-    project.inner("S1-T2", 1, tree, owner="experimenter")
-    project.report("S1-T2", 1, tree, owner="experimenter")
-    project.review("S1-T2", 1, tree)
-    project.git("push", "-q", cwd=tree)
     return tree
 
 
-def test_launch_names_the_merge_commit_and_how_to_make_the_launch_worktree(project):
-    tree = merged_runs_task(project)
-    merged = project.merge("S1-T2", tree)
-    code, output, _ = check(project, "--launch", "S1-T2")
+def test_launch_names_the_run_commit_in_the_task_worktree(project):
+    tree = runs_task(project)
+    head = project.head(tree, short=False)
+    code, output, _ = check(project, "--launch", "S1-T2", cwd=tree)
     assert code == 0
     assert "S1-T2 may be launched." in output
-    assert "Pinned commit:  %s" % merged in output
-    assert "  git switch --detach %s" % merged in output and "git worktree add --detach" not in output
+    assert "Run commit:     %s" % head in output
+    assert "Never from the main folder" in output
 
 
 def test_launch_adds_the_project_s_set_up_command(tmp_path):
     project = Project(tmp_path, setup="uv sync --locked && tools/link-data.sh")
-    tree = merged_runs_task(project)
-    project.merge("S1-T2", tree)
-    _, output, _ = check(project, "--launch", "S1-T2")
-    assert "\n  uv sync --locked && tools/link-data.sh\n" in output
+    tree = runs_task(project)
+    code, output, _ = check(project, "--launch", "S1-T2", cwd=tree)
+    assert code == 0 and "\n  uv sync --locked && tools/link-data.sh\n" in output
 
 
-def test_launch_refuses_a_task_that_is_not_merged(project):
-    merged_runs_task(project)
+def test_launch_refuses_from_the_main_folder(project):
+    runs_task(project)
     code, output, error = check(project, "--launch", "S1-T2")
     assert code == 2 and output == ""
-    assert "the task S1-T2 is not merged into origin/main" in error
-    assert "Nothing may be launched" in error and "git fetch origin" in error
+    assert "never from the main folder" in error and "Nothing may be launched" in error
 
 
-def test_launch_refuses_when_the_code_changed_between_the_pass_and_the_merge(project):
-    tree = merged_runs_task(project)
+def test_launch_refuses_when_behind_default_branch_or_dirty(project):
+    tree = runs_task(project)
+    project.write("configs/e2.toml", "seed = 99\n", tree)
+    code, _, error = check(project, "--launch", "S1-T2", cwd=tree)
+    assert code == 2 and "uncommitted changes" in error and "configs/e2.toml" in error
+    project.commit("S1-T2: commit config", tree)
     project.write("src/model.py", "VALUE = 9\n")
     project.commit("S1-T7: another task (#8)")
     project.git("push", "-q", "origin", "main")
-    project.merge("S1-T2", tree)
-    code, _, error = check(project, "--launch", "S1-T2")
-    assert code == 2
-    assert "the code or the configurations changed between the commit the Reviewer passed" in error
-    assert "src/model.py" in error
+    code, _, error = check(project, "--launch", "S1-T2", cwd=tree)
+    assert code == 2 and "behind origin/main" in error
 
 
 def test_launch_refuses_a_word_that_is_no_task_id(project):

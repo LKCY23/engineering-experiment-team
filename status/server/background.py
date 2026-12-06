@@ -15,7 +15,7 @@ from . import build
 from .web import home
 
 TEAM = Path(__file__).resolve().parents[2]
-WAIT = 15  # seconds a server has to answer, or to end
+WAIT = 45  # seconds a server has to answer, or to end
 
 
 def state_file():
@@ -73,7 +73,7 @@ def start(port, reach, ask_github=True, public_origin=None, allow_lan_writes=Fal
     home().mkdir(parents=True, exist_ok=True)
     log = os.open(log_file(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # it holds the address with the secret
     os.fchmod(log, 0o600)
-    command = [sys.executable, "-m", "status.server", "serve", "--port", str(port), "--reach", reach]
+    command = [sys.executable, "-u", "-m", "status.server", "serve", "--port", str(port), "--reach", reach]
     if public_origin:
         command += ["--public-origin", public_origin]
     if allow_lan_writes:

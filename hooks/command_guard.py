@@ -669,6 +669,16 @@ def check_push(call, arguments, folder):
             check_holder(call, target, folder)
 
 
+def is_draft_pr(root, branch):
+    """Whether GitHub currently reports the pull request for `branch` as a draft."""
+    try:
+        done = subprocess.run(["gh", "pr", "view", branch, "--json", "isDraft"],
+                              cwd=str(root), capture_output=True, text=True, timeout=10)
+        return done.returncode == 0 and json.loads(done.stdout).get("isDraft") is True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def check_holder(call, branch, folder):
     task_id = teamlib.task_of_branch(branch)
     if task_id is None or re.search(r"-w\d+$", branch):
@@ -680,6 +690,8 @@ def check_holder(call, branch, folder):
         if holder is None:
             raise Refusal("the task %s has passed. After a pass nobody pushes, so that exactly the reviewed "
                           "state is merged" % task_id)
+        if holder == "reviewer" and call.role == owner and not remote.rounds("review") and is_draft_pr(call.root, branch):
+            return
     else:
         project = teamlib.project_root(folder) or call.root
         owner = teamlib.Task.in_worktree(project, call.pmap, task_id).brief().get("owner")
@@ -697,30 +709,60 @@ def check_holder(call, branch, folder):
 # launching runs
 
 
-def check_launch(call, entry):
-    refusal = ("`%s` is a launch command. Runs are launched only by the Experimenter, from a launch worktree "
-               "checked out at the pinned commit (the Experimenter's role file: the pin and the snapshot)" % entry)
+def _command_touches_held_out(call, worktree, words):
+    """Whether the launch command names any path matching `sealed` or `reserved.R4`."""
+    patterns = list(call.pmap.sealed) + list(call.pmap.reserved.get("R4", []))
+    if not patterns:
+        return False
+    tokens = []
+    for word in words or []:
+        tokens.append(word)
+        if "=" in word and not word.startswith("="):
+            tokens.append(word.split("=", 1)[1])
+    outside = []
+    for pattern in patterns:
+        if pattern.startswith(("~", "/")):
+            start = os.path.normpath(os.path.expanduser(teamlib.literal_prefix(pattern)))
+            outside.append(start)
+            outside.append(os.path.realpath(start))
+    wt = os.path.realpath(str(worktree))
+    for token in tokens:
+        cleaned = token.strip("'\"")
+        if not cleaned or cleaned.startswith("-"):
+            continue
+        expanded = os.path.normpath(os.path.expanduser(cleaned))
+        for place in outside:
+            if expanded == place or expanded.startswith(place + os.sep):
+                return True
+        rel_candidates = [cleaned.lstrip("./")]
+        abs_path = os.path.normpath(cleaned if os.path.isabs(expanded) else os.path.join(str(call.folder), expanded))
+        real_path = os.path.realpath(abs_path)
+        for candidate in (abs_path, real_path):
+            if candidate == wt or candidate.startswith(wt + os.sep):
+                rel_candidates.append(os.path.relpath(candidate, wt).replace(os.sep, "/"))
+        for rel in rel_candidates:
+            if teamlib.matches_any(rel, patterns):
+                return True
+            for pattern in patterns:
+                prefix = teamlib.literal_prefix(pattern).rstrip("/")
+                if prefix and not pattern.startswith(("~", "/")) and (rel == prefix or rel.startswith(prefix + "/")):
+                    return True
+    return False
+
+
+def check_launch(call, entry, words=None):
+    refusal = ("`%s` is a launch command. Runs are launched only by the Experimenter, from the task's worktree "
+               "at a clean committed HEAD containing the default branch (Never from the main folder)" % entry)
     if call.role != "experimenter" or not call.task or call.task == "records":
         raise Refusal(refusal + ". This session is %s" % ("the " + call.role if call.role else "outside the team"))
     worktree = teamlib.worktree_root(call.folder)
     if worktree is None:
         raise Refusal(refusal)
+    touches_held_out = _command_touches_held_out(call, worktree, words)
     try:
-        pinned = teamlib.pin(worktree, call.pmap, call.task)
+        teamlib.launch_commit(worktree, call.pmap, call.task, touches_held_out=touches_held_out)
     except teamlib.TeamError as error:
         raise Refusal(refusal + ". " + str(error))
-    if teamlib.git(worktree, "symbolic-ref", "--quiet", "HEAD", check=False):
-        raise Refusal(refusal + ". This worktree is on a branch; a launch worktree is detached: "
-                      "git switch --detach " + pinned[:12])
-    head = teamlib.git(worktree, "rev-parse", "HEAD")
-    if head != pinned:
-        raise Refusal(refusal + ". This worktree is at %s, and the pinned commit of %s is %s"
-                      % (head[:12], call.task, pinned[:12]))
-    dirty = [line[3:] for line in teamlib.git(worktree, "status", "--porcelain").split("\n")
-             if line and teamlib.changes_a_run(line[3:].split(" -> ")[-1].strip('"'), call.pmap)]
-    if dirty:
-        raise Refusal(refusal + ". This worktree holds changes to code or configurations that are not in the "
-                      "pinned commit: " + ", ".join(dirty[:8]))
 
 
 # ---------------------------------------------------------------------------
@@ -883,7 +925,7 @@ def check(call, words, assignments):
             check_push(call, rest, folder)
     for entry in call.pmap.commands("launch"):
         if runs(words, entry):
-            check_launch(call, entry)
+            check_launch(call, entry, words)
 
 
 # The words of the shell that stand in front of a command, and the operators beside which a `cd` moves no one else.
