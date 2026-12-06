@@ -511,6 +511,8 @@ def team_dashboard(typed):
     if allow_lan_writes:
         start_args.append("--allow-lan-writes")
     code, more = page(top, "start", *start_args)
+    if not public_origin:
+        more = [line for line in more if not line.lstrip().startswith("Over HTTPS:")]
     lines += more
     if code != 0:
         raise Refusal("the page was not started: " + " ".join(more))

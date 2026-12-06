@@ -394,7 +394,8 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
             break
 
     result = {
-        "v": VERSION, "label": pmap.data.get("project_label") or root.name, "root": str(root), "team": teamlib.team_version(root),
+        "v": VERSION, "label": pmap.data.get("project_label") or root.name, "folder_name": root.name,
+        "root": str(root), "team": teamlib.team_version(root),
         "made_at": iso(now), "turned_on": folder.is_dir(), "mode": mode_of(root), "board_from": board_ref,
         "stage": (open_stages[0] if open_stages else (closed[-1] if closed else (stages[0]["n"] if stages else 0))),
         "stages": stages, "waiting": waiting, "roles": roles, "tasks": tasks, "events": happenings,

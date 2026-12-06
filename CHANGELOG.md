@@ -2,6 +2,15 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.20.0, 6 Dec 2026
+
+Multi-machine Hub/Peer workspace federation, dashboard-level project management, unified Nodes & Devices view, and Round 5 Craft UI (`docs/status.md`, Sections 5.3, 6 and 8; `status/ui/DESIGN.md`):
+
+- **Multi-machine Hub/Peer federation with offline snapshots (`status/server/workspace.py`, `status/server/web.py`, `status/server/__main__.py`):** One Hub status server aggregates local projects alongside remote Peer status servers reached over loopback SSH reverse tunnels (`X-Team-Peer` constant-time loopback authentication). Online peers proxy all `/api/projects/<peer>~<label>/*` reads and writes transparently to the owning machine; when a peer disconnects, the Hub serves its last cached `peer_cache/<id>.json` snapshot in read-only mode (`machine_online: false`, returning `409 machine_offline` on writes). Added `GET/POST /api/nodes`, `PATCH /api/nodes/<id>`, `POST /api/nodes/<id>/test`, `POST /api/nodes/<id>/remove`, plus `peer-info`, `peer-add`, and `node-name` CLI commands.
+- **Dashboard-only project management (`workspace.json`, `/api/workspace/*`, `/api/machines/*`):** Projects default to their folder basename (`title`) instead of short `project_label` codes while preserving backward-compatible routing keys. Authors can pin/unpin, rename, drag-and-drop reorder within Pinned and each machine group, archive/unarchive (excluding archived projects from active Inbox counts), remove from the board, and add or re-add discovered local team repos on any online machine—without touching git repositories or team records.
+- **Round 5 Craft UI and unified `/devices` view (`status/ui/`):** Upgraded to a Linear/Cursor-style inset-surface shell with recessed segmented controls, dynamic machine scope switcher (`All` + per-machine views), sidebar `⌘K` bar, live breathing agent dots, Overview filter pills (`All` / `Waiting on you` / `Running`) with proportional stage bars and expandable inline quick-approvals, offline snapshot banners, and a unified two-tab `Nodes & devices` view combining `Machines` (RTT probe & SSH tunnel onboarding wizard) with `Viewing devices` (QR + 6-digit OTP pairing and revocation).
+- **HTTPS origin privacy redaction (`hooks/author_command.py`):** When `/team-dashboard` is run without an explicit `--public-origin`, any `Over HTTPS:` address line from an already-running background server is stripped before injecting output into Claude's `additionalContext`.
+
 ## 0.19.0, 6 Dec 2026
 
 Workflow slimming from Stage 2 of `project tia` (`docs/workflow-slimming.md`, D-73):

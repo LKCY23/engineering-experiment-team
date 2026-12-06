@@ -241,6 +241,15 @@ flowchart LR
 | `POST /api/pair/new` | 0.18 | 重新生成一次性配对票据 | `{}` -> `{ticket}`（替换旧未消费票据） |
 | `POST /api/pair/verify` | 0.18 | 核验 6 位数字配对码 | `{code}`（校验可达范围与 `Origin`；最多 5 次尝试；签发 90 天设备 Cookie） |
 | `POST /api/devices/<id>/revoke` | 0.18 | 移除单台已绑定设备 | `{}` -> `{revoked, device}`（拒绝移除 `master` 或当前会话） |
+| `GET /api/nodes` | 0.20 | 查询已连接机器与隧道端口建议 | `{machines[], next_tunnel_port, hub_host}` |
+| `POST /api/nodes` | 0.20 | 在主节点登记远端机器节点 | `{name, url, token, tunnel_port?}` -> `{node, probe}`（仅允许回环、Tailscale 或 HTTPS 地址） |
+| `PATCH /api/nodes/<id>` | 0.20 | 重命名主节点或远端节点名称 | `{name}` -> `{ok, id, name}` |
+| `POST /api/nodes/<id>/test` | 0.20 | 探测远端节点连通性并刷新快照 | `{}` -> `{ok, rtt_ms, error, last_seen}` |
+| `POST /api/nodes/<id>/remove` | 0.20 | 移除远端节点及其离线快照 | `{}` -> `{removed}`（拒绝移除主节点） |
+| `PATCH /api/workspace/projects/<p>` | 0.20 | 更新仅看板层的项目元数据 | `{title?, pinned?, archived?}` 写入 `workspace.json`（绝不修改 git 仓库） |
+| `POST /api/workspace/reorder` | 0.20 | 持久化拖拽后的项目顺序 | `{group, ordered_labels[]}` |
+| `POST /api/machines/<m>/projects` | 0.20 | 在主节点或在线远端机器添加项目 | `{path, title?}`（经 `X-Team-Peer` 转发；远端离线返回 `409 machine_offline`） |
+| `POST /api/machines/<m>/projects/<p>/forget` | 0.20 | 仅从看板列表中移除项目 | `{}`（记录路径以便重新发现添加；本地仓库与记录文件保持原样） |
 
 ## 6. 命令与安装运行环境
 
@@ -258,9 +267,13 @@ uv run python -m status.server start [--port …] [--reach …] [--public-origin
                                                          the same in the background; run again, it finds the page that runs
 uv run python -m status.server stop                      end the page that runs in the background
 uv run python -m status.server pair                      mint a 90s one-time 6-digit code and QR pairing links
+uv run python -m status.server peer-info                 print this node's machine id, name, port and peer token as JSON
+uv run python -m status.server peer-add --name … --url … --token …
+                                                         register a remote peer status server on this hub
+uv run python -m status.server node-name "<name>"        set this machine's display name on the dashboard
 ```
 
-项目列表（`projects.json`）、浏览器密钥（`token`）、已绑定设备（`devices.json`，`0600`）、回环桥接密钥（`bridge.secret`，`0600`）、运行状态（`server.json`）与日志（`server.log`，`0600`）全部保存在项目之外的 `~/.claude/team-status/`。`start` 将服务作为独立后台进程启动直到电脑重启，并会自动重启旧 `VERSION` 的后台进程。`serve` 提供由 `pnpm --dir status/ui build` 编译出的 `status/ui/dist`。
+项目列表（`projects.json`）、浏览器密钥（`token`）、已绑定设备（`devices.json`，`0600`）、工作区偏好（`workspace.json`，`0600`）、远端节点登记与快照（`peers.json` 与 `peer_cache/`，`0600`）、回环桥接密钥（`bridge.secret`，`0600`）、运行状态（`server.json`）与日志（`server.log`，`0600`）全部保存在项目之外的 `~/.claude/team-status/`。`start` 将服务作为独立后台进程启动直到电脑重启，并会自动重启旧 `VERSION` 的后台进程。`serve` 提供由 `pnpm --dir status/ui build` 编译出的 `status/ui/dist`。
 
 **作者命令与安装运行环境。** 在任意 Claude Code 会话中键入：
 
@@ -304,6 +317,7 @@ uv run python -m status.server pair                      mint a 90s one-time 6-d
 | 看板 | `/p/<project>` | 计划阶段条、项目顶栏 `manual` / `autopilot` 模式胶囊（含 `allow-reserved` 与并行上限控制）、`lan` 只读提示条、紧凑单行待办条与四栏任务看板 |
 | 角色 | `/p/<project>/roles` | 纯净角色列表（不重复放待办区块）：每个角色一行，展示状态、任务、PR 与检查、排队数，以及内联琥珀色请求摘要或最新消息预览 |
 | 动态 | `/p/<project>/activity` | 项目动态，最新在前 |
+| 节点与设备 | `/devices` | 统一双页签视图：已连接的主节点与远端机器节点（状态、延迟探测、反向隧道接入向导）以及已授权的手机与浏览器访问设备 |
 
 点击角色打开右侧统一 `RolePanel`（概览 + 完整原生对话时间线，含历史分页、实时 `text_delta` / `thinking_delta`、可折叠工具块、内联审批卡、消息输入框、中断按钮及可编辑/撤回的排队条）。页面每 5 秒轮询 `/status.json`，失联 15 秒提示断连，并支持 `?sample` 离线演示数据。
 

@@ -47,3 +47,9 @@ Dark, then light.
 - No nested cards inside cards, no gradients, no decorative blur, no filled colour blocks for states.
 - No monospace on prose labels.
 - No hand-made dialogs, menus or drawers; `shadcn/ui` Radix primitives only.
+
+## 0.20 Multi-machine workspace & Round 5 Craft UI
+
+- **Inset-Surface App Shell:** Deep canvas (`#0B0C0F` dark / `#F3F4F7` light) behind the `252px` sidebar; elevated `rounded-xl` main workspace panel (`#12141A` / `#FFFFFF`) with subtle top hairline highlight, high-contrast `#0B0C0F` ink on `#7C8CF8` dark primary buttons, and recessed `.seg-track` segmented controls.
+- **Multi-machine navigation & workspace project management (`workspace.json`):** Dynamic machine scope segmented switcher (`All` + full machine names, never cryptic abbreviations), `Pinned` section (machine name in tooltip, never an inline badge), collapsible per-machine project groups with `+` add-project trigger and live breathing indigo dots on active projects, HTML5 drag-and-drop reorder within Pinned and each machine group (no Move up / Move down items in menus), inline sidebar rename, 4-item `⋯` menu (Pin/Unpin, Rename, Archive/Unarchive, Remove from board), and collapsible `Archived` drawer excluded from active Inbox counts.
+- **Upgraded Overview & Unified Nodes/Devices (`/devices`):** Interactive filter pills (`All` / `Waiting on you` / `Running`), machine group headers with `+ Add project` and `Machine view`, proportional stage progress bars, expandable inline quick-approvals inside Overview, offline read-only snapshot banners when a peer disconnects, and a 2-tab `Nodes & devices` view combining `Machines` (Hub/Peer status, RTT connection test, SSH reverse-tunnel wizard) with `Viewing devices` (QR + 6-digit OTP pairing & device revocation).

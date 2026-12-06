@@ -1,22 +1,30 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  applyApproval, applyApproveDelegation, applyCancelQueue, applyCommentPr, applyEditQueue, applyFinishStream,
-  applyInterrupt, applyLoadOlder, applyMergePr, applySendMessage, applySetAllowedReserved, applySetWorkerLimit,
-  applyStartSession, applySwitchMode, liveApi,
+  applyAddSampleProject, applyApproval, applyApproveDelegation, applyCancelQueue, applyCommentPr,
+  applyEditQueue, applyFinishStream, applyForgetSampleProject, applyInterrupt, applyLoadOlder,
+  applyMergePr, applyReorderProjects, applySendMessage, applySetAllowedReserved, applySetWorkerLimit,
+  applyStartSession, applySwitchMode, applyUpdateProjectMeta, liveApi,
 } from './api'
 import type { ApprovalDecision, ServerDevicesResponse, ServerPairTicket } from './api'
 import { useLive } from './live'
 import type { LiveProblem } from './live'
-import type { PairedDevice, PairRoute, PairTicket, Project, Reach, ReservedClass } from './model'
+import { projectTitle } from './model'
+import type { MachineNode, PairedDevice, PairRoute, PairTicket, Project, Reach, ReservedClass } from './model'
 import { minutes } from './record'
 import type { Unreadable } from './record'
-import { cloneSampleDevices, cloneSampleProjects, SAMPLE_PAIR_ROUTES } from './sample'
+import { cloneSampleDevices, cloneSampleMachines, cloneSampleProjects, SAMPLE_PAIR_ROUTES } from './sample'
 import { firstLanguage, LOCALE, WORDS } from './words'
 import type { Language, Words } from './words'
 
 export type ProjectTab = 'board' | 'roles' | 'activity'
-export type Route = { view: 'inbox' } | { view: 'overview' } | { view: 'project'; project: string; tab: ProjectTab }
+export type DevicesTab = 'nodes' | 'clients'
+export type OverviewFilter = 'all' | 'waiting' | 'working'
+export type Route =
+  | { view: 'inbox' }
+  | { view: 'overview' }
+  | { view: 'devices'; tab: DevicesTab }
+  | { view: 'project'; project: string; tab: ProjectTab }
 export type Panel =
   | { kind: 'role'; project: string; id: string; tab?: 'conversation' | 'overview' }
   | { kind: 'task'; project: string; id: string }
@@ -47,17 +55,26 @@ interface App {
   modeDialog: string | null; setModeDialog: (project: string | null) => void
   newSessionDialog: string | null; setNewSessionDialog: (project: string | null) => void
   pairDialog: boolean; setPairDialog: (open: boolean) => void
+  // 0.20 multi-machine workspace & modals
+  machines: MachineNode[]
+  scope: 'all' | string; setScope: (scope: 'all' | string) => void
+  overviewFilter: OverviewFilter; setOverviewFilter: (filter: OverviewFilter) => void
+  addProjectMachine: string | null; setAddProjectMachine: (machineId: string | null) => void
+  forgetTarget: Project | null; setForgetTarget: (project: Project | null) => void
+  renameProjectTarget: Project | null; setRenameProjectTarget: (project: Project | null) => void
+  nextTunnelPort: number; hubHost: string
+  // pairing
   pairRoutes: PairRoute[]; devices: PairedDevice[]; deviceCount: number; pairTicket: PairTicket; lastPairedName: string | null
   initialPairError: string | null
   refreshPairTicket: () => void; expirePairTicket: () => void
   revokeDevice: (id: string) => void; simulatePairScan: () => void
   submitPairCode: (code: string) => Promise<{ ok: boolean; attemptsLeft: number }>
+  // projects & status
   projects: Project[]; unreadable: Unreadable[]; waiting: number
   reach: Reach; canWrite: boolean
+  canWriteProject: (projectLabel: string) => boolean
   notice: string | null
-  /** Before the server's first answer. */
   loading: boolean
-  /** The server does not answer; `answered` is when it last did, in milliseconds. */
   down: boolean; answered: number | null; problem: LiveProblem | null; now: number
   // 1.0 control-plane actions
   resolveApproval: (project: string, waitingId: string, role: string | undefined, decision: ApprovalDecision, answerText?: string) => void
@@ -73,11 +90,22 @@ interface App {
   switchMode: (project: string, autopilot: boolean, endPhrase?: string) => void
   setAllowedReserved: (project: string, classes: ReservedClass[]) => void
   setWorkerLimit: (project: string, limit: number) => void
+  // 0.20 workspace & multi-machine actions
+  togglePinProject: (project: string) => void
+  renameProject: (project: string, title: string) => void
+  toggleArchiveProject: (project: string) => void
+  reorderProjects: (group: string, orderedLabels: string[]) => void
+  addProjectOnMachine: (machineId: string, path: string, title?: string) => Promise<boolean>
+  confirmForgetProject: (project: Project) => void
+  testMachine: (machineId: string) => Promise<{ ok: boolean; rttMs: number | null; error: string | null }>
+  renameMachine: (machineId: string, name: string) => void
+  removeMachine: (machineId: string) => void
+  connectMachine: (payload: { name: string; url: string; token: string; tunnelPort?: number }) => Promise<{ ok: boolean; error?: string }>
+  toggleSampleMachineOffline: (machineId: string) => void
 }
 
 const Context = createContext<App | null>(null)
 
-/** The page's words in the language it is in. */
 export function useWords(): Words {
   return useApp().words
 }
@@ -93,17 +121,18 @@ const TABS: ProjectTab[] = ['board', 'roles', 'activity']
 export function pathOf(route: Route): string {
   if (route.view === 'inbox') return '/'
   if (route.view === 'overview') return '/all'
+  if (route.view === 'devices') return route.tab === 'clients' ? '/devices/clients' : '/devices'
   return `/p/${encodeURIComponent(route.project)}${route.tab === 'board' ? '' : `/${route.tab}`}`
 }
 
 export function routeOf(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)
   if (parts[0] === 'all') return { view: 'overview' }
+  if (parts[0] === 'devices') return { view: 'devices', tab: parts[1] === 'clients' ? 'clients' : 'nodes' }
   if (parts[0] === 'p' && parts[1]) return { view: 'project', project: parts[1], tab: TABS.includes(parts[2] as ProjectTab) ? (parts[2] as ProjectTab) : 'board' }
   return { view: 'inbox' }
 }
 
-/** The address without the secret: the server has put it into a cookie, and it should not stay on the screen. */
 function withoutSecret(search: string): string {
   const query = new URLSearchParams(search)
   query.delete('k')
@@ -137,6 +166,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [panel, open] = useState<Panel>(null)
   const [sample, setSampleState] = useState<Sample>(() => initialSample())
   const [sampleProjects, setSampleProjects] = useState<Project[]>(() => cloneSampleProjects(initialSample()))
+  const [sampleMachines, setSampleMachines] = useState<MachineNode[]>(() => cloneSampleMachines())
+  const [scope, setScope] = useState<'all' | string>('all')
+  const [overviewFilter, setOverviewFilter] = useState<OverviewFilter>('all')
+  const [addProjectMachine, setAddProjectMachine] = useState<string | null>(null)
+  const [forgetTarget, setForgetTarget] = useState<Project | null>(null)
+  const [renameProjectTarget, setRenameProjectTarget] = useState<Project | null>(null)
+  const [nextTunnelPort, setNextTunnelPort] = useState(18765)
+  const [hubHost, setHubHost] = useState('mac-mini')
   const [dark, setDark] = useState(() => window.localStorage?.getItem('team-status-theme') !== 'light')
   const [language, setLanguage] = useState<Language>(() => firstLanguage(window.localStorage?.getItem('team-status-language'), window.navigator?.language))
   const [palette, setPalette] = useState(false)
@@ -165,26 +202,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const projects = useMemo(() => (sampling ? sampleProjects : live.status?.projects ?? []), [sampling, sampleProjects, live.status])
+  const machines = useMemo(() => (sampling ? sampleMachines : live.status?.machines ?? []), [sampling, sampleMachines, live.status])
   const unreadable = sampling ? [] : live.status?.unreadable ?? []
-  const waiting = projects.reduce((count, project) => count + project.waiting.length, 0)
+  const waiting = useMemo(
+    () => projects.filter((p) => !p.archived).reduce((count, project) => count + project.waiting.length, 0),
+    [projects],
+  )
   const reach: Reach = sampling ? (sample === 'readonly' ? 'lan' : 'local') : (live.status?.reach ?? 'local')
   const canWrite = sampling ? sample !== 'readonly' && sample !== 'down' : (live.status?.canWrite ?? false)
   const csrf = live.status?.csrf
 
+  const canWriteProject = useCallback((projectLabel: string) => {
+    if (!canWrite) return false
+    const found = projects.find((p) => p.label === projectLabel)
+    return found ? found.machineOnline !== false : true
+  }, [canWrite, projects])
+
   const go = useCallback((next: Route) => {
     setRoute(next)
     open(null)
-    try { window.history.pushState(null, '', pathOf(next) + withoutSecret(window.location.search)) } catch { /* a preview without an address */ }
+    try { window.history.pushState(null, '', pathOf(next) + withoutSecret(window.location.search)) } catch { /* preview without history */ }
   }, [])
 
   const setSample = useCallback((next: Sample) => {
     setSampleState(next)
     setSampleProjects(cloneSampleProjects(next))
+    setSampleMachines(cloneSampleMachines())
+    setScope('all')
     open(null)
     setModeDialog(null)
     setNewSessionDialog(null)
     if (next === 'none') go({ view: 'inbox' })
   }, [go])
+
+  useEffect(() => {
+    if (scope !== 'all' && machines.length > 0 && !machines.some((m) => m.id === scope)) {
+      setScope('all')
+    }
+  }, [scope, machines])
 
   useEffect(() => {
     try { window.history.replaceState(null, '', window.location.pathname + withoutSecret(window.location.search)) } catch { /* as above */ }
@@ -216,7 +271,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [flash, live])
 
   const resolveApproval = useCallback((project: string, waitingId: string, role: string | undefined, decision: ApprovalDecision, answerText?: string) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applyApproval(prev, project, waitingId, role, decision, answerText))
       flash(answerText ? words.questionAnswered : decision === 'deny' ? words.permissionDenied : words.permissionApproved)
@@ -228,14 +283,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const answers = answerText ? (questionKey ? { [questionKey]: answerText } : { answer: answerText }) : undefined
     const toast = answerText ? words.questionAnswered : decision === 'deny' ? words.permissionDenied : words.permissionApproved
     runLive(liveApi.resolveApproval(project, targetId, { decision, answers }, csrf), toast)
-  }, [canWrite, sampling, flash, words, projects, csrf, runLive])
+  }, [canWriteProject, sampling, flash, words, projects, csrf, runLive])
 
   const loadOlderMessages = useCallback((project: string, role: string) => {
     if (sampling) setSampleProjects((prev) => applyLoadOlder(prev, project, role))
   }, [sampling])
 
   const sendMessage = useCallback((project: string, role: string, text: string) => {
-    if (!canWrite || !text.trim()) return
+    if (!canWriteProject(project) || !text.trim()) return
     if (sampling) {
       let wasQueued = false
       setSampleProjects((prev) => {
@@ -255,10 +310,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void liveApi.sendMessage(project, sessionId, text, `op-${Date.now()}`, csrf)
       .then((res) => { flash(res.status === 'queued' ? words.messageQueued : words.messageSent); live.refresh() })
       .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
-  }, [canWrite, sampling, flash, words, projects, csrf, live])
+  }, [canWriteProject, sampling, flash, words, projects, csrf, live])
 
   const editQueue = useCallback((project: string, role: string, queueId: string, text: string) => {
-    if (!canWrite || !text.trim()) return
+    if (!canWriteProject(project) || !text.trim()) return
     if (sampling) {
       setSampleProjects((prev) => applyEditQueue(prev, project, role, queueId, text))
       flash(words.queueUpdated)
@@ -266,10 +321,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const sessionId = projects.find((p) => p.label === project)?.roles.find((r) => r.role === role)?.sessionId ?? role
     runLive(liveApi.editQueue(project, sessionId, queueId, text, csrf), words.queueUpdated)
-  }, [canWrite, sampling, flash, words, projects, csrf, runLive])
+  }, [canWriteProject, sampling, flash, words, projects, csrf, runLive])
 
   const cancelQueue = useCallback((project: string, role: string, queueId: string) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applyCancelQueue(prev, project, role, queueId))
       flash(words.queueCancelled)
@@ -277,10 +332,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const sessionId = projects.find((p) => p.label === project)?.roles.find((r) => r.role === role)?.sessionId ?? role
     runLive(liveApi.cancelQueue(project, sessionId, queueId, csrf), words.queueCancelled)
-  }, [canWrite, sampling, flash, words, projects, csrf, runLive])
+  }, [canWriteProject, sampling, flash, words, projects, csrf, runLive])
 
   const interruptSession = useCallback((project: string, role: string) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applyInterrupt(prev, project, role))
       flash(words.interruptedNote)
@@ -288,10 +343,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const sessionId = projects.find((p) => p.label === project)?.roles.find((r) => r.role === role)?.sessionId ?? role
     runLive(liveApi.interruptSession(project, sessionId, csrf), words.interruptedNote)
-  }, [canWrite, sampling, flash, words, projects, csrf, runLive])
+  }, [canWriteProject, sampling, flash, words, projects, csrf, runLive])
 
   const startSession = useCallback((project: string, role: string, taskId: string | undefined, prompt: string) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applyStartSession(prev, project, role, taskId, prompt))
       flash(words.sessionStarted(role))
@@ -299,10 +354,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return
     }
     runLive(liveApi.startSession(project, { role, task: taskId, prompt, operation_id: `op-${Date.now()}` }, csrf), words.sessionStarted(role))
-  }, [canWrite, sampling, flash, words, csrf, runLive])
+  }, [canWriteProject, sampling, flash, words, csrf, runLive])
 
   const mergePr = useCallback((project: string, pr: number, headOid: string, confirmReserved: boolean) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applyMergePr(prev, project, pr, headOid))
       flash(words.prMerged(pr))
@@ -312,10 +367,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void liveApi.mergePr(project, pr, headOid, confirmReserved, csrf)
       .then(() => { flash(words.prMerged(pr)); open(null); live.refresh() })
       .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
-  }, [canWrite, sampling, flash, words, csrf, live])
+  }, [canWriteProject, sampling, flash, words, csrf, live])
 
   const commentPr = useCallback((project: string, pr: number, body: string, close: boolean) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applyCommentPr(prev, project, pr, body, close))
       flash(close ? words.prClosed(pr) : words.prCommented)
@@ -325,20 +380,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void liveApi.commentPr(project, pr, body, close, csrf)
       .then(() => { flash(close ? words.prClosed(pr) : words.prCommented); if (close) open(null); live.refresh() })
       .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
-  }, [canWrite, sampling, flash, words, csrf, live])
+  }, [canWriteProject, sampling, flash, words, csrf, live])
 
   const approveDelegation = useCallback((project: string, waitingId: string, gid: string) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applyApproveDelegation(prev, project, waitingId, gid))
       flash(words.delegationApproved(gid))
       return
     }
     runLive(liveApi.approveDelegation(project, gid, csrf), words.delegationApproved(gid))
-  }, [canWrite, sampling, flash, words, csrf, runLive])
+  }, [canWriteProject, sampling, flash, words, csrf, runLive])
 
   const switchMode = useCallback((project: string, autopilot: boolean, endPhrase?: string) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applySwitchMode(prev, project, autopilot, endPhrase))
       flash(autopilot ? words.modeSwitchedAutopilot : words.modeSwitchedManual)
@@ -348,29 +403,217 @@ export function AppProvider({ children }: { children: ReactNode }) {
       liveApi.setMode(project, { mode: autopilot ? 'autopilot' : 'manual', end: endPhrase }, csrf),
       autopilot ? words.modeSwitchedAutopilot : words.modeSwitchedManual,
     )
-  }, [canWrite, sampling, flash, words, csrf, runLive])
+  }, [canWriteProject, sampling, flash, words, csrf, runLive])
 
   const setAllowedReserved = useCallback((project: string, classes: ReservedClass[]) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applySetAllowedReserved(prev, project, classes))
       return
     }
     const current = projects.find((p) => p.label === project)?.mode?.autopilot ?? false
     runLive(liveApi.setMode(project, { mode: current ? 'autopilot' : 'manual', allowed_reserved: classes }, csrf))
-  }, [canWrite, sampling, projects, csrf, runLive])
+  }, [canWriteProject, sampling, projects, csrf, runLive])
 
   const setWorkerLimit = useCallback((project: string, limit: number) => {
-    if (!canWrite) return
+    if (!canWriteProject(project)) return
     if (sampling) {
       setSampleProjects((prev) => applySetWorkerLimit(prev, project, limit))
       return
     }
     runLive(liveApi.setWorkerLimit(project, limit, csrf))
+  }, [canWriteProject, sampling, csrf, runLive])
+
+  // --- 0.20 Workspace & Multi-Machine actions ---
+  const togglePinProject = useCallback((projectLabel: string) => {
+    if (!canWrite) return
+    const target = projects.find((p) => p.label === projectLabel)
+    if (!target) return
+    const nextPinned = !target.pinned
+    if (sampling) {
+      setSampleProjects((prev) => applyUpdateProjectMeta(prev, projectLabel, { pinned: nextPinned }))
+      flash(nextPinned ? words.projectPinnedToast : words.projectUnpinnedToast)
+      return
+    }
+    runLive(liveApi.updateProjectMeta(projectLabel, { pinned: nextPinned }, csrf), nextPinned ? words.projectPinnedToast : words.projectUnpinnedToast)
+  }, [canWrite, projects, sampling, flash, words, csrf, runLive])
+
+  const renameProject = useCallback((projectLabel: string, title: string) => {
+    if (!canWrite) return
+    const clean = title.trim()
+    if (sampling) {
+      setSampleProjects((prev) => applyUpdateProjectMeta(prev, projectLabel, { title: clean }))
+      flash(words.projectRenamedToast(clean || projectLabel))
+      return
+    }
+    runLive(liveApi.updateProjectMeta(projectLabel, { title: clean }, csrf), words.projectRenamedToast(clean || projectLabel))
+  }, [canWrite, sampling, flash, words, csrf, runLive])
+
+  const toggleArchiveProject = useCallback((projectLabel: string) => {
+    if (!canWrite) return
+    const target = projects.find((p) => p.label === projectLabel)
+    if (!target) return
+    const nextArchived = !target.archived
+    if (sampling) {
+      setSampleProjects((prev) => applyUpdateProjectMeta(prev, projectLabel, { archived: nextArchived }))
+      flash(nextArchived ? words.projectArchivedToast : words.projectUnarchivedToast)
+      return
+    }
+    runLive(liveApi.updateProjectMeta(projectLabel, { archived: nextArchived }, csrf), nextArchived ? words.projectArchivedToast : words.projectUnarchivedToast)
+  }, [canWrite, projects, sampling, flash, words, csrf, runLive])
+
+  const reorderProjects = useCallback((group: string, orderedLabels: string[]) => {
+    if (!canWrite || orderedLabels.length === 0) return
+    if (sampling) {
+      setSampleProjects((prev) => applyReorderProjects(prev, group, orderedLabels))
+      return
+    }
+    runLive(liveApi.reorderProjects(group, orderedLabels, csrf))
   }, [canWrite, sampling, csrf, runLive])
 
+  const addProjectOnMachine = useCallback(async (machineId: string, path: string, title?: string): Promise<boolean> => {
+    if (!canWrite || !path.trim()) return false
+    if (sampling) {
+      const machine = sampleMachines.find((m) => m.id === machineId)
+      if (!machine || !machine.online) return false
+      const folder = path.replace(/\/+$/, '').split('/').pop() || path
+      setSampleProjects((prev) => applyAddSampleProject(prev, machine, path.trim(), title))
+      setSampleMachines((prev) => prev.map((m) => m.id === machineId
+        ? { ...m, discoveredRepos: (m.discoveredRepos ?? []).filter((r) => r.path !== path.trim() && r.displayPath !== path.trim()) }
+        : m))
+      flash(words.projectAddedToast(title?.trim() || folder))
+      return true
+    }
+    try {
+      const res = await liveApi.addMachineProject(machineId, path.trim(), title?.trim() || undefined, csrf)
+      flash(words.projectAddedToast(res.title || res.label))
+      live.refresh()
+      return true
+    } catch (err: unknown) {
+      flash(err instanceof Error ? err.message : 'Request failed')
+      return false
+    }
+  }, [canWrite, sampling, sampleMachines, flash, words, csrf, live])
+
+  const confirmForgetProject = useCallback((project: Project) => {
+    if (!canWrite) return
+    const mid = project.machineId || machines[0]?.id || 'local'
+    const name = projectTitle(project)
+    if (sampling) {
+      setSampleProjects((prev) => applyForgetSampleProject(prev, project.label))
+      if (project.path) {
+        setSampleMachines((prev) => prev.map((m) => m.id === mid
+          ? { ...m, discoveredRepos: [{ path: project.path!, displayPath: project.path!, title: name }, ...(m.discoveredRepos ?? [])] }
+          : m))
+      }
+      flash(words.projectRemovedToast(name))
+      if (route.view === 'project' && route.project === project.label) go({ view: 'overview' })
+      return
+    }
+    void liveApi.forgetMachineProject(mid, project.label, csrf)
+      .then(() => {
+        flash(words.projectRemovedToast(name))
+        if (route.view === 'project' && route.project === project.label) go({ view: 'overview' })
+        live.refresh()
+      })
+      .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
+  }, [canWrite, machines, sampling, flash, words, route, go, csrf, live])
+
+  const testMachine = useCallback(async (machineId: string): Promise<{ ok: boolean; rttMs: number | null; error: string | null }> => {
+    if (sampling) {
+      const found = sampleMachines.find((m) => m.id === machineId)
+      if (!found) return { ok: false, rttMs: null, error: 'not found' }
+      if (!found.online) {
+        flash(words.nodeTestFail(found.error || 'connection refused'))
+        return { ok: false, rttMs: null, error: found.error || 'connection refused' }
+      }
+      const rtt = found.role === 'hub' ? 0 : 4 + Math.floor(Math.random() * 9)
+      setSampleMachines((prev) => prev.map((m) => (m.id === machineId ? { ...m, rttMs: rtt, lastSeenAgo: 0 } : m)))
+      flash(words.nodeTestOk(rtt))
+      return { ok: true, rttMs: rtt, error: null }
+    }
+    try {
+      const res = await liveApi.testNode(machineId, csrf)
+      live.refresh()
+      if (res.ok) flash(words.nodeTestOk(res.rtt_ms ?? 0))
+      else flash(words.nodeTestFail(res.error || 'unreachable'))
+      return { ok: res.ok, rttMs: res.rtt_ms, error: res.error }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Request failed'
+      flash(words.nodeTestFail(msg))
+      return { ok: false, rttMs: null, error: msg }
+    }
+  }, [sampling, sampleMachines, flash, words, csrf, live])
+
+  const renameMachine = useCallback((machineId: string, name: string) => {
+    const clean = name.trim()
+    if (!canWrite || !clean) return
+    if (sampling) {
+      setSampleMachines((prev) => prev.map((m) => (m.id === machineId ? { ...m, name: clean } : m)))
+      setSampleProjects((prev) => prev.map((p) => (p.machineId === machineId ? { ...p, machineName: clean } : p)))
+      flash(words.nodeRenamedToast(clean))
+      return
+    }
+    runLive(liveApi.renameNode(machineId, clean, csrf), words.nodeRenamedToast(clean))
+  }, [canWrite, sampling, flash, words, csrf, runLive])
+
+  const removeMachine = useCallback((machineId: string) => {
+    if (!canWrite) return
+    const target = machines.find((m) => m.id === machineId)
+    if (!target || target.role === 'hub') return
+    if (sampling) {
+      setSampleMachines((prev) => prev.filter((m) => m.id !== machineId))
+      setSampleProjects((prev) => prev.filter((p) => p.machineId !== machineId))
+      flash(words.nodeRemovedToast(target.name))
+      return
+    }
+    runLive(liveApi.removeNode(machineId, csrf), words.nodeRemovedToast(target.name))
+  }, [canWrite, machines, sampling, flash, words, csrf, runLive])
+
+  const connectMachine = useCallback(async (payload: { name: string; url: string; token: string; tunnelPort?: number }): Promise<{ ok: boolean; error?: string }> => {
+    if (!canWrite) return { ok: false, error: 'read_only' }
+    if (sampling) {
+      const id = payload.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || `peer-${Date.now()}`
+      const node: MachineNode = {
+        id, name: payload.name.trim(), role: 'peer', online: true,
+        endpoint: payload.url.replace(/^https?:\/\//, ''), lastSeenAgo: 0, rttMs: 5, error: null, discoveredRepos: [],
+      }
+      setSampleMachines((prev) => [...prev, node])
+      flash(words.nodeAddedToast(node.name))
+      return { ok: true }
+    }
+    try {
+      const res = await liveApi.addNode({ name: payload.name.trim(), url: payload.url.trim(), token: payload.token.trim(), tunnel_port: payload.tunnelPort }, csrf)
+      live.refresh()
+      flash(words.nodeAddedToast(res.node.name))
+      return { ok: true }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Request failed'
+      flash(msg)
+      return { ok: false, error: msg }
+    }
+  }, [canWrite, sampling, flash, words, csrf, live])
+
+  const toggleSampleMachineOffline = useCallback((machineId: string) => {
+    if (!sampling) return
+    setSampleMachines((prev) => prev.map((m) => {
+      if (m.id !== machineId || m.role === 'hub') return m
+      const nextOnline = !m.online
+      return {
+        ...m,
+        online: nextOnline,
+        rttMs: nextOnline ? 6 : null,
+        lastSeenAgo: nextOnline ? 0 : 12,
+        error: nextOnline ? null : `${m.endpoint}: Connection refused`,
+      }
+    }))
+    setSampleProjects((prev) => prev.map((p) => (p.machineId === machineId ? { ...p, machineOnline: !(p.machineOnline ?? true) } : p)))
+  }, [sampling])
+
+  // Fetch /api/devices + /api/nodes when on /devices view or pair dialog is open
+  const viewingDevices = pairDialog || route.view === 'devices'
   useEffect(() => {
-    if (sampling || !pairDialog || !canWrite) return
+    if (sampling || !viewingDevices || !canWrite) return
     let stopped = false
     const pull = async () => {
       try {
@@ -383,11 +626,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setLastPairedName(mapped.lastPaired)
         setDevicesLoaded(true)
       } catch { /* keep previous snapshot while server retries */ }
+      try {
+        const nodesInfo = await liveApi.getNodes()
+        if (stopped) return
+        if (typeof nodesInfo.next_tunnel_port === 'number') setNextTunnelPort(nodesInfo.next_tunnel_port)
+        if (typeof nodesInfo.hub_host === 'string' && nodesInfo.hub_host) setHubHost(nodesInfo.hub_host)
+      } catch { /* optional */ }
     }
     void pull()
     const timer = window.setInterval(() => void pull(), 2500)
     return () => { stopped = true; window.clearInterval(timer) }
-  }, [sampling, pairDialog, canWrite])
+  }, [sampling, viewingDevices, canWrite])
 
   const refreshPairTicket = useCallback(() => {
     if (sampling) {
@@ -465,10 +714,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     route, go, panel, open, sampling, sample, setSample,
     dark, setDark, language, words, palette, setPalette,
     modeDialog, setModeDialog, newSessionDialog, setNewSessionDialog,
-    pairDialog, setPairDialog, pairRoutes, devices, deviceCount, pairTicket, lastPairedName,
+    pairDialog, setPairDialog,
+    machines, scope, setScope, overviewFilter, setOverviewFilter,
+    addProjectMachine, setAddProjectMachine, forgetTarget, setForgetTarget,
+    renameProjectTarget, setRenameProjectTarget, nextTunnelPort, hubHost,
+    pairRoutes, devices, deviceCount, pairTicket, lastPairedName,
     initialPairError: initialPairError ? words.gateExpiredQr : null,
     refreshPairTicket, expirePairTicket, revokeDevice, simulatePairScan, submitPairCode,
-    projects, unreadable, waiting, reach, canWrite, notice,
+    projects, unreadable, waiting, reach, canWrite, canWriteProject, notice,
     loading: !sampling && live.status === null && !live.down,
     setLanguage: (next) => {
       setLanguage(next)
@@ -477,6 +730,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     down: sampling ? sample === 'down' : live.down, answered: sampling ? null : live.answered, problem: sampling ? null : live.problem, now: live.now,
     resolveApproval, loadOlderMessages, sendMessage, editQueue, cancelQueue, interruptSession, startSession,
     mergePr, commentPr, approveDelegation, switchMode, setAllowedReserved, setWorkerLimit,
+    togglePinProject, renameProject, toggleArchiveProject, reorderProjects, addProjectOnMachine,
+    confirmForgetProject, testMachine, renameMachine, removeMachine, connectMachine, toggleSampleMachineOffline,
   }
   return <Context.Provider value={value}>{children}</Context.Provider>
 }

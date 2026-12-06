@@ -241,6 +241,15 @@ Core logic from `hooks/author_command.py` moves into pure-stdlib `tools/authorli
 | `POST /api/pair/new` | 0.18 | Regenerate one-time pairing ticket | `{}` -> `{ticket}` (replaces any active ticket) |
 | `POST /api/pair/verify` | 0.18 | Redeem 6-digit pairing code | `{code}` (reach + `Origin` checked; 5 attempts; sets 90-day device cookie) |
 | `POST /api/devices/<id>/revoke` | 0.18 | Revoke one paired device | `{}` -> `{revoked, device}` (refuses `master` or current session) |
+| `GET /api/nodes` | 0.20 | Connected machines and tunnel hints | `{machines[], next_tunnel_port, hub_host}` |
+| `POST /api/nodes` | 0.20 | Register a remote peer node on the Hub | `{name, url, token, tunnel_port?}` -> `{node, probe}` (loopback, Tailscale or HTTPS URL only) |
+| `PATCH /api/nodes/<id>` | 0.20 | Rename Hub or peer display name | `{name}` -> `{ok, id, name}` |
+| `POST /api/nodes/<id>/test` | 0.20 | Probe peer connectivity and refresh cache | `{}` -> `{ok, rtt_ms, error, last_seen}` |
+| `POST /api/nodes/<id>/remove` | 0.20 | Remove a remote peer and its snapshot | `{}` -> `{removed}` (refuses Hub) |
+| `PATCH /api/workspace/projects/<p>` | 0.20 | Update dashboard-only project metadata | `{title?, pinned?, archived?}` persisted in `workspace.json` (never touches git repos) |
+| `POST /api/workspace/reorder` | 0.20 | Persist drag-and-drop project order | `{group, ordered_labels[]}` |
+| `POST /api/machines/<m>/projects` | 0.20 | Add a team project on Hub or online peer | `{path, title?}` (proxied over `X-Team-Peer`; returns `409 machine_offline` if peer is down) |
+| `POST /api/machines/<m>/projects/<p>/forget` | 0.20 | Remove a project from board only | `{}` (records path for re-add discovery; git files and records stay intact) |
 
 ## 6. Commands and installation runtime
 
@@ -258,9 +267,13 @@ uv run python -m status.server start [--port …] [--reach …] [--public-origin
                                                          the same in the background; run again, it finds the page that runs
 uv run python -m status.server stop                      end the page that runs in the background
 uv run python -m status.server pair                      mint a 90s one-time 6-digit code and QR pairing links
+uv run python -m status.server peer-info                 print this node's machine id, name, port and peer token as JSON
+uv run python -m status.server peer-add --name … --url … --token …
+                                                         register a remote peer status server on this hub
+uv run python -m status.server node-name "<name>"        set this machine's display name on the dashboard
 ```
 
-The project list (`projects.json`), browser secret (`token`), paired devices (`devices.json`, `0600`), loopback bridge secret (`bridge.secret`, `0600`), running server metadata (`server.json`) and server log (`server.log`, `0600`) live in `~/.claude/team-status/`, outside every project. `start` runs the server in its own session until the computer restarts, and automatically restarts a server from an older `VERSION`. `serve` answers from `status/ui/dist`, built with `pnpm --dir status/ui build`.
+The project list (`projects.json`), browser secret (`token`), paired devices (`devices.json`, `0600`), workspace preferences (`workspace.json`, `0600`), peer registry (`peers.json` and `peer_cache/`, `0600`), loopback bridge secret (`bridge.secret`, `0600`), running server metadata (`server.json`) and server log (`server.log`, `0600`) live in `~/.claude/team-status/`, outside every project. `start` runs the server in its own session until the computer restarts, and automatically restarts a server from an older `VERSION`. `serve` answers from `status/ui/dist`, built with `pnpm --dir status/ui build`.
 
 **The author's command and installed runtime.** From any Claude Code session:
 
@@ -304,6 +317,7 @@ Additional rules: `--no-token` beyond `local` is refused; IPv4 is judged uniform
 | Board | `/p/<project>` | Plan stages, project header `manual` / `autopilot` mode capsule (with `allow-reserved` and worker-limit controls), read-only banner on `lan`, compact single-line waiting strip, and four-column task board |
 | Roles | `/p/<project>/roles` | Pure role list (no duplicate waiting block): one lane per role with state, task, PR and checks, queued count, and inline amber request summary or newest message preview |
 | Activity | `/p/<project>/activity` | Project happenings, newest first |
+| Nodes & devices | `/devices` | Unified two-tab view: connected Hub and remote Peer machines (status, RTT test, SSH reverse-tunnel wizard) and authorized mobile/browser viewing devices |
 
 Clicking a role opens the unified `RolePanel` beside the list (overview + full native conversation timeline with paginated history, live `text_delta` / `thinking_delta`, collapsible tool blocks, inline approval card, message composer, interrupt button and editable/cancellable queue strip). The page polls `/status.json` every 5 seconds, reports silence after 15 seconds, and supports `?sample` for offline UI preview.
 

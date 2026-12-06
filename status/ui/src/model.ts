@@ -154,12 +154,44 @@ export interface Mode {
   lastReport?: AutopilotReport
 }
 
+export interface DiscoveredRepo {
+  path: string
+  displayPath: string
+  title: string
+}
+
+export interface MachineNode {
+  id: string
+  name: string
+  role: 'hub' | 'peer'
+  online: boolean
+  endpoint: string
+  lastSeenAgo: number
+  rttMs?: number | null
+  error?: string | null
+  discoveredRepos?: DiscoveredRepo[]
+}
+
 export interface Project {
   label: string; stage: number; team: string; stages: Stage[]
+  /** Dashboard-only display title (defaults to folder basename), path and multi-machine workspace metadata. */
+  title?: string
+  path?: string
+  machineId?: string
+  machineName?: string
+  machineOnline?: boolean
+  pinned?: boolean
+  pinOrder?: number
+  order?: number
+  archived?: boolean
   /** What could not be read; and whether the tool is turned on for the project. */
   problems?: Problem[]; turnedOn?: boolean; mode?: Mode
   waiting: Waiting[]; roles: Role[]; tasks: Task[]; events: Happening[]
   pulls?: Record<number, PullDetail>
+}
+
+export function projectTitle(project: Pick<Project, 'label' | 'title'>): string {
+  return project.title || project.label
 }
 
 /** Steps from proposed to merged, and columns of the board; their words are in words.ts. */

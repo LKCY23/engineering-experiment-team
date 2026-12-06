@@ -79,7 +79,8 @@ function DiffViewer({ diff }: { diff: string }) {
 }
 
 function PrSheetBody({ project, detail }: { project: Project; detail: PullDetail }) {
-  const { mergePr, commentPr, canWrite, words } = useApp()
+  const { mergePr, commentPr, canWriteProject, words } = useApp()
+  const canWrite = canWriteProject(project.label)
   const [commentOpen, setCommentOpen] = useState(false)
   const [comment, setComment] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)

@@ -1,6 +1,6 @@
 // Client API (1.0 REST endpoints) plus pure state transitions used in offline `?sample` prototype mode.
 import { LOCKED_RESERVED } from './model'
-import type { PairRouteKind, PrCheck, PrFile, Project, PullDetail, QueuedMessage, ReservedClass, Role, TurnMessage } from './model'
+import type { MachineNode, PairRouteKind, PrCheck, PrFile, Project, PullDetail, QueuedMessage, ReservedClass, Role, TurnMessage } from './model'
 import { minutes } from './record'
 
 export type ApprovalDecision = 'allow' | 'allow_session' | 'deny' | 'fallback_local'
@@ -178,6 +178,24 @@ export const liveApi = {
     if (response.ok && body.ok) return { ok: true, attemptsLeft: 5 }
     return { ok: false, attemptsLeft: typeof body.attempts_left === 'number' ? body.attempts_left : 0, error: body.error }
   },
+  // 0.20 multi-machine workspace & node federation
+  updateProjectMeta: (project: string, payload: { title?: string; pinned?: boolean; archived?: boolean }, csrf?: string) =>
+    request<{ ok: boolean }>('PATCH', `/api/workspace/projects/${encodeURIComponent(project)}`, payload, csrf),
+  reorderProjects: (group: string, orderedLabels: string[], csrf?: string) =>
+    request<{ ok: boolean }>('POST', '/api/workspace/reorder', { group, ordered_labels: orderedLabels }, csrf),
+  addMachineProject: (machineId: string, path: string, title?: string, csrf?: string) =>
+    request<{ ok: boolean; label: string; title: string }>('POST', `/api/machines/${encodeURIComponent(machineId)}/projects`, { path, ...(title ? { title } : {}) }, csrf),
+  forgetMachineProject: (machineId: string, project: string, csrf?: string) =>
+    request<{ ok: boolean }>('POST', `/api/machines/${encodeURIComponent(machineId)}/projects/${encodeURIComponent(project)}/forget`, {}, csrf),
+  getNodes: () => getJson<{ machines: unknown[]; next_tunnel_port: number; hub_host: string }>('/api/nodes'),
+  addNode: (payload: { name: string; url: string; token: string; tunnel_port?: number }, csrf?: string) =>
+    request<{ node: { id: string; name: string }; probe: { ok: boolean; rtt_ms: number | null; error: string | null } }>('POST', '/api/nodes', payload, csrf),
+  renameNode: (machineId: string, name: string, csrf?: string) =>
+    request<{ ok: boolean; id: string; name: string }>('PATCH', `/api/nodes/${encodeURIComponent(machineId)}`, { name }, csrf),
+  testNode: (machineId: string, csrf?: string) =>
+    request<{ ok: boolean; rtt_ms: number | null; error: string | null; last_seen: string | null }>('POST', `/api/nodes/${encodeURIComponent(machineId)}/test`, {}, csrf),
+  removeNode: (machineId: string, csrf?: string) =>
+    request<{ removed: string }>('POST', `/api/nodes/${encodeURIComponent(machineId)}/remove`, {}, csrf),
 }
 
 // --- Pure state transitions for stateful `?sample` prototype & L2 unit tests ---
@@ -458,4 +476,71 @@ export function applySetWorkerLimit(projects: Project[], label: string, limit: n
       workerLimit: clamped,
     },
   }))
+}
+
+export function applyUpdateProjectMeta(
+  projects: Project[],
+  label: string,
+  patch: { title?: string; pinned?: boolean; archived?: boolean },
+): Project[] {
+  const maxPin = projects.reduce((m, p) => (p.pinned ? Math.max(m, p.pinOrder ?? 0) : m), -1)
+  return updateProject(projects, label, (project) => {
+    const nextPinned = patch.pinned !== undefined ? patch.pinned : (patch.archived ? false : Boolean(project.pinned))
+    const nextArchived = patch.archived !== undefined ? patch.archived : (patch.pinned ? false : Boolean(project.archived))
+    const nextTitle = patch.title !== undefined ? (patch.title.trim() || project.label) : project.title
+    return {
+      ...project,
+      title: nextTitle,
+      pinned: nextPinned,
+      pinOrder: patch.pinned && !project.pinned ? maxPin + 1 : project.pinOrder,
+      archived: nextArchived,
+    }
+  })
+}
+
+export function applyReorderProjects(projects: Project[], group: string, orderedLabels: string[]): Project[] {
+  const rank = new Map(orderedLabels.map((lbl, idx) => [lbl, idx]))
+  return projects.map((project) => {
+    const idx = rank.get(project.label)
+    if (idx === undefined) return project
+    return group === 'pinned' ? { ...project, pinOrder: idx } : { ...project, order: idx }
+  })
+}
+
+export function applyAddSampleProject(
+  projects: Project[],
+  machine: MachineNode,
+  path: string,
+  title?: string,
+): Project[] {
+  const folder = path.replace(/\/+$/, '').split('/').pop() || 'new-project'
+  const cleanTitle = title?.trim() || folder
+  const slug = `${machine.id}~${folder.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+  if (projects.some((p) => p.label === slug || p.path === path)) return projects
+  const nextOrder = projects.filter((p) => p.machineId === machine.id).length
+  const created: Project = {
+    label: slug,
+    title: cleanTitle,
+    path,
+    machineId: machine.id,
+    machineName: machine.name,
+    machineOnline: machine.online,
+    pinned: false,
+    order: nextOrder,
+    archived: false,
+    stage: 1,
+    team: '0.20.0',
+    turnedOn: true,
+    mode: { autopilot: false, since: 0, allowedReserved: [], workerLimit: 2 },
+    stages: [{ n: 1, title: 'Setup', state: 'open' }],
+    waiting: [],
+    roles: [],
+    tasks: [],
+    events: [],
+  }
+  return [...projects, created]
+}
+
+export function applyForgetSampleProject(projects: Project[], label: string): Project[] {
+  return projects.filter((p) => p.label !== label)
 }

@@ -24,7 +24,7 @@ function formatCountdown(seconds: number): string {
   return `${mm}:${ss}`
 }
 
-function PairDialogBody({ onClose }: { onClose: () => void }) {
+export function PairingSurface({ embedded = false, onClose }: { embedded?: boolean; onClose?: () => void }) {
   const {
     pairRoutes, devices, pairTicket, lastPairedName, now, sampling, words,
     refreshPairTicket, expirePairTicket, revokeDevice, simulatePairScan,
@@ -49,15 +49,17 @@ function PairDialogBody({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 text-[16px]">
-          <Smartphone className="size-4 text-muted-foreground" aria-hidden="true" />
-          <span>{words.pairDialogTitle}</span>
-        </DialogTitle>
-        <DialogDescription>{words.pairDialogDesc}</DialogDescription>
-      </DialogHeader>
+      {!embedded && (
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-[16px]">
+            <Smartphone className="size-4 text-muted-foreground" aria-hidden="true" />
+            <span>{words.pairDialogTitle}</span>
+          </DialogTitle>
+          <DialogDescription>{words.pairDialogDesc}</DialogDescription>
+        </DialogHeader>
+      )}
 
-      <div className="space-y-4 py-1 text-[13px]">
+      <div className={cn('space-y-4 text-[13px]', embedded ? 'max-w-2xl' : 'py-1')}>
         {/* Section 1: Mobile entry route selector */}
         {pairRoutes.length > 1 && (
           <section className="space-y-2 border-t pt-3">
@@ -193,15 +195,22 @@ function PairDialogBody({ onClose }: { onClose: () => void }) {
         </section>
       </div>
 
-      <DialogFooter className="sm:justify-between">
-        {sampling ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant="outline" onClick={simulatePairScan}>{words.simulateScanDemo}</Button>
-            <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={expirePairTicket}>{words.fastForwardExpiryDemo}</Button>
-          </div>
-        ) : <span />}
-        <Button variant="outline" onClick={onClose}>{words.close}</Button>
-      </DialogFooter>
+      {!embedded ? (
+        <DialogFooter className="sm:justify-between">
+          {sampling ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" variant="outline" onClick={simulatePairScan}>{words.simulateScanDemo}</Button>
+              <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={expirePairTicket}>{words.fastForwardExpiryDemo}</Button>
+            </div>
+          ) : <span />}
+          {onClose && <Button variant="outline" onClick={onClose}>{words.close}</Button>}
+        </DialogFooter>
+      ) : sampling ? (
+        <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t pt-3">
+          <Button size="sm" variant="outline" onClick={simulatePairScan}>{words.simulateScanDemo}</Button>
+          <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={expirePairTicket}>{words.fastForwardExpiryDemo}</Button>
+        </div>
+      ) : null}
     </>
   )
 }
@@ -211,7 +220,7 @@ export function PairDialog() {
   return (
     <Dialog open={pairDialog} onOpenChange={setPairDialog}>
       <DialogContent className="sm:max-w-[520px]">
-        {pairDialog && <PairDialogBody onClose={() => setPairDialog(false)} />}
+        {pairDialog && <PairingSurface onClose={() => setPairDialog(false)} />}
       </DialogContent>
     </Dialog>
   )
