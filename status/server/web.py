@@ -12,12 +12,21 @@ import socket
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import build
 from .pairing import SLIDING_TTL, PairingStore
+from .workspace import (
+    PeerStore,
+    WorkspaceStore,
+    abbreviate_home,
+    discover_team_repos,
+    peer_endpoint_label,
+    project_display_title,
+)
 
 HOME = "TEAM_STATUS_HOME"           # where the list of projects is kept; for tests
 PAGE = Path(__file__).resolve().parents[1] / "ui" / "dist"
@@ -270,27 +279,37 @@ class Projects:
         self.save([item for item in self.folders() if item != main])
         return main
 
+    def canonical_label(self, root):
+        """Stable project label for internal broker/runtime keys."""
+        root_path = Path(root)
+        try:
+            pmap = build.teamlib.ProjectMap.load(root_path)
+            return pmap.data.get("project_label") or root_path.name
+        except Exception:  # noqa: BLE001
+            return root_path.name
+
     def resolve(self, label):
-        """Resolve a project label (or folder name) from the registered list to its main Path, or None."""
+        """Resolve a project label (or folder name, or `<hub>~<label>`) from the registered list to its main Path, or None."""
         want = str(label or "")
+        tail = want.split("~", 1)[1] if "~" in want else want
         for folder in self.folders():
             root = Path(folder)
-            try:
-                pmap = build.teamlib.ProjectMap.load(root)
-                name = pmap.data.get("project_label") or root.name
-            except Exception:  # noqa: BLE001
-                name = root.name
-            if name == want or root.name == want:
+            name = self.canonical_label(root)
+            if want in (name, root.name) or tail in (name, root.name):
                 return root
         return None
 
 
 class Status:
-    """The records of all listed projects, built on request and kept for a moment."""
+    """The records of all listed projects (local + connected peers), built on request and kept for a moment."""
 
-    def __init__(self, projects, ask_github=True, broker=None, runtime=None):
+    def __init__(self, projects, ask_github=True, broker=None, runtime=None, workspace=None, peers=None, port=8765):
         self.projects, self.ask_github = projects, ask_github
         self.broker, self.runtime = broker, runtime
+        base_dir = projects.path.parent
+        self.workspace = workspace if workspace is not None else WorkspaceStore(base_dir)
+        self.peers = peers if peers is not None else PeerStore(base_dir)
+        self.port = int(port)
         self._lock = threading.Lock()
         self._pulls, self._record, self._made = {}, None, 0.0
 
@@ -313,12 +332,50 @@ class Status:
             self._pulls[root] = kept
         return kept[1]
 
+    def _enrich_local(self, one, root, idx, hub_id, hub_name):
+        try:
+            key = str(Path(root).resolve())
+        except OSError:
+            key = str(root)
+        meta = self.workspace.meta_for(key, default_order=idx)
+        enriched = dict(one)
+        enriched["title"] = project_display_title(enriched, meta["title"])
+        enriched["display_path"] = abbreviate_home(str(root))
+        enriched["machine_id"] = hub_id
+        enriched["machine_name"] = hub_name
+        enriched["machine_online"] = True
+        enriched["pinned"] = meta["pinned"]
+        enriched["pin_order"] = meta["pin_order"]
+        enriched["order"] = meta["order"]
+        enriched["archived"] = meta["archived"]
+        return enriched
+
+    def _enrich_peer_project(self, remote_proj, peer, online, idx):
+        remote_label = str(remote_proj.get("label") or Path(str(remote_proj.get("root") or "project")).name)
+        comp_label = f"{peer['id']}~{remote_label}"
+        meta = self.workspace.meta_for(comp_label, default_order=idx)
+        enriched = dict(remote_proj)
+        enriched["label"] = comp_label
+        enriched["remote_label"] = remote_label
+        enriched["title"] = meta["title"] or remote_proj.get("title") or project_display_title(remote_proj)
+        enriched["display_path"] = remote_proj.get("display_path") or abbreviate_home(str(remote_proj.get("root") or ""))
+        enriched["machine_id"] = peer["id"]
+        enriched["machine_name"] = peer["name"]
+        enriched["machine_online"] = bool(online)
+        enriched["pinned"] = meta["pinned"]
+        enriched["pin_order"] = meta["pin_order"]
+        enriched["order"] = meta["order"]
+        enriched["archived"] = meta["archived"]
+        return enriched
+
     def record(self):
         with self._lock:
             now = time.time()
             if self._record is None or now - self._made > RECORD_KEPT:
+                hub_id, hub_name = self.workspace.machine_identity()
+                local_folders = self.projects.folders()
                 found = []
-                for root in self.projects.folders():
+                for idx, root in enumerate(local_folders):
                     try:
                         pulls = self.pulls(root, now)
                         one = build.project_record(
@@ -329,9 +386,65 @@ class Status:
                         if pulls is None and self.ask_github:
                             one["problems"].append(build.NO_GITHUB)
                     except Exception as error:  # noqa: BLE001 - one project that cannot be read does not hide the others
-                        one = {"v": build.VERSION, "label": Path(root).name, "root": root, "error": "%s: %s" % (type(error).__name__, error)}
-                    found.append(one)
-                self._record, self._made = {"v": build.VERSION, "made_at": build.iso(now), "projects": found}, now
+                        one = {"v": build.VERSION, "label": Path(root).name, "folder_name": Path(root).name,
+                               "root": root, "error": "%s: %s" % (type(error).__name__, error)}
+                    found.append(self._enrich_local(one, root, idx, hub_id, hub_name))
+
+                machines = [{
+                    "id": hub_id,
+                    "name": hub_name,
+                    "role": "hub",
+                    "online": True,
+                    "endpoint": "127.0.0.1:%d" % self.port,
+                    "last_seen": build.iso(now),
+                    "rtt_ms": 0,
+                    "error": None,
+                    "discovered_repos": discover_team_repos(local_folders, self.workspace.removed_roots()),
+                }]
+
+                peer_list = self.peers.list_peers()
+                if peer_list:
+                    probes = {}
+                    with ThreadPoolExecutor(max_workers=min(4, len(peer_list))) as pool:
+                        futures = {peer["id"]: pool.submit(self.peers.probe, peer["id"]) for peer in peer_list}
+                        for pid, fut in futures.items():
+                            try:
+                                probes[pid] = fut.result()
+                            except Exception as err:  # noqa: BLE001
+                                probes[pid] = {"ok": False, "rtt_ms": None, "record": None, "last_seen": None, "error": str(err)}
+                    for peer in peer_list:
+                        probe = probes.get(peer["id"]) or {"ok": False, "rtt_ms": None, "record": None, "last_seen": None, "error": "unreachable"}
+                        remote_rec = probe.get("record") or {}
+                        remote_machines = remote_rec.get("machines") if isinstance(remote_rec, dict) else None
+                        remote_discovered = []
+                        if probe["ok"] and isinstance(remote_machines, list) and remote_machines:
+                            first_m = remote_machines[0]
+                            if isinstance(first_m, dict) and isinstance(first_m.get("discovered_repos"), list):
+                                remote_discovered = first_m["discovered_repos"]
+                        machines.append({
+                            "id": peer["id"],
+                            "name": peer["name"],
+                            "role": "peer",
+                            "online": bool(probe["ok"]),
+                            "endpoint": peer_endpoint_label(peer["url"]),
+                            "last_seen": probe.get("last_seen"),
+                            "rtt_ms": probe.get("rtt_ms"),
+                            "error": probe.get("error"),
+                            "discovered_repos": remote_discovered,
+                        })
+                        remote_projects = remote_rec.get("projects") if isinstance(remote_rec, dict) else []
+                        if isinstance(remote_projects, list):
+                            for r_idx, rp in enumerate(remote_projects):
+                                if isinstance(rp, dict):
+                                    found.append(self._enrich_peer_project(rp, peer, probe["ok"], r_idx))
+
+                self._record = {
+                    "v": build.VERSION,
+                    "made_at": build.iso(now),
+                    "machines": machines,
+                    "projects": found,
+                }
+                self._made = now
             return self._record
 
 
@@ -418,7 +531,15 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
         def _auth_cookie(self):
             return store.authenticate(self._cookie_value(), token)
 
-        def allowed(self, query, secure_cookie=False):
+        def _is_peer_auth(self, conn_kind):
+            if conn_kind != "local" or not token:
+                return False
+            given = self.headers.get("X-Team-Peer", "")
+            return bool(given) and secrets.compare_digest(given, token)
+
+        def allowed(self, query, secure_cookie=False, conn_kind=None):
+            if self._is_peer_auth(conn_kind):
+                return {"id": "peer-hub", "kind": "computer", "token": token, "refresh_cookie": False}, ()
             if not token:
                 return {"id": "master", "kind": "computer", "token": "", "refresh_cookie": False}, ()
             if secrets.compare_digest(query.get("k", [""])[0], token):
@@ -480,7 +601,7 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
                 self.send(303, b"", "text/plain; charset=utf-8", headers)
                 return
 
-            session, headers = self.allowed(parse_qs(url.query), secure_cookie=ctx["via_https"])
+            session, headers = self.allowed(parse_qs(url.query), secure_cookie=ctx["via_https"], conn_kind=ctx["conn_kind"])
             if session is None:
                 if url.path == "/status.json" or url.path.startswith("/api/"):
                     self.send(403, b"This page needs the secret in its address.\n", "text/plain; charset=utf-8")
@@ -582,21 +703,24 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
                 self.send_json(200, {"ok": True, "device": device}, (cookie,))
                 return
 
-            session = self._auth_cookie()
-            if session is None:
-                self.send_json(403, {"error": "auth_required"})
-                return
-            if not ctx["can_write"]:
-                self.send_json(403, {"error": "read_only_lan"})
-                return
-            origin = self.headers.get("Origin", "")
-            if not origin or origin not in self._allowed_origins():
-                self.send_json(403, {"error": "forbidden_origin"})
-                return
-            given_csrf = self.headers.get("X-Team-CSRF", "")
-            if not secrets.compare_digest(given_csrf, csrf_token(session["token"])):
-                self.send_json(403, {"error": "invalid_csrf"})
-                return
+            if self._is_peer_auth(ctx["conn_kind"]):
+                session = {"id": "peer-hub", "kind": "computer", "token": token}
+            else:
+                session = self._auth_cookie()
+                if session is None:
+                    self.send_json(403, {"error": "auth_required"})
+                    return
+                if not ctx["can_write"]:
+                    self.send_json(403, {"error": "read_only_lan"})
+                    return
+                origin = self.headers.get("Origin", "")
+                if not origin or origin not in self._allowed_origins():
+                    self.send_json(403, {"error": "forbidden_origin"})
+                    return
+                given_csrf = self.headers.get("X-Team-CSRF", "")
+                if not secrets.compare_digest(given_csrf, csrf_token(session["token"])):
+                    self.send_json(403, {"error": "invalid_csrf"})
+                    return
             if not url.path.startswith("/api/"):
                 self.send_json(404, {"error": "not_found"})
                 return
@@ -664,15 +788,199 @@ def _default_api_dispatch(status, broker=None, runtime=None, run=subprocess.run)
             return 200, broker.wait_bridge_approval(body)
 
         parts = [unquote(part) for part in path.split("/") if part]
-        # /api/projects/<project>/...
+        hub_id, _hub_name = status.workspace.machine_identity()
+
+        # --- Multi-machine nodes management ---
+        if parts == ["api", "nodes"] and method == "GET":
+            rec = status.record()
+            return 200, {
+                "machines": rec.get("machines", []),
+                "next_tunnel_port": status.peers.next_tunnel_port(),
+                "hub_host": hub_id,
+            }
+
+        if parts == ["api", "nodes"] and method == "POST":
+            try:
+                node = status.peers.add_or_update(
+                    body.get("name") or "",
+                    body.get("url") or "",
+                    body.get("token") or "",
+                    peer_id=body.get("id"),
+                    tunnel_port=body.get("tunnel_port"),
+                )
+            except ValueError as error:
+                return 400, {"error": str(error)}
+            probe = status.peers.probe(node["id"])
+            status.invalidate()
+            return 200, {
+                "node": {k: v for k, v in node.items() if k != "token"},
+                "probe": {"ok": probe["ok"], "rtt_ms": probe["rtt_ms"], "error": probe["error"], "last_seen": probe["last_seen"]},
+            }
+
+        if len(parts) == 3 and parts[:2] == ["api", "nodes"] and method == "PATCH":
+            target_id = parts[2]
+            try:
+                if target_id == hub_id:
+                    updated = status.workspace.set_machine_name(body.get("name") or "")
+                else:
+                    updated = status.peers.rename(target_id, body.get("name") or "")
+            except KeyError:
+                return 404, {"error": "unknown_node"}
+            except ValueError as error:
+                return 400, {"error": str(error)}
+            status.invalidate()
+            return 200, {"ok": True, "id": updated["id"], "name": updated["name"]}
+
+        if len(parts) == 4 and parts[:2] == ["api", "nodes"] and parts[3] == "test" and method == "POST":
+            target_id = parts[2]
+            if target_id == hub_id:
+                return 200, {"ok": True, "rtt_ms": 0, "error": None, "last_seen": build.iso(time.time())}
+            try:
+                probe = status.peers.probe(target_id)
+            except KeyError:
+                return 404, {"error": "unknown_node"}
+            status.invalidate()
+            return 200, {"ok": probe["ok"], "rtt_ms": probe["rtt_ms"], "error": probe["error"], "last_seen": probe["last_seen"]}
+
+        if len(parts) == 4 and parts[:2] == ["api", "nodes"] and parts[3] == "remove" and method == "POST":
+            target_id = parts[2]
+            if target_id == hub_id:
+                return 400, {"error": "cannot_remove_hub"}
+            try:
+                status.peers.remove(target_id)
+            except KeyError:
+                return 404, {"error": "unknown_node"}
+            status.invalidate()
+            return 200, {"removed": target_id}
+
+        # --- Dashboard workspace metadata (pin, rename, archive, drag-and-drop reorder) ---
+        if len(parts) == 4 and parts[:3] == ["api", "workspace", "projects"] and method == "PATCH":
+            target_label = parts[3]
+            if "~" in target_label and target_label.split("~", 1)[0] != hub_id:
+                ws_key = target_label
+            else:
+                local_root = status.projects.resolve(target_label)
+                if local_root is None:
+                    return 404, {"error": "unknown_project", "detail": target_label}
+                ws_key = str(Path(local_root).resolve())
+            try:
+                meta = status.workspace.update_project(
+                    ws_key,
+                    title=body.get("title"),
+                    has_title="title" in body,
+                    pinned=body.get("pinned") if "pinned" in body else None,
+                    archived=body.get("archived") if "archived" in body else None,
+                )
+            except ValueError as error:
+                return 400, {"error": str(error)}
+            status.invalidate()
+            return 200, {"ok": True, "meta": meta}
+
+        if parts == ["api", "workspace", "reorder"] and method == "POST":
+            group = str(body.get("group") or "")
+            raw_labels = body.get("ordered_labels")
+            if not group or not isinstance(raw_labels, list):
+                return 400, {"error": "group and ordered_labels are required"}
+            keys = []
+            for lbl in raw_labels:
+                text = str(lbl or "")
+                if not text:
+                    continue
+                if "~" in text and text.split("~", 1)[0] != hub_id:
+                    keys.append(text)
+                else:
+                    local_root = status.projects.resolve(text)
+                    keys.append(str(Path(local_root).resolve()) if local_root is not None else text)
+            status.workspace.reorder(group, keys)
+            status.invalidate()
+            return 200, {"ok": True}
+
+        # --- Local project add / forget (also invoked via peer proxy) ---
+        def _local_add(payload):
+            raw_path = str(payload.get("path") or "").strip()
+            if not raw_path:
+                return 400, {"error": "project path is required"}
+            expanded = Path(raw_path).expanduser()
+            try:
+                main = status.projects.add(expanded)
+            except build.teamlib.TeamError as error:
+                return 400, {"error": str(error)}
+            status.workspace.clear_removed(str(main))
+            custom_title = str(payload.get("title") or "").strip()
+            if custom_title:
+                try:
+                    status.workspace.update_project(str(Path(main).resolve()), title=custom_title, has_title=True)
+                except ValueError as error:
+                    return 400, {"error": str(error)}
+            status.invalidate()
+            return 200, {"ok": True, "root": str(main), "label": status.projects.canonical_label(main), "title": custom_title or main.name}
+
+        def _local_forget(target_label):
+            local_root = status.projects.resolve(target_label)
+            if local_root is None:
+                return 404, {"error": "unknown_project", "detail": target_label}
+            forgotten = status.projects.forget(str(local_root))
+            status.workspace.record_removed(forgotten)
+            status.invalidate()
+            return 200, {"ok": True, "forgotten": forgotten}
+
+        if parts == ["api", "local", "projects"] and method == "POST":
+            return _local_add(body)
+
+        if len(parts) == 5 and parts[:3] == ["api", "local", "projects"] and parts[4] == "forget" and method == "POST":
+            return _local_forget(parts[3])
+
+        # --- Machine-scoped project add / forget ---
+        if len(parts) == 4 and parts[:2] == ["api", "machines"] and parts[3] == "projects" and method == "POST":
+            machine_id = parts[2]
+            if machine_id in (hub_id, "local"):
+                return _local_add(body)
+            code, res = status.peers.proxy_request(machine_id, "POST", "/api/local/projects", {}, body)
+            if 200 <= code < 300:
+                remote_label = res.get("label")
+                custom_title = str(body.get("title") or "").strip()
+                if remote_label and custom_title:
+                    try:
+                        status.workspace.update_project(f"{machine_id}~{remote_label}", title=custom_title, has_title=True)
+                    except ValueError:
+                        pass
+                status.invalidate()
+            return code, res
+
+        if len(parts) == 6 and parts[:2] == ["api", "machines"] and parts[3] == "projects" and parts[5] == "forget" and method == "POST":
+            machine_id = parts[2]
+            target_label = parts[4]
+            if machine_id in (hub_id, "local"):
+                return _local_forget(target_label)
+            remote_label = target_label.split("~", 1)[1] if "~" in target_label else target_label
+            sub = f"/api/local/projects/{quote(remote_label, safe='')}/forget"
+            code, res = status.peers.proxy_request(machine_id, "POST", sub, {}, {})
+            if 200 <= code < 300:
+                status.invalidate()
+            return code, res
+
+        # --- /api/projects/<project>/... (local or transparent peer proxy) ---
         if len(parts) < 4 or parts[0] != "api" or parts[1] != "projects":
             return 404, {"error": "not_found"}
-        project_label = parts[2]
-        root = status.projects.resolve(project_label)
-        if root is None:
-            return 404, {"error": "unknown_project", "detail": project_label}
-
+        raw_project_label = parts[2]
         rest = parts[3:]
+
+        if "~" in raw_project_label:
+            peer_id, remote_label = raw_project_label.split("~", 1)
+            if peer_id != hub_id:
+                if status.peers.get(peer_id) is None:
+                    return 404, {"error": "unknown_project", "detail": raw_project_label}
+                encoded_rest = "/".join(quote(seg, safe="") for seg in rest)
+                sub = f"/api/projects/{quote(remote_label, safe='')}/{encoded_rest}"
+                code, res = status.peers.proxy_request(peer_id, method, sub, query, body)
+                if method in ("POST", "PATCH") and 200 <= code < 300:
+                    status.invalidate()
+                return code, res
+
+        root = status.projects.resolve(raw_project_label)
+        if root is None:
+            return 404, {"error": "unknown_project", "detail": raw_project_label}
+        project_label = status.projects.canonical_label(root)
         from . import actions
         if rest == ["worker-limit"] and method == "POST":
             try:
@@ -856,13 +1164,14 @@ def serve(port=8765, token=None, ask_github=True, page=PAGE, reach=DEFAULT_REACH
             runtime = None
     bridge_key = bridge_secret()
     store = pairing if pairing is not None else PairingStore()
-    status = Status(Projects(), ask_github=ask_github, broker=broker, runtime=runtime)
+    status = Status(Projects(), ask_github=ask_github, broker=broker, runtime=runtime, port=port)
     dispatch = _default_api_dispatch(status, broker=broker, runtime=runtime, run=run)
     server = StatusHTTPServer(
         (host_of(reach), port),
         handler(status, token, page, reach, public_origin=normal_public, allow_lan_writes=allow_lan_writes,
                 api_dispatch=dispatch, origins_fn=origins_fn, bridge_key=bridge_key, pairing=store),
     )
+    status.port = server.server_address[1]
     server.team_status = status
     server.team_broker = broker
     server.team_runtime = runtime

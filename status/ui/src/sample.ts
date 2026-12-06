@@ -1,5 +1,5 @@
 // Invented data for the page's sample mode (`?sample` in the address) and for its tests.
-import type { PairedDevice, PairRoute, Project, PullDetail } from './model'
+import type { MachineNode, PairedDevice, PairRoute, Project, PullDetail } from './model'
 
 const PR_55: PullDetail = {
   number: 55,
@@ -159,7 +159,10 @@ index 103ab91..c8201e4 100644
 
 export const PROJECTS: Project[] = [
   {
-    label: 'qubo-fixture', stage: 3, team: '0.16.0',
+    label: 'qubo-fixture', title: 'qubo-fixture-experiment', path: '~/qubo-fixture-experiment',
+    machineId: 'mac-mini', machineName: 'Mac mini', machineOnline: true,
+    pinned: true, pinOrder: 0, order: 0, archived: false,
+    stage: 3, team: '0.20.0',
     mode: {
       autopilot: false,
       since: 185,
@@ -352,7 +355,10 @@ export const PROJECTS: Project[] = [
     ],
   },
   {
-    label: 'example-paper', stage: 1, team: '0.16.0',
+    label: 'example-paper', title: 'IEEE TIA', path: '~/IEEE TIA',
+    machineId: 'macbook', machineName: 'MacBook', machineOnline: true,
+    pinned: false, order: 0, archived: false,
+    stage: 1, team: '0.20.0',
     mode: { autopilot: false, since: 340, allowedReserved: [], workerLimit: 2 },
     stages: [
       { n: 1, title: 'Environment and specification', state: 'open' },
@@ -397,6 +403,39 @@ export const SAMPLE_PAIR_ROUTES: PairRoute[] = [
   { id: 'tailscale', origin: 'http://100.107.14.57:8766' },
   { id: 'lan', origin: 'http://10.20.30.48:8766' },
 ]
+
+const SAMPLE_MACHINES: MachineNode[] = [
+  {
+    id: 'mac-mini',
+    name: 'Mac mini',
+    role: 'hub',
+    online: true,
+    endpoint: '127.0.0.1:8766',
+    lastSeenAgo: 0,
+    rttMs: 0,
+    error: null,
+    discoveredRepos: [
+      { path: '~/南网AI交易比赛', displayPath: '~/南网AI交易比赛', title: '南网AI交易比赛' },
+    ],
+  },
+  {
+    id: 'macbook',
+    name: 'MacBook',
+    role: 'peer',
+    online: true,
+    endpoint: '127.0.0.1:18765',
+    lastSeenAgo: 0,
+    rttMs: 6,
+    error: null,
+    discoveredRepos: [
+      { path: '~/PrimeNash', displayPath: '~/PrimeNash', title: 'PrimeNash' },
+    ],
+  },
+]
+
+export function cloneSampleMachines(): MachineNode[] {
+  return structuredClone(SAMPLE_MACHINES)
+}
 
 const SAMPLE_DEVICES: PairedDevice[] = [
   { id: 'dev-local', name: 'MacBook · Chrome', kind: 'computer', via: 'local', pairedAgo: 180, activeAgo: 0, current: true },

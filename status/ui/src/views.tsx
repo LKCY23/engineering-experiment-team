@@ -1,17 +1,19 @@
-import { ArrowUpRight, Bot, Check, ChevronRight, Circle, CircleCheck, CircleDot, Clock, Copy, FileDiff, FolderGit2, GitMerge, GitPullRequest, MessageSquare, Plus, SlidersHorizontal, UserCheck, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Bot, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDot, Clock, Copy, FileDiff, FolderGit2, GitMerge, GitPullRequest, Laptop, MessageSquare, Plus, Server, SlidersHorizontal, UserCheck, WifiOff, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { InlineAskBar } from './conversation'
-import { column } from './model'
-import type { Project, Stage, Waiting } from './model'
+import { column, projectTitle } from './model'
+import type { MachineNode, Project, Stage, Waiting } from './model'
 import { Checks, Mono, PrCheckPill, ReservedPill, RoleBadge, SectionTitle, SessionMark, TaskState, WaitingIcon } from './parts'
 import { ConfirmMergeDialog } from './pr-sheet'
 import { useApp, useWords } from './state'
-import { happened, span, waitingTitle, waitingWhere } from './words'
+import type { OverviewFilter } from './state'
+import { happened, since, span, waitingTitle, waitingWhere } from './words'
+import { ProjectActionMenu } from './workspace-modals'
 
-const ROW = 'flex w-full items-center gap-3 border-b px-4 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none md:px-6'
+const ROW = 'flex w-full items-center gap-3 border-b px-4 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none md:px-6'
 
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const words = useWords()
@@ -29,7 +31,6 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
 export function PullRequestLink({ number, url, size = 'sm' }: { number: number; url?: string; size?: 'sm' | 'xs' }) {
   const words = useWords()
-  // Sample data has no address to go to; a real pull request opens on GitHub, in a tab of its own.
   return (
     <Button asChild variant="outline" size={size} className="max-md:h-10 max-md:px-3">
       <a href={url ?? `#pull-request-${number}`} target={url ? '_blank' : undefined} rel="noreferrer" onClick={(event) => { if (!url) event.preventDefault() }}>
@@ -41,8 +42,26 @@ export function PullRequestLink({ number, url, size = 'sm' }: { number: number; 
   )
 }
 
+function OfflineMachineBanner({ project }: { project: Project }) {
+  const { machines, words } = useApp()
+  if (project.machineOnline !== false) return null
+  const machine = machines.find((m) => m.id === project.machineId)
+  const name = machine?.name || project.machineName || ''
+  const when = since(words, machine?.lastSeenAgo ?? 0)
+  return (
+    <div className="flex items-start gap-2.5 border-b border-warning/30 bg-warning/8 px-4 py-2.5 text-[12px] text-warning md:px-6" role="status">
+      <WifiOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <p className="min-w-0">
+        <span className="font-medium">{words.offlineBannerTitle(name)}</span>{' '}
+        <span className="opacity-90">{words.offlineBannerBody(when)}</span>
+      </p>
+    </div>
+  )
+}
+
 function WaitingRow({ item, project, compact = false }: { item: Waiting; project: Project; compact?: boolean }) {
-  const { open, mergePr, approveDelegation, resolveApproval, canWrite, words } = useApp()
+  const { open, mergePr, approveDelegation, resolveApproval, canWriteProject, words } = useApp()
+  const canWrite = canWriteProject(project.label)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const role = project.roles.find((candidate) => candidate.role === item.role)
   const pull = item.pr ? project.pulls?.[item.pr] : undefined
@@ -119,7 +138,6 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
         </span>
       </div>
 
-      {/* Expanded details shown in full Inbox view only */}
       {!compact && item.pr && (checks?.length || reserved.length > 0) && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-7">
           {checks?.map((check) => <PrCheckPill key={check.name} check={check} />)}
@@ -164,7 +182,6 @@ function Empty({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** An address of a project that is not on the list: an old bookmark, or a name typed wrong. */
 export function UnknownProject({ label }: { label: string }) {
   const { go, words } = useApp()
   return (
@@ -176,25 +193,49 @@ export function UnknownProject({ label }: { label: string }) {
 }
 
 function NoProject() {
-  const words = useWords()
-  return <Empty title={words.noProject}>{words.noProjectMore} <Mono>python -m status.server add {words.projectFolder}</Mono></Empty>
+  const { canWrite, machines, setAddProjectMachine, words } = useApp()
+  const onlineMachine = machines.find((m) => m.online)
+  return (
+    <Empty title={words.noProject}>
+      <span>{words.noProjectMore} <Mono>python -m status.server add {words.projectFolder}</Mono></span>
+      {canWrite && onlineMachine && (
+        <span className="mt-4 block">
+          <Button size="sm" onClick={() => setAddProjectMachine(onlineMachine.id)}>
+            <Plus className="size-3.5" aria-hidden="true" />{words.addProject}
+          </Button>
+        </span>
+      )}
+    </Empty>
+  )
 }
 
 export function InboxView() {
-  const { projects, waiting, go, words } = useApp()
+  const { projects, scope, machines, go, words } = useApp()
+  const scoped = projects.filter((p) => !p.archived && (scope === 'all' || p.machineId === scope))
   if (!projects.length) return <NoProject />
-  const working = projects.flatMap((project) => project.roles).filter((role) => role.state === 'working').length
-  if (!waiting) {
+  const activeWaiting = scoped.reduce((sum, p) => sum + p.waiting.length, 0)
+  const working = scoped.flatMap((project) => project.roles).filter((role) => role.state === 'working').length
+  if (!activeWaiting) {
     return <Empty title={words.nothingNeedsYou}>{words.nothingNeedsYouMore(working)}</Empty>
   }
+  const multiMachine = machines.length > 1
   return (
     <div>
-      {projects.filter((project) => project.waiting.length).map((project) => (
-        <section key={project.label} aria-label={project.label}>
-          <div className="flex items-center gap-2 px-4 pt-5 pb-2 md:px-6">
+      {scoped.filter((project) => project.waiting.length).map((project) => (
+        <section key={project.label} aria-label={projectTitle(project)}>
+          <div className="flex flex-wrap items-center gap-2 px-4 pt-5 pb-2 md:px-6">
             <FolderGit2 className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            <button type="button" className="inline-flex items-center rounded-sm text-[12px] font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:min-h-10"
-              onClick={() => go({ view: 'project', project: project.label, tab: 'board' })}>{project.label}</button>
+            <button type="button" className="inline-flex items-center rounded-sm text-[13px] font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:min-h-10"
+              onClick={() => go({ view: 'project', project: project.label, tab: 'board' })}>{projectTitle(project)}</button>
+            {multiMachine && project.machineName && (
+              <span className={cn(
+                'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]',
+                project.machineOnline === false ? 'border-warning/35 bg-warning/10 text-warning' : 'bg-secondary text-muted-foreground',
+              )}>
+                <span>{project.machineName}</span>
+                {project.machineOnline === false && <span>· {words.nodeReadOnlySnapshot}</span>}
+              </span>
+            )}
             <span className="text-[12px] text-muted-foreground tabular-nums">{words.stage(project.stage)} · {project.waiting.length}</span>
           </div>
           <div className="border-t">
@@ -217,9 +258,9 @@ function NeedsYou({ project }: { project: Project }) {
   )
 }
 
-/** Interactive project control bar: mode capsule, standing allow-reserved indicator, worker limit and + New session. */
 function ProjectControlBar({ project }: { project: Project }) {
-  const { setModeDialog, setNewSessionDialog, canWrite, words } = useApp()
+  const { setModeDialog, setNewSessionDialog, canWriteProject, words } = useApp()
+  const canWrite = canWriteProject(project.label)
   const mode = project.mode
   const autopilot = Boolean(mode?.autopilot)
   const allowed = mode?.allowedReserved ?? []
@@ -229,7 +270,7 @@ function ProjectControlBar({ project }: { project: Project }) {
       <div className="flex flex-wrap items-center gap-1.5">
         <button type="button" onClick={() => setModeDialog(project.label)}
           className={cn('inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] font-medium transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-9',
-            autopilot ? 'border-primary/50 bg-primary/10 text-primary' : 'bg-card text-foreground')}>
+            autopilot ? 'border-primary/50 bg-primary/10 text-primary' : 'bg-secondary/50 text-foreground')}>
           {autopilot ? <Bot className="size-3.5" aria-hidden="true" /> : <UserCheck className="size-3.5 text-muted-foreground" aria-hidden="true" />}
           <span>{autopilot ? words.autopilotMode : words.manualMode}</span>
           {autopilot && mode?.since !== undefined && <span className="font-normal text-muted-foreground tabular-nums">· {span(words, mode.since)}</span>}
@@ -237,12 +278,12 @@ function ProjectControlBar({ project }: { project: Project }) {
         </button>
         {allowed.length > 0 && (
           <button type="button" onClick={() => setModeDialog(project.label)}
-            className="inline-flex h-7 items-center gap-1 rounded-md border bg-card px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-9">
+            className="inline-flex h-7 items-center gap-1 rounded-md border bg-secondary/40 px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-9">
             {words.allowedReservedCount(allowed)}
           </button>
         )}
         <button type="button" onClick={() => setModeDialog(project.label)}
-          className="inline-flex h-7 items-center rounded-md border bg-card px-2 text-[11px] text-muted-foreground tabular-nums transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-9">
+          className="inline-flex h-7 items-center rounded-md border bg-secondary/40 px-2 text-[11px] text-muted-foreground tabular-nums transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-9">
           {words.workerCount(limit)}
         </button>
       </div>
@@ -265,12 +306,10 @@ function StageIcon({ stage }: { stage: Stage }) {
   return <Circle className="size-3.5 shrink-0 text-muted-foreground/60" aria-hidden="true" />
 }
 
-/** The stages of the plan: where the whole project stands, and which stage the board shows. */
 function StageStrip({ project, shown, show }: { project: Project; shown: number; show: (stage: number) => void }) {
   const words = useWords()
   const closed = project.stages.filter((stage) => stage.state === 'closed').length
   const current = useRef<HTMLLIElement>(null)
-  // On a narrow screen the strip scrolls sideways: begin at the stage that is shown, not at stage 1.
   useEffect(() => { current.current?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [])
   return (
     <div className="px-4 pt-4 md:px-6">
@@ -284,7 +323,7 @@ function StageStrip({ project, shown, show }: { project: Project; shown: number;
             <li key={stage.n} ref={shown === stage.n ? current : undefined} className="min-w-44 flex-1">
               <button type="button" aria-pressed={shown === stage.n} disabled={stage.state === 'ahead'} onClick={() => show(stage.n)}
                 className={cn('flex h-full w-full flex-col gap-1 rounded-md border p-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none enabled:hover:bg-muted disabled:opacity-60',
-                  shown === stage.n ? 'border-primary/60 bg-muted' : 'bg-card')}>
+                  shown === stage.n ? 'border-primary/60 bg-muted' : 'bg-secondary/35')}>
                 <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground"><StageIcon stage={stage} />{words.stage(stage.n)}</span>
                 <span className="line-clamp-1 font-medium">{stage.title || words.stage(stage.n)}</span>
                 <span className="flex h-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
@@ -300,13 +339,13 @@ function StageStrip({ project, shown, show }: { project: Project; shown: number;
   )
 }
 
-/** The whole team's work in one stage, in four columns, each card with who is on it right now. */
 export function BoardView({ project }: { project: Project }) {
   const { open, words } = useApp()
   const [shown, show] = useState(project.stage)
   const tasks = project.tasks.filter((task) => task.stage === shown)
   return (
     <div>
+      <OfflineMachineBanner project={project} />
       <ProjectControlBar project={project} />
       <StageStrip project={project} shown={shown} show={show} />
       {project.mode?.autopilot && (
@@ -321,14 +360,14 @@ export function BoardView({ project }: { project: Project }) {
         {words.columns.map((name, index) => {
           const cards = tasks.filter((task) => column(task) === index)
           return (
-            <section key={name} aria-label={name} className="min-w-0 rounded-lg border bg-card/40 p-2">
+            <section key={name} aria-label={name} className="min-w-0 rounded-lg border bg-secondary/35 p-2">
               <h3 className="flex items-center justify-between px-1.5 pt-1 pb-2 text-[12px] font-medium"><span>{name}</span><span className="font-normal text-muted-foreground tabular-nums">{cards.length}</span></h3>
               <div className="space-y-1.5">
                 {cards.map((task) => {
                   const role = project.roles.find((candidate) => candidate.task === task.id && candidate.state !== 'ended')
                   return (
                     <button key={task.id} type="button" onClick={() => open({ kind: 'task', project: project.label, id: task.id })}
-                      className={cn('block w-full rounded-md border bg-card p-2.5 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', task.blocked && 'border-danger/50')}>
+                      className={cn('block w-full rounded-md border bg-card p-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', task.blocked && 'border-danger/50')}>
                       <span className="flex items-center justify-between gap-2"><Mono className="text-muted-foreground">{task.id}</Mono>{task.pr && <span className="text-[12px] text-muted-foreground tabular-nums">#{task.pr}</span>}</span>
                       <span className="mt-0.5 block font-medium">{task.title}</span>
                       <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
@@ -360,6 +399,7 @@ export function RolesView({ project }: { project: Project }) {
   if (!project.roles.length) {
     return (
       <div>
+        <OfflineMachineBanner project={project} />
         <ProjectControlBar project={project} />
         <Empty title={words.noRoles}>
           {project.turnedOn === false ? words.notTurnedOn : words.fromNextStart}
@@ -369,6 +409,7 @@ export function RolesView({ project }: { project: Project }) {
   }
   return (
     <div>
+      <OfflineMachineBanner project={project} />
       <ProjectControlBar project={project} />
       <SectionTitle count={project.roles.length}>{words.roles}</SectionTitle>
       <div className="border-t">
@@ -420,47 +461,290 @@ export function RolesView({ project }: { project: Project }) {
   )
 }
 
-/** Every project on one screen: how far its plan is, and what its sessions are doing. */
-export function OverviewView() {
-  const { projects, unreadable, go, words } = useApp()
-  if (!projects.length && !unreadable.length) return <NoProject />
+function OverviewProjectRow({
+  project,
+  expanded,
+  onToggleExpand,
+}: {
+  project: Project
+  expanded: boolean
+  onToggleExpand: () => void
+}) {
+  const { go, words } = useApp()
+  const live = project.roles.filter((role) => role.state !== 'ended')
+  const working = live.filter((role) => role.state === 'working').length
+  const idle = Math.max(0, live.length - working - live.filter((r) => r.state === 'waiting').length)
+  const nowStage = project.stages.find((stage) => stage.n === project.stage)
+  const counts = nowStage ? stageCounts(project, nowStage) : { total: 0, merged: 0, dropped: 0 }
+
   return (
-    <div className="border-t">
+    <div className="border-b last:border-b-0">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => go({ view: 'project', project: project.label, tab: 'board' })}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go({ view: 'project', project: project.label, tab: 'board' }) } }}
+        className="group grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2.5 px-4 py-3.5 transition-colors hover:bg-secondary/45 focus-visible:bg-secondary/45 focus-visible:outline-none md:px-6 lg:grid-cols-[260px_minmax(0,1fr)_auto_auto]"
+      >
+        {/* Left: 36px icon tile + title + path */}
+        <div className="flex min-w-0 items-center gap-3">
+          <div className={cn(
+            'relative flex size-9 shrink-0 items-center justify-center rounded-lg border bg-secondary/70 text-muted-foreground transition-colors group-hover:border-primary/40 group-hover:text-foreground',
+            working > 0 && 'border-primary/35 text-primary',
+          )}>
+            <FolderGit2 className="size-4" aria-hidden="true" />
+            {working > 0 && (
+              <span className="pulse-dot absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-card" aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-[14px] font-semibold text-foreground">{projectTitle(project)}</span>
+              {project.mode?.autopilot && (
+                <span className="shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] leading-[14px] font-medium text-primary">
+                  {words.autoShort}
+                </span>
+              )}
+            </div>
+            <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+              <span>{words.team(project.team)}</span>
+              {project.path && <> · <Mono>{project.path}</Mono></>}
+            </p>
+          </div>
+        </div>
+
+        {/* Middle: proportional stage progress bar */}
+        <div className="col-span-2 min-w-0 lg:col-span-1">
+          <div className="flex gap-1" role="img" aria-label={words.stageOf(project.stage, project.stages.length)}>
+            {project.stages.map((stage) => {
+              const sc = stageCounts(project, stage)
+              const pct = stage.state === 'closed' ? 100 : stage.state === 'open' && sc.total ? Math.max(12, Math.round((100 * sc.merged) / sc.total)) : 0
+              return (
+                <span key={stage.n} className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-border">
+                  {pct > 0 && (
+                    <span
+                      className={cn('block h-full rounded-full', stage.state === 'closed' ? 'bg-positive' : 'bg-primary')}
+                      style={{ width: `${pct}%` }}
+                    />
+                  )}
+                </span>
+              )
+            })}
+          </div>
+          <p className="mt-1.5 truncate text-[12px] tabular-nums">
+            <span className="font-medium text-foreground">{words.stageOf(project.stage, project.stages.length)}</span>
+            <span className="text-muted-foreground">
+              {nowStage?.title ? ` · ${nowStage.title}` : ''} · {words.tasksMerged(counts.merged, counts.total)}
+            </span>
+          </p>
+        </div>
+
+        {/* Right: semantic capsules + inline waiting expand */}
+        <div className="col-span-2 flex flex-wrap items-center gap-2 text-[12px] tabular-nums lg:col-span-1 lg:justify-end">
+          {project.waiting.length > 0 && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onToggleExpand() }}
+              aria-expanded={expanded}
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-warning/35 bg-warning/12 px-2.5 text-[11px] font-medium text-warning transition-colors hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <span>{words.inlineWaitingToggle(project.waiting.length)}</span>
+              <ChevronDown className={cn('size-3 transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
+            </button>
+          )}
+          {working > 0 && (
+            <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/12 px-2.5 text-[11px] font-medium text-primary">
+              <span className="pulse-dot size-1.5 rounded-full bg-primary" aria-hidden="true" />
+              <span>{words.working(working)}</span>
+            </span>
+          )}
+          {idle > 0 && (
+            <span className="text-[12px] text-muted-foreground">{words.idle(idle)}</span>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1">
+          <ProjectActionMenu project={project} />
+          <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </div>
+      </div>
+
+      {/* Inline quick-approvals drawer */}
+      {expanded && project.waiting.length > 0 && (
+        <div className="border-t bg-secondary/25">
+          {project.waiting.map((item) => <WaitingRow key={item.id} item={item} project={project} compact />)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function MachineGroupSection({
+  machine,
+  projects,
+  showMachineHeader,
+  expandedMap,
+  onToggleExpand,
+}: {
+  machine: MachineNode
+  projects: Project[]
+  showMachineHeader: boolean
+  expandedMap: Record<string, boolean>
+  onToggleExpand: (label: string) => void
+}) {
+  const { setScope, setAddProjectMachine, canWrite, words } = useApp()
+  const workingTotal = projects.reduce((sum, p) => sum + p.roles.filter((r) => r.state === 'working').length, 0)
+  const waitingTotal = projects.reduce((sum, p) => sum + p.waiting.length, 0)
+
+  return (
+    <section className="overflow-hidden rounded-xl border bg-card">
+      {showMachineHeader && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-secondary/35 px-4 py-2.5 md:px-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex size-7 items-center justify-center rounded-md border bg-card text-muted-foreground">
+              {machine.role === 'hub' ? <Server className="size-3.5" aria-hidden="true" /> : <Laptop className="size-3.5" aria-hidden="true" />}
+            </span>
+            <span className="text-[13px] font-semibold">{machine.name}</span>
+            <span className="rounded border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              {machine.role === 'hub' ? words.hubRoleBadge : words.peerRoleBadge}
+            </span>
+            <span className={cn(
+              'inline-flex items-center gap-1 text-[11px] font-medium',
+              machine.online ? 'text-positive' : 'text-warning',
+            )}>
+              <span className={cn('size-1.5 rounded-full', machine.online ? 'bg-positive' : 'bg-warning')} aria-hidden="true" />
+              <span>{machine.online ? words.nodeOnline : words.nodeOfflineSnapshot}</span>
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground tabular-nums">
+            <span>{projects.length}</span>
+            {workingTotal > 0 && <span>· {words.working(workingTotal)}</span>}
+            {waitingTotal > 0 && <span className="font-medium text-warning">· {words.inlineWaitingToggle(waitingTotal)}</span>}
+            {canWrite && machine.online && (
+              <Button size="xs" variant="outline" onClick={() => setAddProjectMachine(machine.id)}>
+                <Plus className="size-3" aria-hidden="true" />{words.addProject}
+              </Button>
+            )}
+            <Button size="xs" variant="ghost" className="text-muted-foreground hover:text-foreground" onClick={() => setScope(machine.id)}>
+              <span>{words.machineViewAction}</span>
+              <ArrowRight className="size-3" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {!machine.online && (
+        <div className="flex items-center gap-2 border-b border-warning/30 bg-warning/8 px-4 py-2 text-[12px] text-warning md:px-5">
+          <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{words.offlineBannerTitle(machine.name)} — {words.offlineBannerBody(since(words, machine.lastSeenAgo))}</span>
+        </div>
+      )}
+
+      {projects.map((project) => (
+        <OverviewProjectRow
+          key={project.label}
+          project={project}
+          expanded={Boolean(expandedMap[project.label])}
+          onToggleExpand={() => onToggleExpand(project.label)}
+        />
+      ))}
+    </section>
+  )
+}
+
+export function OverviewView() {
+  const { projects, machines, scope, overviewFilter, setOverviewFilter, setAddProjectMachine, canWrite, unreadable, words } = useApp()
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+
+  if (!projects.length && !unreadable.length) return <NoProject />
+
+  const activeProjects = projects
+    .filter((p) => !p.archived && (scope === 'all' || p.machineId === scope))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+
+  const waitingCount = activeProjects.filter((p) => p.waiting.length > 0).length
+  const workingCount = activeProjects.filter((p) => p.roles.some((r) => r.state === 'working')).length
+
+  const filtered = activeProjects.filter((p) => {
+    if (overviewFilter === 'waiting') return p.waiting.length > 0
+    if (overviewFilter === 'working') return p.roles.some((r) => r.state === 'working')
+    return true
+  })
+
+  const visibleMachines = scope === 'all' ? machines : machines.filter((m) => m.id === scope)
+  const targetOnlineMachine = (scope !== 'all' ? machines.find((m) => m.id === scope && m.online) : machines.find((m) => m.online))
+
+  const filters: { id: OverviewFilter; label: string; count: number }[] = [
+    { id: 'all', label: words.overviewFilterAll, count: activeProjects.length },
+    { id: 'waiting', label: words.overviewFilterWaiting, count: waitingCount },
+    { id: 'working', label: words.overviewFilterWorking, count: workingCount },
+  ]
+
+  const toggleExpand = (label: string) => setExpanded((prev) => ({ ...prev, [label]: !prev[label] }))
+
+  return (
+    <div className="space-y-4 px-4 py-4 md:px-6">
+      {/* Filter pills & Add Project CTA */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="seg-track inline-flex items-center gap-0.5" role="tablist" aria-label={words.allProjects}>
+          {filters.map((f) => {
+            const active = overviewFilter === f.id
+            return (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setOverviewFilter(f.id)}
+                className={cn(
+                  'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  active ? 'seg-item-active font-medium' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <span>{f.label}</span>
+                <span className="rounded bg-muted px-1 text-[10px] leading-[15px] text-muted-foreground tabular-nums">{f.count}</span>
+              </button>
+            )
+          })}
+        </div>
+        {canWrite && targetOnlineMachine && (
+          <Button size="sm" variant="outline" onClick={() => setAddProjectMachine(targetOnlineMachine.id)}>
+            <Plus className="size-3.5" aria-hidden="true" />
+            <span>{words.addProject}</span>
+          </Button>
+        )}
+      </div>
+
       {unreadable.map((project) => (
-        <div key={project.label} className="border-b px-4 py-3 md:px-6">
+        <div key={project.label} className="rounded-xl border border-danger/35 bg-danger/5 px-4 py-3">
           <p className="text-[14px] font-medium">{project.label}</p>
           <p className="text-danger">{words.unreadable(project.error)}</p>
         </div>
       ))}
-      {projects.map((project) => {
-        const live = project.roles.filter((role) => role.state !== 'ended')
-        const working = live.filter((role) => role.state === 'working').length
-        const asking = live.filter((role) => role.state === 'waiting').length
-        const now = project.stages.find((stage) => stage.n === project.stage)
-        const counts = now ? stageCounts(project, now) : { total: 0, merged: 0, dropped: 0 }
-        return (
-          <button key={project.label} type="button" onClick={() => go({ view: 'project', project: project.label, tab: 'board' })}
-            className={cn(ROW, 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-2 py-3 lg:grid-cols-[220px_minmax(0,1fr)_200px_auto]')}>
-            <span className="min-w-0">
-              <span className="flex items-center gap-2 text-[14px] font-medium"><FolderGit2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="truncate">{project.label}</span></span>
-              <span className="text-[12px] text-muted-foreground">{words.team(project.team)}</span>
-            </span>
-            <ChevronRight className="size-4 text-muted-foreground lg:order-last" aria-hidden="true" />
-            <span className="col-span-2 min-w-0 lg:col-span-1">
-              <span className="flex gap-1" role="img" aria-label={words.stageOf(project.stage, project.stages.length)}>
-                {project.stages.map((stage) => <span key={stage.n} className={cn('h-1.5 flex-1 rounded-full', stage.state === 'closed' && 'bg-positive', stage.state === 'open' && 'bg-primary', stage.state === 'ahead' && 'bg-border')} />)}
-              </span>
-              <span className="mt-1.5 block truncate tabular-nums"><span className="font-medium">{words.stageOf(project.stage, project.stages.length)}</span> <span className="text-muted-foreground">{now?.title ? `· ${now.title} ` : ''}· {words.tasksMerged(counts.merged, counts.total)}</span></span>
-            </span>
-            <span className="col-span-2 flex flex-wrap gap-x-3 text-[12px] tabular-nums lg:col-span-1">
-              {asking > 0 && <span className="font-medium text-warning">{words.needYou(asking)}</span>}
-              <span className="text-muted-foreground">{words.working(working)}</span>
-              <span className="text-muted-foreground">{words.idle(live.length - working - asking)}</span>
-              {project.waiting.length > asking && <span className="font-medium text-warning">{words.toMerge(project.waiting.length - asking)}</span>}
-            </span>
-          </button>
-        )
-      })}
+
+      {filtered.length === 0 ? (
+        <div className="rounded-xl border bg-card py-12 text-center text-muted-foreground">
+          {words.noMatchingProjects}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {visibleMachines.map((machine) => {
+            const groupProjects = filtered.filter((p) => (p.machineId || machines[0]?.id) === machine.id)
+            if (groupProjects.length === 0) return null
+            return (
+              <MachineGroupSection
+                key={machine.id}
+                machine={machine}
+                projects={groupProjects}
+                showMachineHeader={machines.length > 1 || !machine.online}
+                expandedMap={expanded}
+                onToggleExpand={toggleExpand}
+              />
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
@@ -473,6 +757,7 @@ export function ActivityView({ project }: { project: Project }) {
   ].filter((group) => group.items.length)
   return (
     <div>
+      <OfflineMachineBanner project={project} />
       {groups.map((group) => (
         <section key={group.name}>
           <SectionTitle>{group.name}</SectionTitle>

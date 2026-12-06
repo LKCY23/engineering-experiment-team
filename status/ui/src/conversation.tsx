@@ -108,7 +108,8 @@ function MessageRow({ message, roleName, project, sessionId, sampling }: { messa
 export function InlineAskBar({ project, waitingId, roleName, asks, compact = false }: {
   project: string; waitingId: string; roleName?: string; asks: Asks; compact?: boolean
 }) {
-  const { resolveApproval, canWrite, words } = useApp()
+  const { resolveApproval, canWriteProject, words } = useApp()
+  const canWrite = canWriteProject(project)
   const [selected, setSelected] = useState<string>('')
   const [custom, setCustom] = useState('')
   const question = asks.questions?.[0]
@@ -169,7 +170,8 @@ export function InlineAskBar({ project, waitingId, roleName, asks, compact = fal
 }
 
 function QueueStrip({ project, roleName, items }: { project: string; roleName: string; items: QueuedMessage[] }) {
-  const { editQueue, cancelQueue, canWrite, words } = useApp()
+  const { editQueue, cancelQueue, canWriteProject, words } = useApp()
+  const canWrite = canWriteProject(project)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   if (!items.length) return null
@@ -208,7 +210,8 @@ function QueueStrip({ project, roleName, items }: { project: string; roleName: s
 }
 
 export function ConversationView({ project, role }: { project: Project; role: Role }) {
-  const { sampling, loadOlderMessages, sendMessage, interruptSession, canWrite, words } = useApp()
+  const { sampling, loadOlderMessages, sendMessage, interruptSession, canWriteProject, words } = useApp()
+  const canWrite = canWriteProject(project.label)
   const [text, setText] = useState('')
   const sessionKey = !sampling && role.sessionId ? `${project.label}:${role.sessionId}` : ''
   const [liveState, setLiveState] = useState<{

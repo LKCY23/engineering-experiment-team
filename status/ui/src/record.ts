@@ -1,5 +1,5 @@
 // The status record as the server sends it (`/status.json`; docs/status.md, Section 6), and its turn into what the page draws.
-import type { Asks, Delegation, Happening, HappeningCode, Mode, PrCheck, Problem, Project, Reach, ReservedClass, Role, SessionState, Stage, Task, Waiting, WaitingKind } from './model'
+import type { Asks, Delegation, DiscoveredRepo, Happening, HappeningCode, MachineNode, Mode, PrCheck, Problem, Project, Reach, ReservedClass, Role, SessionState, Stage, Task, Waiting, WaitingKind } from './model'
 
 export const RECORD_VERSION = 1
 
@@ -22,8 +22,27 @@ interface ServerWaiting {
   pr_checks?: PrCheck[]; delegation?: Delegation
 }
 interface ServerHappening { at: string | null; role: string | null; task: string | null; kind: Happening['kind']; text: string; code: HappeningCode | null; detail: string | null }
+export interface ServerDiscoveredRepo {
+  path: string
+  display_path: string
+  title: string
+}
+export interface ServerMachineNode {
+  id: string
+  name: string
+  role: 'hub' | 'peer'
+  online: boolean
+  endpoint: string
+  last_seen: string | null
+  rtt_ms?: number | null
+  error?: string | null
+  discovered_repos?: ServerDiscoveredRepo[]
+}
 export interface ServerProject {
   v: number; label: string; root: string; error?: string
+  title?: string; folder_name?: string; display_path?: string
+  machine_id?: string; machine_name?: string; machine_online?: boolean
+  pinned?: boolean; pin_order?: number; order?: number; archived?: boolean
   team: string; made_at: string; turned_on: boolean; stage: number; stages: Stage[]
   mode?: {
     autopilot: boolean; since: string | null; end: string | null; stage: number | null
@@ -35,11 +54,12 @@ export interface ServerProject {
 }
 export interface ServerStatus {
   v: number; made_at: string; projects: ServerProject[]
+  machines?: ServerMachineNode[]
   csrf?: string; can_write?: boolean; reach?: Reach; device_count?: number
 }
 
 export interface Unreadable { label: string; error: string }
-export interface Status { projects: Project[]; unreadable: Unreadable[]; csrf?: string; canWrite?: boolean; reach?: Reach; deviceCount?: number }
+export interface Status { projects: Project[]; machines: MachineNode[]; unreadable: Unreadable[]; csrf?: string; canWrite?: boolean; reach?: Reach; deviceCount?: number }
 
 /** Whole minutes from a time of the record to now; a missing time counts as now. */
 export function minutes(at: string | null, now: number): number {
@@ -113,17 +133,48 @@ export class UnknownForm extends Error {
   }
 }
 
+function mapDiscovered(items?: ServerDiscoveredRepo[]): DiscoveredRepo[] {
+  return (items ?? []).map((item) => ({ path: item.path, displayPath: item.display_path, title: item.title }))
+}
+
+function mapMachine(from: ServerMachineNode, now: number): MachineNode {
+  return {
+    id: from.id,
+    name: from.name,
+    role: from.role === 'peer' ? 'peer' : 'hub',
+    online: Boolean(from.online),
+    endpoint: from.endpoint,
+    lastSeenAgo: minutes(from.last_seen, now),
+    rttMs: from.rtt_ms ?? null,
+    error: from.error ?? null,
+    discoveredRepos: mapDiscovered(from.discovered_repos),
+  }
+}
+
 /** The server's record as the page draws it. A record in a form the page does not know is refused, not guessed at. */
 export function fromRecord(status: ServerStatus, now: number): Status {
   if (status?.v !== RECORD_VERSION || !Array.isArray(status.projects)) {
     throw new UnknownForm(String(status?.v))
   }
+  const machines: MachineNode[] = Array.isArray(status.machines) && status.machines.length > 0
+    ? status.machines.map((m) => mapMachine(m, now))
+    : [{ id: 'local', name: 'This computer', role: 'hub', online: true, endpoint: '127.0.0.1', lastSeenAgo: 0, rttMs: 0, error: null, discoveredRepos: [] }]
+  const defaultMachine = machines[0]
   const projects: Project[] = []
   const unreadable: Unreadable[] = []
   for (const from of status.projects) {
-    if (from.error) { unreadable.push({ label: from.label, error: from.error }); continue }
+    if (from.error) { unreadable.push({ label: from.title || from.label, error: from.error }); continue }
     projects.push({
       label: from.label, stage: from.stage, team: from.team, stages: from.stages,
+      title: from.title || from.folder_name || from.label,
+      path: from.display_path || from.root,
+      machineId: from.machine_id || defaultMachine.id,
+      machineName: from.machine_name || defaultMachine.name,
+      machineOnline: from.machine_online ?? true,
+      pinned: Boolean(from.pinned),
+      pinOrder: typeof from.pin_order === 'number' ? from.pin_order : 0,
+      order: typeof from.order === 'number' ? from.order : 0,
+      archived: Boolean(from.archived),
       problems: from.problems, turnedOn: from.turned_on,
       mode: from.mode ? modeOf(from.mode, now) : undefined,
       waiting: from.waiting.map((item) => waiting(item, now)),
@@ -134,6 +185,7 @@ export function fromRecord(status: ServerStatus, now: number): Status {
   }
   return {
     projects,
+    machines,
     unreadable,
     ...(status.csrf !== undefined ? { csrf: status.csrf } : {}),
     ...(status.can_write !== undefined ? { canWrite: status.can_write } : {}),

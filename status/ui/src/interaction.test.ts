@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { applySetAllowedReserved, isHardLimitPr, liveApi, mapServerPrDetail, mapServerQueue } from './api'
+import {
+  applyAddSampleProject, applyForgetSampleProject, applyReorderProjects, applySetAllowedReserved,
+  applyUpdateProjectMeta, isHardLimitPr, liveApi, mapServerPrDetail, mapServerQueue,
+} from './api'
+import { projectTitle } from './model'
 import { fromRecord } from './record'
 import type { ServerStatus } from './record'
 import { encodeQrMatrix } from './qr'
-import { cloneSampleDevices, cloneSampleProjects, SAMPLE_PAIR_ROUTES } from './sample'
+import { cloneSampleDevices, cloneSampleMachines, cloneSampleProjects, SAMPLE_PAIR_ROUTES } from './sample'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -199,5 +203,75 @@ describe('0.18 QR code encoder and pairing sample state', () => {
     mockFetchJson({ ok: true }, 200)
     const good = await liveApi.verifyPairCode('654321')
     expect(good).toEqual({ ok: true, attemptsLeft: 5 })
+  })
+})
+
+describe('0.20 multi-machine workspace mapping, API and pure state transitions', () => {
+  it('maps machines, display titles, paths, pin/archive metadata and offline status in fromRecord', () => {
+    const raw: ServerStatus = {
+      v: 1,
+      made_at: '2026-12-06T10:00:00Z',
+      csrf: 'c2',
+      can_write: true,
+      reach: 'public',
+      machines: [
+        { id: 'mac-mini', name: 'Mac mini', role: 'hub', online: true, endpoint: '127.0.0.1:8766', last_seen: '2026-12-06T10:00:00Z', rtt_ms: 0, error: null, discovered_repos: [] },
+        { id: 'macbook', name: 'MacBook', role: 'peer', online: false, endpoint: '127.0.0.1:18765', last_seen: '2026-12-06T09:50:00Z', rtt_ms: null, error: 'Connection refused', discovered_repos: [] },
+      ],
+      projects: [{
+        v: 1, label: 'macbook~tia', title: 'IEEE TIA', display_path: '~/IEEE TIA', root: '/Users/liyao/IEEE TIA',
+        machine_id: 'macbook', machine_name: 'MacBook', machine_online: false, pinned: true, pin_order: 0, order: 1, archived: false,
+        team: '0.20.0', made_at: '2026-12-06T09:50:00Z', turned_on: true, stage: 1, stages: [], waiting: [], roles: [], tasks: [], events: [],
+        github: { ok: true, asked: true }, problems: [],
+      }],
+    }
+    const parsed = fromRecord(raw, Date.parse('2026-12-06T10:00:00Z'))
+    expect(parsed.machines).toHaveLength(2)
+    expect(parsed.machines[1].online).toBe(false)
+    expect(parsed.machines[1].lastSeenAgo).toBe(10)
+    expect(projectTitle(parsed.projects[0])).toBe('IEEE TIA')
+    expect(parsed.projects[0].machineOnline).toBe(false)
+    expect(parsed.projects[0].pinned).toBe(true)
+  })
+
+  it('calls workspace and node federation REST endpoints with X-Team-CSRF', async () => {
+    const spy = mockFetchJson({ ok: true, node: { id: 'macbook', name: 'MacBook' }, probe: { ok: true, rtt_ms: 5, error: null } })
+    await liveApi.updateProjectMeta('macbook~tia', { title: 'Paper', pinned: true }, 'csrf-20')
+    await liveApi.reorderProjects('pinned', ['macbook~tia', 'qubo-fixture'], 'csrf-20')
+    await liveApi.addMachineProject('macbook', '~/PrimeNash', 'PrimeNash', 'csrf-20')
+    await liveApi.forgetMachineProject('macbook', 'macbook~tia', 'csrf-20')
+    await liveApi.addNode({ name: 'MacBook', url: 'http://127.0.0.1:18765', token: 'tok' }, 'csrf-20')
+    await liveApi.renameNode('macbook', 'MacBook Pro', 'csrf-20')
+    await liveApi.testNode('macbook', 'csrf-20')
+    await liveApi.removeNode('macbook', 'csrf-20')
+
+    expect(spy).toHaveBeenCalledTimes(8)
+    for (const [, init] of spy.mock.calls as unknown as [string, RequestInit][]) {
+      expect(init.credentials).toBe('same-origin')
+      expect((init.headers as Record<string, string>)['X-Team-CSRF']).toBe('csrf-20')
+    }
+  })
+
+  it('supports pure sample transitions for pin, rename, archive, reorder, add and forget', () => {
+    const machines = cloneSampleMachines()
+    const base = cloneSampleProjects('normal')
+    const pinned = applyUpdateProjectMeta(base, 'example-paper', { pinned: true, title: 'IEEE TIA Final' })
+    expect(pinned[1].pinned).toBe(true)
+    expect(projectTitle(pinned[1])).toBe('IEEE TIA Final')
+
+    const reordered = applyReorderProjects(pinned, 'pinned', ['example-paper', 'qubo-fixture'])
+    expect(reordered[1].pinOrder).toBe(0)
+    expect(reordered[0].pinOrder).toBe(1)
+
+    const archived = applyUpdateProjectMeta(reordered, 'example-paper', { archived: true })
+    expect(archived[1].archived).toBe(true)
+    expect(archived[1].pinned).toBe(false)
+
+    const added = applyAddSampleProject(archived, machines[1], '~/PrimeNash')
+    expect(added).toHaveLength(3)
+    expect(projectTitle(added[2])).toBe('PrimeNash')
+
+    const forgotten = applyForgetSampleProject(added, added[2].label)
+    expect(forgotten).toHaveLength(2)
   })
 })

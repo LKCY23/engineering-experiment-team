@@ -9,6 +9,7 @@ import time
 from . import background, build
 from .pairing import PairingStore
 from .web import DEFAULT_REACH, REACH, Projects, Status, addresses, pair_routes, serve, the_token
+from .workspace import PeerStore, WorkspaceStore
 
 COLUMNS = ("Not started", "In work", "In review", "Done")
 REACH_WORDS = {"local": "this computer only", "lan": "this computer and the local network",
@@ -109,6 +110,15 @@ def main(argv=None):
     command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
     commands.add_parser("stop", help="end the page that runs in the background")
     commands.add_parser("pair", help="mint a one-time 90s code and pairing link for a mobile device")
+    commands.add_parser("peer-info", help="print this node's machine id, name, port and peer token as JSON")
+    command = commands.add_parser("peer-add", help="register a remote peer status server on this hub")
+    command.add_argument("--name", required=True, help="display name of the remote machine (e.g. MacBook)")
+    command.add_argument("--url", required=True, help="loopback or Tailscale URL of the remote status server")
+    command.add_argument("--token", required=True, help="secret token from the remote machine's peer-info")
+    command.add_argument("--id", dest="peer_id", default=None, help="optional stable slug id")
+    command.add_argument("--tunnel-port", type=int, default=None, help="optional tunnel port number")
+    command = commands.add_parser("node-name", help="set this machine's display name on the dashboard")
+    command.add_argument("name", help="display name (e.g. 'MacBook' or 'Mac mini')")
     args = parse.parse_args(argv)
     projects = Projects()
     try:
@@ -168,6 +178,35 @@ def main(argv=None):
                 print("  %-12s %s/pair?c=%s" % (route["id"] + ":", route["origin"], ticket["ticket"]))
             if found is None:
                 print("Note: no background server was detected; start it first with: python -m status.server start")
+        elif args.command == "peer-info":
+            ws = WorkspaceStore()
+            mid, mname = ws.machine_identity()
+            found = background.running()
+            print(json.dumps({
+                "machine_id": mid,
+                "machine_name": mname,
+                "port": (found or {}).get("port") or 8765,
+                "token": the_token(),
+            }, indent=2, ensure_ascii=False))
+        elif args.command == "peer-add":
+            peers = PeerStore()
+            try:
+                node = peers.add_or_update(
+                    args.name, args.url, args.token,
+                    peer_id=args.peer_id, tunnel_port=args.tunnel_port,
+                )
+            except ValueError as error:
+                raise build.teamlib.TeamError(str(error)) from error
+            probe = peers.probe(node["id"])
+            status_word = "online (%dms)" % probe["rtt_ms"] if probe["ok"] else "offline (%s)" % (probe["error"] or "unreachable")
+            print("Registered peer %s (%s) at %s: %s" % (node["name"], node["id"], node["url"], status_word))
+        elif args.command == "node-name":
+            ws = WorkspaceStore()
+            try:
+                updated = ws.set_machine_name(args.name)
+            except ValueError as error:
+                raise build.teamlib.TeamError(str(error)) from error
+            print("Machine display name set to %s (%s)." % (updated["name"], updated["id"]))
         elif args.command == "serve":
             token = None if args.no_token else the_token()
             server = serve(args.port, token, ask_github=not args.no_github, reach=args.reach,

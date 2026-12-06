@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { ALLOWABLE_RESERVED, LOCKED_RESERVED, RESERVED_CLASSES, STARTABLE_ROLES } from './model'
+import { ALLOWABLE_RESERVED, LOCKED_RESERVED, projectTitle, RESERVED_CLASSES, STARTABLE_ROLES } from './model'
 import type { Project, ReservedClass } from './model'
 import { Mono } from './parts'
 import { useApp } from './state'
@@ -19,7 +19,8 @@ function formatEnd(end: string | undefined, locale: string): string | null {
 }
 
 function ModeDialogBody({ project, onClose }: { project: Project; onClose: () => void }) {
-  const { switchMode, setAllowedReserved, setWorkerLimit, canWrite, words, language } = useApp()
+  const { switchMode, setAllowedReserved, setWorkerLimit, canWriteProject, words, language } = useApp()
+  const canWrite = canWriteProject(project.label)
   const mode = project.mode ?? { autopilot: false, since: 0, allowedReserved: [], workerLimit: 2 }
   const formattedEnd = formatEnd(mode.end, LOCALE[language])
   const [stopPhrase, setStopPhrase] = useState(formattedEnd ?? '')
@@ -38,7 +39,7 @@ function ModeDialogBody({ project, onClose }: { project: Project; onClose: () =>
         <DialogTitle className="flex items-center gap-2 text-[16px]">
           <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
           <span>{words.modeControlsTitle}</span>
-          <Mono className="text-muted-foreground">· {project.label}</Mono>
+          <Mono className="text-muted-foreground">· {projectTitle(project)}</Mono>
         </DialogTitle>
         <DialogDescription>{words.modeControlsDesc}</DialogDescription>
       </DialogHeader>
@@ -149,7 +150,8 @@ export function ModeDialog() {
 }
 
 function NewSessionBody({ project, onClose }: { project: Project; onClose: () => void }) {
-  const { startSession, canWrite, words } = useApp()
+  const { startSession, canWriteProject, words } = useApp()
+  const canWrite = canWriteProject(project.label)
   const [role, setRole] = useState<string>('developer')
   const [taskId, setTaskId] = useState<string>('')
   const [prompt, setPrompt] = useState('')
