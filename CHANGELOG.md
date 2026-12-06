@@ -2,6 +2,13 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.20.2, 6 Dec 2026
+
+Pull-request CI `tests` reuse on record-only commits and PR edits, mobile status dashboard ergonomics, and autopilot SDK alignment (`docs/task-workflow.md`, Section 13.3):
+
+- **Reuse verified `tests` results across task-record commits and PR metadata edits (`ci/team-ci.yml`, `tests/ci/test_team_ci.py`):** Before invoking `ci_tests`, `jobs.tests` walks first-parent commits on the pull request whose diff to `HEAD` touches only `paths.tasks` (including zero-diff `edited` runs on `HEAD` itself) and queries GitHub's check-runs (`checks: read`). When the latest completed non-cancelled `tests` run on that identical code tree already succeeded, the step exits `0` immediately instead of re-running the project suite on `report-<n>.md`, `review-<n>.md`, or `pr-body` updates; code changes, failed runs, and `team-ci-default.yml` post-merge runs on the default branch always execute `ci_tests` in full.
+- **Mobile dashboard ergonomics, board commit timestamps, and autopilot SDK mode (`status/server/`, `status/ui/`):** Added mobile machine scope strip (`MobileSubTabs`), bottom-sheet project switcher, compact header actions, and safe-area/anti-zoom polish; resolved date-only `board.md` `Since` cells via `git blame` commit timestamps (with ancestry tie-breaking in `newest()`); and aligned status-server SDK sessions with `auto` permission mode when `autopilot` is active.
+
 ## 0.20.1, 6 Dec 2026
 
 Loop-free symmetric multi-machine peering, interactive board decisions, and natural UI copy:
