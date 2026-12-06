@@ -84,10 +84,16 @@ def newer_release(root, pmap):
 
 
 def begun_under_another(root, hook_input):
-    """One line for a role's session that began under another release than the project holds now, or None."""
+    """One line for a role's session whose role texts changed in a newer release than it began under, or None."""
     marker = teamlib.read_marker(root, hook_input.get("session_id", "")) or {}
-    has = teamlib.team_version(teamlib.main_folder(root))
-    if has == "none" or marker.get("team") == has:
+    main = teamlib.main_folder(root)
+    has = teamlib.team_version(main)
+    if has == "none" or not marker or marker.get("team") == has:
+        return None
+    role = marker.get("role") or ""
+    now_texts = teamlib.session_texts_digest(main, role)
+    began_texts = marker.get("texts") or teamlib.historical_texts_digest(main, marker.get("team") or "", role)
+    if now_texts and began_texts and now_texts == began_texts:
         return None
     return "This session began under %s of the team, and the project holds %s now. Its guards are the new ones, and the texts it " \
            "has read are the old ones. Finish the step you are at; then tell the author that this session is to be started " \

@@ -2,6 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.20.3, 6 Dec 2026
+
+Per-role session freshness detection after `/team-update`, full-plan autopilot role pre-warming, and superseded-cancelled CI check handling (`docs/commands-and-modes.md`, Sections 4.4 and 9.4):
+
+- **Per-role session text digest (`tools/teamlib.py`, `hooks/mode_line.py`):** `write_marker()` now records a per-role SHA-256 digest (`texts`) over that role's agent file, its team skills, and `settings_entries` from `team/deploy-lock.json`, and `begun_under_another()` falls back to git history of `team/deploy-lock.json` for older markers. Patch updates that only touch CI workflows, hook/tool code, or another role's skills no longer prompt unaffected running sessions to `/clear` and restart.
+- **Full-plan role pre-warming in autopilot (`skills/team-coordinate/reference/autopilot.md`):** On entering `/team-mode autopilot` (the author's own turn), the Coordinator starts every missing or outdated role session needed across the remaining stages of the plan plus two current spares, and reuses role sessions across stages via `role.py set <role> <task id>` instead of proposing new sessions at stage boundaries.
+- **Ignore superseded `CANCELLED` CI test runs in task check 10 (`tools/check.py`, `TR-8`):** `check_pr_tests()` now inspects every `tests` entry in `statusCheckRollup` ordered by completion time and treats `CANCELLED`/`SKIPPED` runs as superseded when a non-cancelled run exists on the commit.
+
 ## 0.20.2, 6 Dec 2026
 
 Pull-request CI `tests` reuse on record-only commits and PR edits, mobile status dashboard ergonomics, and autopilot SDK alignment (`docs/task-workflow.md`, Section 13.3):

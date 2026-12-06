@@ -9,6 +9,7 @@ the headers and forms of the records, the role markers, and questions to git.
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -1006,13 +1007,75 @@ def _marker_path(folder, session_id):
     return marker_dir(folder) / (safe + ".json")
 
 
+def _role_skill_prefixes(role):
+    prefixes = [".claude/skills/team-protocol/"]
+    if role == "coordinator":
+        prefixes.append(".claude/skills/team-coordinate/")
+    elif role == "reviewer":
+        prefixes.append(".claude/skills/team-review-")
+    return tuple(prefixes)
+
+
+def role_texts_digest(lock, role):
+    """Digest of the deployed files and settings entries that a session of `role` keeps in memory."""
+    if not isinstance(lock, dict) or not role:
+        return ""
+    files = lock.get("files")
+    if not isinstance(files, dict) or not files:
+        return ""
+    agent_path = ".claude/agents/%s.md" % role
+    prefixes = _role_skill_prefixes(role)
+    relevant = {
+        path: sha
+        for path, sha in files.items()
+        if path == agent_path or path.startswith(prefixes)
+    }
+    payload = json.dumps(
+        {"files": relevant, "settings": lock.get("settings_entries") or {}},
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def session_texts_digest(folder, role):
+    """Current `role_texts_digest` read from `folder`'s `team/deploy-lock.json`, or `""`."""
+    try:
+        lock = json.loads((Path(folder) / LOCK_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return role_texts_digest(lock, role)
+
+
+def historical_texts_digest(folder, version, role):
+    """`role_texts_digest` for an earlier deployed `version` found in git history of `team/deploy-lock.json`, or `""`."""
+    if not version or not role:
+        return ""
+    revs = git(folder, "log", "-n", "30", "--format=%H", "--", LOCK_FILE, check=False).splitlines()
+    for rev in revs:
+        if not rev:
+            continue
+        raw = show(folder, rev, LOCK_FILE)
+        if not raw:
+            continue
+        try:
+            lock = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(lock, dict) and str(lock.get("team_version") or "") == version:
+            return role_texts_digest(lock, role)
+    return ""
+
+
 def write_marker(folder, session_id, role, task):
     path = _marker_path(folder, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     known = read_marker(folder, session_id) or {}
-    # The release that the session began with: what it has read stays what it is, whatever the project holds later.
+    # The release and role-resident texts that the session began with: what it has read stays what it is.
+    same_role = bool(known) and known.get("role") == role
+    texts = known.get("texts") if (same_role and known.get("texts")) else session_texts_digest(folder, role)
     data = {"session": session_id, "role": role, "task": task, "folder": str(folder), "set": int(time.time()),
-            "team": known.get("team") if known else team_version(folder)}
+            "team": known.get("team") if known else team_version(folder),
+            "texts": texts}
     path.write_text(json.dumps(data), encoding="utf-8")
     return data
 

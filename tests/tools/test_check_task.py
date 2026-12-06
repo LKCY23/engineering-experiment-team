@@ -812,4 +812,31 @@ def test_10_pr_tests_status_and_offline(project):
                                             "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS"}]})})
     code, output, _ = task_check(project, tree)
     assert code == 0, output
+    # TR-8: a cancelled run superseded by a passing run on the same commit passes check 10.
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [
+                                                {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:05:00Z"},
+                                            ]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [
+                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T12:01:00Z"},
+                                            ]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+    # A solitary CANCELLED run or a later FAILURE still fails check 10.
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [{"name": "tests", "conclusion": "CANCELLED"}]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [10], output
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
+                                            "statusCheckRollup": [
+                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "tests", "conclusion": "FAILURE", "completedAt": "2026-12-06T12:05:00Z"},
+                                            ]})})
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [10], output
 

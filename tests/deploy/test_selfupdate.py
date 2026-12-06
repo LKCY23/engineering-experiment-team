@@ -248,13 +248,39 @@ def test_a_session_that_began_under_another_release_says_so(place):
     root = place.project.root
     teamlib.write_marker(root, "session-D", "developer", "S1-T1")
     assert context(told(place, session="session-D")) == ""
-    lock = place.project.read("team/deploy-lock.json").replace('"team_version": "0.1.0"', '"team_version": "0.2.0"')
-    place.project.write("team/deploy-lock.json", lock)
+    # A patch release that changes only CI or another role's skills does not ask developer to restart.
+    lock_data = json.loads(place.project.read("team/deploy-lock.json"))
+    lock_data["team_version"] = "0.2.0"
+    lock_data["files"][".github/workflows/team-ci.yml"] = "sha256:changed-ci"
+    lock_data["files"][".claude/skills/team-coordinate/SKILL.md"] = "sha256:changed-coord"
+    place.project.write("team/deploy-lock.json", json.dumps(lock_data, indent=2) + "\n")
+    assert context(told(place, session="session-D")) == ""
+    # Once developer's own agent file changes, the old session is told to start fresh.
+    lock_data["files"][".claude/agents/developer.md"] = "sha256:changed-dev"
+    place.project.write("team/deploy-lock.json", json.dumps(lock_data, indent=2) + "\n")
     assert "began under 0.1.0" in context(told(place, session="session-D")) and "started fresh" in context(told(place, session="session-D"))
     teamlib.write_marker(root, "session-D", "developer", "S1-T2")
     assert "began under 0.1.0" in context(told(place, session="session-D")), "a new task does not make an old session new"
     teamlib.write_marker(root, "session-E", "developer", "S1-T2")
     assert context(told(place, session="session-E")) == ""
+
+
+def test_legacy_marker_without_texts_resolves_historical_lock(place):
+    root = place.project.root
+    marker_path = teamlib._marker_path(root, "session-L")
+    marker_path.parent.mkdir(parents=True, exist_ok=True)
+    marker_path.write_text(json.dumps({
+        "session": "session-L", "role": "developer", "task": "S1-T1",
+        "folder": str(root), "set": 1, "team": "0.1.0",
+    }), encoding="utf-8")
+    lock_data = json.loads(place.project.read("team/deploy-lock.json"))
+    lock_data["team_version"] = "0.2.0"
+    lock_data["files"][".github/workflows/team-ci.yml"] = "sha256:changed-ci"
+    place.project.write("team/deploy-lock.json", json.dumps(lock_data, indent=2) + "\n")
+    assert context(told(place, session="session-L")) == ""
+    lock_data["files"][".claude/agents/developer.md"] = "sha256:changed-dev"
+    place.project.write("team/deploy-lock.json", json.dumps(lock_data, indent=2) + "\n")
+    assert "began under 0.1.0" in context(told(place, session="session-L"))
 
 
 @pytest.mark.parametrize("prompt, hint", [

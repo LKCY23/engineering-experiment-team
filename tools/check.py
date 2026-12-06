@@ -1018,11 +1018,13 @@ def check_pr_tests(project, report, this, request):
     rollup = request.get("statusCheckRollup")
     if rollup is None:
         return
+    entries = [item for item in rollup if (item.get("name") or item.get("context")) == "tests"]
     tests_status = ""
-    for item in rollup:
-        if (item.get("name") or item.get("context")) == "tests":
-            tests_status = (item.get("conclusion") or item.get("state") or "").upper()
-            break
+    if entries:
+        ordered = sorted(entries, key=lambda item: (item.get("completedAt") or item.get("startedAt") or ""))
+        statuses = [(item.get("conclusion") or item.get("state") or item.get("status") or "").upper() for item in ordered]
+        decided = [s for s in statuses if s not in ("CANCELLED", "SKIPPED", "")]
+        tests_status = decided[-1] if decided else statuses[-1]
     if tests_status in _FAIL_CONCLUSIONS:
         report.fail(10, "the pull request's `tests` check failed (%s)" % tests_status.lower())
         return

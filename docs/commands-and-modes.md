@@ -115,7 +115,7 @@ A frozen item is never edited in place: a change is a new version, and every run
 | `/team-mode clear-reserved [<class...>]` | Revokes the named standing manual-mode classes, or clears all of them when none are named |
 | Anything else after the command | Refused, and nothing changes. The words of the releases before 0.15.0, `away` and `here`, are refused as well |
 
-Typed in the Coordinator's session, `autopilot` also lets that session go on in the same turn: it reads the board, starts the role sessions that this stage and the next need, and sets its hourly check (Section 8). Typed elsewhere, the mode holds at once, and the answer says which sessions are missing.
+Typed in the Coordinator's session, `autopilot` also lets that session go on in the same turn: it reads the board, starts the role sessions that the remaining stages of the plan need, and sets its hourly check (Section 8). Typed elsewhere, the mode holds at once, and the answer says which sessions are missing.
 
 Anything the author types in autopilot counts as the author's word and does not end the mode.
 
@@ -277,7 +277,7 @@ The project updates itself, as a package does. The hook brings the newest publis
 | Told, without being asked | When |
 |---|---|
 | A newer release exists | In one line at the start of a session of the author's or of the Coordinator's. GitHub is asked at most every twelve hours, beside the session |
-| This session began under an older release | At each turn of a role's session, until it is started fresh |
+| This session began under an older release whose texts for this role changed | At each turn of a role's session when its agent file, its team skills or the settings entries changed since it began, until it is started fresh |
 | A command of the team stands inside a message, so it did not run | At that turn |
 
 The folder in which the team is developed is used by nothing of this. The status page with its built page, and the author's personal commands, come from the installed copy.
