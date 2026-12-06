@@ -11,6 +11,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { ModeDialog, NewSessionDialog } from './controls'
+import { DecisionDialog } from './decision-dialog'
 import { DevicesView } from './devices-view'
 import { projectTitle } from './model'
 import type { Project } from './model'
@@ -744,6 +745,7 @@ function Shell() {
 
       <SidePanel />
       <PrSheet />
+      <DecisionDialog />
       <ModeDialog />
       <NewSessionDialog />
       <PairDialog />

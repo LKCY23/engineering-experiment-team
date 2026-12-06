@@ -286,3 +286,62 @@ def test_team_dashboard_redacts_over_https_when_not_explicitly_passed(project, m
 
     lines_explicit, _ = author_command.team_dashboard(FakeTyped(project.root, "--public-origin https://secret.example.invalid:9443"))
     assert any("Over HTTPS:" in line for line in lines_explicit)
+
+
+def test_symmetric_bidirectional_peering_avoids_recursion_and_duplicates(project, tmp_path, monkeypatch):
+    from status.server import build as build_mod
+
+    home_a = tmp_path / "home_a"
+    home_b = tmp_path / "home_b"
+    monkeypatch.setenv(web.HOME, str(home_a))
+    page = tmp_path / "page"
+    page.mkdir()
+    (page / "index.html").write_text("<!doctype html><title>Team</title>", encoding="utf-8")
+
+    web.Projects(home_a).add(project.root)
+    WorkspaceStore(home_a).set_machine_name("MacBook", machine_id="macbook")
+    srv_a, _, base_a = _start_server(home_a, "tok-a", page)
+
+    WorkspaceStore(home_b).set_machine_name("Mac mini", machine_id="mac-mini")
+    srv_b, _, base_b = _start_server(home_b, "tok-b", page)
+
+    try:
+        # Register A -> B and B -> A symmetrically
+        PeerStore(home_a).add_or_update("Mac mini", base_b, "tok-b", peer_id="mac-mini")
+        PeerStore(home_b).add_or_update("MacBook", base_a, "tok-a", peer_id="macbook")
+
+        code_a, data_a, _ = _req(f"{base_a}/status.json", headers={"Cookie": "team_status=tok-a"})
+        code_b, data_b, _ = _req(f"{base_b}/status.json", headers={"Cookie": "team_status=tok-b"})
+        assert code_a == 200 and code_b == 200
+        assert [m["name"] for m in data_a["machines"]] == ["MacBook", "Mac mini"]
+        assert [m["name"] for m in data_b["machines"]] == ["Mac mini", "MacBook"]
+        # Exactly 1 project on each side (no recursive macbook~mac-mini~... duplication)
+        assert len(data_a["projects"]) == 1 and len(data_b["projects"]) == 1
+        assert data_b["projects"][0]["label"].startswith("macbook~")
+        assert "~" not in data_a["projects"][0]["label"]
+
+        # Verify build.listed enriches item_no, blocks, open PR promotion, and merged ref_pr
+        board = (
+            "## For the author\n\n"
+            "| No. | Since | What | Blocks | Settle it with |\n"
+            "|---|---|---|---|---|\n"
+            "| A-32 | 6 Dec 2026 | Records pull request 70 | plan v2.3 | Merge PR 70 or override |\n"
+            "| A-33 | 6 Dec 2026 | Orphan commits on branch | Nothing | Delete or keep |\n"
+            "| A-34 | 6 Dec 2026 | Open PR 71 needs merge | S2-T1 | Merge PR 71 |\n"
+        )
+        pulls = build_mod.PullMap(
+            by_number={
+                70: {"number": 70, "state": "MERGED", "url": "https://example.invalid/pr/70"},
+                71: {"number": 71, "state": "OPEN", "url": "https://example.invalid/pr/71", "headRefOid": "abc1234", "statusCheckRollup": []},
+            }
+        )
+        items = build_mod.listed(board, [], 1_800_000_000.0, pulls=pulls)
+        by_no = {it["item_no"]: it for it in items}
+        assert by_no["A-32"]["ref_pr"] == 70 and by_no["A-32"]["ref_pr_state"] == "merged"
+        assert by_no["A-33"]["blocks"] == "Nothing" and by_no["A-33"]["kind"] == "decide"
+        assert by_no["A-34"]["kind"] == "merge" and by_no["A-34"]["pr"] == 71 and by_no["A-34"]["head_oid"] == "abc1234"
+    finally:
+        srv_a.shutdown()
+        srv_a.server_close()
+        srv_b.shutdown()
+        srv_b.server_close()

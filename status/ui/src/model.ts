@@ -131,6 +131,11 @@ export interface Waiting {
   headOid?: string
   prChecks?: PrCheck[]
   delegation?: Delegation
+  /** Board author-list metadata (`No.`, `Blocks`, and referenced PR number/state when already merged or non-waiting). */
+  itemNo?: string
+  blocks?: string
+  refPr?: number
+  refPrState?: string
 }
 
 export type HappeningCode = 'started' | 'resumed' | 'permission' | 'question' | 'said' | 'error' | 'worker' | 'ended'

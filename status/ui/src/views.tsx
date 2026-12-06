@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { InlineAskBar } from './conversation'
+import { InlineDecisionBar } from './decision-dialog'
 import { column, projectTitle } from './model'
 import type { MachineNode, Project, Stage, Waiting } from './model'
 import { Checks, Mono, PrCheckPill, ReservedPill, RoleBadge, SectionTitle, SessionMark, TaskState, WaitingIcon } from './parts'
@@ -72,22 +73,27 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
 
   const openTarget = () => {
     if (item.pr) { open({ kind: 'pr', project: project.label, pr: item.pr }); return }
+    if (item.kind === 'decide') { open({ kind: 'decision', project: project.label, id: item.id }); return }
     if (role && item.asks) { open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' }); return }
     if (item.task) { open({ kind: 'task', project: project.label, id: item.task }); return }
-    if (role) open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' })
+    if (role) { open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' }); return }
+    open({ kind: 'decision', project: project.label, id: item.id })
   }
 
   return (
     <div className={cn('border-b px-4 md:px-6', compact ? 'py-2' : 'py-3')}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 md:flex-nowrap">
-        <button type="button" className="flex min-w-0 flex-1 items-center gap-3 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" onClick={openTarget}>
+        <button type="button" className="flex min-w-0 flex-1 items-start gap-3 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:items-center" onClick={openTarget}>
           <WaitingIcon kind={item.kind} />
           <span className="min-w-0 flex-1">
-            <span className={cn('font-medium', compact ? 'block truncate text-[13px]' : 'line-clamp-2 text-[14px] md:line-clamp-1')}>{waitingTitle(words, item)}</span>
-            <span className="block truncate text-[12px] text-muted-foreground">
-              <span className="text-warning">{words.waitingKind[item.kind]}</span> · {waitingWhere(words, item)}
+            <span className={cn('font-medium', compact ? 'block truncate text-[13px]' : 'block text-[14px] leading-snug')}>{waitingTitle(words, item)}</span>
+            <span className={cn('block text-[12px] text-muted-foreground', compact ? 'truncate' : 'mt-0.5')}>
+              <span className="text-warning">{words.waitingKind[item.kind]}</span>
+              {item.itemNo && <> · <Mono>{item.itemNo}</Mono></>}
+              {' · '}{waitingWhere(words, item)}
               {item.task && <> · <Mono>{item.task}</Mono></>}
-              {item.pr && <> · <Mono>#{item.pr}</Mono></>}
+              {(item.pr ?? item.refPr) && <> · <Mono>#{item.pr ?? item.refPr}</Mono></>}
+              {item.refPrState === 'merged' && !item.pr && <> · <span className="text-positive">{words.prMergedBadge}</span></>}
               {compact && reserved.length > 0 && <> · <Mono className="text-warning">{reserved.join(', ')}</Mono></>}
               {compact && item.asks?.command && <> · <Mono>{item.asks.command}</Mono></>}
               {compact && item.asks?.questions?.[0]?.question && <> · {item.asks.questions[0].question}</>}
@@ -118,6 +124,11 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
               <FileDiff data-icon="inline-start" aria-hidden="true" />{words.inspectDiff}
             </Button>
           )}
+          {!item.pr && item.refPr && (
+            <Button size={btnSize} variant="outline" className={compact ? 'max-md:h-9' : 'max-md:h-10'} onClick={() => open({ kind: 'pr', project: project.label, pr: item.refPr! })}>
+              <FileDiff data-icon="inline-start" aria-hidden="true" />{words.inspectRefPr(item.refPr)}
+            </Button>
+          )}
           {item.pr && (
             <Button size={btnSize} disabled={!canWrite} className={compact ? 'max-md:h-9' : 'max-md:h-10'}
               onClick={() => {
@@ -134,7 +145,13 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
               <Check data-icon="inline-start" aria-hidden="true" />{words.approveDelegation(item.delegation.id)}
             </Button>
           )}
-          {!item.pr && !item.delegation && !item.asks && role && <CopyButton text={role.session} label={words.copySession} />}
+          {item.kind === 'decide' && !item.pr && !item.delegation && (
+            <Button size={btnSize} variant={compact ? 'outline' : 'default'} className={compact ? 'max-md:h-9' : 'max-md:h-10'}
+              onClick={() => open({ kind: 'decision', project: project.label, id: item.id })}>
+              <MessageSquare data-icon="inline-start" aria-hidden="true" />{words.decideAction}
+            </Button>
+          )}
+          {!item.pr && !item.delegation && !item.asks && item.kind !== 'decide' && role && <CopyButton text={role.session} label={words.copySession} />}
         </span>
       </div>
 
@@ -151,9 +168,21 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
         </p>
       )}
 
+      {!compact && item.blocks && item.kind === 'decide' && (
+        <p className="mt-1.5 pl-7 text-[12px] text-muted-foreground">
+          {words.decisionBlocksLabel}: {item.blocks}
+        </p>
+      )}
+
       {!compact && item.asks && (
         <div className="mt-2.5 pl-7">
           <InlineAskBar compact project={project.label} waitingId={item.id} roleName={item.role} asks={item.asks} />
+        </div>
+      )}
+
+      {!compact && item.kind === 'decide' && !item.pr && !item.delegation && (
+        <div className="mt-2.5 pl-7">
+          <InlineDecisionBar project={project} item={item} />
         </div>
       )}
 

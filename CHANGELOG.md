@@ -2,6 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.20.1, 6 Dec 2026
+
+Loop-free symmetric multi-machine peering, interactive board decisions, and natural UI copy:
+
+- **Loop-free bidirectional peering (`status/server/web.py`, `status/server/workspace.py`):** Split `Status.local_record()` from `Status.record()` under separate locks and serve `local_record()` to `X-Team-Peer` requests, allowing MacBook and Mac mini to peer with each other symmetrically without recursion or duplicate projects; raised peer probe timeout to 6s so cold GitHub refreshes do not trigger false offline flickers.
+- **Interactive board `For the author` decisions (`status/server/build.py`, `status/ui/src/decision-dialog.tsx`, `views.tsx`):** `build.listed()` now passes `pulls` to promote open PR rows with full merge actions, attaches `item_no`, `blocks`, and `ref_pr`/`ref_pr_state` for already-merged PR references, and every `decide` row opens a full untruncated `DecisionDialog` (plus inline Inbox composer) that sends the author's decision directly to the Coordinator session.
+- **Natural, concise UI copy (`status/ui/src/words.ts`):** Rewrote stiff translated banners and defensive disclaimers across Chinese and English (`autopilot`, empty states, offline/read-only banners, stage labels, and dialogs) into direct, human product phrasing.
+
 ## 0.20.0, 6 Dec 2026
 
 Multi-machine Hub/Peer workspace federation, dashboard-level project management, unified Nodes & Devices view, and Round 5 Craft UI (`docs/status.md`, Sections 5.3, 6 and 8; `status/ui/DESIGN.md`):

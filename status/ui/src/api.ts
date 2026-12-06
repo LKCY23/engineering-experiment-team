@@ -542,5 +542,49 @@ export function applyAddSampleProject(
 }
 
 export function applyForgetSampleProject(projects: Project[], label: string): Project[] {
-  return projects.filter((p) => p.label !== label)
+  return projects.filter((project) => project.label !== label)
+}
+
+export function applySubmitDecision(projects: Project[], label: string, waitingId: string, decisionText: string): Project[] {
+  const clean = decisionText.trim()
+  if (!clean) return projects
+  return updateProject(projects, label, (project) => {
+    const item = project.waiting.find((w) => w.id === waitingId)
+    const waiting = project.waiting.filter((w) => w.id !== waitingId)
+    const prefix = item?.itemNo ? `[${item.itemNo}] ` : ''
+    const hasCoord = project.roles.some((r) => r.role === 'coordinator')
+    const roles: Role[] = hasCoord
+      ? project.roles.map((role): Role => {
+          if (role.role !== 'coordinator') return role
+          const seq = nextSeq(role.messages)
+          return {
+            ...role,
+            state: 'working',
+            ago: 0,
+            last: [`Received decision: ${clean}. Updating records now.`],
+            messages: [
+              ...(role.messages ?? []),
+              { seq, role: 'user', ago: 0, text: [`${prefix}${clean}`] },
+              { seq: seq + 1, role: 'assistant', ago: 0, text: [`Understood — applying your decision (${prefix.trim() || 'board item'}) now.`] },
+            ],
+          }
+        })
+      : [
+          ...project.roles,
+          {
+            role: 'coordinator', state: 'working', ago: 0, session: 'Coordinator · records', workers: [],
+            last: [`Received decision: ${clean}.`],
+            messages: [
+              { seq: 1, role: 'user', ago: 0, text: [`${prefix}${clean}`] },
+              { seq: 2, role: 'assistant', ago: 0, text: ['Understood — applying your decision now.'] },
+            ],
+          },
+        ]
+    return {
+      ...project,
+      waiting,
+      roles,
+      events: [{ ago: 0, role: 'coordinator', kind: 'said', text: `received author decision: ${clean}` }, ...project.events],
+    }
+  })
 }

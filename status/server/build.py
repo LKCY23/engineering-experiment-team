@@ -57,6 +57,14 @@ def newest(root, refs, path):
     return best[0], best[1]
 
 
+class PullMap(dict):
+    """Dict keyed by branch name, also retaining all fetched PRs keyed by PR number."""
+
+    def __init__(self, *args, by_number=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.by_number = dict(by_number or {})
+
+
 def pull_requests(root, run=subprocess.run):
     """Every pull request of the project as GitHub has it, by branch; None where GitHub did not answer."""
     by_number = {}
@@ -70,7 +78,7 @@ def pull_requests(root, run=subprocess.run):
         if not isinstance(found, list):
             return None
         by_number.update({pull.get("number") or 0: pull for pull in found})
-    by_branch = {}
+    by_branch = PullMap(by_number=by_number)
     for _, pull in sorted(by_number.items()):
         by_branch[pull.get("headRefName")] = pull  # the newest pull request of a branch
     return by_branch
@@ -190,14 +198,28 @@ def since_when(text, now):
     return None
 
 
-def listed(board, waiting, now, root=None, pmap=None):
+def _pulls_by_number(pulls):
+    if pulls is None:
+        return {}
+    if isinstance(pulls, PullMap) and pulls.by_number:
+        return pulls.by_number
+    return {p.get("number"): p for p in pulls.values() if isinstance(p, dict) and p.get("number")}
+
+
+def listed(board, waiting, now, root=None, pmap=None, pulls=None):
     """The rows of the board's list for the author that no pull request of `waiting` already shows."""
     shown = {item["pr"] for item in waiting}
+    by_number = _pulls_by_number(pulls)
     delegations = {}
+    reserved_map = None
     if root is not None and pmap is not None:
         text, _ = newest(root, ("records", pmap.remote + "/records", pmap.default_ref(), pmap.default_branch), pmap.path("delegations"))
         if text:
             delegations = teamlib.delegations(text)
+        try:
+            reserved_map = teamlib.ProjectMap.at(root, pmap.default_ref())
+        except teamlib.TeamError:
+            reserved_map = pmap
     found = []
     for row in teamlib.author_list(board) or []:
         joined = " ".join(row.values())
@@ -205,10 +227,38 @@ def listed(board, waiting, now, root=None, pmap=None):
         if pull and int(pull.group(1)) in shown:
             continue
         task = teamlib.TASK_ID.search(row.get("Blocks", ""))
+        item_no = (row.get("No.") or "").strip() or None
+        blocks = (row.get("Blocks") or "").strip() or None
         entry = {"id": "list-%s" % row.get("No."), "kind": "decide", "title": row.get("What") or "",
                  "where": row.get("Settle it with") or "", "occasion": None, "asks": None, "session": None,
                  "at": since_when(row.get("Since") or "", now),
                  "pr": None, "url": None, "task": task.group(0) if task else None, "role": None}
+        if item_no:
+            entry["item_no"] = item_no
+        if blocks:
+            entry["blocks"] = blocks
+        if pull:
+            pr_num = int(pull.group(1))
+            pr_obj = by_number.get(pr_num)
+            if pr_obj and pr_obj.get("state") == "OPEN":
+                entry["kind"] = "merge"
+                entry["pr"] = pr_num
+                entry["url"] = pr_obj.get("url")
+                if pr_obj.get("headRefOid"):
+                    entry["head_oid"] = pr_obj["headRefOid"]
+                if reserved_map is not None and pr_obj.get("files"):
+                    classes = sorted({cls for item in pr_obj["files"] for cls in reserved_map.reserved_classes(item.get("path", ""))})
+                    if classes:
+                        entry["reserved"] = classes
+                if pr_obj.get("statusCheckRollup") is not None:
+                    entry["pr_checks"] = authorlib.check_triad(pr_obj.get("statusCheckRollup") or [])
+            else:
+                entry["ref_pr"] = pr_num
+                if pr_obj:
+                    if pr_obj.get("state"):
+                        entry["ref_pr_state"] = str(pr_obj["state"]).lower()
+                    if pr_obj.get("url"):
+                        entry["url"] = pr_obj["url"]
         match_g = re.search(r"\b(G-\d+)\b", joined, re.I)
         if match_g:
             gid = match_g.group(1).upper()
@@ -381,7 +431,7 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
             "at": appr["created_at"], "pr": None, "url": None,
             "task": appr.get("task"), "role": appr.get("role"),
         })
-    waiting += listed(board, waiting, now, root=root, pmap=pmap)
+    waiting += listed(board, waiting, now, root=root, pmap=pmap, pulls=pulls)
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
     happenings = []

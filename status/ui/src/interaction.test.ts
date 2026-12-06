@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   applyAddSampleProject, applyForgetSampleProject, applyReorderProjects, applySetAllowedReserved,
-  applyUpdateProjectMeta, isHardLimitPr, liveApi, mapServerPrDetail, mapServerQueue,
+  applySubmitDecision, applyUpdateProjectMeta, isHardLimitPr, liveApi, mapServerPrDetail, mapServerQueue,
 } from './api'
 import { projectTitle } from './model'
 import { fromRecord } from './record'
@@ -273,5 +273,31 @@ describe('0.20 multi-machine workspace mapping, API and pure state transitions',
 
     const forgotten = applyForgetSampleProject(added, added[2].label)
     expect(forgotten).toHaveLength(2)
+  })
+
+  it('maps board decision metadata (item_no, blocks, ref_pr) and applies decision submission', () => {
+    const parsed = fromRecord({
+      v: 1, made_at: '2026-12-06T10:00:00Z', csrf: 'c3', can_write: true, reach: 'local',
+      projects: [{
+        v: 1, label: 'tia', title: 'IEEE TIA', root: '/tmp/IEEE TIA', team: '0.20.1',
+        made_at: '2026-12-06T10:00:00Z', turned_on: true, stage: 2, stages: [],
+        waiting: [{
+          id: 'list-A-32', kind: 'decide', title: 'Records PR 70', where: 'Keep v2.3 or override',
+          at: '2026-12-06T08:00:00Z', pr: null, url: 'https://example.invalid/70', task: null, role: null,
+          occasion: null, asks: null, session: null,
+          item_no: 'A-32', blocks: 'Stage 3 plan', ref_pr: 70, ref_pr_state: 'merged',
+        }],
+        roles: [], tasks: [], events: [], github: { ok: true, asked: true }, problems: [],
+      }],
+    }, Date.parse('2026-12-06T10:00:00Z'))
+    const item = parsed.projects[0].waiting[0]
+    expect(item.itemNo).toBe('A-32')
+    expect(item.blocks).toBe('Stage 3 plan')
+    expect(item.refPr).toBe(70)
+    expect(item.refPrState).toBe('merged')
+
+    const settled = applySubmitDecision(parsed.projects, 'tia', 'list-A-32', 'Keep v2.3 and archive A-32')
+    expect(settled[0].waiting).toHaveLength(0)
+    expect(settled[0].roles.find((r) => r.role === 'coordinator')?.messages?.[0].text[0]).toContain('[A-32]')
   })
 })

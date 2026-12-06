@@ -488,7 +488,7 @@ class PeerStore:
         except OSError:
             pass
 
-    def probe(self, peer_id: str, timeout: float = 2.5) -> dict:
+    def probe(self, peer_id: str, timeout: float = 6.0) -> dict:
         """Fetch peer `/status.json`, caching on success or falling back to last snapshot when offline."""
         peer = self.get(peer_id)
         if peer is None:
