@@ -96,7 +96,7 @@ def test_every_job_checks_out_the_head_of_the_pull_request_with_its_whole_histor
 
 
 def test_only_the_job_with_the_gate_may_write_and_only_to_the_pull_request():
-    assert WORKFLOW["permissions"] == {"contents": "read"}
+    assert WORKFLOW["permissions"] == {"contents": "read", "checks": "read"}
     assert "permissions" not in JOBS["tests"], "the job that runs the project's own code only reads"
     assert JOBS["team-check"]["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "write", "statuses": "write"}
     assert DEFAULT_WORKFLOW["permissions"] == {"contents": "read"} and "permissions" not in DEFAULT_JOBS["default-branch"]
@@ -169,6 +169,8 @@ def run_job(project, name, tree, branch, title="", body="", event=None):
     python = project.bin / "python3"
     if not python.exists():
         python.symlink_to(sys.executable)
+    if not (project.base / "gh.json").exists():
+        project.fake_gh({})
     env = project.env({"RUNNER_TEMP": str(runner), "GITHUB_OUTPUT": str(output), "GITHUB_EVENT_NAME": event,
                        "GITHUB_EVENT_PATH": str(payload), "GITHUB_HEAD_REF": branch if event == "pull_request" else "",
                        "GITHUB_REPOSITORY": "owner/project", "DEFAULT_BRANCH": expand(WORKFLOW["env"]["DEFAULT_BRANCH"])})
@@ -369,3 +371,89 @@ def test_the_tests_of_the_default_branch_fail_its_job_and_the_team_check_still_r
     done = run_job(project, "default-branch", project.root, "")
     assert done[0][1].returncode != 0 and "one-test-failed" in done[0][1].stdout
     assert done[-1][0] == "team check" and done[-1][1].returncode == 0, "its own result is shown as well"
+
+
+def test_tests_reuses_passing_check_when_only_review_record_was_added(project):
+    with_ci_tests(project, "echo ran-full-suite")
+    tree = handed_over(project)
+    report_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    project.review("S1-T2", 1, tree)
+    review_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    project.fake_gh({
+        f"api repos/owner/project/commits/{review_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 2, "name": "tests", "status": "in_progress", "conclusion": None}],
+        }),
+        f"api repos/owner/project/commits/{report_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 1, "name": "tests", "status": "completed", "conclusion": "success",
+                            "completed_at": "2026-12-06T12:00:00Z"}],
+        }),
+    })
+    name, code, output = last(run_job(project, "tests", tree, "s1/t2-work"))
+    assert code == 0, output
+    assert f"Reusing passing tests result from commit {report_sha[:12]}" in output
+    assert "ran-full-suite" not in output
+
+
+def test_tests_reuses_passing_check_on_pr_body_edit_same_head(project):
+    with_ci_tests(project, "echo ran-full-suite")
+    tree = handed_over(project)
+    head_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    project.fake_gh({
+        f"api repos/owner/project/commits/{head_sha}/check-runs": json.dumps({
+            "check_runs": [
+                {"id": 1, "name": "tests", "status": "completed", "conclusion": "success",
+                 "completed_at": "2026-12-06T12:00:00Z"},
+                {"id": 2, "name": "tests", "status": "completed", "conclusion": "cancelled",
+                 "completed_at": "2026-12-06T12:01:00Z"},
+            ],
+        }),
+    })
+    name, code, output = last(run_job(project, "tests", tree, "s1/t2-work"))
+    assert code == 0, output
+    assert f"Reusing passing tests result from commit {head_sha[:12]}" in output
+    assert "ran-full-suite" not in output
+
+
+def test_tests_runs_full_suite_when_code_changed_after_passing_commit(project):
+    with_ci_tests(project, "echo ran-full-suite")
+    tree = handed_over(project)
+    base_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    project.work("S1-T2", tree, text="VALUE = 99\n")
+    new_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    project.fake_gh({
+        f"api repos/owner/project/commits/{new_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 2, "name": "tests", "status": "in_progress", "conclusion": None}],
+        }),
+        f"api repos/owner/project/commits/{base_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 1, "name": "tests", "status": "completed", "conclusion": "success",
+                            "completed_at": "2026-12-06T12:00:00Z"}],
+        }),
+    })
+    name, code, output = last(run_job(project, "tests", tree, "s1/t2-work"))
+    assert code == 0, output
+    assert "ran-full-suite" in output
+
+
+def test_tests_does_not_skip_past_a_failed_check_run(project):
+    with_ci_tests(project, "echo ran-full-suite && false")
+    tree = handed_over(project)
+    report_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    parent_sha = project.git("rev-parse", "HEAD~1", cwd=tree)
+    project.review("S1-T2", 1, tree)
+    review_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    project.fake_gh({
+        f"api repos/owner/project/commits/{review_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 3, "name": "tests", "status": "in_progress", "conclusion": None}],
+        }),
+        f"api repos/owner/project/commits/{report_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 2, "name": "tests", "status": "completed", "conclusion": "failure",
+                            "completed_at": "2026-12-06T12:01:00Z"}],
+        }),
+        f"api repos/owner/project/commits/{parent_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 1, "name": "tests", "status": "completed", "conclusion": "success",
+                            "completed_at": "2026-12-06T12:00:00Z"}],
+        }),
+    })
+    name, code, output = last(run_job(project, "tests", tree, "s1/t2-work"))
+    assert code != 0
+    assert "ran-full-suite" in output
