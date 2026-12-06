@@ -20,6 +20,7 @@ interface ServerWaiting {
   occasion: string | null; asks: Asks | null; session: string | null
   approval_id?: string; reserved?: ReservedClass[]; head_oid?: string | null
   pr_checks?: PrCheck[]; delegation?: Delegation
+  item_no?: string | null; blocks?: string | null; ref_pr?: number | null; ref_pr_state?: string | null
 }
 interface ServerHappening { at: string | null; role: string | null; task: string | null; kind: Happening['kind']; text: string; code: HappeningCode | null; detail: string | null }
 export interface ServerDiscoveredRepo {
@@ -109,6 +110,10 @@ function waiting(from: ServerWaiting, now: number): Waiting {
     ...(from.head_oid ? { headOid: from.head_oid } : {}),
     ...(from.pr_checks ? { prChecks: from.pr_checks } : {}),
     ...(from.delegation ? { delegation: from.delegation } : {}),
+    ...(from.item_no ? { itemNo: from.item_no } : {}),
+    ...(from.blocks ? { blocks: from.blocks } : {}),
+    ...(from.ref_pr ? { refPr: from.ref_pr } : {}),
+    ...(from.ref_pr_state ? { refPrState: from.ref_pr_state } : {}),
   }
 }
 

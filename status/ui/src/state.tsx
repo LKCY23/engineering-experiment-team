@@ -4,7 +4,7 @@ import {
   applyAddSampleProject, applyApproval, applyApproveDelegation, applyCancelQueue, applyCommentPr,
   applyEditQueue, applyFinishStream, applyForgetSampleProject, applyInterrupt, applyLoadOlder,
   applyMergePr, applyReorderProjects, applySendMessage, applySetAllowedReserved, applySetWorkerLimit,
-  applyStartSession, applySwitchMode, applyUpdateProjectMeta, liveApi,
+  applyStartSession, applySubmitDecision, applySwitchMode, applyUpdateProjectMeta, liveApi,
 } from './api'
 import type { ApprovalDecision, ServerDevicesResponse, ServerPairTicket } from './api'
 import { useLive } from './live'
@@ -29,6 +29,7 @@ export type Panel =
   | { kind: 'role'; project: string; id: string; tab?: 'conversation' | 'overview' }
   | { kind: 'task'; project: string; id: string }
   | { kind: 'pr'; project: string; pr: number }
+  | { kind: 'decision'; project: string; id: string }
   | null
 /** Sample mode only (`?sample` in the address): which situation the invented data shows. */
 export type Sample = 'normal' | 'review' | 'readonly' | 'unpaired' | 'quiet' | 'down' | 'none'
@@ -87,6 +88,7 @@ interface App {
   mergePr: (project: string, pr: number, headOid: string, confirmReserved: boolean) => void
   commentPr: (project: string, pr: number, body: string, close: boolean) => void
   approveDelegation: (project: string, waitingId: string, gid: string) => void
+  submitDecision: (project: string, waitingId: string, decisionText: string) => void
   switchMode: (project: string, autopilot: boolean, endPhrase?: string) => void
   setAllowedReserved: (project: string, classes: ReservedClass[]) => void
   setWorkerLimit: (project: string, limit: number) => void
@@ -391,6 +393,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     runLive(liveApi.approveDelegation(project, gid, csrf), words.delegationApproved(gid))
   }, [canWriteProject, sampling, flash, words, csrf, runLive])
+
+  const submitDecision = useCallback((project: string, waitingId: string, decisionText: string) => {
+    const clean = decisionText.trim()
+    if (!canWriteProject(project) || !clean) return
+    if (sampling) {
+      setSampleProjects((prev) => applySubmitDecision(prev, project, waitingId, clean))
+      flash(words.decisionSentToast)
+      open(null)
+      return
+    }
+    const targetProject = projects.find((p) => p.label === project)
+    const item = targetProject?.waiting.find((w) => w.id === waitingId)
+    const tag = item?.itemNo ? `${item.itemNo}` : waitingId
+    const prompt = `[Author decision on ${tag}]\nItem: ${item?.title ?? ''}\nDecision: ${clean}`
+    const coord = targetProject?.roles.find((r) => r.role === 'coordinator' && r.sessionId)
+    if (coord?.sessionId) {
+      void liveApi.sendMessage(project, coord.sessionId, prompt, `op-${Date.now()}`, csrf)
+        .then(() => { flash(words.decisionSentToast); open(null); live.refresh() })
+        .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
+    } else {
+      void liveApi.startSession(project, { role: 'coordinator', prompt, operation_id: `op-${Date.now()}` }, csrf)
+        .then(() => { flash(words.decisionSentToast); open(null); live.refresh() })
+        .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
+    }
+  }, [canWriteProject, sampling, projects, flash, words, csrf, live])
 
   const switchMode = useCallback((project: string, autopilot: boolean, endPhrase?: string) => {
     if (!canWriteProject(project)) return
@@ -729,7 +756,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     down: sampling ? sample === 'down' : live.down, answered: sampling ? null : live.answered, problem: sampling ? null : live.problem, now: live.now,
     resolveApproval, loadOlderMessages, sendMessage, editQueue, cancelQueue, interruptSession, startSession,
-    mergePr, commentPr, approveDelegation, switchMode, setAllowedReserved, setWorkerLimit,
+    mergePr, commentPr, approveDelegation, submitDecision, switchMode, setAllowedReserved, setWorkerLimit,
     togglePinProject, renameProject, toggleArchiveProject, reorderProjects, addProjectOnMachine,
     confirmForgetProject, testMachine, renameMachine, removeMachine, connectMachine, toggleSampleMachineOffline,
   }

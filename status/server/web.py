@@ -311,13 +311,18 @@ class Status:
         self.peers = peers if peers is not None else PeerStore(base_dir)
         self.port = int(port)
         self._lock = threading.Lock()
+        self._local_lock = threading.Lock()
         self._pulls, self._record, self._made = {}, None, 0.0
+        self._local_record, self._local_made = None, 0.0
 
     def invalidate(self, root=None):
         """Drop cached status record (and cached GitHub pull requests for `root`, or all roots when None)."""
         with self._lock:
             self._record = None
             self._made = 0.0
+        with self._local_lock:
+            self._local_record = None
+            self._local_made = 0.0
             if root is None:
                 self._pulls.clear()
             else:
@@ -368,10 +373,11 @@ class Status:
         enriched["archived"] = meta["archived"]
         return enriched
 
-    def record(self):
-        with self._lock:
+    def local_record(self):
+        """Build and cache ONLY this machine's local projects and machine metadata (never probes peers)."""
+        with self._local_lock:
             now = time.time()
-            if self._record is None or now - self._made > RECORD_KEPT:
+            if self._local_record is None or now - self._local_made > RECORD_KEPT:
                 hub_id, hub_name = self.workspace.machine_identity()
                 local_folders = self.projects.folders()
                 found = []
@@ -401,6 +407,22 @@ class Status:
                     "error": None,
                     "discovered_repos": discover_team_repos(local_folders, self.workspace.removed_roots()),
                 }]
+                self._local_record = {
+                    "v": build.VERSION,
+                    "made_at": build.iso(now),
+                    "machines": machines,
+                    "projects": found,
+                }
+                self._local_made = now
+            return self._local_record
+
+    def record(self):
+        with self._lock:
+            now = time.time()
+            if self._record is None or now - self._made > RECORD_KEPT:
+                local = self.local_record()
+                found = list(local["projects"])
+                machines = list(local["machines"])
 
                 peer_list = self.peers.list_peers()
                 if peer_list:
@@ -440,7 +462,7 @@ class Status:
 
                 self._record = {
                     "v": build.VERSION,
-                    "made_at": build.iso(now),
+                    "made_at": local["made_at"],
                     "machines": machines,
                     "projects": found,
                 }
@@ -622,7 +644,9 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
                 return
 
             if url.path == "/status.json":
-                payload = dict(status.record())
+                # Peer-to-peer probes receive ONLY this machine's local projects so bidirectional peering never recurses.
+                source = status.local_record() if session.get("id") == "peer-hub" else status.record()
+                payload = dict(source)
                 payload["csrf"] = csrf_token(session["token"])
                 payload["can_write"] = ctx["can_write"]
                 payload["reach"] = ctx["reach"]

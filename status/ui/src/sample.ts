@@ -375,6 +375,12 @@ export const PROJECTS: Project[] = [
         id: 'w5', kind: 'merge', title: 'Task list of stage 1, three tasks', where: 'Records · gate 1', ago: 300,
         role: 'coordinator', pr: 4, reserved: ['R2'], headOid: 'c8201e4a7b11', prChecks: PR_4.checks,
       },
+      {
+        id: 'list-A-33', kind: 'decide', itemNo: 'A-33',
+        title: 'The Mathematician branch s2/t8-stage2-check holds four unpushed commits already superseded by S2-T15.',
+        blocks: 'Nothing; Mathematician leave check stays 5 of 6',
+        where: 'At the close of stage 2: delete them, or keep them', ago: 90,
+      },
     ],
     roles: [
       {
