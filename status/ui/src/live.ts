@@ -5,6 +5,21 @@ import type { ServerStatus, Status } from './record'
 
 const EVERY = 5000        // milliseconds between two questions
 const DOWN_AFTER = 15000  // without an answer for this long, the page says so
+const CACHE_KEY = 'team-status-last-record'
+const MAX_CACHE_AGE = 5 * 60 * 1000
+
+function readCached(enabled: boolean): { status: Status; answered: number } | null {
+  if (!enabled) return null
+  try {
+    const raw = window.sessionStorage?.getItem(CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { at?: number; record?: ServerStatus }
+    if (!parsed?.record || typeof parsed.at !== 'number' || Date.now() - parsed.at > MAX_CACHE_AGE) return null
+    return { status: fromRecord(parsed.record, Date.now()), answered: parsed.at }
+  } catch {
+    return null
+  }
+}
 
 /** Why the last answer could not be used. */
 export type LiveProblem = { code: 'refused' } | { code: 'answered'; detail: string } | { code: 'form'; detail: string } | { code: 'silent' }
@@ -34,8 +49,10 @@ export interface Live {
 }
 
 export function useLive(enabled: boolean): Live {
-  const [status, setStatus] = useState<Status | null>(null)
-  const [answered, setAnswered] = useState<number | null>(null)
+  const initialRef = useRef<{ status: Status; answered: number } | null | undefined>(undefined)
+  if (initialRef.current === undefined) initialRef.current = readCached(enabled)
+  const [status, setStatus] = useState<Status | null>(() => initialRef.current?.status ?? null)
+  const [answered, setAnswered] = useState<number | null>(() => initialRef.current?.answered ?? null)
   const [problem, setProblem] = useState<LiveProblem | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const askRef = useRef<(() => Promise<void>) | null>(null)
@@ -52,11 +69,21 @@ export function useLive(enabled: boolean): Live {
         if (!answer.ok) throw new Answered(answer.status)
         const record = (await answer.json()) as ServerStatus
         if (stopped) return
-        setStatus(fromRecord(record, Date.now()))
-        setAnswered(Date.now())
+        const at = Date.now()
+        setStatus(fromRecord(record, at))
+        setAnswered(at)
         setProblem(null)
+        try { window.sessionStorage?.setItem(CACHE_KEY, JSON.stringify({ at, record })) } catch { /* ignore */ }
       } catch (error) {
-        if (!stopped) setProblem(problemOf(error))
+        if (!stopped) {
+          const prob = problemOf(error)
+          setProblem(prob)
+          if (prob.code === 'refused') {
+            setStatus(null)
+            setAnswered(null)
+            try { window.sessionStorage?.removeItem(CACHE_KEY) } catch { /* ignore */ }
+          }
+        }
       }
     }
     askRef.current = ask

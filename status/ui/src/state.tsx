@@ -88,6 +88,7 @@ interface App {
   mergePr: (project: string, pr: number, headOid: string, confirmReserved: boolean) => void
   commentPr: (project: string, pr: number, body: string, close: boolean) => void
   approveDelegation: (project: string, waitingId: string, gid: string) => void
+  submittedDecisions: Record<string, string>
   submitDecision: (project: string, waitingId: string, decisionText: string) => void
   switchMode: (project: string, autopilot: boolean, endPhrase?: string) => void
   setAllowedReserved: (project: string, classes: ReservedClass[]) => void
@@ -193,6 +194,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const pairedBannerTimer = useRef<number | null>(null)
   const nextDeviceSeq = useRef(2)
   const [notice, setNotice] = useState<string | null>(() => (initialQuery.get('paired') === '1' ? WORDS[firstLanguage(window.localStorage?.getItem('team-status-language'), window.navigator?.language)].devicePairedToast : null))
+  const [submittedDecisions, setSubmittedDecisions] = useState<Record<string, string>>(() => {
+    try {
+      const raw = window.sessionStorage?.getItem('team-status-submitted-decisions')
+      const parsed = raw ? JSON.parse(raw) : null
+      return parsed && typeof parsed === 'object' ? parsed as Record<string, string> : {}
+    } catch { return {} }
+  })
   const noticeTimer = useRef<number | null>(null)
   const live = useLive(!sampling)
 
@@ -240,6 +248,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setNewSessionDialog(null)
     if (next === 'none') go({ view: 'inbox' })
   }, [go])
+
+  useEffect(() => {
+    if (sampling || live.status === null) return
+    const activeKeys = new Set(projects.flatMap((p) => p.waiting.map((w) => `${p.label}:${w.id}`)))
+    setSubmittedDecisions((prev) => {
+      const keys = Object.keys(prev)
+      if (keys.every((k) => activeKeys.has(k))) return prev
+      const next: Record<string, string> = {}
+      for (const k of keys) if (activeKeys.has(k)) next[k] = prev[k]
+      try { window.sessionStorage?.setItem('team-status-submitted-decisions', JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    })
+  }, [sampling, live.status, projects])
 
   useEffect(() => {
     if (scope !== 'all' && machines.length > 0 && !machines.some((m) => m.id === scope)) {
@@ -412,13 +433,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const tag = item?.itemNo ? `${item.itemNo}` : waitingId
     const prompt = `[Author decision on ${tag}]\nItem: ${item?.title ?? ''}\nDecision: ${clean}`
     const coord = targetProject?.roles.find((r) => r.role === 'coordinator' && r.sessionId)
+    const markSubmitted = () => {
+      const key = `${project}:${waitingId}`
+      setSubmittedDecisions((prev) => {
+        const next = { ...prev, [key]: clean }
+        try { window.sessionStorage?.setItem('team-status-submitted-decisions', JSON.stringify(next)) } catch { /* ignore */ }
+        return next
+      })
+      flash(words.decisionSentToast)
+      open(null)
+      live.refresh()
+    }
     if (coord?.sessionId) {
       void liveApi.sendMessage(project, coord.sessionId, prompt, `op-${Date.now()}`, csrf)
-        .then(() => { flash(words.decisionSentToast); open(null); live.refresh() })
+        .then(markSubmitted)
         .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
     } else {
       void liveApi.startSession(project, { role: 'coordinator', prompt, operation_id: `op-${Date.now()}` }, csrf)
-        .then(() => { flash(words.decisionSentToast); open(null); live.refresh() })
+        .then(markSubmitted)
         .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
     }
   }, [canWriteProject, sampling, projects, flash, words, csrf, live])
@@ -760,7 +792,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     down: sampling ? sample === 'down' : live.down, answered: sampling ? null : live.answered, problem: sampling ? null : live.problem, now: live.now,
     resolveApproval, loadOlderMessages, sendMessage, editQueue, cancelQueue, interruptSession, startSession,
-    mergePr, commentPr, approveDelegation, submitDecision, switchMode, setAllowedReserved, setWorkerLimit,
+    mergePr, commentPr, approveDelegation, submittedDecisions, submitDecision, switchMode, setAllowedReserved, setWorkerLimit,
     togglePinProject, renameProject, toggleArchiveProject, reorderProjects, addProjectOnMachine,
     confirmForgetProject, testMachine, renameMachine, removeMachine, connectMachine, toggleSampleMachineOffline,
   }

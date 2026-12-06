@@ -1,5 +1,5 @@
 import {
-  Archive, ArchiveRestore, ChevronDown, ChevronRight, ChevronsUpDown, FolderGit2, GripVertical, Inbox,
+  Archive, ArchiveRestore, Check, ChevronDown, ChevronRight, ChevronsUpDown, FolderGit2, GripVertical, Inbox,
   Languages, Laptop, LayoutGrid, Lock, Moon, Plus, Search, Server, SlidersHorizontal, Smartphone,
   SquareKanban, Sun, WifiOff,
 } from 'lucide-react'
@@ -8,6 +8,7 @@ import type { DragEvent, ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Kbd } from '@/components/ui/kbd'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { ModeDialog, NewSessionDialog } from './controls'
@@ -46,9 +47,16 @@ function NavItem({ active, onClick, icon, children, count = 0 }: { active: boole
   )
 }
 
-function LanguageSwitch({ className }: { className?: string }) {
+function LanguageSwitch({ className, compact = false }: { className?: string; compact?: boolean }) {
   const { language, setLanguage } = useApp()
   const other = LANGUAGES.find((candidate) => candidate !== language)!
+  if (compact) {
+    return (
+      <Button variant="ghost" size="icon-sm" className={cn('size-9 text-muted-foreground', className)} aria-label={LANGUAGE_NAME[other]} lang={LOCALE[other]} onClick={() => setLanguage(other)}>
+        <Languages className="size-4" aria-hidden="true" />
+      </Button>
+    )
+  }
   return (
     <Button variant="ghost" size="sm" className={cn('font-normal text-muted-foreground', className)} lang={LOCALE[other]} onClick={() => setLanguage(other)}>
       <Languages data-icon="inline-start" aria-hidden="true" />{LANGUAGE_NAME[other]}
@@ -61,9 +69,10 @@ function clock(milliseconds: number, language: Language): string {
 }
 
 function Live() {
-  const { sampling, down, answered, now, words, language } = useApp()
+  const { sampling, loading, down, answered, now, words, language } = useApp()
   if (down) return <span className="flex items-center gap-1.5 text-danger" role="status"><WifiOff className="size-3.5" aria-hidden="true" />{answered ? words.noAnswerSince(clock(answered, language)) : words.noAnswer}</span>
   if (sampling) return <span className="flex items-center gap-1.5 text-muted-foreground" role="status"><span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true" />{words.sample}</span>
+  if (loading) return <span className="flex items-center gap-1.5 text-muted-foreground" role="status"><span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true" />{words.asking}</span>
   const seconds = answered ? Math.max(0, Math.round((now - answered) / 1000)) : 0
   return <span className="flex items-center gap-1.5 text-muted-foreground tabular-nums" role="status"><span className="size-1.5 rounded-full bg-positive" aria-hidden="true" />{words.live(seconds)}</span>
 }
@@ -213,7 +222,7 @@ function SidebarProjectRow({
 function Sidebar() {
   const {
     route, go, projects, machines, scope, setScope, scopedWaiting, dark, setDark, setPalette,
-    setAddProjectMachine, toggleArchiveProject, canWrite, sampling, sample, setSample, words,
+    setAddProjectMachine, toggleArchiveProject, canWrite, loading, sampling, sample, setSample, words,
   } = useApp()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [archivedOpen, setArchivedOpen] = useState(false)
@@ -365,7 +374,7 @@ function Sidebar() {
               </div>
             )
           })}
-          {!projects.length && <p className="px-2 text-[12px] text-muted-foreground">{words.noneYet}</p>}
+          {!loading && !projects.length && <p className="px-2 text-[12px] text-muted-foreground">{words.noneYet}</p>}
         </div>
 
         {/* Collapsible Archived drawer */}
@@ -435,8 +444,8 @@ function Sidebar() {
           )}
         >
           <span className="flex items-center gap-1.5 text-[11px] font-medium tabular-nums">
-            <span className={cn('size-1.5 rounded-full', onlineMachinesCount === machines.length ? 'bg-positive' : 'bg-warning')} aria-hidden="true" />
-            <span>{words.nodesOnlineSummary(onlineMachinesCount, Math.max(1, machines.length))}</span>
+            <span className={cn('size-1.5 rounded-full', loading ? 'bg-muted-foreground' : onlineMachinesCount === machines.length ? 'bg-positive' : 'bg-warning')} aria-hidden="true" />
+            <span>{loading ? words.asking : words.nodesOnlineSummary(onlineMachinesCount, Math.max(1, machines.length))}</span>
           </span>
           <span className="text-[11px] text-muted-foreground">{words.nodesAndDevices}</span>
         </button>
@@ -455,8 +464,8 @@ function Sidebar() {
   )
 }
 
-function Header() {
-  const { route, go, projects, machines, scope, scopedWaiting, setPalette, deviceCount, dark, setDark, canWrite, down, words } = useApp()
+function Header({ onOpenProjectSheet }: { onOpenProjectSheet: () => void }) {
+  const { route, go, projects, machines, scope, scopedWaiting, setPalette, deviceCount, dark, setDark, canWrite, loading, down, words } = useApp()
   const activeProject = route.view === 'project' ? projects.find((p) => p.label === route.project) : undefined
   const activeTitle = activeProject ? projectTitle(activeProject) : (route.view === 'project' ? route.project : '')
   const activeMachineName = scope !== 'all' ? machines.find((m) => m.id === scope)?.name : null
@@ -494,14 +503,14 @@ function Header() {
                   </span>
                 )}
               </span>
-              <button type="button" className="-ml-2 flex h-11 items-center gap-1 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden" onClick={() => setPalette(true)}>
+              <button type="button" className="-ml-2 flex h-10 max-w-full items-center gap-1 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden" onClick={onOpenProjectSheet}>
                 <span className="truncate">{activeTitle}</span><ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="sr-only">{words.switchProject}</span>
               </button>
             </>
           )}
         </h1>
 
-        {route.view === 'inbox' && scopedWaiting > 0 && <span className="hidden text-[12px] text-muted-foreground tabular-nums sm:inline">{words.needYou(scopedWaiting)}</span>}
+        {route.view === 'inbox' && scopedWaiting > 0 && <span className="shrink-0 text-[12px] font-normal text-muted-foreground tabular-nums">{words.needYou(scopedWaiting)}</span>}
       </div>
 
       {/* Recessed segmented tabs for Project or Devices view */}
@@ -532,9 +541,9 @@ function Header() {
         </div>
       )}
 
-      <div className="ml-auto flex items-center gap-2">
-        {activeProject && <ProjectActionMenu project={activeProject} className="hidden md:block" />}
-        {!canWrite && !down && (
+      <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
+        {activeProject && <ProjectActionMenu project={activeProject} />}
+        {!loading && !canWrite && !down && (
           <span className="inline-flex items-center gap-1 rounded border border-warning/40 px-2 py-0.5 text-[11px] font-medium text-warning">
             <Lock className="size-3" aria-hidden="true" />{words.readOnlyBadge}
           </span>
@@ -544,17 +553,17 @@ function Header() {
             className="hidden h-7 items-center gap-1.5 rounded-md border bg-secondary/40 px-2 text-[12px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:flex">
             <SlidersHorizontal className="size-3.5" aria-hidden="true" />
             <span>{words.nodesAndDevices}</span>
-            <span className="rounded bg-muted px-1 text-[11px] leading-[16px] tabular-nums">{machines.length}</span>
+            {!loading && <span className="rounded bg-muted px-1 text-[11px] leading-[16px] tabular-nums">{machines.length}</span>}
           </button>
         )}
         <button type="button" onClick={() => setPalette(true)}
           className="hidden h-7 items-center gap-2 rounded-md border bg-secondary/40 px-2 text-[12px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:flex">
           <Search className="size-3.5" aria-hidden="true" />{words.jumpTo}<Kbd>⌘K</Kbd>
         </button>
-        <span className="flex items-center md:hidden">
-          <LanguageSwitch className="h-11 px-2" />
-          <Button variant="ghost" size="icon-lg" className="size-11" aria-label={words.searchAndJump} onClick={() => setPalette(true)}><Search aria-hidden="true" /></Button>
-          <Button variant="ghost" size="icon-lg" className="size-11" aria-label={dark ? words.toLight : words.toDark} onClick={() => setDark(!dark)}>{dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}</Button>
+        <span className="flex items-center gap-0.5 md:hidden">
+          <LanguageSwitch compact />
+          <Button variant="ghost" size="icon-sm" className="size-9" aria-label={words.searchAndJump} onClick={() => setPalette(true)}><Search className="size-4" aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon-sm" className="size-9" aria-label={dark ? words.toLight : words.toDark} onClick={() => setDark(!dark)}>{dark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}</Button>
         </span>
       </div>
     </header>
@@ -573,7 +582,7 @@ function BottomBar() {
     </button>
   )
   return (
-    <nav className="flex shrink-0 border-t bg-card md:hidden" aria-label={words.main}>
+    <nav className="flex shrink-0 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden" aria-label={words.main}>
       {item(route.view === 'inbox', words.inbox, <Inbox className="size-5" aria-hidden="true" />, { view: 'inbox' }, scopedWaiting)}
       {item(route.view === 'overview', words.allProjects, <LayoutGrid className="size-5" aria-hidden="true" />, { view: 'overview' })}
       {item(route.view === 'project', words.board, <SquareKanban className="size-5" aria-hidden="true" />, activeProject ? { view: 'project', project: activeProject, tab: 'board' } : null)}
@@ -650,8 +659,180 @@ function Palette() {
   )
 }
 
+function MobileProjectSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { route, go, projects, machines, canWrite, setAddProjectMachine, toggleArchiveProject, words } = useApp()
+  const [archivedOpen, setArchivedOpen] = useState(false)
+  const activeLabel = route.view === 'project' ? route.project : null
+  const activeTab: ProjectTab = route.view === 'project' ? route.tab : 'board'
+  const activeProjects = projects.filter((p) => !p.archived)
+  const pinned = activeProjects.filter((p) => p.pinned).sort((a, b) => (a.pinOrder ?? 0) - (b.pinOrder ?? 0))
+  const archived = projects.filter((p) => p.archived)
+
+  const pick = (label: string) => {
+    go({ view: 'project', project: label, tab: activeTab })
+    onOpenChange(false)
+  }
+
+  const renderRow = (project: Project) => {
+    const active = activeLabel === project.label
+    const working = project.roles.some((r) => r.state === 'working')
+    return (
+      <button
+        key={project.label}
+        type="button"
+        onClick={() => pick(project.label)}
+        className={cn(
+          'flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          active ? 'bg-muted font-medium text-foreground' : 'text-foreground/90 hover:bg-muted/60',
+        )}
+      >
+        <span className="relative flex shrink-0 items-center justify-center">
+          <FolderGit2 className={cn('size-4', working ? 'text-primary' : 'text-muted-foreground')} aria-hidden="true" />
+          {working && <span className="pulse-dot absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[14px]">{projectTitle(project)}</span>
+        {project.machineOnline === false && <WifiOff className="size-3.5 shrink-0 text-warning" aria-hidden="true" />}
+        {project.waiting.length > 0 && <Count value={project.waiting.length} />}
+        {active && <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />}
+      </button>
+    )
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="max-h-[78dvh] gap-0 rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom)] md:hidden">
+        <SheetHeader className="border-b px-4 pt-2.5 pb-3 text-left">
+          <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" aria-hidden="true" />
+          <SheetTitle className="text-[14px] font-semibold">{words.switchProject}</SheetTitle>
+          <SheetDescription className="sr-only">{words.jumpHint}</SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
+          {pinned.length > 0 && (
+            <section>
+              <p className="flex items-center justify-between px-3 pb-1 text-[11px] font-medium text-muted-foreground">
+                <span>{words.pinnedSection}</span>
+                <span className="tabular-nums">{pinned.length}</span>
+              </p>
+              <div className="space-y-0.5">{pinned.map(renderRow)}</div>
+            </section>
+          )}
+          {machines.map((machine) => {
+            const unpinned = activeProjects
+              .filter((p) => !p.pinned && (p.machineId || machines[0]?.id) === machine.id)
+              .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            return (
+              <section key={machine.id}>
+                <div className="flex items-center gap-1.5 px-3 pb-1 text-[11px] font-medium text-muted-foreground">
+                  {machine.role === 'hub' ? <Server className="size-3 shrink-0" aria-hidden="true" /> : <Laptop className="size-3 shrink-0" aria-hidden="true" />}
+                  <span className="truncate">{machine.name}</span>
+                  <span className={cn('size-1.5 shrink-0 rounded-full', machine.online ? 'bg-positive' : 'bg-warning')} aria-hidden="true" />
+                  <span className="ml-auto tabular-nums">{unpinned.length}</span>
+                  {canWrite && machine.online && (
+                    <button
+                      type="button"
+                      aria-label={`${words.addProject} · ${machine.name}`}
+                      onClick={() => { onOpenChange(false); setAddProjectMachine(machine.id) }}
+                      className="ml-1 flex size-7 items-center justify-center rounded-md border bg-card text-foreground"
+                    >
+                      <Plus className="size-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {unpinned.length > 0 ? (
+                  <div className="space-y-0.5">{unpinned.map(renderRow)}</div>
+                ) : (
+                  pinned.every((p) => p.machineId !== machine.id) && (
+                    <p className="px-3 py-1.5 text-[12px] text-muted-foreground/70">{words.noneYet}</p>
+                  )
+                )}
+              </section>
+            )
+          })}
+          {archived.length > 0 && (
+            <section className="border-t pt-3">
+              <button
+                type="button"
+                onClick={() => setArchivedOpen((v) => !v)}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-medium text-muted-foreground"
+              >
+                {archivedOpen ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}
+                <Archive className="size-3.5" aria-hidden="true" />
+                <span>{words.archivedSection}</span>
+                <span className="ml-auto tabular-nums">{archived.length}</span>
+              </button>
+              {archivedOpen && (
+                <div className="mt-1 space-y-0.5">
+                  {archived.map((project) => (
+                    <div key={project.label} className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-muted-foreground">
+                      <button type="button" onClick={() => pick(project.label)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]">
+                        <FolderGit2 className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{projectTitle(project)}</span>
+                      </button>
+                      {canWrite && (
+                        <Button size="xs" variant="outline" className="h-8" onClick={() => toggleArchiveProject(project.label)}>
+                          <ArchiveRestore className="size-3.5" aria-hidden="true" />
+                          <span>{words.unarchiveProject}</span>
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
 function MobileSubTabs() {
-  const { route, go, machines, deviceCount, words } = useApp()
+  const { route, go, projects, machines, scope, setScope, waiting, deviceCount, words } = useApp()
+  if ((route.view === 'inbox' || route.view === 'overview') && machines.length > 1) {
+    return (
+      <div className="border-b px-3 py-1.5 md:hidden">
+        <div className="seg-track flex items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label={words.switchScope}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === 'all'}
+            onClick={() => setScope('all')}
+            className={cn(
+              'inline-flex h-8 shrink-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 text-[12px] whitespace-nowrap transition-colors focus-visible:outline-none',
+              scope === 'all' ? 'seg-item-active font-medium' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <span>{words.allMachines}</span>
+            {route.view === 'inbox' && waiting > 0 && (
+              <span className="rounded-full bg-warning/15 px-1.5 text-[10px] leading-[16px] font-medium text-warning tabular-nums">{waiting}</span>
+            )}
+          </button>
+          {machines.map((m) => {
+            const count = projects.filter((p) => !p.archived && p.machineId === m.id).reduce((sum, p) => sum + p.waiting.length, 0)
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={scope === m.id}
+                onClick={() => setScope(m.id)}
+                className={cn(
+                  'inline-flex h-8 shrink-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 text-[12px] whitespace-nowrap transition-colors focus-visible:outline-none',
+                  scope === m.id ? 'seg-item-active font-medium' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <span className={cn('size-1.5 shrink-0 rounded-full', m.online ? 'bg-positive' : 'bg-warning')} aria-hidden="true" />
+                <span className="max-w-[92px] truncate">{m.name}</span>
+                {route.view === 'inbox' && count > 0 && (
+                  <span className="rounded-full bg-warning/15 px-1.5 text-[10px] leading-[16px] font-medium text-warning tabular-nums">{count}</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
   if (route.view === 'project') {
     return (
       <div className="flex items-center gap-1 border-b px-4 py-1.5 md:hidden" role="tablist" aria-label={words.viewsOfProject}>
@@ -686,6 +867,7 @@ function MobileSubTabs() {
 
 function Shell() {
   const { route, sampling, sample, projects, down, canWrite, answered, problem, loading, notice, words, language } = useApp()
+  const [projectSheetOpen, setProjectSheetOpen] = useState(false)
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [route, sample])
 
@@ -713,7 +895,7 @@ function Shell() {
       {/* Inset-Surface App Shell: main card sheet floats over deep canvas */}
       <div className="flex min-w-0 flex-1 flex-col md:p-2 md:pl-0">
         <div className="inset-panel flex min-h-0 flex-1 flex-col overflow-hidden bg-card md:rounded-xl md:border">
-          <Header />
+          <Header onOpenProjectSheet={() => setProjectSheetOpen(true)} />
           <MobileSubTabs />
           {down && (
             <div className="flex items-start gap-2 border-b border-danger/40 bg-danger/10 px-4 py-2.5 md:px-6" role="alert">
@@ -721,7 +903,7 @@ function Shell() {
               <p><span className="font-medium">{answered ? words.downSince(clock(answered, language)) : words.down}</span> <span className="text-muted-foreground">{answered ? `${words.fromThen} ` : ''}{words.checkServer}{why ? ` (${why})` : ''}</span></p>
             </div>
           )}
-          {!down && !canWrite && (
+          {!loading && !down && !canWrite && (
             <div className="flex items-center gap-2 border-b border-warning/30 bg-warning/8 px-4 py-2 text-[12px] text-warning md:px-6" role="status">
               <Lock className="size-3.5 shrink-0" aria-hidden="true" />
               <span>{words.readOnlyBanner}</span>
@@ -750,9 +932,10 @@ function Shell() {
       <AddProjectDialog />
       <RenameProjectDialog />
       <ForgetProjectDialog />
+      <MobileProjectSheet open={projectSheetOpen} onOpenChange={setProjectSheetOpen} />
       <Palette />
       {notice && (
-        <div role="status" className="fixed right-4 bottom-16 z-50 rounded-md border bg-popover px-3 py-2 text-[12px] font-medium text-popover-foreground shadow-md md:bottom-4">
+        <div role="status" className="fixed right-4 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-50 rounded-md border bg-popover px-3 py-2 text-[12px] font-medium text-popover-foreground shadow-md md:bottom-4">
           {notice}
         </div>
       )}

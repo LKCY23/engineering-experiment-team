@@ -50,10 +50,17 @@ def newest(root, refs, path):
     for ref in refs:
         if not teamlib.git_ok(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}"):
             continue
-        stamp = teamlib.git(root, "log", "-1", "--format=%ct", ref, "--", path, check=False)
+        stamp = int(teamlib.git(root, "log", "-1", "--format=%ct", ref, "--", path, check=False) or 0)
         text = teamlib.show(root, ref, path)
-        if text is not None and int(stamp or 0) > best[2]:
-            best = (text, ref, int(stamp or 0))
+        if text is None:
+            continue
+        if stamp > best[2] or (
+            stamp == best[2]
+            and best[1] is not None
+            and teamlib.git_ok(root, "merge-base", "--is-ancestor", best[1], ref)
+            and not teamlib.git_ok(root, "merge-base", "--is-ancestor", ref, best[1])
+        ):
+            best = (text, ref, stamp)
     return best[0], best[1]
 
 
@@ -206,10 +213,37 @@ def _pulls_by_number(pulls):
     return {p.get("number"): p for p in pulls.values() if isinstance(p, dict) and p.get("number")}
 
 
-def listed(board, waiting, now, root=None, pmap=None, pulls=None):
+def _board_row_times(root, board_ref, board_path, now):
+    """Exact commit timestamps for `| A-<n> |` rows on `board_ref` when `Since` is date-only."""
+    if root is None or not board_ref or not board_path:
+        return {}
+    done = subprocess.run(
+        ["git", "-C", str(root), "blame", "--line-porcelain", str(board_ref), "--", str(board_path)],
+        capture_output=True, text=True,
+    )
+    if done.returncode != 0:
+        return {}
+    times = {}
+    cur_ts = None
+    for line in done.stdout.splitlines():
+        if line.startswith("committer-time "):
+            try:
+                cur_ts = int(line.split()[1])
+            except (IndexError, ValueError):
+                cur_ts = None
+        elif line.startswith("\t") and cur_ts is not None:
+            cells = [c.strip() for c in line[1:].strip().strip("|").split("|")]
+            if cells and cells[0]:
+                times[cells[0]] = iso(min(cur_ts, now))
+            cur_ts = None
+    return times
+
+
+def listed(board, waiting, now, root=None, pmap=None, pulls=None, board_ref=None):
     """The rows of the board's list for the author that no pull request of `waiting` already shows."""
     shown = {item["pr"] for item in waiting}
     by_number = _pulls_by_number(pulls)
+    row_times = _board_row_times(root, board_ref, pmap.path("board"), now) if (root is not None and pmap is not None and board_ref) else {}
     delegations = {}
     reserved_map = None
     if root is not None and pmap is not None:
@@ -229,9 +263,14 @@ def listed(board, waiting, now, root=None, pmap=None, pulls=None):
         task = teamlib.TASK_ID.search(row.get("Blocks", ""))
         item_no = (row.get("No.") or "").strip() or None
         blocks = (row.get("Blocks") or "").strip() or None
+        since_raw = (row.get("Since") or "").strip()
+        if ":" in since_raw:
+            at_val = since_when(since_raw, now)
+        else:
+            at_val = (row_times.get(item_no) if item_no else None) or since_when(since_raw, now)
         entry = {"id": "list-%s" % row.get("No."), "kind": "decide", "title": row.get("What") or "",
                  "where": row.get("Settle it with") or "", "occasion": None, "asks": None, "session": None,
-                 "at": since_when(row.get("Since") or "", now),
+                 "at": at_val,
                  "pr": None, "url": None, "task": task.group(0) if task else None, "role": None}
         if item_no:
             entry["item_no"] = item_no
@@ -431,7 +470,7 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
             "at": appr["created_at"], "pr": None, "url": None,
             "task": appr.get("task"), "role": appr.get("role"),
         })
-    waiting += listed(board, waiting, now, root=root, pmap=pmap, pulls=pulls)
+    waiting += listed(board, waiting, now, root=root, pmap=pmap, pulls=pulls, board_ref=board_ref)
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
     happenings = []

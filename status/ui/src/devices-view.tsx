@@ -49,11 +49,16 @@ function NodeMenu({
 
   useEffect(() => {
     if (!open) return
-    const onPointer = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    const onPointer = (e: MouseEvent | TouchEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     window.addEventListener('mousedown', onPointer)
+    window.addEventListener('touchstart', onPointer, { passive: true })
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('mousedown', onPointer); window.removeEventListener('keydown', onKey) }
+    return () => {
+      window.removeEventListener('mousedown', onPointer)
+      window.removeEventListener('touchstart', onPointer)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   if (!canWrite) return null
@@ -74,7 +79,7 @@ function NodeMenu({
             type="button"
             role="menuitem"
             onClick={() => { setOpen(false); onRename() }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted max-md:py-2.5 max-md:text-[13px]"
           >
             <Pencil className="size-3.5 text-muted-foreground" aria-hidden="true" />
             <span>{words.renameNode}</span>
@@ -86,7 +91,7 @@ function NodeMenu({
                 type="button"
                 role="menuitem"
                 onClick={() => { setOpen(false); onRemove() }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-danger transition-colors hover:bg-danger/10"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-danger transition-colors hover:bg-danger/10 max-md:py-2.5 max-md:text-[13px]"
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
                 <span>{words.removeNode}</span>
