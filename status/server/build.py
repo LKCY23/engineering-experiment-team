@@ -50,10 +50,17 @@ def newest(root, refs, path):
     for ref in refs:
         if not teamlib.git_ok(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}"):
             continue
-        stamp = teamlib.git(root, "log", "-1", "--format=%ct", ref, "--", path, check=False)
+        stamp = int(teamlib.git(root, "log", "-1", "--format=%ct", ref, "--", path, check=False) or 0)
         text = teamlib.show(root, ref, path)
-        if text is not None and int(stamp or 0) > best[2]:
-            best = (text, ref, int(stamp or 0))
+        if text is None:
+            continue
+        if stamp > best[2] or (
+            stamp == best[2]
+            and best[1] is not None
+            and teamlib.git_ok(root, "merge-base", "--is-ancestor", best[1], ref)
+            and not teamlib.git_ok(root, "merge-base", "--is-ancestor", ref, best[1])
+        ):
+            best = (text, ref, stamp)
     return best[0], best[1]
 
 
