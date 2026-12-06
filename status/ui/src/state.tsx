@@ -71,7 +71,7 @@ interface App {
   revokeDevice: (id: string) => void; simulatePairScan: () => void
   submitPairCode: (code: string) => Promise<{ ok: boolean; attemptsLeft: number }>
   // projects & status
-  projects: Project[]; unreadable: Unreadable[]; waiting: number
+  projects: Project[]; unreadable: Unreadable[]; waiting: number; scopedWaiting: number
   reach: Reach; canWrite: boolean
   canWriteProject: (projectLabel: string) => boolean
   notice: string | null
@@ -209,6 +209,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const waiting = useMemo(
     () => projects.filter((p) => !p.archived).reduce((count, project) => count + project.waiting.length, 0),
     [projects],
+  )
+  const scopedWaiting = useMemo(
+    () => projects.filter((p) => !p.archived && (scope === 'all' || p.machineId === scope)).reduce((count, project) => count + project.waiting.length, 0),
+    [projects, scope],
   )
   const reach: Reach = sampling ? (sample === 'readonly' ? 'lan' : 'local') : (live.status?.reach ?? 'local')
   const canWrite = sampling ? sample !== 'readonly' && sample !== 'down' : (live.status?.canWrite ?? false)
@@ -748,7 +752,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pairRoutes, devices, deviceCount, pairTicket, lastPairedName,
     initialPairError: initialPairError ? words.gateExpiredQr : null,
     refreshPairTicket, expirePairTicket, revokeDevice, simulatePairScan, submitPairCode,
-    projects, unreadable, waiting, reach, canWrite, canWriteProject, notice,
+    projects, unreadable, waiting, scopedWaiting, reach, canWrite, canWriteProject, notice,
     loading: !sampling && live.status === null && !live.down,
     setLanguage: (next) => {
       setLanguage(next)

@@ -212,7 +212,7 @@ function SidebarProjectRow({
 
 function Sidebar() {
   const {
-    route, go, projects, machines, scope, setScope, waiting, dark, setDark, setPalette,
+    route, go, projects, machines, scope, setScope, scopedWaiting, dark, setDark, setPalette,
     setAddProjectMachine, toggleArchiveProject, canWrite, sampling, sample, setSample, words,
   } = useApp()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
@@ -225,8 +225,6 @@ function Sidebar() {
   const archived = scopedProjects.filter((p) => p.archived)
   const visibleMachines = scope === 'all' ? machines : machines.filter((m) => m.id === scope)
   const onlineMachinesCount = machines.filter((m) => m.online).length
-
-  const scopedWaiting = activeScoped.reduce((sum, p) => sum + p.waiting.length, 0)
 
   return (
     <aside className="hidden w-[252px] shrink-0 flex-col bg-background md:flex">
@@ -285,7 +283,7 @@ function Sidebar() {
 
       {/* Main navigation + Pinned + Machine groups + Archived */}
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 pb-3" aria-label={words.main}>
-        <NavItem active={route.view === 'inbox'} onClick={() => go({ view: 'inbox' })} icon={<Inbox className="size-4" aria-hidden="true" />} count={scope === 'all' ? waiting : scopedWaiting}>
+        <NavItem active={route.view === 'inbox'} onClick={() => go({ view: 'inbox' })} icon={<Inbox className="size-4" aria-hidden="true" />} count={scopedWaiting}>
           {words.inbox}
         </NavItem>
         <NavItem active={route.view === 'overview'} onClick={() => go({ view: 'overview' })} icon={<LayoutGrid className="size-4" aria-hidden="true" />}>
@@ -458,7 +456,7 @@ function Sidebar() {
 }
 
 function Header() {
-  const { route, go, projects, machines, scope, waiting, setPalette, deviceCount, dark, setDark, canWrite, down, words } = useApp()
+  const { route, go, projects, machines, scope, scopedWaiting, setPalette, deviceCount, dark, setDark, canWrite, down, words } = useApp()
   const activeProject = route.view === 'project' ? projects.find((p) => p.label === route.project) : undefined
   const activeTitle = activeProject ? projectTitle(activeProject) : (route.view === 'project' ? route.project : '')
   const activeMachineName = scope !== 'all' ? machines.find((m) => m.id === scope)?.name : null
@@ -503,7 +501,7 @@ function Header() {
           )}
         </h1>
 
-        {route.view === 'inbox' && waiting > 0 && <span className="hidden text-[12px] text-muted-foreground tabular-nums sm:inline">{words.needYou(waiting)}</span>}
+        {route.view === 'inbox' && scopedWaiting > 0 && <span className="hidden text-[12px] text-muted-foreground tabular-nums sm:inline">{words.needYou(scopedWaiting)}</span>}
       </div>
 
       {/* Recessed segmented tabs for Project or Devices view */}
@@ -564,7 +562,7 @@ function Header() {
 }
 
 function BottomBar() {
-  const { route, go, projects, waiting, words } = useApp()
+  const { route, go, projects, scopedWaiting, words } = useApp()
   const activeProject = route.view === 'project' ? route.project : projects.find((p) => !p.archived)?.label ?? projects[0]?.label
   const item = (active: boolean, label: string, icon: ReactNode, target: Route | null, count = 0) => (
     <button type="button" disabled={!target} aria-current={active ? 'page' : undefined} onClick={() => target && go(target)}
@@ -576,7 +574,7 @@ function BottomBar() {
   )
   return (
     <nav className="flex shrink-0 border-t bg-card md:hidden" aria-label={words.main}>
-      {item(route.view === 'inbox', words.inbox, <Inbox className="size-5" aria-hidden="true" />, { view: 'inbox' }, waiting)}
+      {item(route.view === 'inbox', words.inbox, <Inbox className="size-5" aria-hidden="true" />, { view: 'inbox' }, scopedWaiting)}
       {item(route.view === 'overview', words.allProjects, <LayoutGrid className="size-5" aria-hidden="true" />, { view: 'overview' })}
       {item(route.view === 'project', words.board, <SquareKanban className="size-5" aria-hidden="true" />, activeProject ? { view: 'project', project: activeProject, tab: 'board' } : null)}
       {item(route.view === 'devices', words.devicesButton, <Smartphone className="size-5" aria-hidden="true" />, { view: 'devices', tab: 'nodes' })}

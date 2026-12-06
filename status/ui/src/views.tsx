@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { InlineAskBar } from './conversation'
-import { InlineDecisionBar } from './decision-dialog'
 import { column, projectTitle } from './model'
 import type { MachineNode, Project, Stage, Waiting } from './model'
 import { Checks, Mono, PrCheckPill, ReservedPill, RoleBadge, SectionTitle, SessionMark, TaskState, WaitingIcon } from './parts'
@@ -177,12 +176,6 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
       {!compact && item.asks && (
         <div className="mt-2.5 pl-7">
           <InlineAskBar compact project={project.label} waitingId={item.id} roleName={item.role} asks={item.asks} />
-        </div>
-      )}
-
-      {!compact && item.kind === 'decide' && !item.pr && !item.delegation && (
-        <div className="mt-2.5 pl-7">
-          <InlineDecisionBar project={project} item={item} />
         </div>
       )}
 

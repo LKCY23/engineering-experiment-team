@@ -1,45 +1,14 @@
-// Interactive board-decision dialog (`DecisionDialog`) and inline quick-decision bar (`InlineDecisionBar`).
+// Interactive board-decision dialog (`DecisionDialog`).
 import { ArrowUpRight, FileDiff, MessageSquare, Send } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { projectTitle } from './model'
 import type { Project, Waiting } from './model'
 import { Mono } from './parts'
 import { useApp } from './state'
 import { since } from './words'
-
-/** Inline 1-line decision composer shown directly below `decide` items in InboxView. */
-export function InlineDecisionBar({ project, item }: { project: Project; item: Waiting }) {
-  const { submitDecision, canWriteProject, words } = useApp()
-  const canWrite = canWriteProject(project.label)
-  const [text, setText] = useState('')
-
-  const send = () => {
-    if (!canWrite || !text.trim()) return
-    submitDecision(project.label, item.id, text)
-    setText('')
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-secondary/35 p-2">
-      <Input
-        value={text}
-        disabled={!canWrite}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={words.decisionInputPlaceholder}
-        onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) send() }}
-        className="h-8 min-w-[200px] flex-1 bg-background text-[12px]"
-      />
-      <Button size="sm" disabled={!canWrite || !text.trim()} onClick={send}>
-        <Send className="size-3.5" aria-hidden="true" />
-        <span>{words.sendDecisionButton}</span>
-      </Button>
-    </div>
-  )
-}
 
 function DecisionDialogBody({ project, item, onClose }: { project: Project; item: Waiting; onClose: () => void }) {
   const { open, submitDecision, canWriteProject, words } = useApp()
