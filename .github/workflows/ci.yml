@@ -34,7 +34,7 @@ jobs:
   tests:
     name: tests
     runs-on: "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,7 +63,7 @@ jobs:
         run: uv sync --locked
       - name: Run tests
         if: steps.scope.outputs.run == 'true'
-        run: uv run --no-sync pytest tests --ignore=tests/repo
+        run: uv run --no-sync pytest tests --ignore=tests/repo -n auto
 
   status-page:
     name: status-page
