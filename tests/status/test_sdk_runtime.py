@@ -16,7 +16,7 @@ sys.path.insert(0, str(spec.ROOT))
 sys.path.insert(0, str(spec.ROOT / "tools"))
 import teamlib  # noqa: E402
 from status.server.broker import ApprovalBroker  # noqa: E402
-from status.server.sdk_runtime import SDKRuntime, SDKUnavailableError  # noqa: E402
+from status.server.sdk_runtime import SDKRuntime, SDKUnavailableError, _find_claude_cli  # noqa: E402
 
 
 class FakeSDKClient:
@@ -173,3 +173,24 @@ def test_start_session_enforces_linked_worktree_never_main_folder(project):
         assert runtime.reap_idle(now=time.time() + 1000) in (0, 1)
     finally:
         runtime.close()
+
+
+def test_find_claude_cli_discovers_nvm_and_desktop_fallbacks(tmp_path, monkeypatch):
+    import status.server.sdk_runtime as sr
+
+    monkeypatch.setattr(sr.shutil, "which", lambda _: None)
+    assert _find_claude_cli(home=tmp_path, system_bins=()) is None
+
+    desktop_cli = tmp_path / "Library/Application Support/Claude/claude-code/2.1.335/abc/claude.app/Contents/MacOS/claude"
+    desktop_cli.parent.mkdir(parents=True)
+    desktop_cli.write_text("#!/bin/sh\n", encoding="utf-8")
+    desktop_cli.chmod(0o755)
+    assert _find_claude_cli(home=tmp_path, system_bins=()) == str(desktop_cli)
+
+    nvm_old = tmp_path / ".nvm/versions/node/v18.20.0/bin/claude"
+    nvm_new = tmp_path / ".nvm/versions/node/v22.19.0/bin/claude"
+    for p in (nvm_old, nvm_new):
+        p.parent.mkdir(parents=True)
+        p.write_text("#!/bin/sh\n", encoding="utf-8")
+        p.chmod(0o755)
+    assert _find_claude_cli(home=tmp_path, system_bins=()) == str(nvm_new)
