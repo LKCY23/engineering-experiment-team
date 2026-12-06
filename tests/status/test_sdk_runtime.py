@@ -194,3 +194,38 @@ def test_find_claude_cli_discovers_nvm_and_desktop_fallbacks(tmp_path, monkeypat
         p.write_text("#!/bin/sh\n", encoding="utf-8")
         p.chmod(0o755)
     assert _find_claude_cli(home=tmp_path, system_bins=()) == str(nvm_new)
+
+
+def test_sdk_runtime_resolves_auto_permission_mode_for_autopilot_and_desktop_sessions(project, tmp_path, monkeypatch):
+    import authorlib
+
+    desk_dir = tmp_path / "desk"
+    desk_dir.mkdir()
+    monkeypatch.setenv("TEAM_DESKTOP_SESSIONS_DIR", str(desk_dir))
+    monkeypatch.setenv("TEAM_CLAUDE_HOME", str(tmp_path / "claude_home"))
+    seen_opts = []
+
+    def factory(opts):
+        seen_opts.append(opts)
+        return FakeSDKClient(opts, delay=0.02)
+
+    runtime = SDKRuntime(broker=ApprovalBroker(), client_factory=factory)
+    try:
+        runtime.send_message("p1", project.root, "s-manual", "hi", "op-m1")
+        assert _wait_until(lambda: len(seen_opts) == 1, timeout=5.0)
+        assert seen_opts[-1]["permission_mode"] == "default"
+
+        (desk_dir / "local_1.json").write_text(
+            json.dumps({"cliSessionId": "s-desk-auto", "permissionMode": "auto"}),
+            encoding="utf-8",
+        )
+        runtime.send_message("p1", project.root, "s-desk-auto", "hi", "op-m2")
+        assert _wait_until(lambda: len(seen_opts) == 2, timeout=5.0)
+        assert seen_opts[-1]["permission_mode"] == "auto"
+
+        authorlib.set_mode(project.root, {"mode": "autopilot", "since": time.time() - 60})
+        runtime.send_message("p1", project.root, "s-autopilot", "hi", "op-m3")
+        assert _wait_until(lambda: len(seen_opts) == 3, timeout=5.0)
+        assert seen_opts[-1]["permission_mode"] == "auto"
+    finally:
+        runtime.close()

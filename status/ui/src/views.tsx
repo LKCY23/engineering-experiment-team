@@ -60,7 +60,8 @@ function OfflineMachineBanner({ project }: { project: Project }) {
 }
 
 function WaitingRow({ item, project, compact = false }: { item: Waiting; project: Project; compact?: boolean }) {
-  const { open, mergePr, approveDelegation, resolveApproval, canWriteProject, words } = useApp()
+  const { open, mergePr, approveDelegation, resolveApproval, submittedDecisions, canWriteProject, words } = useApp()
+  const pendingDecision = item.kind === 'decide' ? submittedDecisions[`${project.label}:${item.id}`] : undefined
   const canWrite = canWriteProject(project.label)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const role = project.roles.find((candidate) => candidate.role === item.role)
@@ -145,9 +146,9 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
             </Button>
           )}
           {item.kind === 'decide' && !item.pr && !item.delegation && (
-            <Button size={btnSize} variant={compact ? 'outline' : 'default'} className={compact ? 'max-md:h-9' : 'max-md:h-10'}
+            <Button size={btnSize} variant={compact || pendingDecision ? 'outline' : 'default'} className={compact ? 'max-md:h-9' : 'max-md:h-10'}
               onClick={() => open({ kind: 'decision', project: project.label, id: item.id })}>
-              <MessageSquare data-icon="inline-start" aria-hidden="true" />{words.decideAction}
+              <MessageSquare data-icon="inline-start" aria-hidden="true" />{pendingDecision ? words.decisionPendingBadge : words.decideAction}
             </Button>
           )}
           {!item.pr && !item.delegation && !item.asks && item.kind !== 'decide' && role && <CopyButton text={role.session} label={words.copySession} />}
@@ -170,6 +171,12 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
       {!compact && item.blocks && item.kind === 'decide' && (
         <p className="mt-1.5 pl-7 text-[12px] text-muted-foreground">
           {words.decisionBlocksLabel}: {item.blocks}
+        </p>
+      )}
+
+      {!compact && pendingDecision && (
+        <p className="mt-1.5 pl-7 text-[12px] text-positive">
+          {words.decisionPendingNote}“{pendingDecision}”
         </p>
       )}
 

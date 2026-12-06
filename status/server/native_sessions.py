@@ -49,6 +49,29 @@ def desktop_sessions_dirs():
     return sorted(p for p in base.glob("Claude*/claude-code-sessions") if p.is_dir())
 
 
+VALID_PERMISSION_MODES = {"default", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "auto"}
+
+
+def desktop_permission_mode(session_id):
+    """Read-only lookup of Claude Desktop `permissionMode` for `session_id`, if valid."""
+    target = str(session_id or "").strip()
+    if not target:
+        return None
+    for folder in desktop_sessions_dirs():
+        for path in folder.rglob("local_*.json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            sid = data.get("cliSessionId") or data.get("sessionId") or data.get("session_id")
+            mode = data.get("permissionMode")
+            if str(sid) == target and isinstance(mode, str) and mode in VALID_PERMISSION_MODES:
+                return mode
+    return None
+
+
 def desktop_titles():
     """Read-only mapping `{session_id: custom_title}` from Claude Desktop `local_*.json` files."""
     titles = {}

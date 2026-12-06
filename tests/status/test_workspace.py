@@ -345,3 +345,26 @@ def test_symmetric_bidirectional_peering_avoids_recursion_and_duplicates(project
         srv_a.server_close()
         srv_b.shutdown()
         srv_b.server_close()
+
+
+def test_board_date_only_row_uses_git_commit_timestamp(project):
+    import subprocess
+    import time
+    from status.server import build as build_mod
+
+    board_file = project.root / "team" / "board.md"
+    now = time.time()
+    today_str = time.strftime("%d %b %Y", time.localtime(now)).lstrip("0")
+    content = board_file.read_text(encoding="utf-8").rstrip("\n") + "\n"
+    if "## For the author" not in content:
+        content += "\n## For the author\n\n| No. | Since | What | Blocks | Settle it with |\n|---|---|---|---|---|\n"
+    content += f"| A-99 | {today_str} | Decide on fresh item | Nothing | Keep or delete |\n"
+    board_file.write_text(content, encoding="utf-8")
+    subprocess.run(["git", "-C", str(project.root), "add", "team/board.md"], check=True)
+    subprocess.run(["git", "-C", str(project.root), "commit", "-q", "-m", "Add A-99"], check=True)
+
+    rec = build_mod.project_record(project.root, now=now + 120, ask_github=False)
+    items = [w for w in rec["waiting"] if w.get("item_no") == "A-99"]
+    assert len(items) == 1
+    at_epoch = build_mod.calendar.timegm(time.strptime(items[0]["at"], "%Y-%m-%dT%H:%M:%SZ"))
+    assert abs((now + 120) - at_epoch) < 300, f"expected commit timestamp (~2m ago), got {items[0]['at']}"

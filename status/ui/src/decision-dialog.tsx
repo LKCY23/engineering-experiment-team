@@ -11,8 +11,9 @@ import { useApp } from './state'
 import { since } from './words'
 
 function DecisionDialogBody({ project, item, onClose }: { project: Project; item: Waiting; onClose: () => void }) {
-  const { open, submitDecision, canWriteProject, words } = useApp()
+  const { open, submittedDecisions, submitDecision, canWriteProject, words } = useApp()
   const canWrite = canWriteProject(project.label)
+  const pendingDecision = submittedDecisions[`${project.label}:${item.id}`]
   const [text, setText] = useState('')
 
   useEffect(() => { setText('') }, [item.id])
@@ -76,6 +77,12 @@ function DecisionDialogBody({ project, item, onClose }: { project: Project; item
               </Button>
             )}
           </div>
+        )}
+
+        {pendingDecision && (
+          <section className="rounded-lg border border-positive/30 bg-positive/10 px-3 py-2 text-[12px] leading-relaxed text-positive">
+            {words.decisionPendingNote}“{pendingDecision}”
+          </section>
         )}
 
         <section className="space-y-2 border-t pt-3">

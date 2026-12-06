@@ -129,7 +129,7 @@ def _default_client_factory(options):
         session_id=options.get("session_id"),
         system_prompt={"type": "preset", "preset": "claude_code"},
         setting_sources=["user", "project", "local"],
-        permission_mode="default",
+        permission_mode=options.get("permission_mode") or "default",
         include_partial_messages=True,
         can_use_tool=options.get("can_use_tool"),
         env=env,
@@ -346,6 +346,17 @@ class SDKRuntime:
         if claude_agent_sdk is None or not _find_claude_cli():
             raise SDKUnavailableError("sdk_unavailable: claude-agent-sdk or claude CLI is unavailable")
 
+    def _resolve_permission_mode(self, root, session_id):
+        desk = native_sessions.desktop_permission_mode(session_id)
+        if desk:
+            return desk
+        try:
+            if authorlib.mode(root).autopilot:
+                return "auto"
+        except Exception:  # noqa: BLE001
+            pass
+        return "default"
+
     def _make_client(self, options):
         factory = self._client_factory or _default_client_factory
         return factory(options)
@@ -450,6 +461,7 @@ class SDKRuntime:
                     "resume": None if is_new else slot.session_id,
                     "session_id": slot.session_id if is_new else None,
                     "agent": agent,
+                    "permission_mode": self._resolve_permission_mode(slot.root, slot.session_id),
                     "can_use_tool": can_use_tool,
                 }
                 client = self._make_client(options)

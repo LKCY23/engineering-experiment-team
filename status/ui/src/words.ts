@@ -354,6 +354,8 @@ const en = {
   sendDecisionButton: 'Send to Coordinator',
   openCoordinatorChat: 'Open Coordinator chat',
   decisionSentToast: 'Decision sent to Coordinator.',
+  decisionPendingBadge: 'Processing…',
+  decisionPendingNote: 'Sent to Coordinator — disappears automatically once the board updates:',
   inspectRefPr: (number: number) => `Inspect #${number}`,
   prMergedBadge: 'Merged',
 }
@@ -681,6 +683,8 @@ const zh: Words = {
   sendDecisionButton: '发给协调者执行',
   openCoordinatorChat: '打开协调者对话',
   decisionSentToast: '决定已发给协调者。',
+  decisionPendingBadge: '协调者处理中…',
+  decisionPendingNote: '已发给协调者执行，看板更新后将自动消失：',
   inspectRefPr: (number) => `查看 #${number}`,
   prMergedBadge: '已合并',
 }
