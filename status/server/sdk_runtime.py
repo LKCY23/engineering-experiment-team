@@ -79,14 +79,49 @@ class SessionSlot:
         return [item.to_dict() for item in self.queue]
 
 
+def _version_sort_key(path: Path) -> tuple:
+    parts = [int(x) if x.isdigit() else x for x in re.split(r"([0-9]+)", str(path))]
+    return tuple((0, x) if isinstance(x, int) else (1, x) for x in parts)
+
+
+def _find_claude_cli(
+    home: Path | None = None,
+    system_bins: tuple[Path, ...] = (Path("/opt/homebrew/bin/claude"), Path("/usr/local/bin/claude")),
+) -> str | None:
+    """Locate the `claude` executable on PATH or standard non-login install locations."""
+    found = shutil.which("claude")
+    if found:
+        return found
+    base = home if home is not None else Path.home()
+    candidates: list[Path] = [base / ".local" / "bin" / "claude", *system_bins]
+    nvm_dir = base / ".nvm" / "versions" / "node"
+    if nvm_dir.is_dir():
+        candidates.extend(sorted(nvm_dir.glob("*/bin/claude"), key=_version_sort_key, reverse=True))
+    desktop_dir = base / "Library" / "Application Support" / "Claude" / "claude-code"
+    if desktop_dir.is_dir():
+        candidates.extend(
+            sorted(desktop_dir.glob("*/*/claude.app/Contents/MacOS/claude"), key=_version_sort_key, reverse=True)
+        )
+    for cand in candidates:
+        try:
+            if cand.is_file() and os.access(cand, os.X_OK):
+                return str(cand)
+        except OSError:
+            continue
+    return None
+
+
 def _default_client_factory(options):
     if os.environ.get("TEAM_FORBID_LIVE_CLAUDE") == "1":
         raise SDKUnavailableError("sdk_unavailable: live claude CLI execution is forbidden on this machine")
     if claude_agent_sdk is None:
         raise SDKUnavailableError("sdk_unavailable: claude-agent-sdk is not installed")
-    cli = shutil.which("claude")
+    cli = _find_claude_cli()
     if not cli:
         raise SDKUnavailableError("sdk_unavailable: local claude executable not found on PATH")
+    cli_dir = str(Path(cli).parent)
+    cur_path = os.environ.get("PATH") or ""
+    env = {"PATH": f"{cli_dir}:{cur_path}" if cur_path else cli_dir} if cli_dir not in cur_path.split(os.pathsep) else {}
     sdk_opts = claude_agent_sdk.ClaudeAgentOptions(
         cli_path=cli,
         cwd=options["cwd"],
@@ -97,6 +132,7 @@ def _default_client_factory(options):
         permission_mode="default",
         include_partial_messages=True,
         can_use_tool=options.get("can_use_tool"),
+        env=env,
         extra_args={"agent": options["agent"]} if options.get("agent") else {},
     )
     return claude_agent_sdk.ClaudeSDKClient(options=sdk_opts)
@@ -307,7 +343,7 @@ class SDKRuntime:
             return
         if os.environ.get("TEAM_FORBID_LIVE_CLAUDE") == "1":
             raise SDKUnavailableError("sdk_unavailable: live claude CLI execution is forbidden on this machine")
-        if claude_agent_sdk is None or not shutil.which("claude"):
+        if claude_agent_sdk is None or not _find_claude_cli():
             raise SDKUnavailableError("sdk_unavailable: claude-agent-sdk or claude CLI is unavailable")
 
     def _make_client(self, options):
