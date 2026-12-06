@@ -361,7 +361,7 @@ export function ConversationView({ project, role }: { project: Project; role: Ro
         <div className="shrink-0"><QueueStrip project={project.label} roleName={role.role} items={activeQueue} /></div>
       )}
 
-      <div className="shrink-0 border-t bg-card px-5 py-3">
+      <div className="shrink-0 border-t bg-card px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {role.busyExternally && (
           <p className="mb-2 text-[11px] text-warning">{words.externalBusyNote}</p>
         )}

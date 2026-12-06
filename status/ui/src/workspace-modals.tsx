@@ -26,16 +26,18 @@ export function ProjectActionMenu({
 
   useEffect(() => {
     if (!open) return
-    const onPointer = (event: MouseEvent) => {
+    const onPointer = (event: MouseEvent | TouchEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) setOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
     }
     window.addEventListener('mousedown', onPointer)
+    window.addEventListener('touchstart', onPointer, { passive: true })
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('mousedown', onPointer)
+      window.removeEventListener('touchstart', onPointer)
       window.removeEventListener('keydown', onKey)
     }
   }, [open])
@@ -52,11 +54,11 @@ export function ProjectActionMenu({
         aria-haspopup="menu"
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}
         className={cn(
-          'flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:size-9',
           open && 'bg-muted text-foreground',
         )}
       >
-        <MoreHorizontal className="size-3.5" aria-hidden="true" />
+        <MoreHorizontal className="size-3.5 max-md:size-4" aria-hidden="true" />
       </button>
 
       {open && (
@@ -69,7 +71,7 @@ export function ProjectActionMenu({
               type="button"
               role="menuitem"
               onClick={() => { setOpen(false); togglePinProject(project.label) }}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:py-2.5 max-md:text-[13px]"
             >
               {project.pinned
                 ? <PinOff className="size-3.5 text-muted-foreground" aria-hidden="true" />
@@ -85,7 +87,7 @@ export function ProjectActionMenu({
               if (onStartInlineRename) onStartInlineRename()
               else setRenameProjectTarget(project)
             }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:py-2.5 max-md:text-[13px]"
           >
             <Pencil className="size-3.5 text-muted-foreground" aria-hidden="true" />
             <span>{words.renameProject}</span>
@@ -94,7 +96,7 @@ export function ProjectActionMenu({
             type="button"
             role="menuitem"
             onClick={() => { setOpen(false); toggleArchiveProject(project.label) }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:py-2.5 max-md:text-[13px]"
           >
             {project.archived
               ? <ArchiveRestore className="size-3.5 text-muted-foreground" aria-hidden="true" />
@@ -107,7 +109,7 @@ export function ProjectActionMenu({
             role="menuitem"
             disabled={isOffline}
             onClick={() => { setOpen(false); setForgetTarget(project) }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-danger transition-colors hover:bg-danger/10 focus-visible:bg-danger/10 focus-visible:outline-none disabled:opacity-40"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-danger transition-colors hover:bg-danger/10 focus-visible:bg-danger/10 focus-visible:outline-none disabled:opacity-40 max-md:py-2.5 max-md:text-[13px]"
           >
             <Trash2 className="size-3.5" aria-hidden="true" />
             <span>{words.removeFromBoard}</span>

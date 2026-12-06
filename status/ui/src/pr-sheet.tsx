@@ -173,7 +173,7 @@ function PrSheetBody({ project, detail }: { project: Project; detail: PullDetail
         )}
       </div>
 
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t bg-card px-5 py-3">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t bg-card px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="flex flex-wrap items-center gap-1.5">
           <Button size="sm" variant="outline" disabled={!canWrite} className="max-md:h-10" onClick={() => setCommentOpen((now) => !now)}>
             <MessageSquare data-icon="inline-start" aria-hidden="true" />{words.addComment}

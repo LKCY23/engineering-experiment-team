@@ -104,20 +104,21 @@ function DecisionDialogBody({ project, item, onClose }: { project: Project; item
         </section>
       </div>
 
-      <DialogFooter className="sm:justify-between">
+      <DialogFooter className="gap-2 sm:justify-between">
         {coord ? (
           <Button
             size="sm"
             variant="ghost"
+            className="max-sm:h-10 max-sm:w-full"
             onClick={() => open({ kind: 'role', project: project.label, id: 'coordinator', tab: 'conversation' })}
           >
             <MessageSquare className="size-3.5" aria-hidden="true" />
             <span>{words.openCoordinatorChat}</span>
           </Button>
         ) : <span />}
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={onClose}>{words.cancel}</Button>
-          <Button disabled={!canWrite || !text.trim()} onClick={send}>
+        <div className="flex items-center gap-2 max-sm:w-full">
+          <Button variant="outline" className="max-sm:h-10" onClick={onClose}>{words.cancel}</Button>
+          <Button disabled={!canWrite || !text.trim()} className="max-sm:h-10 max-sm:flex-1" onClick={send}>
             <Send className="size-3.5" aria-hidden="true" />
             <span>{words.sendDecisionButton}</span>
           </Button>

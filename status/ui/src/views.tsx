@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, Bot, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDot, Clock, Copy, FileDiff, FolderGit2, GitMerge, GitPullRequest, Laptop, MessageSquare, Plus, Server, SlidersHorizontal, UserCheck, WifiOff, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowRight, ArrowUpRight, Bot, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDot, Clock, Copy, FileDiff, FolderGit2, GitMerge, GitPullRequest, Laptop, MessageSquare, Plus, Server, SlidersHorizontal, UserCheck, WifiOff, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -103,7 +103,7 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
           <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums">{span(words, item.ago)}</span>
         </button>
 
-        <span className="flex w-full shrink-0 flex-wrap items-center gap-1.5 pl-7 md:w-auto md:pl-0">
+        <span className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2 pl-7 md:w-auto md:justify-start md:gap-1.5 md:pl-0">
           {compact && item.asks?.what === 'permission' && (
             <>
               <Button size={btnSize} disabled={!canWrite} className="max-md:h-9" onClick={() => resolveApproval(project.label, item.id, item.role, 'allow')}>
@@ -542,6 +542,12 @@ function OverviewProjectRow({
           </div>
         </div>
 
+        {/* Actions (Row 1 Col 2 on mobile/tablet; Col 4 on lg desktop) */}
+        <div className="flex items-center gap-1 lg:order-last">
+          <ProjectActionMenu project={project} />
+          <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </div>
+
         {/* Middle: proportional stage progress bar */}
         <div className="col-span-2 min-w-0 lg:col-span-1">
           <div className="flex gap-1" role="img" aria-label={words.stageOf(project.stage, project.stages.length)}>
@@ -575,7 +581,7 @@ function OverviewProjectRow({
               type="button"
               onClick={(e) => { e.stopPropagation(); onToggleExpand() }}
               aria-expanded={expanded}
-              className="inline-flex h-6 items-center gap-1 rounded-full border border-warning/35 bg-warning/12 px-2.5 text-[11px] font-medium text-warning transition-colors hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-warning/35 bg-warning/12 px-2.5 text-[11px] font-medium text-warning transition-colors hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-8 max-md:px-3"
             >
               <span>{words.inlineWaitingToggle(project.waiting.length)}</span>
               <ChevronDown className={cn('size-3 transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
@@ -590,12 +596,6 @@ function OverviewProjectRow({
           {idle > 0 && (
             <span className="text-[12px] text-muted-foreground">{words.idle(idle)}</span>
           )}
-        </div>
-
-        {/* Actions */}
-        <div className="flex items-center gap-1">
-          <ProjectActionMenu project={project} />
-          <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </div>
       </div>
 
@@ -683,14 +683,16 @@ function MachineGroupSection({
 }
 
 export function OverviewView() {
-  const { projects, machines, scope, overviewFilter, setOverviewFilter, setAddProjectMachine, canWrite, unreadable, words } = useApp()
+  const { go, projects, machines, scope, overviewFilter, setOverviewFilter, setAddProjectMachine, toggleArchiveProject, canWrite, unreadable, words } = useApp()
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [archivedOpen, setArchivedOpen] = useState(false)
 
   if (!projects.length && !unreadable.length) return <NoProject />
 
   const activeProjects = projects
     .filter((p) => !p.archived && (scope === 'all' || p.machineId === scope))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+  const archivedProjects = projects.filter((p) => p.archived && (scope === 'all' || p.machineId === scope))
 
   const waitingCount = activeProjects.filter((p) => p.waiting.length > 0).length
   const workingCount = activeProjects.filter((p) => p.roles.some((r) => r.state === 'working')).length
@@ -773,6 +775,43 @@ export function OverviewView() {
             )
           })}
         </div>
+      )}
+
+      {archivedProjects.length > 0 && (
+        <section className="rounded-xl border bg-card px-3 py-2.5 md:hidden">
+          <button
+            type="button"
+            onClick={() => setArchivedOpen((v) => !v)}
+            className="flex w-full items-center gap-2 py-1 text-[12px] font-medium text-muted-foreground"
+          >
+            {archivedOpen ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}
+            <Archive className="size-3.5" aria-hidden="true" />
+            <span>{words.archivedSection}</span>
+            <span className="ml-auto tabular-nums">{archivedProjects.length}</span>
+          </button>
+          {archivedOpen && (
+            <div className="mt-1.5 space-y-1 border-t pt-2">
+              {archivedProjects.map((project) => (
+                <div key={project.label} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-muted-foreground hover:bg-muted/60">
+                  <button
+                    type="button"
+                    onClick={() => go({ view: 'project', project: project.label, tab: 'board' })}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]"
+                  >
+                    <FolderGit2 className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{projectTitle(project)}</span>
+                  </button>
+                  {canWrite && (
+                    <Button size="xs" variant="outline" className="h-8" onClick={() => toggleArchiveProject(project.label)}>
+                      <ArchiveRestore className="size-3.5" aria-hidden="true" />
+                      <span>{words.unarchiveProject}</span>
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </div>
   )
