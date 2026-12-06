@@ -998,6 +998,7 @@ def check_task_protocol_and_project(project, report, task_id, this):
                 sample = bad[0] if bad else next(item["id"] for item in parsed if item.get("inline_header"))
                 report.fail(9, "%s: finding header out of form (%r); write `F<n>` alone on its line and `Weight:` on its own line"
                                % (name, sample))
+    check_run_commit(project, report, task_id, this)
     sub = Report("project", TEAM_CHECKS)
     judged(sub, 1, check_headers, project, sub, 1, None, True, task_id)
     judged(sub, 2, check_board, project, sub)
@@ -1013,6 +1014,53 @@ def check_task_protocol_and_project(project, report, task_id, this):
             report.fail(9, "project check %d: %s" % (number, message))
 
 
+def check_run_commit(project, report, task_id, this):
+    """For an active `runs` task with a report: verify `run_commit` is an ancestor and nothing the run depends on changed after it."""
+    brief = this.brief()
+    if brief.get("kind") != "runs" or not this.rounds("report"):
+        return
+    latest = this.rounds("report")[-1]
+    header, body = this.record("report-%d.md" % latest)
+    raw = str(header.get("run_commit") or "").strip()
+    if not raw:
+        body_val = (teamlib.labelled(body).get("Run commit") or "").strip()
+        raw = body_val.split()[0] if body_val else ""
+    if (not re.fullmatch(r"[0-9a-f]{7,40}", raw)
+            or not teamlib.git_ok(project.root, "cat-file", "-e", raw + "^{commit}")
+            or not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", raw, "HEAD")):
+        report.fail(9, "report-%d.md: a `runs` task must name `run_commit` (an ancestor commit of HEAD that executed the run)"
+                    % latest)
+        return
+    own_changed = []
+    for commit in teamlib.git(project.root, "rev-list", "--first-parent", "--no-merges", raw + "..HEAD", check=False).split("\n"):
+        if not commit:
+            continue
+        for name in teamlib.git(project.root, "diff-tree", "--no-commit-id", "--name-only", "-r", commit, check=False).split("\n"):
+            if name and teamlib.changes_a_run(name, project.pmap):
+                own_changed.append(name)
+    if own_changed:
+        report.fail(9, "report-%d.md: code or configurations changed on this branch after `run_commit` (%s): %s. "
+                       "Re-run and update `run_commit`" % (latest, raw[:12], ", ".join(sorted(set(own_changed))[:6])))
+        return
+    all_changed = [name for name in teamlib.git(project.root, "diff", "--name-only", raw, "HEAD", check=False).split("\n")
+                   if name and teamlib.changes_a_run(name, project.pmap)]
+    if not all_changed:
+        return
+    watched = list(brief.get("may_write") or [])
+    for entry in brief.get("inputs") or []:
+        if not isinstance(entry, str):
+            continue
+        clean = entry.split(" at ")[0].strip()
+        if "/" in clean and not clean.startswith(("/", "~")) and not re.match(r"S\d+-[TV]\d+\b", clean):
+            watched.append(clean)
+            if (project.root / clean).is_dir() or clean.endswith("/"):
+                watched.append(clean.rstrip("/") + "/**")
+    clashed = [name for name in all_changed if teamlib.matches_any(name, watched) or name in watched]
+    if clashed:
+        report.fail(9, "report-%d.md: files this run reads or writes changed via merge after `run_commit` (%s): %s. "
+                       "Re-run and update `run_commit`" % (latest, raw[:12], ", ".join(clashed[:6])))
+
+
 def check_pr_tests(project, report, this, request):
     """Check 10 of --task: tests CI check on the pull request (when GitHub returned statusCheckRollup)."""
     rollup = request.get("statusCheckRollup")
@@ -1023,8 +1071,12 @@ def check_pr_tests(project, report, this, request):
     if entries:
         ordered = sorted(entries, key=lambda item: (item.get("completedAt") or item.get("startedAt") or ""))
         statuses = [(item.get("conclusion") or item.get("state") or item.get("status") or "").upper() for item in ordered]
-        decided = [s for s in statuses if s not in ("CANCELLED", "SKIPPED", "")]
-        tests_status = decided[-1] if decided else statuses[-1]
+        terminal = [s for s in statuses if s in ("SUCCESS", "FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED")]
+        if terminal:
+            tests_status = terminal[-1]
+        else:
+            decided = [s for s in statuses if s not in ("CANCELLED", "SKIPPED", "")]
+            tests_status = decided[-1] if decided else statuses[-1]
     if tests_status in _FAIL_CONCLUSIONS:
         report.fail(10, "the pull request's `tests` check failed (%s)" % tests_status.lower())
         return
@@ -1840,18 +1892,14 @@ def command_launch(project, task_id):
     if not teamlib.TASK_ID.fullmatch(task_id):
         raise teamlib.TeamError("%r is not a task id" % task_id)
     try:
-        pinned = teamlib.pin(project.root, project.pmap, task_id)
+        head = teamlib.launch_commit(project.root, project.pmap, task_id)
     except teamlib.TeamError as error:
-        raise teamlib.TeamError("%s. Nothing may be launched. (If the task was merged a moment ago, run "
-                                "`git fetch %s` first.)" % (error, project.pmap.remote))
-    passed = teamlib.passed_commit(project.root, project.pmap, task_id, pinned)
+        raise teamlib.TeamError("%s. Nothing may be launched. (If the default branch moved, run "
+                                "`git fetch %s` and merge it first.)" % (error, project.pmap.remote))
     lines = ["%s may be launched." % task_id,
-             "Pinned commit:  %s  (the merge commit of %s on %s)" % (pinned, task_id, project.pmap.default_ref()),
-             "Passed commit:  %s  (the Reviewer's pass; code and configurations are identical)" % passed,
-             "Launch only from a worktree at the pinned commit, detached, that nobody edits. In the launch session,",
-             "which starts in a worktree that Claude Code made for it:",
-             "  git fetch %s" % project.pmap.remote,
-             "  git switch --detach %s" % pinned]
+             "Run commit:     %s  (record as `run_commit: %s` in report-<n>.md)" % (head, head[:12]),
+             "Default branch: %s  (merged into this branch; code and configurations are clean)" % project.pmap.default_ref(),
+             "Launch in this task worktree (Never from the main folder), then record `run_commit` in your report."]
     setup = project.pmap.data.get("setup")
     if setup:
         lines.append("  " + setup)

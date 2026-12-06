@@ -516,6 +516,28 @@ def test_the_baton_passes_from_the_owner_to_the_reviewer_and_back(task):
     assert refused(push(task, "session-D"), "holder of S1-T3 is the reviewer"), "a report without a review"
     assert allowed(push(task, "session-R", "git push origin HEAD:s1/t3-work"))
 
+
+def test_owner_may_push_again_while_pull_request_is_an_unreviewed_draft(task):
+    tree = task.tree
+    task.report("S1-T3", 1, tree)
+    task.git("push", "-q", cwd=tree)
+    task.fake_gh({"pr view": json.dumps({"isDraft": True}) + "\n"})
+    assert allowed(push(task, "session-D")), "draft PR with no review allows owner report fixes"
+    task.fake_gh({"pr view": json.dumps({"isDraft": False}) + "\n"})
+    assert refused(push(task, "session-D"), "holder of S1-T3 is the reviewer"), "ready PR locks baton to reviewer"
+    task.review("S1-T3", 1, tree, verdict="changes requested")
+    task.report("S1-T3", 2, tree)
+    task.git("push", "-q", cwd=tree)
+    task.fake_gh({"pr view": json.dumps({"isDraft": True}) + "\n"})
+    assert refused(push(task, "session-D"), "holder of S1-T3 is the reviewer"), "once reviewed, draft exception no longer applies"
+
+
+def test_the_baton_passes_through_changes_requested_and_pass(task):
+    tree = task.tree
+    task.inner("S1-T3", 1, tree)
+    task.report("S1-T3", 1, tree)
+    task.git("push", "-q", cwd=tree)
+
     task.review("S1-T3", 1, tree, verdict="changes requested")
     task.git("push", "-q", cwd=tree)
     assert allowed(push(task, "session-D")), "a review that asks for changes: the owner holds again"
@@ -697,104 +719,68 @@ def test_a_reading_worker_s_git_commands_stay_in_its_session_s_folder(task):
 
 @pytest.fixture
 def run(project):
-    """A runs task of the Experimenter that has passed and is merged; the project lists its launch commands."""
+    """A single-PR runs task of the Experimenter with clean committed configurations; the project lists its launch commands."""
     project.set_map(commands={"launch": ["tools/remote.sh push", "python -m runner"], "never": []})
     project.add_task("S1-T5", kind="runs", owner="experimenter")
     project.commit("task list")
     project.git("push", "-q", "origin", "main")
     tree = project.start_task("S1-T5", kind="runs", owner="experimenter", may_write=("configs/**",))
     project.work("S1-T5", tree, path="configs/e1.toml", text="seed = 7\n")
-    project.inner("S1-T5", 1, tree, owner="experimenter")
-    project.report("S1-T5", 1, tree, owner="experimenter")
-    project.review("S1-T5", 1, tree)
-    project.git("push", "-q", cwd=tree)
     project.tree = tree
-    project.merged = project.merge("S1-T5", tree)
     as_role(project, "experimenter", "S1-T5", session="session-E")
     return project
 
 
-def launch_tree(project, at=None):
-    return project.worktree("launch", detach=True, start=at or project.merged)
+def test_a_run_is_launched_from_the_tasks_clean_worktree(run):
+    assert allowed(bash(run, "tools/remote.sh push", session="session-E", cwd=run.tree))
+    assert allowed(bash(run, "uv run python -m runner --config configs/e1.toml", session="session-E", cwd=run.tree))
 
 
-def test_a_run_is_launched_from_a_launch_worktree_at_the_pinned_commit(run):
-    tree = launch_tree(run)
-    assert allowed(bash(run, "tools/remote.sh push", session="session-E", cwd=tree))
-    assert allowed(bash(run, "uv run python -m runner --config configs/e1.toml", session="session-E", cwd=tree))
-
-
-def test_a_run_is_never_launched_from_the_main_folder_or_from_a_tasks_branch(run):
-    assert refused(bash(run, "tools/remote.sh push", session="session-E"), "on a branch", "detached")
-    assert refused(bash(run, "tools/remote.sh push", session="session-E", cwd=run.tree), "on a branch")
+def test_a_run_is_never_launched_from_the_main_folder_or_another_branch(run):
+    assert refused(bash(run, "tools/remote.sh push", session="session-E"), "never from the main folder")
+    other = run.worktree("other", "s1/t9-other")
+    assert refused(bash(run, "tools/remote.sh push", session="session-E", cwd=other), "not on the task branch of S1-T5")
 
 
 def test_a_run_is_launched_only_by_the_experimenter(run):
-    tree = launch_tree(run)
     as_role(run, "developer", "S1-T5", session="session-D")
-    assert refused(bash(run, "tools/remote.sh push", session="session-D", cwd=tree), "only by the Experimenter")
-    assert refused(bash(run, "tools/remote.sh push", session="the-authors-session", cwd=tree), "outside the team")
+    assert refused(bash(run, "tools/remote.sh push", session="session-D", cwd=run.tree), "only by the Experimenter")
+    assert refused(bash(run, "tools/remote.sh push", session="the-authors-session", cwd=run.tree), "outside the team")
 
 
-def test_a_launch_worktree_at_another_commit_is_refused(run):
-    tree = launch_tree(run, at=run.merged + "~1")
-    assert refused(bash(run, "tools/remote.sh push", session="session-E", cwd=tree), "the pinned commit of S1-T5 is")
+def test_a_run_refuses_when_the_branch_is_behind_the_default_branch(run):
+    run.write("src/model.py", "VALUE = 5\n")
+    run.commit("S1-T4: newer code (#6)")
+    run.git("push", "-q", "origin", "main")
+    assert refused(bash(run, "tools/remote.sh push", session="session-E", cwd=run.tree), "behind origin/main")
 
 
 def test_a_launch_worktree_with_changed_code_is_refused_and_pulled_results_do_not_count(run):
-    tree = launch_tree(run)
-    run.write("results/stage-1/raw/r-0001.json", "{}\n", tree)
-    run.write("runs/r-0001.json", "{}\n", tree)
-    assert allowed(bash(run, "tools/remote.sh push", session="session-E", cwd=tree)), "run data is not code"
-    run.write("src/model.py", "VALUE = 99\n", tree)
-    assert refused(bash(run, "tools/remote.sh push", session="session-E", cwd=tree), "src/model.py")
+    run.write("results/stage-1/raw/r-0001.json", "{}\n", run.tree)
+    run.write("runs/r-0001.json", "{}\n", run.tree)
+    assert allowed(bash(run, "tools/remote.sh push", session="session-E", cwd=run.tree)), "run data is not code"
+    run.write("src/model.py", "VALUE = 99\n", run.tree)
+    assert refused(bash(run, "tools/remote.sh push", session="session-E", cwd=run.tree), "src/model.py")
 
 
-def test_nothing_is_launched_before_the_task_is_merged(project):
-    project.set_map(commands={"launch": ["tools/remote.sh push"], "never": []})
-    project.add_task("S1-T5", kind="runs", owner="experimenter")
-    project.commit("task list")
-    project.git("push", "-q", "origin", "main")
-    as_role(project, "experimenter", "S1-T5", session="session-E")
-    tree = project.worktree("launch", detach=True, start="origin/main")
-    assert refused(bash(project, "tools/remote.sh push", session="session-E", cwd=tree), "is not merged")
-
-
-def test_a_merge_that_changed_code_after_the_pass_stops_the_launch(project):
-    project.set_map(commands={"launch": ["tools/remote.sh push"], "never": []})
+def test_a_held_out_launch_requires_zero_unmerged_config_diff_against_main(project):
+    project.set_map(commands={"launch": ["tools/remote.sh push"], "never": []},
+                    reserved={"R4": ["data/held-out/**"]})
     project.add_task("S1-T5", kind="runs", owner="experimenter")
     project.commit("task list")
     project.git("push", "-q", "origin", "main")
     tree = project.start_task("S1-T5", kind="runs", owner="experimenter", may_write=("configs/**",))
     project.work("S1-T5", tree, path="configs/e1.toml", text="seed = 7\n")
-    project.inner("S1-T5", 1, tree, owner="experimenter")
-    project.report("S1-T5", 1, tree, owner="experimenter")
-    project.review("S1-T5", 1, tree)
-    project.git("push", "-q", cwd=tree)
-    project.write("src/model.py", "VALUE = 5\n")          # another task's code reaches the default branch
-    project.commit("S1-T4: other code (#6)")
-    project.git("push", "-q", "origin", "main")
-    merged = project.merge("S1-T5", tree)
     as_role(project, "experimenter", "S1-T5", session="session-E")
-    launch = project.worktree("launch", detach=True, start=merged)
-    assert refused(bash(project, "tools/remote.sh push", session="session-E", cwd=launch),
-                   "changed between the commit the Reviewer passed", "src/model.py", "new pilot")
-
-
-def test_a_merge_that_changed_only_records_after_the_pass_does_not(project):
-    project.set_map(commands={"launch": ["tools/remote.sh push"], "never": []})
-    project.add_task("S1-T5", kind="runs", owner="experimenter")
-    project.commit("task list")
+    assert allowed(bash(project, "tools/remote.sh push --data data/train", session="session-E", cwd=tree))
+    assert refused(bash(project, "tools/remote.sh push --data data/held-out/day1.csv", session="session-E", cwd=tree),
+                   "touches held-out paths", "configs/e1.toml")
+    # Once the reviewed config is merged on main and the branch holds zero diff against main, held-out launch is allowed.
+    project.write("configs/e1.toml", "seed = 7\n")
+    project.commit("S1-T4: freeze config (#6)")
     project.git("push", "-q", "origin", "main")
-    tree = project.passed_task("S1-T5", kind="runs", owner="experimenter", may_write=("configs/**",))
-    project.set_state("S1-T5", "passed")                   # the Coordinator's records reach the default branch
-    project.write("plan/decision-log.md", project.read("plan/decision-log.md") + "\nmore\n")
-    project.commit("Records: stage 1 (#8)")
-    project.git("push", "-q", "origin", "main")
-    merged = project.merge("S1-T5", tree)
-    as_role(project, "experimenter", "S1-T5", session="session-E")
-    launch = project.worktree("launch", detach=True, start=merged)
-    assert allowed(bash(project, "tools/remote.sh push", session="session-E", cwd=launch))
+    project.git("merge", "--no-edit", "origin/main", cwd=tree)
+    assert allowed(bash(project, "tools/remote.sh push --data data/held-out/day1.csv", session="session-E", cwd=tree))
 
 
 def test_a_command_that_is_not_a_launch_command_is_not_held_by_the_launch_rule(run):

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -59,6 +60,18 @@ def bring_up_to_date(folder, remote, base):
     if code:
         return False, "%s could not be fetched: %s" % (remote, error)
     before = git(folder, "rev-parse", "--short", "HEAD")[1]
+    diff_code, diff_out, _ = git(folder, "diff", "--name-only", "HEAD..FETCH_HEAD")
+    if diff_code == 0 and diff_out:
+        for rel in diff_out.splitlines():
+            if not rel:
+                continue
+            local = Path(folder) / rel
+            if local.is_file() and not local.is_symlink() and git(folder, "ls-files", "--error-unmatch", "--", rel)[0] != 0:
+                shown = subprocess.run(["git", "-C", str(folder), "show", "FETCH_HEAD:" + rel], capture_output=True)
+                if shown.returncode == 0 and local.read_bytes() == shown.stdout:
+                    dest = Path(folder) / ".scratch" / "team-deploy-moved" / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(local), str(dest))
     code, _, error = git(folder, "merge", "--quiet", "--ff-only", "FETCH_HEAD")
     if code:
         return False, ("%s has something of its own in the way, and nothing was changed there. git says: %s"

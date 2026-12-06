@@ -8,7 +8,7 @@ A worktree is disposable. Whatever is worth keeping is committed and pushed, or 
 |---|---|
 | A worker | Its piece is merged into the task's branch, or its attempt is given up |
 | A role's session | The role holds no open task and the coming work does not need it |
-| A launch | Its runs have ended, their data is kept as in Section 3, and the task "Runs, afterwards" is merged |
+| A runs task | Its runs have ended, their data is kept as in Section 3, and the runs task is merged |
 | Nobody: a leftover | As soon as it is found |
 
 "Merged" means: for a task's branch, its pull request has the state "merged"; for a worker's branch, its tip is contained in the task's branch.
@@ -38,7 +38,7 @@ Three limits hold throughout:
 |---|---|---|
 | 1. The work and its task records | Code, tests, configurations, mathematics items, method cards, stage notes, tables and figures with their scripts; the brief, inner checks, reports and reviews | The default branch, through the task's pull request |
 | 2. The team's own records | The board, the two logs, change requests, delegations, lessons, requests to the team, the records of a dropped task | The default branch, through the Coordinator's records pull request |
-| 3. Run data | Run records and raw outputs | What git tracks: the default branch, through the task "Runs, afterwards". What git ignores: the project's run paths in the main folder, with checksums |
+| 3. Run data | Run records and raw outputs | What git tracks: the default branch, through the runs task's pull request. What git ignores: the project's run paths in the main folder, with checksums |
 | 4. Dropped and replaced work | The code of a dropped task; files that were replaced | Dropped code: its closed pull request. Replaced files: the archive folder |
 
 ## 4. Runtime files

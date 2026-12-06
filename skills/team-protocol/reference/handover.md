@@ -164,6 +164,7 @@ Models:      build opus/high
 | `Inner check` | Optional: included only when an `inner-<n>.md` file exists for this round, listing every finding as `fixed in <commit>` or `open: <why>` |
 | `Review <n-1>` | From round 2 on: every finding of the last review, as `fixed in <commit>`, `disputed: <evidence>`, or `answer: <fact>` |
 | `Workers` | Only where you used writing workers: a field `Workers:` before `Models`, with one line for each, as `<its branch>: <its piece>, merged in <commit>` or `<its branch>: <its piece>, given up` |
+| `run_commit` | Required for `runs` tasks (in the header as `run_commit: <sha>` or in the body as `Run commit: <sha>`): the exact ancestor commit that executed the runs; `check.py` refuses merge if branch code/configs or watched inputs changed after it |
 | `Models` | The model and effort of each piece of work, and the rule that raised it, if any, by its name: `E1` to `E5`. Name a rule here only where it raised something: the learning report counts every rule this field names, and the words "raised by E<n>" anywhere else in the file |
 
 ## 6. The review

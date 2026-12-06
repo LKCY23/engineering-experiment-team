@@ -33,6 +33,7 @@ Run everything yourself. A command that the report says passed counts only once 
 | 6 | Reads any inner-check file | Where `inner-<n>.md` exists, every finding in it is fixed or listed as open in the report |
 | 7 | Looks for anything else that makes the result wrong | A case the tests do not cover; a path around a rule; a data file read that should not be |
 | 8 | Where the task changes code that keeps held-out data from being read: confirms that every held-out item is still refused, and that nothing new is opened | Try each held-out item by its name or date, made up where the real one may not be read, and each way into the code. Read no held-out data. Write under `Checks run` what was tried |
+| 9 | Where the pull request includes or cites a method card, confirms every statement of the card against the source | Open each cited source at the named page, section or equation and verify definitions, settings and assumptions entry by entry so the same agent cannot both misread and miscode a baseline |
 
 A check of your own that should stay, such as a hand-built case, is written as a test in the folder the project map gives you, and named in the review.
 

@@ -41,8 +41,8 @@ A result taken from the literature is listed as such, for the Librarian to verif
 | Point | Rule |
 |---|---|
 | Where | In your own worktree, on the task's branch. You write only the mathematics folder the project map gives you |
-| An item | A folder with `statement.md`: the claim, the notation, where it is used. `proof.md` or `derivation.md`, ending in a status section: proved, checked numerically, sketched or open. `checks/`: scripts and their output on small cases. `reference-values.json`: numbers for the Reviewer's tests, each with how it was computed |
-| Small cases | Every reference value is computed in a way that can be run again, by a script under `checks/` |
+| An item | Opened only for the paper's proposed method and claims or proofs the paper rests on, never for literature baselines. A folder with `statement.md`: the claim, the notation, where it is used. `proof.md` or `derivation.md`, ending in a status section: proved, checked numerically, sketched or open. `checks/`: compact scripts and their output on minimal exact toy cases only, never re-implementing the production pipeline. `reference-values.json`: numbers for the Reviewer's tests, each with how it was computed |
+| Small cases | Every reference value is computed in a way that can be run again, by a minimal exact script under `checks/` that never duplicates the data loader, sampler or full method pipeline |
 | Self-check | Before handing over you read the written item line by line in your own session, confirm every step follows from the ones before, and run every script under `checks/`, with no fresh worker and no `inner-<n>.md` or `check-<n>.md` |
 | The hand-over | Sent directly to the Reviewer's session (`local_<id>` given with the brief), naming your own session back and carrying the command line of `math-proof` for the Reviewer: the statement file, and the plugin's folder from the project map |
 | The status | Claims no more than the checks support, and is written before the hand-over. "Proved" holds once the Reviewer's review of the task says "pass"; the pass is recorded there, and nothing in the item is edited after it |

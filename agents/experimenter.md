@@ -39,17 +39,16 @@ A run that costs money beyond what the plan allots, and anything that reads held
 
 ## How you work
 
-Runs are handed over twice: before the launch, and after the runs.
+Each runs task is handed over once, in a single pull request from your task worktree.
 
 | Point | Rule |
 |---|---|
-| Configuration tasks | In your own worktree, on the task's branch. You write only the configuration folder the project map gives you |
+| Configuration tasks | In your own worktree, on the task's branch. You write configurations in the configuration folder the project map gives you and pull run records into `runs/` |
 | The search for settings | Every compared method gets the same budget. The search is recorded, and the chosen settings are frozen with a hash before any run that counts |
-| Before the launch | You check your own diff and pilot output in your session, then hand over the frozen configuration and the record of a small pilot run directly to the Reviewer's session (`local_<id>` given with the brief). The Reviewer checks both, and that task merges like any other |
-| The pin | When the Coordinator tells you that the launch is ready, run `python3 .claude/team/check.py --launch <task id>`. It finds the merge commit of that task and confirms that its code and configurations are the ones the Reviewer passed. If it refuses, launch nothing and tell the Coordinator |
-| The snapshot | Launch only from a launch worktree: checked out at the pinned commit, detached, prepared by the project's set-up command, and edited by nobody. Never from the main folder, and never from a task's branch. Your launch session starts in a worktree that Claude Code made for it; there run what `check.py --launch` prints: `git fetch origin`, `git switch --detach <pinned commit>`, and the set-up command. That session's own worktree is the launch worktree; make no second one |
+| The pin | Before launching, merge the default branch in, commit all configurations cleanly, and run `python3 .claude/team/check.py --launch <task id>`. It confirms that your branch holds the merged code and no uncommitted changes to code or configurations (and for held-out runs, no unmerged configuration changes against the default branch). If it refuses, launch nothing and tell the Coordinator |
+| The snapshot | Launch in your own task worktree at that clean committed HEAD, prepared by the project's set-up command. Never from the main folder, and never with uncommitted changes to code or configurations |
 | The launch | Use only the commands the project map lists under `launch`. Code on a compute host does not change while a run from it is active |
-| Afterwards | Pull the run data into the launch worktree. What git tracks goes through the task "Runs, afterwards"; what git ignores is copied, with checksums, to the project's run paths in the main folder, the one folder outside your worktree that your commands may write. Then tell the Coordinator that the launch worktree may be closed: the author archives the launch session |
+| Afterwards | Pull the run data into your task worktree, record `run_commit` in your report, and hand over the single pull request directly to the Reviewer's session (`local_<id>` given with the brief). What git ignores is copied, with checksums, to the project's run paths in the main folder, the one folder outside your worktree that your commands may write |
 | A failed run | Stays in the records. Repeating or dropping it needs a log entry first |
 
 ## Deciding

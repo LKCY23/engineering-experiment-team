@@ -290,3 +290,50 @@ def test_legacy_marker_without_texts_resolves_historical_lock(place):
 def test_a_command_inside_a_message_is_pointed_out(place, prompt, hint):
     text = context(told(place, prompt=prompt))
     assert ("Claude Code ran nothing" in text) is hint, text
+
+
+def test_after_merge_moves_byte_identical_untracked_files_aside_and_preserves_different_ones(tmp_path):
+    sys.path.insert(0, str(spec.ROOT / "author" / "skills" / "team-deploy"))
+    import after_merge
+
+    remote = tmp_path / "remote.git"
+    main_dir = tmp_path / "main"
+    other = tmp_path / "other"
+    git(tmp_path, "init", "--bare", "-q", "-b", "main", str(remote))
+    git(tmp_path, "clone", "-q", str(remote), str(main_dir))
+    git(main_dir, "config", "user.email", "t@example.invalid")
+    git(main_dir, "config", "user.name", "Test")
+    git(main_dir, "checkout", "-q", "-b", "main")
+    (main_dir / "README.md").write_text("hi\n", encoding="utf-8")
+    git(main_dir, "add", "README.md")
+    git(main_dir, "commit", "-q", "-m", "init")
+    git(main_dir, "push", "-q", "-u", "origin", "main")
+
+    # Push a new file from another clone while main has a byte-identical untracked copy.
+    git(tmp_path, "clone", "-q", str(remote), str(other))
+    git(other, "config", "user.email", "t@example.invalid")
+    git(other, "config", "user.name", "Test")
+    (other / "results").mkdir()
+    (other / "results" / "out.txt").write_text("same-bytes\n", encoding="utf-8")
+    git(other, "add", "results/out.txt")
+    git(other, "commit", "-q", "-m", "add out.txt")
+    git(other, "push", "-q", "origin", "main")
+
+    (main_dir / "results").mkdir()
+    (main_dir / "results" / "out.txt").write_text("same-bytes\n", encoding="utf-8")
+    ok, msg = after_merge.bring_up_to_date(main_dir, "origin", "main")
+    assert ok, msg
+    assert (main_dir / "results" / "out.txt").read_text(encoding="utf-8") == "same-bytes\n"
+    assert (main_dir / ".scratch" / "team-deploy-moved" / "results" / "out.txt").is_file()
+
+    # A divergent untracked file must NOT be overwritten and bring_up_to_date refuses safely.
+    (other / "results" / "diff.txt").write_text("remote-version\n", encoding="utf-8")
+    git(other, "add", "results/diff.txt")
+    git(other, "commit", "-q", "-m", "add diff.txt")
+    git(other, "push", "-q", "origin", "main")
+
+    (main_dir / "results" / "diff.txt").write_text("local-unsaved\n", encoding="utf-8")
+    ok, msg = after_merge.bring_up_to_date(main_dir, "origin", "main")
+    assert not ok and "in the way" in msg
+    assert (main_dir / "results" / "diff.txt").read_text(encoding="utf-8") == "local-unsaved\n"
+

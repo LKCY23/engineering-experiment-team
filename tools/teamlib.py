@@ -140,8 +140,9 @@ def team_differences(root):
         return path.read_bytes() if path.is_file() else None
 
     here = lock_of(root)
-    names = sorted(set(here.get("files", {})) | set(lock_of(main).get("files", {})))
-    found = [name for name in [LOCK_FILE] + names if content(root / name) != content(main / name)]
+    names = sorted(name for name in (set(here.get("files", {})) | set(lock_of(main).get("files", {})))
+                   if name.startswith(".claude/"))
+    found = [name for name in names if content(root / name) != content(main / name)]
     # What the project itself adds to its settings does not count: only the team's entries, which the lock records.
     entries = here.get("settings_entries") or {}
     if holds_entries(root, entries) and not holds_entries(main, entries):
@@ -748,6 +749,45 @@ def beside_the_run(pmap):
 def changes_a_run(path, pmap):
     """Whether a changed file is code or configuration, so that a run would differ."""
     return not any(path == beside or path.startswith(beside + "/") for beside in beside_the_run(pmap))
+
+
+def launch_commit(worktree, pmap, task_id, touches_held_out=False):
+    """The clean committed HEAD of a runs task branch ready to launch, verified against the default branch.
+
+    Raises TeamError with the reason when nothing may be launched.
+    """
+    worktree = Path(worktree).resolve()
+    if is_main_folder(worktree):
+        raise TeamError("never from the main folder: launch from the Experimenter's task worktree")
+    branch = git(worktree, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    if not branch or task_of_branch(branch) != task_id:
+        raise TeamError("this worktree is on %s, not on the task branch of %s" % (branch or "a detached HEAD", task_id))
+    this = Task.in_worktree(worktree, pmap, task_id)
+    if not this.exists() or this.brief().get("kind") != "runs":
+        raise TeamError("%s has no `runs` brief in this worktree" % task_id)
+    default = pmap.default_ref()
+    if not git_ok(worktree, "merge-base", "--is-ancestor", default, "HEAD"):
+        raise TeamError("this branch is behind %s: merge %s in before launching so the run executes merged code"
+                        % (default, default))
+    allowed = list(this.brief().get("may_write") or []) + pmap.writes("experimenter") + [pmap.path("tasks") + "/" + task_id + "/**"]
+    outside = [name for name in git(worktree, "diff", "--name-only", default, "HEAD").split("\n")
+               if name and changes_a_run(name, pmap) and not matches_any(name, allowed)]
+    if outside:
+        raise TeamError("unmerged code changes against %s: %s" % (default, ", ".join(outside[:8])))
+    dirty = [line[3:].split(" -> ")[-1].strip('"')
+             for line in git(worktree, "status", "--porcelain").split("\n") if line]
+    dirty_run = [name for name in dirty if changes_a_run(name, pmap)]
+    if dirty_run:
+        raise TeamError("this worktree holds uncommitted changes to code or configurations: %s. Commit them first so "
+                        "HEAD is the exact snapshot that runs" % ", ".join(dirty_run[:8]))
+    if touches_held_out:
+        unmerged = [name for name in git(worktree, "diff", "--name-only", default, "HEAD").split("\n")
+                    if name and changes_a_run(name, pmap)]
+        if unmerged:
+            raise TeamError("this launch touches held-out paths, and the branch holds unmerged code or configuration "
+                            "changes against %s: %s. Merge reviewed configurations to %s first"
+                            % (default, ", ".join(unmerged[:8]), default))
+    return git(worktree, "rev-parse", "HEAD")
 
 
 def pin(root, pmap, task_id):
