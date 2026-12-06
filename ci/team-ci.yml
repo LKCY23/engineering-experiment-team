@@ -28,7 +28,7 @@ env:
 jobs:
   tests:
     name: tests
-    runs-on: ubuntu-latest
+    runs-on: "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -114,7 +114,7 @@ jobs:
   # One job for the team's two checks: GitHub counts each job as at least one minute.
   team-check:
     name: team-check
-    runs-on: ubuntu-latest
+    runs-on: "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
     timeout-minutes: 10
     # The reserved gate labels a pull request and comments on it; the review gate posts a commit status.
     permissions:

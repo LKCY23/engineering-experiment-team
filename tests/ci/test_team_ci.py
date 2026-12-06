@@ -47,6 +47,9 @@ def test_the_jobs_are_the_two_of_the_design_by_their_names():
     assert [row[0] for row in rows if row[-1] == "Yes"] == list(JOBS) and set(JOBS) == REQUIRED
     assert all(job["name"] == key for key, job in list(JOBS.items()) + list(DEFAULT_JOBS.items())), \
         "a required check is found by the job's name"
+    assert all(job["runs-on"] == "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
+               for job in list(JOBS.values()) + list(DEFAULT_JOBS.values())), \
+        "every job defaults to ubuntu-latest and can switch runners via the repository variable TEAM_CI_RUNNER"
     settings = spec.section(spec.document("task-workflow.md"), "13.6 Repository settings")
     assert "required checks `tests`, `team-check` and `review-gate`" in settings
 

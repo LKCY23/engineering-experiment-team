@@ -28,7 +28,7 @@ jobs:
   default-branch:
     name: default-branch
     if: github.ref_name == github.event.repository.default_branch
-    runs-on: ubuntu-latest
+    runs-on: "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

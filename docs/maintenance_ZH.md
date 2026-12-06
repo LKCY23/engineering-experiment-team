@@ -154,11 +154,11 @@ Migration:  迁移说明，用于主版本的改动
 
 | 检查 | 验证什么 | 是否必需 |
 |---|---|---|
-| tests | 每个钩子都拒绝了它的试验用例；`team check` 的每项检查都在专门构造的出错样例上报错；部署设计第 10 节的用例在样例项目上全部通过 | 是 |
-| documents | 每份有中文版的文档与其中文版逐节、逐表一致，代码术语也一致 | 是 |
-| role files | 每个角色文件的文件头能被解析，其名称符合 Claude Code 的规则，其描述简短 | 是 |
-| version | 当 `agents/`、`skills/`、`hooks/`、`tools/`、`templates/` 或 `ci/` 下的某个文件改动时，`VERSION` 递增，且 `CHANGELOG.md` 中有一条记录 | 是 |
-| links | 文档之间的每个链接都能解析 | 是 |
+| repo-checks | 运行 `tests/repo`：双语文档一致性、文档链接、角色文件头、`VERSION` 与 `CHANGELOG.md` 发布规则、凭据扫描以及本仓库的 CI 工作流 | 是 |
+| tests | 运行 `tests/` 的其余部分：每个钩子都拒绝了它的试验用例；`team check` 的每项检查都在专门构造的出错样例上报错；部署设计第 10 节的用例在样例项目上全部通过 | 是 |
+| status-page | 当 `status/ui/` 或 `.github/workflows/ci.yml` 改动时（以及每次推送到 `main` 时）测试并构建 `status/ui` | 是 |
+
+每个作业默认运行在 `ubuntu-latest` 上，也可以通过设置仓库变量 `TEAM_CI_RUNNER` 切换到其他运行器（例如 `self-hosted` 机器）。
 
 ## 6. 版本与发布
 
