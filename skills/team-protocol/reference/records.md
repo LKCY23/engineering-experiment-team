@@ -220,7 +220,7 @@ Status:    provisional
 Applied:   0 · defects despite it: 0
 ```
 
-When the situation of a lesson occurs, your report names the lessons you applied.
+When the situation of a lesson occurs, your report names the lessons you applied. An author-owned standing rule uses the same entry form with `Status: standing` and `Verified: Author, <date>` (citing its decision-log entry in `Evidence`); only the author's merge puts a `standing` entry in force or retires it.
 
 ## 10. Superseding a file
 

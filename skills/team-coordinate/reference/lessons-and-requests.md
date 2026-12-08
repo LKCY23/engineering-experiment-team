@@ -37,8 +37,9 @@ Never on the owner's own claim that something worked, on anything the roles read
 |---|---|
 | The id | `L-<role>-<number>`, never reused |
 | After an entry is written | Only its `Status` and `Applied` lines change. A corrected lesson is a new entry, and the old one is retired as superseded by it |
-| At most 20 in effect in one file | When a file reaches 20, propose which to retire |
-| The statuses | `provisional`, `active`, `promoted`, `retired`, `rejected`. A retired or rejected entry gives its date and reason; a promoted one the team version |
+| At most 20 in effect in one file | When a file reaches 20 learned entries (`provisional` or `active`), propose which to retire |
+| The statuses | `standing`, `provisional`, `active`, `promoted`, `retired`, `rejected`. A retired or rejected entry gives its date and reason; a promoted one the team version |
+| A standing rule | A `standing` entry is an author-owned standing rule (`Verified: Author, <date>`, citing its decision-log entry): only the author's merge puts it in force or retires it, it is read from the default branch even when `learning` is `off`, it is never flagged unused, and you never decide against it in autopilot |
 
 The form of an entry is in `reference/records.md` of the skill `team-protocol`. An entry in effect stands under "In effect"; every other entry under "Promoted, retired and rejected".
 

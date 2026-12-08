@@ -645,7 +645,7 @@ def map_gaps(release, project, pmap):
         if key not in pmap:
             absent.append(key + (" (the field `away` is not read any more: this is its name now)"
                                  if key == "autopilot" and "away" in pmap else ""))
-        elif isinstance(value, dict) and key in ("paths", "writes", "reserved", "commands") \
+        elif isinstance(value, dict) and key in ("paths", "writes", "reserved", "commands", "compute") \
                 and isinstance(pmap[key], dict):
             absent.extend("%s.%s" % (key, inner) for inner in value if inner not in pmap[key])
     paths = pmap.get("paths", {}) if isinstance(pmap.get("paths"), dict) else {}

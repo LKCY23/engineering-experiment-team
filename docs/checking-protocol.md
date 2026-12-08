@@ -23,9 +23,9 @@ Work passes up to three checks, at fixed times.
 
 | Check | When | Who | What it checks | What comes out |
 |---|---|---|---|---|
-| Contract check | Before the work starts, on tasks that can change numbers or claims | The Reviewer's session | The brief's "done when". It adds the checks it will run later, and flags any condition that no command can test | The brief, issued with these additions (skipped when `Numbers` is `no`) |
-| Self-check | Before every hand-over | The owner, in its own session | Runs the test suite, every `Done when` command and `check.py --task`, and reads its own `git diff` against the default branch | A concise `report-<n>.md` in the task folder |
-| Outer check | At the hand-over | The Reviewer's session | Inspects `git diff` first: runs everything itself at diff-driven depth (full reference-value and re-derivation check whenever the diff can alter numbers or claims; light pass otherwise) | A review with a verdict |
+| Contract check | Before the work starts, on tasks that can change numbers or claims | The Reviewer's session | The brief's "done when" (and `Runs on` when `compute.host` is set). It adds the checks it will run later, and flags any condition that no command can test | The brief, issued with these additions (skipped when `Numbers` is `no`) |
+| Self-check | Before every hand-over | The owner, in its own session | Verifies tests (green CI `tests` plus any touched `compute.host_tests` on `compute.host` when `ci_tests` is set; single-file tests locally), runs every `Done when` command where `Runs on` places it and `check.py --task`, and reads its own `git diff` against the default branch | A concise `report-<n>.md` in the task folder |
+| Outer check | At the hand-over | The Reviewer's session | Inspects `git diff` first: checks at diff-driven depth (full reference-value and re-derivation check whenever the diff can alter numbers or claims; light pass otherwise; for `runs`, provenance and checksum audit plus metric recomputation without rerunning jobs or trainings) | A review with a verdict |
 
 After the outer check the pull request is merged: by GitHub once the checks pass, or by the author when it is reserved (task workflow, Section 13).
 
@@ -87,7 +87,7 @@ The Reviewer works in one configuration per kind of work. The hand-over names th
 
 | Configuration | Skill | Tools | Working method |
 |---|---|---|---|
-| Code | `team-review-code` | The project's test runner; git; Python | Runs the whole test suite and every command of the contract. Confirms the change stays inside the brief's folders. Confirms no setting sits in the code and no test's expected value changed without a log entry. Reproduces the specification's reference values. Confirms the same seed gives the same output twice. Where the pull request includes or cites a method card, confirms every statement of the card against the source |
+| Code | `team-review-code` | The project's test runner; git; Python | Verifies the test suite and runs every command of the contract. Confirms the change stays inside the brief's folders. Confirms no setting sits in the code and no test's expected value changed without a log entry. Reproduces the specification's reference values. Confirms the same seed gives the same output twice. Where the pull request includes or cites a method card, confirms every statement of the card against the source |
 | Runs | `team-review-runs` | git; the configuration files; the run records | Confirms the code is the merged version, the configuration matches the plan, every method has the same search budget, the run records are complete, and each run executed the recorded commit |
 | Results | `team-review-results` | The table scripts, in a clean checkout; the run records | Traces each number to its run, its code commit, its frozen configuration and its data. Confirms the count of runs is complete, failed runs included. Makes the tables again. Recomputes one cell by hand from raw output. Confirms each metric equals its definition |
 | Mathematics | `team-review-math` | Python for numeric and symbolic work; the `math-proof` command, run as a separate process | Section 7 |

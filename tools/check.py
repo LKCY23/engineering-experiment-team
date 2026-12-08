@@ -322,6 +322,82 @@ def comes_before(project, first, second):
     return teamlib.git_ok(project.root, "merge-base", "--is-ancestor", first, second)
 
 
+_LOCAL_HEAVY = re.compile(
+    r"(?<!\bno )(?<!\bnever )(?<!\bnot )\b(?:train(?:s|ing)?|retrain(?:s|ing)?|pilots?|"
+    r"(?:full|whole|entire) (?:test )?suites?|ci_tests|day runs?|benchmarks?)\s+"
+    r"(?:runs?\s+)?on\s+(?:the\s+)?(?:local(?:\s+machine)?|laptop|notebook|workstation|author's\s+(?:machine|laptop|notebook|workstation)|session's\s+machine)\b",
+    re.I,
+)
+
+
+def brief_predates_compute(project, task_id, brief_name):
+    """Whether `brief_name` was already merged on the default branch before `compute.host` was configured there."""
+    rel = project.pmap.path("tasks") + "/" + task_id + "/" + brief_name
+    added = commit_that_added(project, rel)
+    if not added:
+        return False
+    default = project.pmap.default_ref()
+    if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", added, default):
+        return False
+    try:
+        earlier = teamlib.ProjectMap.at(project.root, added)
+    except (teamlib.TeamError, ValueError):
+        return True
+    return not bool(earlier.compute_host)
+
+
+def compute_map_problems(pmap):
+    """Structural problems in `compute` of `team/project.json`, when the field is present."""
+    if "compute" not in pmap.data:
+        return []
+    raw = pmap.data.get("compute")
+    if not isinstance(raw, dict):
+        return ["team/project.json: `compute` must be an object"]
+    problems = []
+    for key in ("host", "scratch"):
+        if key in raw and not isinstance(raw[key], str):
+            problems.append("team/project.json: `compute.%s` must be a string" % key)
+    for key in ("heavy", "host_tests"):
+        if key in raw and (not isinstance(raw[key], list) or any(not isinstance(item, str) or not item.strip() for item in raw[key])):
+            problems.append("team/project.json: `compute.%s` must be a list of non-empty strings" % key)
+    unknown = sorted(set(raw) - {"host", "scratch", "heavy", "host_tests"})
+    if unknown:
+        problems.append("team/project.json: unknown fields under `compute`: %s" % ", ".join(unknown))
+    return problems
+
+
+def runs_on_problems(project, task_id, this):
+    """Validate the `Runs on:` line of a task's brief when `compute.host` is configured."""
+    host = project.pmap.compute_host
+    if not host or not this.exists() or "dropped.md" in this.files:
+        return []
+    names = this.briefs()
+    if not names:
+        return []
+    newest = names[-1]
+    if brief_predates_compute(project, task_id, newest):
+        return []
+    header, body = this.record(newest)
+    runs_on = (teamlib.labelled(body).get("Runs on") or "").strip()
+    if not runs_on:
+        return ["%s (%s): `compute.host` is %r, so the brief must carry a `Runs on:` line stating where its runs and "
+                "checks execute" % (task_id, newest, host)]
+    problems = []
+    if _LOCAL_HEAVY.search(runs_on):
+        problems.append("%s (%s): `Runs on:` assigns heavy work (%r) to the local machine while `compute.host` is %r"
+                        % (task_id, newest, _LOCAL_HEAVY.search(runs_on).group(0), host))
+    kind = header.get("kind")
+    has_host = bool(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(host), runs_on))
+    has_ci = bool(re.search(r"\bCI\b", runs_on))
+    if kind == "runs" and not has_host:
+        problems.append("%s (%s): a `runs` task must name the compute host `%s` under `Runs on:`"
+                        % (task_id, newest, host))
+    elif kind == "code" and not (has_host or (project.pmap.ci_configured and has_ci)):
+        problems.append("%s (%s): a `code` task must name `%s` (or `CI` when `ci_tests` is configured) under `Runs on:`"
+                        % (task_id, newest, host))
+    return problems
+
+
 def protocol_problems(project, task_id):
     """What the checking protocol finds in one task folder: (number of its check 1 to 6, message)."""
     found = []
@@ -361,6 +437,8 @@ def protocol_problems(project, task_id):
                               % (task_id, number, source or "", finding)))
     if this.last_round() > teamlib.MAX_ROUNDS:
         found.append((6, "%s: %d rounds, and there are at most %d" % (task_id, this.last_round(), teamlib.MAX_ROUNDS)))
+    for message in runs_on_problems(project, task_id, this):
+        found.append((2, message))
     return found
 
 
@@ -732,6 +810,8 @@ def check_lock(project, report):
 
 
 def check_protocol(project, report):
+    for message in compute_map_problems(project.pmap):
+        report.fail(9, message)
     for task_id in task_ids(project):
         for number, message in protocol_problems(project, task_id):
             report.fail(9, "protocol check %d: %s" % (number, message))
@@ -862,7 +942,7 @@ def check_lessons(project, report):
     for path in sorted(folder.glob("*.md")):
         relative = teamlib.relative(path, project.root)
         entries = teamlib.lessons(read(path))
-        in_effect = [entry for entry in entries if entry["status"] in teamlib.IN_EFFECT]
+        in_effect = [entry for entry in entries if entry["status"] in teamlib.LEARNED_IN_EFFECT]
         if len(in_effect) > 20:
             report.fail(11, "%s holds %d entries in effect, and at most 20 are allowed" % (relative, len(in_effect)))
         for entry in entries:
@@ -875,8 +955,11 @@ def check_lessons(project, report):
             for field in teamlib.LESSON_FIELDS:
                 if not entry["fields"].get(field):
                     report.fail(11, "%s: no `%s`" % (where, field))
-            if entry["status"] not in ("provisional", "active", "promoted", "retired", "rejected"):
-                report.fail(11, "%s: the status %r is not one of the five" % (where, entry["status"]))
+            if entry["status"] not in teamlib.LESSON_STATUSES:
+                report.fail(11, "%s: the status %r is not one of %s"
+                            % (where, entry["status"], ", ".join(teamlib.LESSON_STATUSES)))
+            if entry["status"] == "standing" and not re.match(r"author\b", entry["fields"].get("Verified", "").strip(), re.I):
+                report.fail(11, "%s: a `standing` lesson is the author's rule and must name `Author` under `Verified`" % where)
             evidence = entry["fields"].get("Evidence", "")
             cited = EVIDENCE_RECORD.findall(evidence)
             entries_cited = re.findall(r"D-\d+", evidence)
@@ -889,7 +972,7 @@ def check_lessons(project, report):
                 if log_ids and cited_entry not in log_ids:
                     report.fail(11, "%s: it cites %s, which is not in the decision log" % (where, cited_entry))
             said = " ".join(entry["fields"].get(field, "") for field in ("When", "Do", "Why"))
-            if path.stem != "reviewer" and LESSON_SCREEN.search(said):
+            if path.stem != "reviewer" and entry["status"] != "standing" and LESSON_SCREEN.search(said):
                 report.fail(11, "%s: it speaks of how work is checked (%r). Only the Reviewer holds such a lesson"
                             % (where, LESSON_SCREEN.search(said).group(0)))
             for word in re.findall(r"[A-Za-z0-9_.*-]+(?:/[A-Za-z0-9_.*-]+)+/?|CLAUDE\.md", said):
@@ -976,6 +1059,8 @@ def pull_request(project, branch):
 
 def check_task_protocol_and_project(project, report, task_id, this):
     """Check 9 of --task: task protocol checks, Inner check & finding form, and non-overlapping project checks."""
+    for message in compute_map_problems(project.pmap):
+        report.fail(9, message)
     for number, message in protocol_problems(project, task_id):
         if number not in (1, 6):
             report.fail(9, "protocol check %d: %s" % (number, message))
@@ -1449,11 +1534,21 @@ def command_reserved_gate(project):
     # On `records` a stage note changes in one way only: `--accept-note` sets it to accepted (check 5).
     # The author's merge of that pull request is the acceptance.
     on_records = current_branch(project) == "records"
+    lessons_dir = ""
+    try:
+        lessons_dir = reserved.path("lessons")
+    except teamlib.TeamError:
+        lessons_dir = ""
     for name in changed_files(project):
         for group in reserved.reserved_classes(name):
             found.setdefault(group, []).append(name)
         if on_records and teamlib.is_stage_note(reserved, name):
             found.setdefault("The acceptance of a stage note", []).append(name)
+        if lessons_dir and name.startswith(lessons_dir + "/") and name.endswith(".md"):
+            before = teamlib.show(project.root, project.pmap.default_ref(), name) or ""
+            after = read(project.root / name) if (project.root / name).is_file() else ""
+            if teamlib.standing_lesson_edits(before, after):
+                found.setdefault("A standing lesson of the author", []).append(name)
     if found:
         lines = ["**Reserved: the author merges this pull request, or the Coordinator in autopilot.**", "",
                  "It changes paths that are the author's to decide (the protocol, `reference/pull-requests.md`, Section 4):", ""]
@@ -2269,8 +2364,11 @@ def learning_report(project, stage):
     except teamlib.TeamError:
         two_back = None
     earlier = lessons_at(project, two_back) if two_back else {}
+    standing = sorted(lesson_id for lesson_id, entry in now.items() if entry["status"] == "standing")
+    if standing:
+        lines.append("Standing:  %s" % ", ".join(standing))
     unused = sorted(lesson_id for lesson_id, entry in now.items()
-                    if entry["status"] in teamlib.IN_EFFECT and lesson_id in earlier
+                    if entry["status"] in teamlib.LEARNED_IN_EFFECT and lesson_id in earlier
                     and earlier[lesson_id]["applied"] == entry["applied"])
     lines += ["Not applied in two stages, for the author to keep or retire: %s" % (", ".join(unused) or "none"), "",
               "## Models: the stage by role and kind of work", ""]

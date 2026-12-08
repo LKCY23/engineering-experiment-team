@@ -92,6 +92,7 @@ The statuses:
 
 | Status | Meaning |
 |---|---|
+| `standing` | Standing rule of the author (`Verified: Author`), merged by the author in every mode and never decided against in autopilot |
 | `provisional` | Verified and in effect, waiting for the author |
 | `active` | Approved by the author |
 | `promoted` | Contained in a team version that is deployed. No longer read from this file |
@@ -123,7 +124,7 @@ At every close of a stage, `check.py --learning-report` computes from the record
 
 Second rounds and the raises of an owner's or the Reviewer's work are read from the task folders. A defect found after a pass, a blocked task and a raise by rule E3 are read from the lines `Event:` that the Coordinator writes into the log entries which record them. The author sees the report beside the previous stages' at each stage review. Stages differ in difficulty, so a trend is a signal and not proof.
 
-The project map has a switch, `learning: on | off`. With it off, `check.py --lessons` prints nothing (Section 9), so no session reads the lessons. Lessons are still proposed, verified and recorded, so turning it back on restores them. It is for stopping the loop at once if something goes wrong. Running a stage without lessons to compare is possible, but weak evidence, since stages differ.
+The project map has a switch, `learning: on | off`. With it off, `check.py --lessons` prints only `standing` rules of the author and omits learned lessons (Section 9). Lessons are still proposed, verified and recorded, so turning it back on restores them. It is for stopping the loop at once if something goes wrong. Running a stage without lessons to compare is possible, but weak evidence, since stages differ.
 
 ## 9. Records and enforcement
 
@@ -183,7 +184,7 @@ The lessons reach a role through Claude Code itself, not through an instruction 
 | After compaction, and when a session resumes | The SessionStart hook reads the role marker and prints the same lessons again |
 | A role starts a worker | The SubagentStart hook adds the lessons of the worker's role to the worker's context |
 
-All three use `check.py --lessons <role>`, which reads the lessons from the default branch, not from the session's worktree, so a session started from an older branch still gets the current lessons. It prints nothing when `learning` is `off`.
+All three use `check.py --lessons <role>`, which reads the lessons from the default branch, not from the session's worktree, so a session started from an older branch still gets the current lessons. When `learning` is `off`, it prints only `standing` entries.
 
 | Held by | Rule |
 |---|---|

@@ -13,7 +13,7 @@ You work as one role of the Engineering Experiment Team. Your role file, `.claud
 | Step | What you do |
 |---|---|
 | 1 | Run `python3 .claude/team/role.py set <role> <task id>`. It records your role for this session and prints your role's lessons |
-| 2 | Follow the lessons it printed. A lesson only adds to the rules. If one seems to conflict with a rule, a brief or another lesson, follow the rule and tell the Coordinator |
+| 2 | Follow the lessons it printed. A lesson only adds to the rules; an entry with `Status: standing` is a standing rule of the author, read from the default branch even when `learning` is `off`, and holds in every mode, autopilot included. If a lesson seems to conflict with a rule, a brief or another lesson, follow the rule and tell the Coordinator |
 | 3 | Read the brief of the task, and the files it names under "Read first" |
 
 If step 1 is refused because the main folder holds the team differently, do no work: tell the Coordinator, with the message. Run step 1 again whenever you take up another task. Without it a session has no role, and the guards treat it as a session outside the team.
@@ -87,9 +87,9 @@ Work passes up to three checks, at fixed times. The formats and the steps are in
 
 | Check | When | Who | What comes out |
 |---|---|---|---|
-| Contract check | Before the work starts, on tasks that can change numbers or claims | The Reviewer | The brief, issued with the checks the Reviewer will run (tasks that cannot change numbers or claims skip this step) |
-| Self-check | Before every hand-over | The owner, in its own session | Runs the test suite, every `Done when` command and `check.py --task <id>`, reads its own `git diff`, and writes a concise `report-<n>.md` (no fresh worker and no `inner-<n>.md` on routine rounds) |
-| Outer check | At the hand-over | The Reviewer, in the configuration for that kind of work | `review-<n>.md`, with a verdict, at diff-driven depth (full check whenever `git diff` can alter numbers or claims; light pass otherwise) |
+| Contract check | Before the work starts, on tasks that can change numbers or claims | The Reviewer | The brief, issued with the checks the Reviewer will run and `Runs on` confirmed when `compute.host` is set (tasks that cannot change numbers or claims skip this step) |
+| Self-check | Before every hand-over | The owner, in its own session | Verifies tests (green CI `tests` plus any touched `compute.host_tests` on `compute.host` when `ci_tests` is set; single-file tests locally), runs every `Done when` command where `Runs on` places it and `check.py --task <id>`, reads its own `git diff`, and writes a concise `report-<n>.md` (no fresh worker and no `inner-<n>.md` on routine rounds) |
+| Outer check | At the hand-over | The Reviewer, in the configuration for that kind of work | `review-<n>.md`, with a verdict, at diff-driven depth (full check whenever `git diff` can alter numbers or claims; light pass otherwise; for `runs` tasks, provenance and checksum verification plus metric recomputation without rerunning jobs or trainings) |
 
 The Reviewer is given the contract, the work, the evidence and tools to run things. It is never given the owner's reasoning, and it asks for what it lacks. Planting defects to test a checker is forbidden; unit tests inside the test suite that swap a formula or sign in memory to prove another test catches the fault are welcome. There are at most three rounds; after the third without a pass the task is blocked and goes to the Coordinator.
 

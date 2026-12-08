@@ -80,6 +80,7 @@ VERSION        CHANGELOG.md
 | `author_account`、`machine_account` | GitHub 登录名。机器账号只在 `machine` 模式下使用 |
 | `ci_tests` | 供 CI 使用的命令，运行那些既不需要许可证、也不需要 git 之外数据的测试 |
 | `commands` | `launch`：启动运行或向计算主机发送代码的命令，只允许在检出干净、且正是固定提交的启动工作树中运行（任务流程第 10 节）。`never`：始终被拒绝的命令 |
+| `compute` | 可选的远程计算配置：`host`（SSH 主机名）、`scratch`（该主机上按会话隔离的临时根目录，`HOME` 与 `TMPDIR` 置于其内）、`heavy`（除非发往 `host` 或通过 `launch` 启动否则在本地拒绝的模块或命令模式），以及 `host_tests`（`ci_tests` 跳过或未包含的测试，触及时在 `host` 上运行） |
 | `default_branch` | 拉取请求合并进去的分支 |
 | `remote` | 项目自己的远端，任务分支推送到这里。其他任何远端都在本机边界之外 |
 | `team_repository` | GitHub 上的团队仓库，写作 `owner/name`。协调者唯一可以在其中做事的其他仓库：打开一项请求的议题 |
@@ -137,6 +138,7 @@ VERSION        CHANGELOG.md
   "machine_account": "",
   "ci_tests": "",
   "commands": {"launch": [], "never": []},
+  "compute": {"host": "", "scratch": "", "heavy": [], "host_tests": []},
   "default_branch": "main",
   "remote": "origin",
   "team_repository": "",

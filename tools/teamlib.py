@@ -296,6 +296,30 @@ class ProjectMap:
     def commands(self, kind):
         return list(self.data.get("commands", {}).get(kind, []))
 
+    @property
+    def compute(self):
+        raw = self.data.get("compute")
+        data = raw if isinstance(raw, dict) else {}
+        host = str(data.get("host") or "").strip()
+        scratch = str(data.get("scratch") or "").strip()
+        heavy = [str(item).strip() for item in (data.get("heavy") or []) if str(item).strip()] if isinstance(data.get("heavy"), list) else []
+        host_tests = [str(item).strip() for item in (data.get("host_tests") or []) if str(item).strip()] if isinstance(data.get("host_tests"), list) else []
+        return {
+            "host": "" if host == "TODO" else host,
+            "scratch": "" if scratch == "TODO" else scratch,
+            "heavy": [item for item in heavy if item != "TODO"],
+            "host_tests": [item for item in host_tests if item != "TODO"],
+        }
+
+    @property
+    def compute_host(self):
+        return self.compute["host"]
+
+    @property
+    def ci_configured(self):
+        ci = str(self.data.get("ci_tests") or "").strip()
+        return bool(ci and ci != "TODO")
+
     def default_ref(self):
         """The default branch as the remote has it, or the local one where no remote copy exists."""
         remote = self.remote + "/" + self.default_branch
@@ -981,7 +1005,9 @@ def delegation_edits(before, after, approved):
 
 _LESSON = re.compile(r"^### (L-([a-z]+)-(\d+)) · (\S+) · stage (\d+) · from (.+)$")
 LESSON_FIELDS = ("When", "Do", "Why", "Evidence", "Verified", "Scope", "Status", "Applied")
-IN_EFFECT = ("provisional", "active")
+LESSON_STATUSES = ("standing", "provisional", "active", "promoted", "retired", "rejected")
+LEARNED_IN_EFFECT = ("provisional", "active")
+IN_EFFECT = ("standing", "provisional", "active")
 
 
 def lessons(text):
@@ -1011,26 +1037,60 @@ def lessons(text):
     return found
 
 
+def standing_lesson_edits(before, after):
+    """What a change of a lessons file does to author-owned `standing` entries; empty when none are touched."""
+    old = {entry["id"]: entry for entry in lessons(before)}
+    new = {entry["id"]: entry for entry in lessons(after)}
+    found = []
+    for lesson_id, entry in old.items():
+        if entry["status"] != "standing":
+            continue
+        if lesson_id not in new:
+            found.append("%s (standing) is removed" % lesson_id)
+        elif new[lesson_id]["status"] != "standing":
+            found.append("%s leaves `standing` (%s)" % (lesson_id, new[lesson_id]["status"]))
+        else:
+            old_fixed = [line for line in entry["lines"] if not line.startswith("Applied:")]
+            new_fixed = [line for line in new[lesson_id]["lines"] if not line.startswith("Applied:")]
+            if old_fixed != new_fixed:
+                found.append("%s (standing) is changed" % lesson_id)
+    for lesson_id, entry in new.items():
+        if entry["status"] == "standing" and old.get(lesson_id, {}).get("status") != "standing":
+            found.append("%s is set to `standing`" % lesson_id)
+    return found
+
+
 def lessons_in_effect(root, pmap, role):
     """The text a role reads: its lessons in effect and those for every role, from the default branch.
 
-    Empty when learning is off, and when there is none.
+    Author-owned `standing` entries are read even when `learning` is `off`; learned entries (`provisional`
+    and `active`) are omitted when `learning` is `off`. Empty when no entry applies.
     """
-    if not pmap.learning or role not in ROLES:
+    if role not in ROLES:
         return ""
+    allowed = IN_EFFECT if pmap.learning else ("standing",)
     ref = pmap.default_ref()
-    blocks = []
+    standing_blocks, learned_blocks = [], []
     for name in (role + ".md", "all.md"):
         text = show(root, ref, pmap.path("lessons") + "/" + name)
         if text is None:
             continue
         for entry in lessons(text):
-            if entry["status"] in IN_EFFECT:
-                blocks.append("\n".join(entry["lines"]))
+            if entry["status"] not in allowed:
+                continue
+            rendered = "\n".join(entry["lines"])
+            if entry["status"] == "standing":
+                standing_blocks.append(rendered)
+            else:
+                learned_blocks.append(rendered)
+    blocks = standing_blocks + learned_blocks
     if not blocks:
         return ""
     head = ("Lessons in effect for the role " + role + ". A lesson only adds to the rules. If one seems to "
             "conflict with a rule, a brief or another lesson, follow the rule and tell the Coordinator.")
+    if standing_blocks:
+        head += (" Entries with `Status: standing` are the author's standing rules: they hold in every mode, "
+                 "autopilot included, and the Coordinator never decides against them.")
     return head + "\n\n" + "\n\n".join(blocks) + "\n"
 
 

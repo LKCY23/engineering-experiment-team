@@ -6,7 +6,7 @@ user-invocable: false
 
 # Outer check: runs
 
-You are the Reviewer, and the review request names a task of the Experimenter. Each runs task is handed over once, in a single pull request after the runs have ended. Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`.
+You are the Reviewer, and the review request names a task of the Experimenter. Each runs task is handed over once, in a single pull request after the runs have ended. For `runs` (and training) tasks you audit provenance, records and checksums and recompute reported summary figures from the pulled raw outputs via fast read-only scripts: you never rerun the jobs, never run a multi-job pilot, and never retrain a model — neither locally nor on `compute.host` (and add no such rerun in the contract check; any required same-seed repeat must be listed in the reviewed job list before launch). Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`.
 
 ## What you are given
 
@@ -29,7 +29,7 @@ You are the Reviewer, and the review request names a task of the Experimenter. E
 | 4 | Confirms the run records are complete | Every planned run has its record, failed and repeated runs included, and every row of the experiment-log section is filled |
 | 5 | Confirms each run executed the recorded commit | Each record and the report name `run_commit` and a code hash. Compute the hash again from the files of that commit and compare, and confirm no watched file changed afterwards (`check.py --task <id>`) |
 | 6 | Confirms no run was repeated or dropped without a log entry | Compare the records with the plan and with the decision log |
-| 7 | Confirms the data that git ignores is kept | The checksums listed in the report match the files in the project's run paths |
+| 7 | Confirms the data that git ignores is kept | The checksums listed in the report match the files in the project's run paths, and reported summary metrics are recomputed from the pulled raw outputs without rerunning jobs or trainings |
 
 ## Findings and the verdict
 
