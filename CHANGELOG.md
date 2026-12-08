@@ -2,6 +2,15 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.22.0, not yet released
+
+Remote compute host enforcement, `Runs on:` brief validation, CI-backed test routing, non-rerun `runs` reviews, and author-owned `standing` lessons (issue 130 / TR-10):
+
+- **Project map `compute` schema and semantic command guard (`templates/project.json`, `tools/teamlib.py`, `tools/deploy.py`, `hooks/command_guard.py`, `docs/deployment.md`):** Added `compute` (`host`, `scratch`, `heavy`, `host_tests`) to `team/project.json`. When `compute.host` is configured, `command_guard.py` semantically parses wrapped shell commands (`env`, `time`, `timeout`, `nice`, `caffeinate`, `uv run`, `bash -c`) and refuses local multi-file/unscoped or parallel (`-n` / `--numprocesses`) `pytest` runs, declared `compute.heavy` modules/scripts, and background local Python/`pytest` invocations unless dispatched through `commands.launch` or `ssh <compute.host>`. Fast single-file local unit tests remain allowed.
+- **`Runs on:` brief field and `check.py` validation (`tools/check.py`, `skills/team-protocol/reference/handover.md`, `docs/DESIGN.md`):** When `compute.host` is configured, new briefs must declare `Runs on:`, validated by `check.py` against `compute` and `ci_tests` (while preserving backward compatibility for historical merged briefs written before `compute.host` was set).
+- **CI test-suite division and non-rerun `runs` reviews (`agents/`, `skills/team-protocol/SKILL.md`, `skills/team-review-code/SKILL.md`, `skills/team-review-runs/SKILL.md`, `docs/checking-protocol.md`):** When `ci_tests` is configured, green `tests` CI on the reviewed commit satisfies the full test-suite check without manual full-suite reruns, while touched tests omitted or skipped by CI (`compute.host_tests`) run on `compute.host` inside per-session `compute.scratch` folders (`HOME`/`TMPDIR` isolated, single-threaded on cores disjoint from active timed runs). For `runs` (and training) tasks, the Reviewer audits provenance, records, and SHA-256 checksums and recomputes summary metrics from pulled raw outputs without rerunning jobs, pilots, or trainings; any required same-seed repeat is listed in the reviewed job list ahead of launch.
+- **Author-owned `standing` lessons (`tools/teamlib.py`, `tools/check.py`, `hooks/command_guard.py`, `skills/team-coordinate/reference/lessons-and-requests.md`, `skills/team-coordinate/reference/autopilot.md`, `docs/learning.md`):** Added `Status: standing` (`Verified: Author`) to `team/lessons/*.md`: read from the default branch even when `learning` is `off`, exempt from the 20-learned-lesson cap and two-stage unused flagging, reserved for the author's merge in every mode, and binding on the Coordinator in autopilot.
+
 ## 0.21.1, 8 Dec 2026
 
 Mobile functional parity, multi-session parallel role addressing, complete `AskUserQuestion` replies, and touch-optimized mobile ergonomics (`status/server/`, `status/ui/`):

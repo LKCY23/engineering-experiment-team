@@ -202,6 +202,7 @@ Plan:       version and section this task carries out
 Read first: the files named here
 Inputs:     specification M-004; method card smith2021 (where they apply)
 May write:  the folders named here (also in the header, where tools read it)
+Runs on:    where runs and checks execute (required when compute.host is set)
 Must not:   what is special to this task; the role's and the project's rules always hold
 Done when:  <command> gives <result>; <command> gives <result>
 Decisions:  class 1: go on. Class 2: send the entry text, wait for its number, go on.

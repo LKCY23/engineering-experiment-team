@@ -21,11 +21,11 @@ You are the Reviewer, and the review request names a code task. Inspect `git dif
 
 ## The standing list
 
-Run everything yourself. A command that the report says passed counts only once it has passed for you.
+Run the contract's checks yourself where `Runs on` and `compute` place them. A command that the report says passed counts only once it has passed for you (or, for the CI test suite when `ci_tests` is configured, on the pull request's `tests` check for the reviewed commit).
 
 | # | Check | How |
 |---|---|---|
-| 1 | Runs the whole test suite and every command of the contract | Each "done when" of the brief and each check you added, as written. Record each command with its output under `Checks run` |
+| 1 | Verifies the test suite and runs every command of the contract | Where `ci_tests` is configured, confirm that the pull request's `tests` check passed on the reviewed commit instead of re-running the whole suite manually, and run any touched test listed in `compute.host_tests` on `compute.host` (in a folder of your session's own under `compute.scratch`, with `HOME` and `TMPDIR` there, using one thread pinned to cores outside any active timed run, or waiting if none are free); fast seconds-scale single-file checks may run locally. Where `ci_tests` is not configured, run the test suite on `compute.host` when set, else locally. Run each "done when" of the brief and each check you added where `Runs on` places it, and record each command with its output under `Checks run` |
 | 2 | Confirms the change stays inside the brief's folders | `python3 .claude/team/check.py --task <id>`, and `git diff --name-only` against the default branch |
 | 3 | Confirms no setting sits in the code and no test's expected value changed without a log entry | Search the change for numbers and names that belong in a configuration. Compare the changed tests with the log entries the report lists |
 | 4 | Reproduces the specification's reference values | Compute each value of `reference-values.json` with the code under review, where a specification is named in the brief |

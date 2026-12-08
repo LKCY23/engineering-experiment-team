@@ -82,7 +82,7 @@ Requests:        TR-3, drafted, for your approval
 Asked of you:    approve the task list of stage 1
 ```
 
-A records pull request merges by itself, unless it changes the plan, sets a stage note to accepted, or changes the delegations file in more than a proposal or a withdrawal; then it is reserved, and the author merges it. In autopilot the Coordinator merges a change of the plan.
+A records pull request merges by itself, unless it changes the plan, sets a stage note to accepted, changes the delegations file in more than a proposal or a withdrawal, or adds, changes or leaves a `standing` lesson; then it is reserved, and the author merges it. In autopilot the Coordinator merges a change of the plan.
 
 ## 3. The body of a deployment pull request
 

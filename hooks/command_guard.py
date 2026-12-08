@@ -28,6 +28,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         sys.path.insert(0, os.path.abspath(_folder))
         break
 
+import fnmatch  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
 import shlex  # noqa: E402
@@ -83,7 +84,7 @@ def simple_commands(command):
     return [item for item in scoped_commands(command) if isinstance(item, tuple)]
 
 
-def scoped_commands(command):
+def scoped_commands(command, raw=False):
     """The same, with ENTER and LEAVE around what a subshell or a `bash -c` runs, and the operators between.
 
     This is no parser of the shell: a quoted bracket counts like any other. So what is found here makes the guard less
@@ -108,7 +109,7 @@ def scoped_commands(command):
         for part in _PUNCTUATION.findall(token) if punctuation else [token.replace(_LINE_END, "\n")]:
             if part in _OPERATORS:
                 if current:
-                    found.extend(_unwrap(current))
+                    found.extend([(list(current), [])] if raw else _unwrap(current))
                 current = []
                 found.append(ENTER if part == "(" else LEAVE if part == ")" else part)
             elif part:
@@ -515,6 +516,28 @@ def check_open_in_autopilot(call, words, number, files, reserved, touched):
         "\"%s\" at %s%s; it changes %s" % (pull.get("title"), head[:7], note, "; ".join(touched[:4])), call.session))
 
 
+def check_standing_lessons(call, number, files, reserved):
+    """A pull request that touches author-owned `standing` entries in a lessons file waits for the author's merge."""
+    try:
+        lessons_dir = reserved.path("lessons")
+    except teamlib.TeamError:
+        return
+    touched = [name for name in files if name.startswith(lessons_dir + "/") and name.endswith(".md")]
+    if not touched:
+        return
+    head = ask_gh(call, "pr", "view", *(number + ["--json", "headRefOid", "--jq", ".headRefOid"])).strip()
+    problems = []
+    for path in touched:
+        after = ask_gh(call, "api", "repos/{owner}/{repo}/contents/%s?ref=%s" % (path, head),
+                       "-H", "Accept: application/vnd.github.raw+json")
+        before = teamlib.show(call.root, call.pmap.default_ref(), path) or ""
+        for item in teamlib.standing_lesson_edits(before, after):
+            problems.append("%s: %s" % (path, item))
+    if problems:
+        raise Refusal("this pull request is reserved: %s. Standing lessons are the author's rules, so the author "
+                      "merges it in every mode. Put it on the author's list" % "; ".join(problems[:4]))
+
+
 def check_merge(call, words):
     refusal = ("No role merges a pull request. The one exception: the Coordinator switches on auto-merge with "
                "`gh pr merge <number> --auto --squash`, for a pull request that touches no reserved path, and in "
@@ -536,6 +559,7 @@ def check_merge(call, words):
         check_open_in_autopilot(call, words, named[:1], files, reserved, touched)
     if reserved.data.get("paths", {}).get("delegations") in files:
         check_delegations(call, named[:1], reserved)
+    check_standing_lessons(call, named[:1], files, reserved)
     notes = [name for name in files if teamlib.is_stage_note(reserved, name)]
     if notes:
         head = ask_gh(call, "pr", "view", *(named[:1] + ["--json", "headRefName", "--jq", ".headRefName"])).strip()
@@ -887,6 +911,433 @@ def check_a_kept_report(call, words):
 
 
 # ---------------------------------------------------------------------------
+# compute host guard: heavy work runs on `compute.host`, never on the local machine
+
+_SSH_VALUE_OPTS = set("BbcDEeFIiJLlmOopQRSWw")
+_PYTHON_BIN = re.compile(r"^python(\d+(\.\d+)?)?$")
+_PYTEST_BIN = re.compile(r"^py\.?test(-\d+(\.\d+)?)?$")
+_PYTEST_INFO_FLAGS = {"-h", "--help", "-V", "--version", "--fixtures", "--markers"}
+_PYTEST_VALUE_OPTS = {
+    "-c", "-k", "-m", "-o", "-p", "-r", "-W",
+    "--basetemp", "--capture", "--color", "--confcutdir", "--cov", "--cov-config", "--cov-report",
+    "--deselect", "--durations", "--durations-min", "--ignore", "--ignore-glob", "--import-mode",
+    "--junitxml", "--log-cli-level", "--log-file", "--log-format", "--log-level", "--maxfail",
+    "--override-ini", "--rootdir", "--tb", "--timeout",
+}
+_PYTHON_VALUE_OPTS = {"-W", "-X", "--check-hash-based-pycs"}
+
+
+def unwrap_execution_prefix(words):
+    """Strip shell/process wrappers (`env`, `time`, `timeout`, `nice`, `caffeinate`, `uv run`, assignments) with flags."""
+    idx = 0
+    n = len(words)
+    while idx < n:
+        word = words[idx]
+        if (word in _KEYWORDS and word != "time") or _ASSIGNMENT.match(word):
+            idx += 1
+            continue
+        base = os.path.basename(word)
+        if base in ("command", "builtin", "nohup", "exec"):
+            idx += 1
+            while idx < n and words[idx].startswith("-") and words[idx] != "--":
+                idx += 1
+            if idx < n and words[idx] == "--":
+                idx += 1
+            continue
+        if base == "env":
+            idx += 1
+            while idx < n:
+                tok = words[idx]
+                if tok == "--":
+                    idx += 1
+                    break
+                if _ASSIGNMENT.match(tok) or tok in ("-i", "-0", "--ignore-environment", "--null"):
+                    idx += 1
+                elif tok in ("-u", "--unset", "-C", "--chdir", "-S", "--split-string") and idx + 1 < n:
+                    idx += 2
+                elif tok.startswith(("-u", "--unset=", "-C", "--chdir=", "-S", "--split-string=")):
+                    idx += 1
+                else:
+                    break
+            continue
+        if base == "time":
+            idx += 1
+            while idx < n and words[idx].startswith("-"):
+                tok = words[idx]
+                if tok == "--":
+                    idx += 1
+                    break
+                if tok in ("-f", "-o", "--format", "--output") and idx + 1 < n:
+                    idx += 2
+                else:
+                    idx += 1
+            continue
+        if base in ("nice", "caffeinate", "stdbuf"):
+            idx += 1
+            while idx < n and words[idx].startswith("-"):
+                tok = words[idx]
+                if tok == "--":
+                    idx += 1
+                    break
+                if tok in ("-n", "-t", "-w", "-i", "-o", "-e") and base != "caffeinate" and idx + 1 < n:
+                    idx += 2
+                elif base == "caffeinate" and tok in ("-t", "-w") and idx + 1 < n:
+                    idx += 2
+                else:
+                    idx += 1
+            continue
+        if base == "timeout":
+            idx += 1
+            while idx < n and words[idx].startswith("-"):
+                tok = words[idx]
+                if tok == "--":
+                    idx += 1
+                    break
+                if tok in ("-k", "-s", "--kill-after", "--signal") and idx + 1 < n:
+                    idx += 2
+                else:
+                    idx += 1
+            if idx < n:  # the duration argument
+                idx += 1
+            continue
+        if base == "uv" and idx + 1 < n and words[idx + 1] == "run":
+            idx += 2
+            while idx < n and words[idx].startswith("-"):
+                tok = words[idx]
+                if tok == "--":
+                    idx += 1
+                    break
+                if tok in ("--python", "-p", "--directory", "--project", "--with", "--with-requirements",
+                           "--env-file", "--group", "--extra") and idx + 1 < n:
+                    idx += 2
+                else:
+                    idx += 1
+            continue
+        break
+    return words[idx:]
+
+
+def ssh_invocation(words):
+    """If `words` runs `ssh`, return `(hostname, remote_command_tokens)`; else `(None, [])`."""
+    cmd = unwrap_execution_prefix(without_redirections(words))
+    if not cmd or os.path.basename(cmd[0]) != "ssh":
+        return None, []
+    idx = 1
+    n = len(cmd)
+    dest = None
+    remote_start = n
+    while idx < n:
+        tok = cmd[idx]
+        if tok == "--":
+            idx += 1
+            if idx < n:
+                dest = cmd[idx]
+                remote_start = idx + 1
+            break
+        if tok.startswith("-") and len(tok) > 1:
+            short = tok[1:]
+            if short[0] in _SSH_VALUE_OPTS:
+                idx += 2 if len(short) == 1 else 1
+            else:
+                idx += 1
+            continue
+        dest = tok
+        remote_start = idx + 1
+        break
+    if not dest:
+        return None, []
+    if dest.startswith("ssh://"):
+        dest = dest[len("ssh://"):].split("/", 1)[0]
+        dest = dest.split("@")[-1].split(":", 1)[0]
+    else:
+        dest = dest.split("@")[-1]
+    return dest, cmd[remote_start:]
+
+
+def ssh_destination_host(words):
+    """The target hostname of an `ssh` simple command, or None when the command is not `ssh`."""
+    return ssh_invocation(words)[0]
+
+
+def strip_remote_ssh_heredocs(command, host):
+    """Remove heredoc bodies fed directly to `ssh ... <host>` so their remote lines are not judged as local commands."""
+    if not host:
+        return command
+
+    def replace(match):
+        if _INTO_A_SHELL.match(match.group("rest")):
+            return match.group(0)
+        before = command[command.rfind("\n", 0, match.start()) + 1:match.start()]
+        owners = simple_commands(before)
+        if owners and ssh_destination_host(owners[-1][0]) == host:
+            return match.group("rest")
+        return match.group(0)
+
+    return _HEREDOC.sub(replace, command)
+
+
+def shell_c_script(cmd):
+    """The command string passed to `(ba|z)?sh ... -c <script>` (including combined short flags like `-lc`), or None."""
+    if not cmd or os.path.basename(cmd[0]) not in ("bash", "sh", "zsh"):
+        return None
+    idx = 1
+    n = len(cmd)
+    while idx < n:
+        tok = cmd[idx]
+        if tok == "--":
+            return None
+        if tok in ("-o", "+o") and idx + 1 < n:
+            idx += 2
+            continue
+        if tok.startswith("-") and not tok.startswith("--") and "c" in tok[1:]:
+            return cmd[idx + 1] if idx + 1 < n else ""
+        if tok.startswith(("+", "-")):
+            idx += 1
+            continue
+        return None
+    return None
+
+
+def python_invocation(cmd):
+    """If `cmd` runs Python, return `(mode, target, rest_args)` where mode is `'m'`, `'c'`, `'script'` or `'repl'`; else None."""
+    if not cmd or not _PYTHON_BIN.match(os.path.basename(cmd[0])):
+        return None
+    idx = 1
+    n = len(cmd)
+    while idx < n:
+        tok = cmd[idx]
+        if tok == "-m" and idx + 1 < n:
+            return ("m", cmd[idx + 1], cmd[idx + 2:])
+        if tok.startswith("-m") and len(tok) > 2:
+            return ("m", tok[2:], cmd[idx + 1:])
+        if tok == "-c" and idx + 1 < n:
+            return ("c", cmd[idx + 1], cmd[idx + 2:])
+        if tok == "--":
+            idx += 1
+            break
+        if tok in _PYTHON_VALUE_OPTS and idx + 1 < n:
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        return ("script", tok, cmd[idx + 1:])
+    if idx < n:
+        return ("script", cmd[idx], cmd[idx + 1:])
+    return ("repl", "", [])
+
+
+def pytest_arguments(cmd):
+    """The arguments passed to `pytest`, or None when `cmd` is not a pytest run."""
+    if not cmd:
+        return None
+    if _PYTEST_BIN.match(os.path.basename(cmd[0])):
+        return cmd[1:]
+    py = python_invocation(cmd)
+    if py and py[0] == "m" and py[1] in ("pytest", "py.test"):
+        return py[2]
+    return None
+
+
+def heavy_pytest_reason(args, folder):
+    """Why a local `pytest` invocation counts as a heavy suite run, or None for a single-file non-parallel test."""
+    if any(arg in _PYTEST_INFO_FLAGS for arg in args):
+        return None
+    targets = []
+    idx = 0
+    n = len(args)
+    while idx < n:
+        tok = args[idx]
+        if tok == "--":
+            targets.extend(args[idx + 1:])
+            break
+        if tok in ("-n", "--numprocesses", "-d", "--dist") or tok.startswith(("-n", "--numprocesses=", "--dist=")):
+            if tok == "-n" or tok.startswith("--numprocesses") or tok in ("-d", "--dist") or tok.startswith("--dist="):
+                return "parallel `pytest` (`%s`)" % tok
+            if re.fullmatch(r"-n(auto|\d+)", tok):
+                return "parallel `pytest` (`%s`)" % tok
+        if tok in _PYTEST_VALUE_OPTS:
+            idx += 2
+            continue
+        if any(tok.startswith(opt + "=") for opt in _PYTEST_VALUE_OPTS if opt.startswith("--")):
+            idx += 1
+            continue
+        if tok.startswith("-") and len(tok) > 1:
+            if tok[:2] in ("-k", "-m", "-c", "-o", "-p", "-r", "-W") and len(tok) > 2:
+                idx += 1
+                continue
+            idx += 1
+            continue
+        targets.append(tok)
+        idx += 1
+    if not targets:
+        return "`pytest` without a single test file (runs the test suite)"
+    files = []
+    for target in targets:
+        file_part = target.split("::", 1)[0].strip()
+        if not file_part or any(ch in file_part for ch in "*?[") or file_part.endswith("/"):
+            return "`pytest %s` (targets more than one test file)" % target
+        candidate = os.path.normpath(os.path.join(str(folder), os.path.expanduser(file_part)))
+        if os.path.isdir(candidate) or not file_part.endswith(".py"):
+            return "`pytest %s` (targets a folder or non-file target)" % target
+        if file_part not in files:
+            files.append(file_part)
+    if len(files) > 1:
+        return "`pytest` across %d test files (%s)" % (len(files), ", ".join(files[:3]))
+    return None
+
+
+def matches_heavy_pattern(cmd, raw_words, pattern):
+    """Whether a local command invokes a declared `compute.heavy` module, script, or command pattern."""
+    pattern = pattern.strip()
+    if not pattern:
+        return False
+    if runs(raw_words, pattern) or runs(cmd, pattern):
+        return True
+    py = python_invocation(cmd)
+    if py is None:
+        if cmd and ("*" in pattern or "?" in pattern):
+            return fnmatch.fnmatch(cmd[0], pattern) or fnmatch.fnmatch(os.path.basename(cmd[0]), pattern)
+        return False
+    mode, target, _ = py
+    dotted = " " not in pattern and "/" not in pattern and not pattern.endswith(".py")
+    if mode == "m" and dotted:
+        return target == pattern or target.startswith(pattern + ".")
+    if mode == "script":
+        norm_target = target.replace("\\", "/").lstrip("./")
+        if dotted:
+            as_path = pattern.replace(".", "/")
+            return (norm_target == as_path + ".py" or norm_target.endswith("/" + as_path + ".py")
+                    or norm_target.startswith(as_path + "/"))
+        norm_pat = pattern.strip("/")
+        return (fnmatch.fnmatch(norm_target, norm_pat)
+                or fnmatch.fnmatch(os.path.basename(norm_target), norm_pat)
+                or norm_target.endswith("/" + norm_pat))
+    if mode == "c" and dotted:
+        if re.search(r"\b%s\b" % re.escape(pattern), target):
+            return True
+        if "." in pattern:
+            parent, leaf = pattern.rsplit(".", 1)
+            if re.search(r"\bfrom\s+%s\s+import\b.*\b%s\b" % (re.escape(parent), re.escape(leaf)), target):
+                return True
+    return False
+
+
+def compute_refusal(pmap, what):
+    compute = pmap.compute
+    host = compute["host"]
+    scratch = compute["scratch"]
+    launches = pmap.commands("launch")
+    via_launch = ("by `%s` for the runs of a `runs` task (the Experimenter), or " % launches[0]) if launches else ""
+    where = ("in `%s/<session>/` on `%s`" % (scratch.rstrip("/"), host)) if scratch else ("on `%s`" % host)
+    return ("%s may not run on the local machine: this project computes on `%s`. Run heavy work and suites %s"
+            "by `ssh %s` %s (with `HOME` and `TMPDIR` inside your scratch folder there); keep local runs to "
+            "single-file unit tests and fast read-only checks" % (what, host, via_launch, host, where))
+
+
+def check_compute_command(call, words, background=False, heredocs=()):
+    """Refuse heavy or background local compute commands when `compute.host` is configured."""
+    host = getattr(call.pmap, "compute_host", "")
+    if not host:
+        return
+    clean = without_redirections(words)
+    if not clean:
+        return
+    if any(runs(clean, entry) for entry in call.pmap.commands("launch")):
+        return
+    ssh_host, ssh_remote = ssh_invocation(clean)
+    if ssh_host == host:
+        return
+    if ssh_host is not None:
+        if ssh_remote:
+            check_compute_line(call, " ".join(ssh_remote))
+        return
+    cmd = unwrap_execution_prefix(clean)
+    if not cmd:
+        return
+    script = shell_c_script(cmd)
+    if script is not None:
+        if script:
+            check_compute_line(call, script)
+        if background:
+            raise Refusal(compute_refusal(call.pmap, "a background local shell command"))
+        return
+    p_args = pytest_arguments(cmd)
+    if p_args is not None:
+        why = heavy_pytest_reason(p_args, call.folder)
+        if why:
+            raise Refusal(compute_refusal(call.pmap, why))
+        if background:
+            raise Refusal(compute_refusal(call.pmap, "a background local `pytest` command"))
+        return
+    py = python_invocation(cmd)
+    for pattern in call.pmap.compute["heavy"]:
+        if matches_heavy_pattern(cmd, clean, pattern):
+            raise Refusal(compute_refusal(call.pmap, "`%s`" % pattern))
+        if py is not None and (py[0] == "repl" or (py[0] == "script" and py[1] == "-")):
+            for body in heredocs:
+                synthetic = [cmd[0], "-c", body]
+                if matches_heavy_pattern(synthetic, synthetic, pattern):
+                    raise Refusal(compute_refusal(call.pmap, "`%s`" % pattern))
+    if background and py is not None:
+        raise Refusal(compute_refusal(call.pmap, "a background local Python command"))
+
+
+def check_compute_line(call, raw_command):
+    """Check every local simple command of `raw_command` against `compute`, tracking `&` backgrounding."""
+    host = getattr(call.pmap, "compute_host", "")
+    if not host:
+        return
+    tool_bg = bool((call.input.get("tool_input") or {}).get("run_in_background"))
+    stripped = strip_remote_ssh_heredocs(raw_command, host)
+    line, heredocs = without_heredocs(stripped)
+    parts = scoped_commands(line, raw=True)
+    saved_folder, saved_sure = call.folder, call.sure
+    try:
+        outer, outer_bg, changed, before, joined = [], [], False, ";", False
+        for index, part in enumerate(parts):
+            if part is ENTER:
+                outer.append(call.folder)
+                depth, sub_bg = 1, False
+                for later_idx in range(index + 1, len(parts)):
+                    if parts[later_idx] is ENTER:
+                        depth += 1
+                    elif parts[later_idx] is LEAVE:
+                        depth -= 1
+                        if depth == 0:
+                            after_leave = next((other for other in parts[later_idx + 1:] if isinstance(other, str)), ";")
+                            sub_bg = after_leave == "&"
+                            break
+                outer_bg.append(sub_bg)
+                before = ";"
+            elif part is LEAVE:
+                call.folder = outer.pop() if outer else call.folder
+                if outer_bg:
+                    outer_bg.pop()
+                call.sure = call.sure and not changed
+            elif isinstance(part, str):
+                call.sure = call.sure and (part == "&&" or not joined)
+                joined = joined and part == "&&"
+                before = part
+            elif change_of_folder(part[0]) is None:
+                next_op = next((other for other in parts[index + 1:] if isinstance(other, str)), ";")
+                is_bg = tool_bg or next_op == "&" or any(outer_bg)
+                check_compute_command(call, part[0], background=is_bg, heredocs=heredocs)
+            else:
+                changed = True
+                named = change_of_folder(part[0])
+                after = next((other for other in parts[index + 1:] if not isinstance(other, tuple)), ";")
+                there = os.path.normpath(os.path.join(call.folder, os.path.expanduser(named))) if literal(named) else ""
+                if there and os.path.isdir(there) and before not in _ASIDE + ("||",) and after not in _ASIDE:
+                    call.folder, call.sure = there, call.sure or os.path.isabs(os.path.expanduser(named))
+                    joined = joined or before == "&&"
+                else:
+                    call.sure = False
+    finally:
+        call.folder, call.sure = saved_folder, saved_sure
+
+
+# ---------------------------------------------------------------------------
 
 
 def check(call, words, assignments):
@@ -996,6 +1447,7 @@ def decide(hook_input):
     call.may_be_text = bool(re.search(r"(?<!<)<<(?!<)", line))  # one whose end was not found
     for words, assignments in placed_commands(call, scoped_commands(line)):
         check(call, words, assignments)
+    check_compute_line(call, command)
     for action in call.actions:
         action()
 

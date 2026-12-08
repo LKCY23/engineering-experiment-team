@@ -40,6 +40,7 @@ Plan:       version 1.0, Section 6, stage 1
 Read first: the files named here
 Inputs:     specification M-004; method card smith2021
 May write:  src/loaders/, tests/loaders/ (the header holds the patterns that the tools read)
+Runs on:    CI (test suite); local single-file tests
 Must not:   what is special to this task; the role's and the project's rules always hold
 Done when:
   - `uv run pytest tests/loaders` passes
@@ -57,6 +58,7 @@ Hand over:  at the end; one task has one hand-over: a pull request, and report-1
 | `Numbers` | `yes` or `no`, with a one-line reason. When `yes`, the brief goes through the Reviewer's contract check before dispatch; when `no`, `Reviewer's checks` may be omitted and the Reviewer still checks `git diff` at review time |
 | `owner` | The role that does the work: `developer` for code, `experimenter` for runs, `analyst` for results, `mathematician` for mathematics, `librarian` for a card |
 | `may_write` | Path patterns, besides the role's own folders, that this task may change |
+| `Runs on` | Required when `compute.host` is set in the project map (optional otherwise): where the task's runs and checks execute (`compute.host` for `runs` tasks and for `compute.host_tests` or host-only checks; `CI` for the full test suite when `ci_tests` is set; single-file tests and fast read-only checks locally). Validated by `check.py --task` |
 | `workers` | Only where the task has parallel pieces, or a build that rule E1 raised: the number of writing workers its owner may use at once. A brief without it allows none. The body then has a line `Parallel:`, after `May write:`, which names the pieces, their folders and the gain; for a raised build it names the rule E1 in their place. For parallel pieces the number is at most the limit of writing workers, which the author sets with `/team-worker-parallel` and which is otherwise the team's own, 2; a raised build has its one worker whatever the limit. A sub-session has no header field: the line `Parallel:` names it, with the log entry of the author's decision |
 | `Done when` | One condition for each line that begins with `- `, its command in backticks. A line indented under it without a dash continues that condition, such as the output it must print. No command of a condition deletes anything: one that needs an empty folder names a new folder under `.scratch/` |
 | `Hand over` | One task has one hand-over, at the end of the task. Multi-part work that needs staggered merges splits into separate tasks |

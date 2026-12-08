@@ -80,6 +80,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `author_account`, `machine_account` | The GitHub login names. The machine account is used only in `machine` mode |
 | `ci_tests` | The command that runs, for CI, the tests that need no licence and no data outside git |
 | `commands` | `launch`: the commands that launch runs or send code to a compute host, allowed only in a launch worktree whose checkout is clean and is the pinned commit (task workflow, Section 10). `never`: commands that are always refused |
+| `compute` | Optional remote compute configuration: `host` (SSH host name), `scratch` (per-session scratch root on that host, where `HOME` and `TMPDIR` are placed), `heavy` (module or command patterns refused locally unless sent to `host` or run through `launch`), and `host_tests` (tests that `ci_tests` skips or leaves out, run on `host` when touched) |
 | `default_branch` | The branch that pull requests go into |
 | `remote` | The project's own remote, to which task branches are pushed. No role pushes to any other remote |
 | `team_repository` | The team repository on GitHub, as `owner/name`. The only other repository in which the Coordinator may do anything: open the issue of a request |
@@ -137,6 +138,7 @@ At installation the script drafts this file. It looks for files the project alre
   "machine_account": "",
   "ci_tests": "",
   "commands": {"launch": [], "never": []},
+  "compute": {"host": "", "scratch": "", "heavy": [], "host_tests": []},
   "default_branch": "main",
   "remote": "origin",
   "team_repository": "",

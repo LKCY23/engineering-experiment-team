@@ -38,6 +38,7 @@ Each decision is made in this order:
 | Bound | Rule |
 |---|---|
 | A frozen item | Is never edited in place. A change is a new version with its own entry, and every run says which version it used |
+| A standing lesson | An entry in `lessons` with `Status: standing` is a standing rule of the author: it binds every role in autopilot, you never decide against or retire it in autopilot, and any records pull request that adds, changes or leaves one waits for the author's merge |
 | A rule that was not kept, and it is unclear whether it was a breach | You sort it, as a decision: what is thrown away, and whether the session goes on |
 | The end, a barred task, a rule that is off | What the author's words set holds. The mode line names it |
 
