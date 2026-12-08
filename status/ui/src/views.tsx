@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { InlineAskBar } from './conversation'
-import { column, projectTitle } from './model'
+import { column, projectTitle, roleKey } from './model'
 import type { MachineNode, Project, Stage, Waiting } from './model'
 import { Checks, Mono, PrCheckPill, ReservedPill, RoleBadge, SectionTitle, SessionMark, TaskState, WaitingIcon } from './parts'
 import { ConfirmMergeDialog } from './pr-sheet'
@@ -60,11 +60,14 @@ function OfflineMachineBanner({ project }: { project: Project }) {
 }
 
 function WaitingRow({ item, project, compact = false }: { item: Waiting; project: Project; compact?: boolean }) {
-  const { open, mergePr, approveDelegation, resolveApproval, submittedDecisions, canWriteProject, words } = useApp()
+  const { open, mergePr, approveDelegation, resolveApproval, submittedDecisions, canWriteProject, sampling, words } = useApp()
   const pendingDecision = item.kind === 'decide' ? submittedDecisions[`${project.label}:${item.id}`] : undefined
   const canWrite = canWriteProject(project.label)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const role = project.roles.find((candidate) => candidate.role === item.role)
+  const role = (item.sessionId ? project.roles.find((candidate) => candidate.sessionId === item.sessionId) : undefined)
+    ?? project.roles.find((candidate) => candidate.role === item.role)
+  const roleTarget = item.sessionId ?? (role ? roleKey(role) : item.role)
+  const hasLiveApproval = sampling || Boolean(item.approvalId)
   const pull = item.pr ? project.pulls?.[item.pr] : undefined
   const checks = item.prChecks ?? pull?.checks
   const reserved = item.reserved ?? pull?.reserved ?? []
@@ -74,9 +77,9 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
   const openTarget = () => {
     if (item.pr) { open({ kind: 'pr', project: project.label, pr: item.pr }); return }
     if (item.kind === 'decide') { open({ kind: 'decision', project: project.label, id: item.id }); return }
-    if (role && item.asks) { open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' }); return }
+    if (role && item.asks) { open({ kind: 'role', project: project.label, id: roleKey(role), tab: 'conversation' }); return }
     if (item.task) { open({ kind: 'task', project: project.label, id: item.task }); return }
-    if (role) { open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' }); return }
+    if (role) { open({ kind: 'role', project: project.label, id: roleKey(role), tab: 'conversation' }); return }
     open({ kind: 'decision', project: project.label, id: item.id })
   }
 
@@ -104,18 +107,23 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
         </button>
 
         <span className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2 pl-7 md:w-auto md:justify-start md:gap-1.5 md:pl-0">
-          {compact && item.asks?.what === 'permission' && (
+          {compact && item.asks?.what === 'permission' && hasLiveApproval && (
             <>
-              <Button size={btnSize} disabled={!canWrite} className="max-md:h-9" onClick={() => resolveApproval(project.label, item.id, item.role, 'allow')}>
+              <Button size={btnSize} disabled={!canWrite} className="max-md:h-9" onClick={() => resolveApproval(project.label, item.id, roleTarget, 'allow')}>
                 <Check data-icon="inline-start" aria-hidden="true" />{words.allowOnce}
               </Button>
-              <Button size={btnSize} variant="ghost" disabled={!canWrite} className="text-danger hover:text-danger max-md:h-9" onClick={() => resolveApproval(project.label, item.id, item.role, 'deny')}>
+              <Button size={btnSize} variant="ghost" disabled={!canWrite} className="text-danger hover:text-danger max-md:h-9" onClick={() => resolveApproval(project.label, item.id, roleTarget, 'deny')}>
                 <X data-icon="inline-start" aria-hidden="true" />{words.deny}
               </Button>
             </>
           )}
+          {compact && item.asks?.what === 'permission' && !hasLiveApproval && role && (
+            <Button size={btnSize} variant="outline" className="max-md:h-9" onClick={() => open({ kind: 'role', project: project.label, id: roleKey(role), tab: 'conversation' })}>
+              <MessageSquare data-icon="inline-start" aria-hidden="true" />{words.openConversation}
+            </Button>
+          )}
           {compact && item.asks?.what === 'answer' && role && (
-            <Button size={btnSize} variant="outline" className="max-md:h-9" onClick={() => open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' })}>
+            <Button size={btnSize} variant="outline" className="max-md:h-9" onClick={() => open({ kind: 'role', project: project.label, id: roleKey(role), tab: 'conversation' })}>
               <MessageSquare data-icon="inline-start" aria-hidden="true" />{words.answerInSession}
             </Button>
           )}
@@ -182,7 +190,7 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
 
       {!compact && item.asks && (
         <div className="mt-2.5 pl-7">
-          <InlineAskBar compact project={project.label} waitingId={item.id} roleName={item.role} asks={item.asks} />
+          <InlineAskBar compact project={project.label} waitingId={item.id} roleName={roleTarget} asks={item.asks} hasLiveApproval={hasLiveApproval} />
         </div>
       )}
 
@@ -288,12 +296,14 @@ function NeedsYou({ project }: { project: Project }) {
 }
 
 function ProjectControlBar({ project }: { project: Project }) {
-  const { setModeDialog, setNewSessionDialog, canWriteProject, words } = useApp()
+  const { open, setModeDialog, setNewSessionDialog, canWriteProject, words } = useApp()
   const canWrite = canWriteProject(project.label)
   const mode = project.mode
   const autopilot = Boolean(mode?.autopilot)
   const allowed = mode?.allowedReserved ?? []
   const limit = mode?.workerLimit ?? 2
+  const coord = project.roles.find((r) => r.role === 'coordinator' && r.state !== 'ended')
+    ?? project.roles.find((r) => r.role === 'coordinator')
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 md:px-6">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -316,9 +326,27 @@ function ProjectControlBar({ project }: { project: Project }) {
           {words.workerCount(limit)}
         </button>
       </div>
-      <Button size="sm" variant="outline" disabled={!canWrite} className="max-md:h-9" onClick={() => setNewSessionDialog(project.label)}>
-        <Plus data-icon="inline-start" aria-hidden="true" />{words.newSession}
-      </Button>
+      <div className="flex items-center gap-1.5">
+        {(coord || canWrite) && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="max-md:h-9"
+            onClick={() => {
+              if (coord) open({ kind: 'role', project: project.label, id: roleKey(coord), tab: 'conversation' })
+              else setNewSessionDialog({ project: project.label, role: 'coordinator' })
+            }}
+          >
+            <MessageSquare data-icon="inline-start" aria-hidden="true" />
+            <span>{words.coordinatorChat}</span>
+            {coord?.state === 'waiting' && <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />}
+            {coord?.state === 'working' && <span className="pulse-dot size-1.5 rounded-full bg-primary" aria-hidden="true" />}
+          </Button>
+        )}
+        <Button size="sm" variant="outline" disabled={!canWrite} className="max-md:h-9" onClick={() => setNewSessionDialog(project.label)}>
+          <Plus data-icon="inline-start" aria-hidden="true" />{words.newSession}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -371,12 +399,14 @@ function StageStrip({ project, shown, show }: { project: Project; shown: number;
 export function BoardView({ project }: { project: Project }) {
   const { open, words } = useApp()
   const [shown, show] = useState(project.stage)
+  const [mobileCol, setMobileCol] = useState<'all' | number>('all')
   const tasks = project.tasks.filter((task) => task.stage === shown)
+  const colCounts = words.columns.map((_, index) => tasks.filter((task) => column(task) === index).length)
   return (
     <div>
       <OfflineMachineBanner project={project} />
       <ProjectControlBar project={project} />
-      <StageStrip project={project} shown={shown} show={show} />
+      <StageStrip project={project} shown={shown} show={(stageNum) => { show(stageNum); setMobileCol('all') }} />
       {project.mode?.autopilot && (
         <p className="px-4 pt-3 text-[12px] font-medium md:px-6">
           {words.autopilot(span(words, project.mode.since), project.mode.end ? (Number.isNaN(Date.parse(project.mode.end)) ? project.mode.end : new Date(project.mode.end).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : null, project.mode.stage ?? null)}
@@ -385,11 +415,45 @@ export function BoardView({ project }: { project: Project }) {
       {(project.problems ?? []).map((problem) => <p key={problem.text} className="px-4 pt-3 text-[12px] text-warning md:px-6">{problem.code === 'github' ? words.noGitHub : problem.text}</p>)}
       {shown === project.stage && <NeedsYou project={project} />}
       <SectionTitle count={tasks.length}>{words.stageTasks(shown)}</SectionTitle>
+      <div className="mb-3 px-4 md:px-6 lg:hidden">
+        <div className="seg-track flex items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label={words.stageTasks(shown)}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileCol === 'all'}
+            onClick={() => setMobileCol('all')}
+            className={cn(
+              'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[12px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              mobileCol === 'all' ? 'seg-item-active font-medium' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <span>{words.allColumns}</span>
+            <span className="rounded bg-muted px-1 text-[10px] leading-[15px] text-muted-foreground tabular-nums">{tasks.length}</span>
+          </button>
+          {words.columns.map((name, index) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={mobileCol === index}
+              onClick={() => setMobileCol(index)}
+              className={cn(
+                'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[12px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                mobileCol === index ? 'seg-item-active font-medium' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <span>{name}</span>
+              <span className="rounded bg-muted px-1 text-[10px] leading-[15px] text-muted-foreground tabular-nums">{colCounts[index]}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="grid gap-3 px-4 md:px-6 lg:grid-cols-4">
         {words.columns.map((name, index) => {
           const cards = tasks.filter((task) => column(task) === index)
+          const hideOnMobile = mobileCol !== 'all' ? mobileCol !== index : (tasks.length > 0 && cards.length === 0)
           return (
-            <section key={name} aria-label={name} className="min-w-0 rounded-lg border bg-secondary/35 p-2">
+            <section key={name} aria-label={name} className={cn('min-w-0 rounded-lg border bg-secondary/35 p-2', hideOnMobile && 'max-lg:hidden')}>
               <h3 className="flex items-center justify-between px-1.5 pt-1 pb-2 text-[12px] font-medium"><span>{name}</span><span className="font-normal text-muted-foreground tabular-nums">{cards.length}</span></h3>
               <div className="space-y-1.5">
                 {cards.map((task) => {
@@ -442,15 +506,21 @@ export function RolesView({ project }: { project: Project }) {
       <ProjectControlBar project={project} />
       <SectionTitle count={project.roles.length}>{words.roles}</SectionTitle>
       <div className="border-t">
-        {project.roles.map((role) => {
+        {project.roles.map((role, index) => {
           const task = project.tasks.find((candidate) => candidate.id === role.task)
           const queued = role.queue?.length ?? 0
+          const hasSibling = project.roles.filter((candidate) => candidate.role === role.role).length > 1
           return (
-            <button key={role.role} type="button" className={cn(ROW, 'grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-2.5 lg:grid-cols-[auto_190px_minmax(0,1.1fr)_minmax(0,1.3fr)_auto]')}
-              onClick={() => open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' })}>
+            <button key={`${role.role}:${role.sessionId ?? index}`} type="button" className={cn(ROW, 'grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-2.5 lg:grid-cols-[auto_190px_minmax(0,1.1fr)_minmax(0,1.3fr)_auto]')}
+              onClick={() => open({ kind: 'role', project: project.label, id: roleKey(role), tab: 'conversation' })}>
               <RoleBadge role={role.role} state={role.state} />
               <span className="min-w-0">
-                <span className="block truncate text-[14px] font-medium">{words.role(role.role)}</span>
+                <span className="flex items-center gap-1.5 text-[14px] font-medium">
+                  <span className="truncate">{hasSibling && role.title ? role.title : words.role(role.role)}</span>
+                </span>
+                {hasSibling && role.title && (
+                  <span className="block truncate text-[11px] text-muted-foreground">{words.role(role.role)}</span>
+                )}
                 <span className="flex flex-wrap items-center gap-x-2 text-[12px]">
                   <SessionMark role={role} />
                   {queued > 0 && (

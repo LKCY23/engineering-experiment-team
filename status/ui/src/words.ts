@@ -358,6 +358,22 @@ const en = {
   decisionPendingNote: 'Sent to Coordinator — disappears automatically once the board updates:',
   inspectRefPr: (number: number) => `Inspect #${number}`,
   prMergedBadge: 'Merged',
+  // 0.21.1 mobile functional parity & multi-session control
+  chatsButton: 'Chats',
+  coordinatorChat: 'Coordinator',
+  messageRole: 'Message',
+  startTaskSession: 'Start session for task',
+  allColumns: 'All',
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  quickCommands: 'Commands',
+  commandStatusDesc: 'Check current team status',
+  commandManualDesc: 'Switch to manual mode',
+  commandAutopilotDesc: 'Start autopilot until a time',
+  multiSelectHint: 'Select one or more',
+  questionStepOf: (index: number, total: number) => `Question ${index} of ${total}`,
+  permissionOnDesktopNote: 'This permission prompt fell back to the Claude desktop app.',
+  openConversation: 'Open conversation',
 }
 
 export type Words = typeof en
@@ -687,6 +703,22 @@ const zh: Words = {
   decisionPendingNote: '已发给协调者执行，看板更新后将自动消失：',
   inspectRefPr: (number) => `查看 #${number}`,
   prMergedBadge: '已合并',
+  // 0.21.1 移动端功能对齐与多会话控制
+  chatsButton: '会话',
+  coordinatorChat: '联系协调者',
+  messageRole: '发消息',
+  startTaskSession: '为该任务新建会话',
+  allColumns: '全部',
+  moveUp: '上移',
+  moveDown: '下移',
+  quickCommands: '快捷指令',
+  commandStatusDesc: '查看当前团队状态',
+  commandManualDesc: '切回手动模式',
+  commandAutopilotDesc: '开启自动托管并指定截止时间',
+  multiSelectHint: '可多选',
+  questionStepOf: (index, total) => `第 ${index}/${total} 题`,
+  permissionOnDesktopNote: '该权限请求已交回桌面端 Claude 窗口处理。',
+  openConversation: '打开对话',
 }
 
 export const WORDS: Record<Language, Words> = { en, zh }

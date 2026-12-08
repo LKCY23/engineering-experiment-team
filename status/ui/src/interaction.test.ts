@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  applyAddSampleProject, applyForgetSampleProject, applyReorderProjects, applySetAllowedReserved,
-  applySubmitDecision, applyUpdateProjectMeta, isHardLimitPr, liveApi, mapServerPrDetail, mapServerQueue,
+  applyAddSampleProject, applyApproval, applyForgetSampleProject, applyReorderProjects, applySendMessage,
+  applySetAllowedReserved, applySubmitDecision, applyUpdateProjectMeta, isHardLimitPr, liveApi,
+  mapServerPrDetail, mapServerQueue, moveLabelInOrder,
 } from './api'
-import { projectTitle } from './model'
+import { matchesRoleTarget, projectTitle, roleKey } from './model'
 import { fromRecord } from './record'
 import type { ServerStatus } from './record'
 import { encodeQrMatrix } from './qr'
@@ -299,5 +300,73 @@ describe('0.20 multi-machine workspace mapping, API and pure state transitions',
     const settled = applySubmitDecision(parsed.projects, 'tia', 'list-A-32', 'Keep v2.3 and archive A-32')
     expect(settled[0].waiting).toHaveLength(0)
     expect(settled[0].roles.find((r) => r.role === 'coordinator')?.messages?.[0].text[0]).toContain('[A-32]')
+  })
+})
+
+describe('0.21.1 mobile functional parity, multi-session addressing and multi-question answers', () => {
+  it('maps session_id, question header and multiSelect from server records and applies multi-question answers', () => {
+    const raw: ServerStatus = {
+      v: 1, made_at: '2026-12-08T08:00:00Z', csrf: 'c4', can_write: true, reach: 'public',
+      projects: [{
+        v: 1, label: 'tia', title: 'IEEE TIA', root: '/tmp/IEEE TIA', team: '0.21.0',
+        made_at: '2026-12-08T08:00:00Z', turned_on: true, stage: 3, stages: [],
+        waiting: [{
+          id: 'appr-multi', approval_id: 'appr-multi', kind: 'answer', title: 'Asks 2 questions', where: 'Session',
+          at: '2026-12-08T07:59:00Z', pr: null, url: null, task: 'S3-T2', role: 'reviewer',
+          occasion: null, session: 'Reviewer · S3-T2', session_id: 'sess-rev-a',
+          asks: {
+            what: 'answer', tool: 'AskUserQuestion', worker: false,
+            questions: [
+              { header: 'D-665', question: 'Keep D-665?', options: [{ label: 'Confirmed' }], multiSelect: false } as unknown as { question: string; options: { label: string }[] },
+              { header: 'Checks', question: 'Extra checks?', options: [{ label: 'Rerun' }, { label: 'Checksums' }], multiSelect: true } as unknown as { question: string; options: { label: string }[] },
+            ],
+          },
+        }],
+        roles: [{
+          role: 'reviewer', task: 'S3-T2', session_id: 'sess-rev-a', session: 'Reviewer · S3-T2',
+          state: 'waiting', since: '2026-12-08T07:59:00Z', seen: '2026-12-08T07:59:00Z',
+          waiting_for: 'Your answer', asks: null, last: 'Waiting.', said_at: '2026-12-08T07:59:00Z', workers: [],
+        }],
+        tasks: [], events: [], github: { ok: true, asked: true }, problems: [],
+      }],
+    }
+    const parsed = fromRecord(raw, Date.parse('2026-12-08T08:00:00Z'))
+    const w = parsed.projects[0].waiting[0]
+    expect(w.sessionId).toBe('sess-rev-a')
+    expect(w.asks?.questions?.[0].header).toBe('D-665')
+    expect(w.asks?.questions?.[0].multi).toBeUndefined()
+    expect(w.asks?.questions?.[1].header).toBe('Checks')
+    expect(w.asks?.questions?.[1].multi).toBe(true)
+
+    const answered = applyApproval(parsed.projects, 'tia', 'appr-multi', 'sess-rev-a', 'allow', {
+      'Keep D-665?': 'Confirmed',
+      'Extra checks?': 'Rerun, Checksums',
+    })
+    expect(answered[0].waiting).toHaveLength(0)
+    const rev = answered[0].roles[0]
+    expect(rev.messages?.[0].text).toEqual(['Keep D-665?: Confirmed', 'Extra checks?: Rerun, Checksums'])
+  })
+
+  it('addresses parallel sessions of the same role independently via sessionId without cross-talk', () => {
+    const review = cloneSampleProjects('review')
+    const devs = review[0].roles.filter((r) => r.role === 'developer')
+    expect(devs).toHaveLength(2)
+    expect(roleKey(devs[0])).toBe('sess-dev-01')
+    expect(roleKey(devs[1])).toBe('sess-dev-02')
+    expect(matchesRoleTarget(devs[1], 'sess-dev-02')).toBe(true)
+    expect(matchesRoleTarget(devs[0], 'sess-dev-02')).toBe(false)
+
+    const sent = applySendMessage(review, 'qubo-fixture', 'sess-dev-02', 'Verify CSV headers too.')
+    expect(sent.queued).toBe(false)
+    const updatedDevs = sent.projects[0].roles.filter((r) => r.role === 'developer')
+    expect(updatedDevs[0].messages?.some((m) => m.text.join(' ').includes('CSV headers'))).toBe(false)
+    expect(updatedDevs[1].messages?.some((m) => m.text.join(' ').includes('CSV headers'))).toBe(true)
+  })
+
+  it('moves project labels cleanly for mobile touch reordering', () => {
+    expect(moveLabelInOrder(['a', 'b', 'c'], 'b', -1)).toEqual(['b', 'a', 'c'])
+    expect(moveLabelInOrder(['a', 'b', 'c'], 'b', 1)).toEqual(['a', 'c', 'b'])
+    expect(moveLabelInOrder(['a', 'b', 'c'], 'a', -1)).toEqual(['a', 'b', 'c'])
+    expect(moveLabelInOrder(['a', 'b', 'c'], 'c', 1)).toEqual(['a', 'b', 'c'])
   })
 })

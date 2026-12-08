@@ -2,6 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.21.1, 8 Dec 2026
+
+Mobile functional parity, multi-session parallel role addressing, complete `AskUserQuestion` replies, and touch-optimized mobile ergonomics (`status/server/`, `status/ui/`):
+
+- **Multi-session parallel role addressing (`status/server/build.py`, `status/ui/src/model.ts`, `state.tsx`, `views.tsx`, `panel.tsx`, `conversation.tsx`):** `build.roles_of()` now retains all concurrent live sessions of a role (working, waiting, queued, pending approval, or active on distinct open tasks) alongside the newest session per role while continuing to collapse historical idle markers, and attaches `session_id` to session `waiting` items. The UI addresses sessions by `sessionId` (`roleKey` / `matchesRoleTarget`) so parallel Developer and Reviewer worktrees open and message independently without cross-talk.
+- **Reliable mobile replies and multi-question / `multiSelect` `AskUserQuestion` (`status/ui/src/conversation.tsx`, `state.tsx`, `record.ts`):** `InlineAskBar` now renders all questions in multi-question prompts (`1/N` badge, optional `header`, and `multiSelect` checkboxes), adds `Answer locally` (`fallback_local`) on live approvals, automatically falls back to `sendMessage` when an `answer` waiting item no longer has an active `approvalId` (preventing `404 approval_not_found` after the 9-minute hook bridge timeout), and replaces dead buttons on expired desktop-only permissions with a clear notice and `Open conversation` link. Added a toggleable `/team-*` quick-command bar in `ConversationView` and hid desktop keyboard shortcut hints on mobile.
+- **1-tap mobile session navigation and touch workspace ergonomics (`status/ui/src/App.tsx`, `views.tsx`, `panel.tsx`, `controls.tsx`, `workspace-modals.tsx`, `DESIGN.md`):** Promoted `Chats` (`Roles`) to a 5th tab in mobile `BottomBar` with live waiting/working indicators; added a 1-tap `Coordinator` chat button in `ProjectControlBar` and multi-session + `Open Coordinator chat` + pre-filled `Start session for task` actions inside `TaskPanel`; added mobile header live connection dots and active project machine badges; upgraded `MobileProjectSheet` with machine scope switcher, collapsible machine groups, live heartbeat/nodes footer, `?sample` selector, and Radix `DropdownMenu` Portal menus (`z-[60]`, zero clipping) featuring mobile-only `Move up` / `Move down` reordering; and added a `<1024px` Kanban column filter pill bar in `BoardView`.
+
 ## 0.21.0, 7 Dec 2026
 
 Vertical task slicing, unified single-PR runs, autopilot lifecycle hardening, and configurable CI runners (`docs/DESIGN.md`, `docs/task-workflow.md`, `docs/commands-and-modes.md`):

@@ -149,11 +149,16 @@ export function ModeDialog() {
   )
 }
 
-function NewSessionBody({ project, onClose }: { project: Project; onClose: () => void }) {
+function NewSessionBody({
+  project, initialRole, initialTaskId, onClose,
+}: {
+  project: Project; initialRole?: string; initialTaskId?: string; onClose: () => void
+}) {
   const { startSession, canWriteProject, words } = useApp()
   const canWrite = canWriteProject(project.label)
-  const [role, setRole] = useState<string>('developer')
-  const [taskId, setTaskId] = useState<string>('')
+  const validRole = initialRole && (STARTABLE_ROLES as readonly string[]).includes(initialRole) ? initialRole : 'developer'
+  const [role, setRole] = useState<string>(validRole)
+  const [taskId, setTaskId] = useState<string>(initialTaskId ?? '')
   const [prompt, setPrompt] = useState('')
   const openTasks = project.tasks.filter((task) => task.step < 4)
   const worktreeName = `.claude/worktrees/${role}${taskId ? `-${taskId.toLowerCase()}` : ''}`
@@ -206,11 +211,19 @@ function NewSessionBody({ project, onClose }: { project: Project; onClose: () =>
 
 export function NewSessionDialog() {
   const { newSessionDialog, setNewSessionDialog, projects } = useApp()
-  const project = newSessionDialog ? projects.find((p) => p.label === newSessionDialog) : undefined
+  const project = newSessionDialog ? projects.find((p) => p.label === newSessionDialog.project) : undefined
   return (
     <Dialog open={Boolean(project)} onOpenChange={(now) => { if (!now) setNewSessionDialog(null) }}>
       <DialogContent className="sm:max-w-[460px]">
-        {project && <NewSessionBody project={project} onClose={() => setNewSessionDialog(null)} />}
+        {project && (
+          <NewSessionBody
+            key={`${project.label}:${newSessionDialog?.role ?? ''}:${newSessionDialog?.taskId ?? ''}`}
+            project={project}
+            initialRole={newSessionDialog?.role}
+            initialTaskId={newSessionDialog?.taskId}
+            onClose={() => setNewSessionDialog(null)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )

@@ -1,11 +1,12 @@
 // Unified native Claude session conversation timeline, inline approval/question bar, queue strip and composer.
-import { Brain, Check, ChevronDown, ChevronRight, Clock, FileCode2, Hand, Pencil, Send, Square, Terminal, Trash2, X } from 'lucide-react'
+import { Brain, Check, ChevronDown, ChevronRight, Clock, FileCode2, Hand, Laptop, MessageSquare, Pencil, Send, Slash, Square, Terminal, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { liveApi, mapServerQueue } from './api'
+import { roleKey } from './model'
 import type { Asks, Project, QueuedMessage, Role, ToolCallBlock, TurnMessage } from './model'
 import { Mono } from './parts'
 import { useApp, useWords } from './state'
@@ -105,14 +106,14 @@ function MessageRow({ message, roleName, project, sessionId, sampling }: { messa
 }
 
 /** Inline permission or structured `AskUserQuestion` block pinned directly above the composer. */
-export function InlineAskBar({ project, waitingId, roleName, asks, compact = false }: {
-  project: string; waitingId: string; roleName?: string; asks: Asks; compact?: boolean
+export function InlineAskBar({ project, waitingId, roleName, asks, compact = false, hasLiveApproval = true }: {
+  project: string; waitingId: string; roleName?: string; asks: Asks; compact?: boolean; hasLiveApproval?: boolean
 }) {
-  const { resolveApproval, canWriteProject, words } = useApp()
+  const { open, resolveApproval, canWriteProject, words } = useApp()
   const canWrite = canWriteProject(project)
-  const [selected, setSelected] = useState<string>('')
-  const [custom, setCustom] = useState('')
-  const question = asks.questions?.[0]
+  const [selectedMap, setSelectedMap] = useState<Record<number, string[]>>({})
+  const [customMap, setCustomMap] = useState<Record<number, string>>({})
+  const questions = asks.questions ?? []
 
   if (asks.what === 'permission') {
     return (
@@ -123,48 +124,175 @@ export function InlineAskBar({ project, waitingId, roleName, asks, compact = fal
             <Mono className="text-foreground whitespace-nowrap">{asks.command}</Mono>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" disabled={!canWrite} className="max-md:h-10" onClick={() => resolveApproval(project, waitingId, roleName, 'allow')}>
-            <Check data-icon="inline-start" aria-hidden="true" />{words.allowOnce}
-          </Button>
-          <Button size="sm" variant="outline" disabled={!canWrite} className="max-md:h-10" onClick={() => resolveApproval(project, waitingId, roleName, 'allow_session')}>
-            {words.allowSession}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={!canWrite} className="text-danger hover:text-danger max-md:h-10" onClick={() => resolveApproval(project, waitingId, roleName, 'deny')}>
-            <X data-icon="inline-start" aria-hidden="true" />{words.deny}
-          </Button>
-        </div>
+        {!hasLiveApproval ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-warning">
+            <span className="inline-flex items-center gap-1.5">
+              <Laptop className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{words.permissionOnDesktopNote}</span>
+            </span>
+            {compact && roleName && (
+              <Button size="sm" variant="outline" className="max-md:h-10" onClick={() => open({ kind: 'role', project, id: roleName, tab: 'conversation' })}>
+                <MessageSquare data-icon="inline-start" aria-hidden="true" />{words.openConversation}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button size="sm" disabled={!canWrite} className="max-md:h-10" onClick={() => resolveApproval(project, waitingId, roleName, 'allow')}>
+              <Check data-icon="inline-start" aria-hidden="true" />{words.allowOnce}
+            </Button>
+            <Button size="sm" variant="outline" disabled={!canWrite} className="max-md:h-10" onClick={() => resolveApproval(project, waitingId, roleName, 'allow_session')}>
+              {words.allowSession}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={!canWrite} className="text-danger hover:text-danger max-md:h-10" onClick={() => resolveApproval(project, waitingId, roleName, 'deny')}>
+              <X data-icon="inline-start" aria-hidden="true" />{words.deny}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={!canWrite} className="text-muted-foreground max-md:h-10" onClick={() => resolveApproval(project, waitingId, roleName, 'fallback_local')}>
+              <Laptop data-icon="inline-start" aria-hidden="true" />{words.fallbackLocal}
+            </Button>
+          </div>
+        )}
       </div>
     )
   }
 
-  const answer = custom.trim() || selected
+  const answerForIndex = (index: number, multi = false): string => {
+    const picked = selectedMap[index] ?? []
+    const typed = (customMap[index] ?? '').trim()
+    if (multi) {
+      return [...picked, ...(typed ? [typed] : [])].join(', ')
+    }
+    return typed || picked[0] || ''
+  }
+
+  const toggleOption = (index: number, label: string, multi: boolean) => {
+    setSelectedMap((prev) => {
+      const current = prev[index] ?? []
+      if (multi) {
+        const next = current.includes(label) ? current.filter((item) => item !== label) : [...current, label]
+        return { ...prev, [index]: next }
+      }
+      return { ...prev, [index]: [label] }
+    })
+    if (!multi) {
+      setCustomMap((prev) => ({ ...prev, [index]: '' }))
+    }
+  }
+
+  const hasQuestions = questions.length > 0
+  const allAnswered = hasQuestions
+    ? questions.every((q, idx) => Boolean(answerForIndex(idx, Boolean(q.multi))))
+    : Boolean((customMap[0] ?? '').trim())
+
+  const submitAnswers = () => {
+    if (!canWrite || !allAnswered) return
+    if (!hasQuestions) {
+      const single = (customMap[0] ?? '').trim()
+      if (single) resolveApproval(project, waitingId, roleName, 'allow', single)
+      return
+    }
+    if (questions.length === 1) {
+      const single = answerForIndex(0, Boolean(questions[0].multi))
+      if (single) resolveApproval(project, waitingId, roleName, 'allow', single)
+      return
+    }
+    const map: Record<string, string> = {}
+    questions.forEach((q, idx) => {
+      map[q.question] = answerForIndex(idx, Boolean(q.multi))
+    })
+    resolveApproval(project, waitingId, roleName, 'allow', map)
+  }
+
   return (
-    <div className={cn('space-y-2', !compact && 'border-t bg-muted/45 px-5 py-3')}>
-      {question && <p className="text-[13px] font-medium text-foreground">{question.question}</p>}
-      {question && question.options.length > 0 && (
-        <div className="space-y-1.5">
-          {question.options.map((opt) => {
-            const active = selected === opt.label && !custom.trim()
+    <div className={cn('space-y-3', !compact && 'border-t bg-muted/45 px-5 py-3')}>
+      {hasQuestions ? (
+        <div className="space-y-3">
+          {questions.map((q, idx) => {
+            const isMulti = Boolean(q.multi)
+            const picked = selectedMap[idx] ?? []
+            const typed = customMap[idx] ?? ''
             return (
-              <button key={opt.label} type="button" disabled={!canWrite} onClick={() => { setSelected(opt.label); setCustom('') }}
-                className={cn('block w-full rounded-md border px-3 py-2 text-left text-[12px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50',
-                  active ? 'border-primary bg-primary/10 text-foreground' : 'bg-background hover:bg-muted')}>
-                <span className="block font-medium">{opt.label}</span>
-                {opt.description && <span className="mt-0.5 block text-muted-foreground">{opt.description}</span>}
-              </button>
+              <div key={`${idx}-${q.question}`} className={cn('space-y-2', idx > 0 && 'border-t border-border/70 pt-3')}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {questions.length > 1 && (
+                    <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+                      {words.questionStepOf(idx + 1, questions.length)}
+                    </span>
+                  )}
+                  {q.header && (
+                    <span className="rounded border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                      {q.header}
+                    </span>
+                  )}
+                  {isMulti && (
+                    <span className="text-[11px] text-muted-foreground">{words.multiSelectHint}</span>
+                  )}
+                </div>
+                {q.question && <p className="text-[13px] font-medium text-foreground">{q.question}</p>}
+                {q.options.length > 0 && (
+                  <div className="space-y-1.5">
+                    {q.options.map((opt) => {
+                      const active = isMulti
+                        ? picked.includes(opt.label)
+                        : picked[0] === opt.label && !typed.trim()
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          disabled={!canWrite}
+                          aria-pressed={active}
+                          onClick={() => toggleOption(idx, opt.label, isMulti)}
+                          className={cn(
+                            'flex w-full items-start gap-2.5 rounded-md border px-3 py-2 text-left text-[12px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 max-md:min-h-11',
+                            active ? 'border-primary bg-primary/10 text-foreground' : 'bg-background hover:bg-muted',
+                          )}
+                        >
+                          <span className={cn(
+                            'mt-0.5 flex size-4 shrink-0 items-center justify-center border text-primary-foreground',
+                            isMulti ? 'rounded' : 'rounded-full',
+                            active ? 'border-primary bg-primary' : 'border-muted-foreground/40 bg-background',
+                          )} aria-hidden="true">
+                            {active && <Check className="size-2.5" />}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">{opt.label}</span>
+                            {opt.description && <span className="mt-0.5 block text-muted-foreground">{opt.description}</span>}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                <Input
+                  value={typed}
+                  disabled={!canWrite}
+                  onChange={(event) => setCustomMap((prev) => ({ ...prev, [idx]: event.target.value }))}
+                  placeholder={words.customAnswerPlaceholder}
+                  className="h-8 w-full bg-background text-[12px] max-md:h-10"
+                />
+              </div>
             )
           })}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button size="sm" disabled={!canWrite || !allAnswered} className="max-md:h-10 max-md:w-full" onClick={submitAnswers}>
+              <Send data-icon="inline-start" aria-hidden="true" />{words.reply}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            value={customMap[0] ?? ''}
+            disabled={!canWrite}
+            onChange={(event) => setCustomMap((prev) => ({ ...prev, 0: event.target.value }))}
+            placeholder={words.customAnswerPlaceholder}
+            className="h-8 min-w-[180px] flex-1 bg-background text-[12px] max-md:h-10"
+          />
+          <Button size="sm" disabled={!canWrite || !allAnswered} className="max-md:h-10" onClick={submitAnswers}>
+            <Send data-icon="inline-start" aria-hidden="true" />{words.reply}
+          </Button>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Input value={custom} disabled={!canWrite} onChange={(event) => setCustom(event.target.value)}
-          placeholder={words.customAnswerPlaceholder} className="h-8 min-w-[180px] flex-1 bg-background text-[12px] max-md:h-10" />
-        <Button size="sm" disabled={!canWrite || !answer} className="max-md:h-10"
-          onClick={() => { if (answer) resolveApproval(project, waitingId, roleName, 'allow', answer) }}>
-          <Send data-icon="inline-start" aria-hidden="true" />{words.reply}
-        </Button>
-      </div>
     </div>
   )
 }
@@ -212,7 +340,10 @@ function QueueStrip({ project, roleName, items }: { project: string; roleName: s
 export function ConversationView({ project, role }: { project: Project; role: Role }) {
   const { sampling, loadOlderMessages, sendMessage, interruptSession, canWriteProject, words } = useApp()
   const canWrite = canWriteProject(project.label)
+  const targetKey = roleKey(role)
   const [text, setText] = useState('')
+  const [commandsOpen, setCommandsOpen] = useState(false)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const sessionKey = !sampling && role.sessionId ? `${project.label}:${role.sessionId}` : ''
   const [liveState, setLiveState] = useState<{
     key: string; messages: TurnMessage[] | null; hasMore: boolean; queue: QueuedMessage[]; streaming: boolean
@@ -220,7 +351,9 @@ export function ConversationView({ project, role }: { project: Project; role: Ro
   const liveSeqRef = useRef<number>(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastSeqRef = useRef<number>(0)
-  const waitingItem = project.waiting.find((item) => item.role === role.role && item.asks)
+  const waitingItem = project.waiting.find((item) =>
+    item.asks && (item.sessionId && role.sessionId ? item.sessionId === role.sessionId : item.role === role.role),
+  )
 
   useEffect(() => {
     if (!sessionKey || !role.sessionId) return
@@ -308,7 +441,7 @@ export function ConversationView({ project, role }: { project: Project; role: Ro
 
   const handleLoadEarlier = () => {
     if (sampling) {
-      loadOlderMessages(project.label, role.role)
+      loadOlderMessages(project.label, targetKey)
       return
     }
     if (!role.sessionId || !messages.length) return
@@ -326,9 +459,22 @@ export function ConversationView({ project, role }: { project: Project; role: Ro
 
   const submit = () => {
     if (!canWrite || !text.trim()) return
-    sendMessage(project.label, role.role, text)
+    sendMessage(project.label, targetKey, text)
     setText('')
+    setCommandsOpen(false)
   }
+
+  const fillCommand = (snippet: string) => {
+    setText(snippet)
+    setCommandsOpen(false)
+    window.requestAnimationFrame(() => textareaRef.current?.focus())
+  }
+
+  const quickCommands = [
+    { snippet: '/team-status', desc: words.commandStatusDesc },
+    { snippet: '/team-mode manual', desc: words.commandManualDesc },
+    { snippet: '/team-mode autopilot until ', desc: words.commandAutopilotDesc },
+  ]
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -353,19 +499,41 @@ export function ConversationView({ project, role }: { project: Project; role: Ro
             <Hand className="size-3.5" aria-hidden="true" />
             <span>{words.asks(waitingItem.asks)}</span>
           </div>
-          <InlineAskBar project={project.label} waitingId={waitingItem.id} roleName={role.role} asks={waitingItem.asks} />
+          <InlineAskBar
+            project={project.label}
+            waitingId={waitingItem.id}
+            roleName={targetKey}
+            asks={waitingItem.asks}
+            hasLiveApproval={sampling || Boolean(waitingItem.approvalId)}
+          />
         </div>
       )}
 
       {activeQueue.length > 0 && (
-        <div className="shrink-0"><QueueStrip project={project.label} roleName={role.role} items={activeQueue} /></div>
+        <div className="shrink-0"><QueueStrip project={project.label} roleName={targetKey} items={activeQueue} /></div>
       )}
 
       <div className="shrink-0 border-t bg-card px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {role.busyExternally && (
           <p className="mb-2 text-[11px] text-warning">{words.externalBusyNote}</p>
         )}
+        {commandsOpen && canWrite && (
+          <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label={words.quickCommands}>
+            {quickCommands.map((cmd) => (
+              <button
+                key={cmd.snippet}
+                type="button"
+                onClick={() => fillCommand(cmd.snippet)}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-md border bg-secondary/60 px-2.5 py-1 text-left text-[11px] transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:min-h-10"
+              >
+                <Mono className="font-medium text-foreground">{cmd.snippet.trim()}</Mono>
+                <span className="text-muted-foreground">{cmd.desc}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <Textarea
+          ref={textareaRef}
           value={text}
           disabled={!canWrite}
           onChange={(event) => setText(event.target.value)}
@@ -380,11 +548,24 @@ export function ConversationView({ project, role }: { project: Project; role: Ro
           className="min-h-[60px] resize-none bg-background text-[13px]"
         />
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-[11px] text-muted-foreground">{words.composerHint}</span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant={commandsOpen ? 'secondary' : 'ghost'}
+              disabled={!canWrite}
+              aria-expanded={commandsOpen}
+              className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground max-md:h-9 max-md:px-2.5"
+              onClick={() => setCommandsOpen((prev) => !prev)}
+            >
+              <Slash className="size-3" aria-hidden="true" />
+              <span>{words.quickCommands}</span>
+            </Button>
+            <span className="hidden text-[11px] text-muted-foreground md:inline">{words.composerHint}</span>
+          </div>
           <div className="flex items-center gap-1.5">
             {(isStreaming || role.state === 'working') && (
               <Button size="sm" variant="outline" disabled={!canWrite} className="max-md:h-10"
-                onClick={() => interruptSession(project.label, role.role)}>
+                onClick={() => interruptSession(project.label, targetKey)}>
                 <Square className="size-3" data-icon="inline-start" aria-hidden="true" />{words.interrupt}
               </Button>
             )}

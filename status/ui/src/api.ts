@@ -1,5 +1,5 @@
 // Client API (1.0 REST endpoints) plus pure state transitions used in offline `?sample` prototype mode.
-import { LOCKED_RESERVED } from './model'
+import { LOCKED_RESERVED, matchesRoleTarget } from './model'
 import type { MachineNode, PairRouteKind, PrCheck, PrFile, Project, PullDetail, QueuedMessage, ReservedClass, Role, TurnMessage } from './model'
 import { minutes } from './record'
 
@@ -212,22 +212,38 @@ export function isHardLimitPr(reserved?: ReservedClass[]): boolean {
   return Boolean(reserved?.some((cls) => LOCKED_RESERVED.includes(cls)))
 }
 
+function formatAnswerSummary(answerInput?: string | Record<string, string>): string | undefined {
+  if (!answerInput) return undefined
+  if (typeof answerInput === 'string') {
+    const trimmed = answerInput.trim()
+    return trimmed || undefined
+  }
+  const parts = Object.entries(answerInput)
+    .map(([k, v]) => [k.trim(), v.trim()] as const)
+    .filter(([, v]) => Boolean(v))
+  if (!parts.length) return undefined
+  return parts.length === 1 ? parts[0][1] : parts.map(([k, v]) => `${k}: ${v}`).join('\n')
+}
+
 export function applyApproval(
   projects: Project[],
   label: string,
   waitingId: string,
-  roleName: string | undefined,
+  roleTarget: string | undefined,
   decision: ApprovalDecision,
-  answerText?: string,
+  answerInput?: string | Record<string, string>,
 ): Project[] {
+  const answerText = formatAnswerSummary(answerInput)
   return updateProject(projects, label, (project) => {
     const waiting = project.waiting.filter((item) => item.id !== waitingId)
+    let matchedRoleName = roleTarget
     const roles = project.roles.map((role): Role => {
-      if (role.role !== roleName) return role
+      if (!matchesRoleTarget(role, roleTarget)) return role
+      matchedRoleName = role.role
       const seq = nextSeq(role.messages)
       const extra: TurnMessage[] = answerText
         ? [
-            { seq, role: 'user', ago: 0, text: [answerText] },
+            { seq, role: 'user', ago: 0, text: answerText.split('\n') },
             { seq: seq + 1, role: 'assistant', ago: 0, text: ['Noted. Continuing with your instruction.'] },
           ]
         : decision === 'deny'
@@ -244,7 +260,7 @@ export function applyApproval(
       }
     })
     const tasks = project.tasks.map((task) =>
-      task.owner === roleName && task.blocked && decision !== 'deny'
+      task.owner === matchedRoleName && task.blocked && decision !== 'deny'
         ? { ...task, blocked: undefined, state: 'In progress' }
         : task,
     )
@@ -258,16 +274,16 @@ export function applyApproval(
       waiting,
       roles,
       tasks,
-      events: [{ ago: 0, role: roleName, kind: 'said', text: summary }, ...project.events],
+      events: [{ ago: 0, role: matchedRoleName, kind: 'said', text: summary }, ...project.events],
     }
   })
 }
 
-export function applyLoadOlder(projects: Project[], label: string, roleName: string): Project[] {
+export function applyLoadOlder(projects: Project[], label: string, roleTarget: string): Project[] {
   return updateProject(projects, label, (project) => ({
     ...project,
     roles: project.roles.map((role) =>
-      role.role !== roleName
+      !matchesRoleTarget(role, roleTarget)
         ? role
         : {
             ...role,
@@ -279,14 +295,14 @@ export function applyLoadOlder(projects: Project[], label: string, roleName: str
   }))
 }
 
-export function applySendMessage(projects: Project[], label: string, roleName: string, text: string, id = `q-${Date.now()}`): { projects: Project[]; queued: boolean } {
+export function applySendMessage(projects: Project[], label: string, roleTarget: string, text: string, id = `q-${Date.now()}`): { projects: Project[]; queued: boolean } {
   const trimmed = text.trim()
   if (!trimmed) return { projects, queued: false }
   let queued = false
   const next = updateProject(projects, label, (project) => ({
     ...project,
     roles: project.roles.map((role): Role => {
-      if (role.role !== roleName) return role
+      if (!matchesRoleTarget(role, roleTarget)) return role
       if (role.busyExternally || role.streaming) {
         queued = true
         return { ...role, queue: [...(role.queue ?? []), { id, text: trimmed, ago: 0 }] }
@@ -308,11 +324,11 @@ export function applySendMessage(projects: Project[], label: string, roleName: s
   return { projects: next, queued }
 }
 
-export function applyFinishStream(projects: Project[], label: string, roleName: string, replyText: string): Project[] {
+export function applyFinishStream(projects: Project[], label: string, roleTarget: string, replyText: string): Project[] {
   return updateProject(projects, label, (project) => ({
     ...project,
     roles: project.roles.map((role): Role => {
-      if (role.role !== roleName || !role.streaming) return role
+      if (!matchesRoleTarget(role, roleTarget) || !role.streaming) return role
       const messages = (role.messages ?? []).map((msg, index, list) =>
         index === list.length - 1 && msg.streaming ? { ...msg, streaming: false, text: [replyText] } : msg,
       )
@@ -321,36 +337,41 @@ export function applyFinishStream(projects: Project[], label: string, roleName: 
   }))
 }
 
-export function applyEditQueue(projects: Project[], label: string, roleName: string, queueId: string, text: string): Project[] {
+export function applyEditQueue(projects: Project[], label: string, roleTarget: string, queueId: string, text: string): Project[] {
   const trimmed = text.trim()
   if (!trimmed) return projects
   return updateProject(projects, label, (project) => ({
     ...project,
     roles: project.roles.map((role) =>
-      role.role !== roleName ? role : { ...role, queue: (role.queue ?? []).map((item) => (item.id === queueId ? { ...item, text: trimmed } : item)) },
+      !matchesRoleTarget(role, roleTarget) ? role : { ...role, queue: (role.queue ?? []).map((item) => (item.id === queueId ? { ...item, text: trimmed } : item)) },
     ),
   }))
 }
 
-export function applyCancelQueue(projects: Project[], label: string, roleName: string, queueId: string): Project[] {
+export function applyCancelQueue(projects: Project[], label: string, roleTarget: string, queueId: string): Project[] {
   return updateProject(projects, label, (project) => ({
     ...project,
     roles: project.roles.map((role) =>
-      role.role !== roleName ? role : { ...role, queue: (role.queue ?? []).filter((item) => item.id !== queueId) },
+      !matchesRoleTarget(role, roleTarget) ? role : { ...role, queue: (role.queue ?? []).filter((item) => item.id !== queueId) },
     ),
   }))
 }
 
-export function applyInterrupt(projects: Project[], label: string, roleName: string): Project[] {
-  return updateProject(projects, label, (project) => ({
-    ...project,
-    roles: project.roles.map((role): Role => {
-      if (role.role !== roleName) return role
+export function applyInterrupt(projects: Project[], label: string, roleTarget: string): Project[] {
+  return updateProject(projects, label, (project) => {
+    let matchedRoleName = roleTarget
+    const roles = project.roles.map((role): Role => {
+      if (!matchesRoleTarget(role, roleTarget)) return role
+      matchedRoleName = role.role
       const messages = (role.messages ?? []).map((msg) => (msg.streaming ? { ...msg, streaming: false, text: [...msg.text, '[Interrupted by author]'] } : msg))
       return { ...role, state: 'idle', ago: 0, streaming: false, busyExternally: false, messages }
-    }),
-    events: [{ ago: 0, role: roleName, kind: 'said', text: 'interrupted by author' }, ...project.events],
-  }))
+    })
+    return {
+      ...project,
+      roles,
+      events: [{ ago: 0, role: matchedRoleName, kind: 'said', text: 'interrupted by author' }, ...project.events],
+    }
+  })
 }
 
 export function applyStartSession(projects: Project[], label: string, roleName: string, taskId: string | undefined, prompt: string): Project[] {
@@ -496,6 +517,15 @@ export function applyUpdateProjectMeta(
       archived: nextArchived,
     }
   })
+}
+
+export function moveLabelInOrder(ordered: string[], label: string, delta: -1 | 1): string[] {
+  const idx = ordered.indexOf(label)
+  const nextIdx = idx + delta
+  if (idx < 0 || nextIdx < 0 || nextIdx >= ordered.length) return ordered
+  const copy = [...ordered]
+  ;[copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]]
+  return copy
 }
 
 export function applyReorderProjects(projects: Project[], group: string, orderedLabels: string[]): Project[] {

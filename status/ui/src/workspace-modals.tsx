@@ -1,121 +1,126 @@
 // Dashboard workspace project management: 4-item action menu, Add Project, Rename, and Remove confirmation modals.
-import { Archive, ArchiveRestore, FolderGit2, FolderPlus, Laptop, MoreHorizontal, Pencil, Pin, PinOff, Plus, Server, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, FolderGit2, FolderPlus, Laptop, MoreHorizontal, Pencil, Pin, PinOff, Plus, Server, Trash2 } from 'lucide-react'
+import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { moveLabelInOrder } from './api'
 import { projectTitle } from './model'
 import type { Project } from './model'
 import { Mono } from './parts'
 import { useApp } from './state'
 
-/** Accessible 4-item project menu (Pin/Unpin, Rename, Archive/Unarchive, Remove from board). */
+/** Accessible project menu (Pin/Unpin, Rename, Archive/Unarchive, mobile-only Move up/down, Remove from board). */
 export function ProjectActionMenu({
   project,
   onStartInlineRename,
+  groupKey,
+  orderedLabels,
   className,
 }: {
   project: Project
   onStartInlineRename?: () => void
+  groupKey?: string
+  orderedLabels?: string[]
   className?: string
 }) {
-  const { canWrite, togglePinProject, toggleArchiveProject, setRenameProjectTarget, setForgetTarget, words } = useApp()
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (event: MouseEvent | TouchEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('mousedown', onPointer)
-    window.addEventListener('touchstart', onPointer, { passive: true })
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onPointer)
-      window.removeEventListener('touchstart', onPointer)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  const { canWrite, togglePinProject, toggleArchiveProject, reorderProjects, setRenameProjectTarget, setForgetTarget, words } = useApp()
 
   if (!canWrite) return null
   const isOffline = project.machineOnline === false
+  const canReorder = Boolean(groupKey && orderedLabels && orderedLabels.length > 1)
+  const orderIdx = orderedLabels ? orderedLabels.indexOf(project.label) : -1
+  const canMoveUp = canReorder && orderIdx > 0
+  const canMoveDown = canReorder && orderIdx >= 0 && orderIdx < (orderedLabels?.length ?? 0) - 1
+  const itemCls = 'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors focus:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-40 max-md:py-2.5 max-md:text-[13px]'
 
   return (
-    <div ref={containerRef} className={cn('relative shrink-0', className)} onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        aria-label={words.manageProject}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}
-        className={cn(
-          'flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:size-9',
-          open && 'bg-muted text-foreground',
-        )}
-      >
-        <MoreHorizontal className="size-3.5 max-md:size-4" aria-hidden="true" />
-      </button>
+    <div className={cn('relative shrink-0', className)} onClick={(e) => e.stopPropagation()}>
+      <DropdownMenuPrimitive.Root>
+        <DropdownMenuPrimitive.Trigger asChild>
+          <button
+            type="button"
+            aria-label={words.manageProject}
+            onClick={(e) => e.stopPropagation()}
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-foreground max-md:size-9"
+          >
+            <MoreHorizontal className="size-3.5 max-md:size-4" aria-hidden="true" />
+          </button>
+        </DropdownMenuPrimitive.Trigger>
 
-      {open && (
-        <div
-          role="menu"
-          className="absolute top-full right-0 z-50 mt-1 w-44 rounded-lg border bg-popover p-1 text-[12px] text-popover-foreground shadow-lg"
-        >
-          {!project.archived && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { setOpen(false); togglePinProject(project.label) }}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:py-2.5 max-md:text-[13px]"
+        <DropdownMenuPrimitive.Portal>
+          <DropdownMenuPrimitive.Content
+            align="end"
+            sideOffset={4}
+            collisionPadding={10}
+            onClick={(e) => e.stopPropagation()}
+            className="z-[60] w-44 rounded-lg border bg-popover p-1 text-[12px] text-popover-foreground shadow-lg"
+          >
+            {!project.archived && (
+              <DropdownMenuPrimitive.Item
+                className={itemCls}
+                onSelect={() => togglePinProject(project.label)}
+              >
+                {project.pinned
+                  ? <PinOff className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                  : <Pin className="size-3.5 text-muted-foreground" aria-hidden="true" />}
+                <span>{project.pinned ? words.unpinProject : words.pinProject}</span>
+              </DropdownMenuPrimitive.Item>
+            )}
+            <DropdownMenuPrimitive.Item
+              className={itemCls}
+              onSelect={() => {
+                if (onStartInlineRename) onStartInlineRename()
+                else setRenameProjectTarget(project)
+              }}
             >
-              {project.pinned
-                ? <PinOff className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                : <Pin className="size-3.5 text-muted-foreground" aria-hidden="true" />}
-              <span>{project.pinned ? words.unpinProject : words.pinProject}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false)
-              if (onStartInlineRename) onStartInlineRename()
-              else setRenameProjectTarget(project)
-            }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:py-2.5 max-md:text-[13px]"
-          >
-            <Pencil className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            <span>{words.renameProject}</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => { setOpen(false); toggleArchiveProject(project.label) }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:py-2.5 max-md:text-[13px]"
-          >
-            {project.archived
-              ? <ArchiveRestore className="size-3.5 text-muted-foreground" aria-hidden="true" />
-              : <Archive className="size-3.5 text-muted-foreground" aria-hidden="true" />}
-            <span>{project.archived ? words.unarchiveProject : words.archiveProject}</span>
-          </button>
-          <div className="my-1 border-t" role="separator" />
-          <button
-            type="button"
-            role="menuitem"
-            disabled={isOffline}
-            onClick={() => { setOpen(false); setForgetTarget(project) }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-danger transition-colors hover:bg-danger/10 focus-visible:bg-danger/10 focus-visible:outline-none disabled:opacity-40 max-md:py-2.5 max-md:text-[13px]"
-          >
-            <Trash2 className="size-3.5" aria-hidden="true" />
-            <span>{words.removeFromBoard}</span>
-          </button>
-        </div>
-      )}
+              <Pencil className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>{words.renameProject}</span>
+            </DropdownMenuPrimitive.Item>
+            <DropdownMenuPrimitive.Item
+              className={itemCls}
+              onSelect={() => toggleArchiveProject(project.label)}
+            >
+              {project.archived
+                ? <ArchiveRestore className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                : <Archive className="size-3.5 text-muted-foreground" aria-hidden="true" />}
+              <span>{project.archived ? words.unarchiveProject : words.archiveProject}</span>
+            </DropdownMenuPrimitive.Item>
+            {canReorder && groupKey && orderedLabels && (
+              <>
+                <DropdownMenuPrimitive.Separator className="my-1 border-t md:hidden" />
+                <DropdownMenuPrimitive.Item
+                  disabled={!canMoveUp}
+                  className={cn(itemCls, 'md:hidden')}
+                  onSelect={() => reorderProjects(groupKey, moveLabelInOrder(orderedLabels, project.label, -1))}
+                >
+                  <ArrowUp className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                  <span>{words.moveUp}</span>
+                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Item
+                  disabled={!canMoveDown}
+                  className={cn(itemCls, 'md:hidden')}
+                  onSelect={() => reorderProjects(groupKey, moveLabelInOrder(orderedLabels, project.label, 1))}
+                >
+                  <ArrowDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                  <span>{words.moveDown}</span>
+                </DropdownMenuPrimitive.Item>
+              </>
+            )}
+            <DropdownMenuPrimitive.Separator className="my-1 border-t" />
+            <DropdownMenuPrimitive.Item
+              disabled={isOffline}
+              className={cn(itemCls, 'text-danger focus:bg-danger/10 focus:text-danger')}
+              onSelect={() => setForgetTarget(project)}
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              <span>{words.removeFromBoard}</span>
+            </DropdownMenuPrimitive.Item>
+          </DropdownMenuPrimitive.Content>
+        </DropdownMenuPrimitive.Portal>
+      </DropdownMenuPrimitive.Root>
     </div>
   )
 }

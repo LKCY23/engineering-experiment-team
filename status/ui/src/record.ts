@@ -18,6 +18,7 @@ interface ServerWaiting {
   id: string; kind: WaitingKind; title: string; where: string; at: string | null
   pr: number | null; url: string | null; task: string | null; role: string | null
   occasion: string | null; asks: Asks | null; session: string | null
+  session_id?: string | null
   approval_id?: string; reserved?: ReservedClass[]; head_oid?: string | null
   pr_checks?: PrCheck[]; delegation?: Delegation
   item_no?: string | null; blocks?: string | null; ref_pr?: number | null; ref_pr_state?: string | null
@@ -84,7 +85,17 @@ function task(from: ServerTask, now: number): Task {
 function normalizeAsks(asks: Asks | null): Asks | undefined {
   if (!asks) return undefined
   const what = (asks.what as string) === 'question' ? 'answer' : asks.what
-  return { ...asks, what }
+  const questions = asks.questions?.map((item) => {
+    const raw = item as typeof item & { multiSelect?: boolean }
+    const multi = Boolean(raw.multi ?? raw.multiSelect)
+    return {
+      ...(raw.header ? { header: raw.header } : {}),
+      question: raw.question,
+      options: raw.options ?? [],
+      ...(multi ? { multi: true } : {}),
+    }
+  })
+  return { ...asks, what, ...(questions ? { questions } : {}) }
 }
 
 function role(from: ServerRole, now: number): Role {
@@ -104,7 +115,8 @@ function waiting(from: ServerWaiting, now: number): Waiting {
   return {
     id: from.id, kind: from.kind, title: from.title, where: from.where, ago: minutes(from.at, now),
     role: from.role ?? undefined, task: from.task ?? undefined, pr: from.pr ?? undefined, url: from.url ?? undefined,
-    session: from.session ?? undefined, asks: normalizeAsks(from.asks), occasion: from.occasion,
+    session: from.session ?? undefined, ...(from.session_id ? { sessionId: from.session_id } : {}),
+    asks: normalizeAsks(from.asks), occasion: from.occasion,
     ...(from.approval_id ? { approvalId: from.approval_id } : {}),
     ...(from.reserved ? { reserved: from.reserved } : {}),
     ...(from.head_oid ? { headOid: from.head_oid } : {}),

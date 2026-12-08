@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { projectTitle } from './model'
+import { projectTitle, roleKey } from './model'
 import type { Project, Waiting } from './model'
 import { Mono } from './parts'
 import { useApp } from './state'
@@ -100,7 +100,7 @@ function DecisionDialogBody({ project, item, onClose }: { project: Project; item
             }}
             className="text-[13px]"
           />
-          <p className="text-[11px] text-muted-foreground">{words.composerHint}</p>
+          <p className="hidden text-[11px] text-muted-foreground md:block">{words.composerHint}</p>
         </section>
       </div>
 
@@ -110,7 +110,7 @@ function DecisionDialogBody({ project, item, onClose }: { project: Project; item
             size="sm"
             variant="ghost"
             className="max-sm:h-10 max-sm:w-full"
-            onClick={() => open({ kind: 'role', project: project.label, id: 'coordinator', tab: 'conversation' })}
+            onClick={() => open({ kind: 'role', project: project.label, id: roleKey(coord), tab: 'conversation' })}
           >
             <MessageSquare className="size-3.5" aria-hidden="true" />
             <span>{words.openCoordinatorChat}</span>
