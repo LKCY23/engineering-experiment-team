@@ -1,12 +1,14 @@
 """Unified Agent SDK runtime with per-session slots, 5s external busy guard, message queue and linked-worktree creation (docs/status.md, Section 4.3)."""
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
 import re
 import secrets
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -20,6 +22,7 @@ import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 
 from . import actions, build, events as live_events, native_sessions  # noqa: E402
+from .bus_store import BusError, BusStore  # noqa: E402
 
 try:
     import claude_agent_sdk  # type: ignore[import-not-found]
@@ -177,20 +180,198 @@ def _extract_stream_events(message, saw_text=False, saw_thinking=False):
     return []
 
 
-class SDKRuntime:
-    """Dedicated asyncio event-loop thread driving native Claude Code turns via `ClaudeSDKClient`."""
+class SessionDriver:
+    """Pluggable execution driver behind `SDKRuntime` (docs/session-bus.md, Section 5.1)."""
 
-    def __init__(self, broker=None, client_factory=None, busy_window_ms=5000, idle_timeout_s=600, drain_poll_s=0.25):
+    name = "base"
+
+    async def start_turn(self, slot, text, op_id, agent=None, can_use_tool=None):  # pragma: no cover
+        raise NotImplementedError
+
+    async def interrupt(self, slot):  # pragma: no cover
+        raise NotImplementedError
+
+    def is_running(self, slot):
+        return bool(slot.running)
+
+    async def close(self, slot):  # pragma: no cover
+        raise NotImplementedError
+
+
+class SDKSessionDriver(SessionDriver):
+    """Primary default driver using `claude-agent-sdk` (`ClaudeSDKClient`, `--output-format stream-json`)."""
+
+    name = "sdk"
+
+    def __init__(self, runtime):
+        self.runtime = runtime
+
+    async def start_turn(self, slot, text, op_id, agent=None, can_use_tool=None):
+        client = slot.active_client
+        saw_text = False
+        saw_thinking = False
+        saw_error = None
+        if client is None:
+            is_new = bool(agent or slot.started_fresh)
+            options = {
+                "cwd": slot.cwd,
+                "resume": None if is_new else slot.session_id,
+                "session_id": slot.session_id if is_new else None,
+                "agent": agent,
+                "permission_mode": self.runtime._resolve_permission_mode(slot.root, slot.session_id),
+                "can_use_tool": can_use_tool,
+            }
+            client = self.runtime._make_client(options)
+            await client.connect()
+            slot.active_client = client
+            slot.started_fresh = False
+        await client.query(text)
+        async for message in client.receive_response():
+            slot.last_sdk_write_ms = time.time() * 1000.0
+            for kind, payload in _extract_stream_events(message, saw_text=saw_text, saw_thinking=saw_thinking):
+                if kind == "text_delta":
+                    saw_text = True
+                elif kind == "thinking_delta":
+                    saw_thinking = True
+                elif kind == "result" and payload.get("is_error"):
+                    saw_error = payload.get("message") or "session turn returned is_error=true"
+                elif kind == "error":
+                    saw_error = payload.get("message") or "session stream error"
+                with self.runtime._lock:
+                    slot.append_event(kind, **payload)
+        return saw_error is None, saw_error
+
+    async def interrupt(self, slot):
+        client = slot.active_client
+        slot.active_client = None
+        if client is not None:
+            try:
+                await client.interrupt()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                await client.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def close(self, slot):
+        client = slot.active_client
+        slot.active_client = None
+        if client is not None:
+            try:
+                await client.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+class CLIBackgroundDriver(SessionDriver):
+    """Experimental opt-in driver wrapping `claude --bg` / `claude --bg --resume` (Milestone 0 findings)."""
+
+    name = "cli-bg"
+
+    def __init__(self, runtime, runner=subprocess.run):
+        self.runtime = runtime
+        self._runner = runner
+
+    async def start_turn(self, slot, text, op_id, agent=None, can_use_tool=None):
+        cli = _find_claude_cli()
+        if not cli:
+            raise SDKUnavailableError("sdk_unavailable: local claude executable not found on PATH")
+        mode = self.runtime._resolve_permission_mode(slot.root, slot.session_id)
+        if slot.started_fresh:
+            cmd = [cli, "--bg", "--permission-mode", mode]
+            if agent:
+                cmd += ["--agent", agent]
+            cmd.append(text)
+            slot.started_fresh = False
+        else:
+            self._runner([cli, "stop", slot.session_id], cwd=slot.cwd, capture_output=True, text=True, timeout=15)
+            cmd = [cli, "--bg", "--resume", slot.session_id, "--permission-mode", mode, text]
+        done = await asyncio.to_thread(
+            self._runner, cmd, cwd=slot.cwd, capture_output=True, text=True, timeout=30,
+        )
+        if done.returncode != 0:
+            err = (done.stderr or done.stdout or "claude --bg failed").strip()
+            return False, err[:300]
+        return True, None
+
+    async def interrupt(self, slot):
+        cli = _find_claude_cli()
+        if cli:
+            await asyncio.to_thread(
+                self._runner, [cli, "stop", slot.session_id], cwd=slot.cwd, capture_output=True, text=True, timeout=15,
+            )
+
+    async def close(self, slot):
+        await self.interrupt(slot)
+
+
+def parse_bus_argv(argv):
+    """Parse `.claude/team/bus.py` CLI arguments shared by `tools/bus.py` and `status.server`."""
+    parser = argparse.ArgumentParser(prog="bus.py", add_help=False)
+    subs = parser.add_subparsers(dest="subcommand")
+
+    p_send = subs.add_parser("send", add_help=False)
+    p_send.add_argument("--to", required=True)
+    p_send.add_argument("--task", default=None)
+    p_send.add_argument("--message", required=True)
+
+    p_status = subs.add_parser("status", add_help=False)
+    p_status.add_argument("--json", action="store_true", dest="as_json")
+
+    p_spawn = subs.add_parser("spawn", add_help=False)
+    p_spawn.add_argument("--role", required=True)
+    p_spawn.add_argument("--slot", default=None)
+    p_spawn.add_argument("--task", default=None)
+    p_spawn.add_argument("--prompt", default="")
+
+    p_rotate = subs.add_parser("rotate", add_help=False)
+    p_rotate.add_argument("--slot", required=True)
+    p_rotate.add_argument("--task", default=None)
+    p_rotate.add_argument("--reason", required=True)
+    p_rotate.add_argument("--prompt", default="")
+
+    p_retire = subs.add_parser("retire", add_help=False)
+    p_retire.add_argument("--slot", required=True)
+    p_retire.add_argument("--reason", required=True)
+
+    try:
+        ns, extra = parser.parse_known_args(list(argv))
+    except SystemExit as exc:
+        raise BusError("invalid bus.py arguments") from exc
+    if extra or not ns.subcommand:
+        raise BusError("invalid bus.py arguments: %s" % (" ".join(extra) if extra else "missing subcommand"))
+    return vars(ns)
+
+
+class SDKRuntime:
+    """Dedicated asyncio event-loop thread driving native Claude Code turns via pluggable `SessionDriver`."""
+
+    def __init__(
+        self,
+        broker=None,
+        client_factory=None,
+        busy_window_ms=5000,
+        idle_timeout_s=600,
+        drain_poll_s=0.25,
+        bus=None,
+        watchdog_poll_s=15.0,
+    ):
         self.broker = broker
         self._client_factory = client_factory
         self.busy_window_ms = float(busy_window_ms)
         self.idle_timeout_s = float(idle_timeout_s)
         self.drain_poll_s = float(drain_poll_s)
+        self.watchdog_poll_s = float(watchdog_poll_s)
+        self.bus = bus if bus is not None else BusStore()
+        self._drivers = {"sdk": SDKSessionDriver(self), "cli-bg": CLIBackgroundDriver(self)}
         self._lock = threading.Lock()
         self._slots: dict[tuple[str, str], SessionSlot] = {}
+        self._watched_projects: dict[str, str] = {}
         self._ledger: OrderedDict[tuple[str, str], dict] = OrderedDict()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
+        self._watchdog_task: asyncio.Task | None = None
         self._closed = False
 
     def _ensure_loop(self):
@@ -438,7 +619,7 @@ class SDKRuntime:
                 continue
             await asyncio.sleep(self.drain_poll_s)
 
-    async def _run_turn(self, slot, text, op_id, agent=None):
+    async def _run_turn(self, slot, text, op_id, agent=None, on_done=None, driver_name="sdk"):
         async def can_use_tool(tool_name, tool_input, context=None):
             if self.broker is None:
                 from .broker import PermissionResultAllow
@@ -450,43 +631,20 @@ class SDKRuntime:
                 allow_tools=slot.allow_tools,
             )
 
-        client = slot.active_client
-        saw_text = False
-        saw_thinking = False
+        driver = self._drivers.get(driver_name) or self._drivers["sdk"]
+        ok = False
+        err_msg = None
         try:
-            if client is None:
-                is_new = bool(agent or slot.started_fresh)
-                options = {
-                    "cwd": slot.cwd,
-                    "resume": None if is_new else slot.session_id,
-                    "session_id": slot.session_id if is_new else None,
-                    "agent": agent,
-                    "permission_mode": self._resolve_permission_mode(slot.root, slot.session_id),
-                    "can_use_tool": can_use_tool,
-                }
-                client = self._make_client(options)
-                await client.connect()
-                slot.active_client = client
-                slot.started_fresh = False
-            await client.query(text)
-            async for message in client.receive_response():
-                slot.last_sdk_write_ms = time.time() * 1000.0
-                for kind, payload in _extract_stream_events(message, saw_text=saw_text, saw_thinking=saw_thinking):
-                    if kind == "text_delta":
-                        saw_text = True
-                    elif kind == "thinking_delta":
-                        saw_thinking = True
-                    with self._lock:
-                        slot.append_event(kind, **payload)
+            ok, err_msg = await driver.start_turn(slot, text, op_id, agent=agent, can_use_tool=can_use_tool)
         except Exception as error:  # noqa: BLE001
+            ok = False
+            err_msg = str(error)
             with self._lock:
-                slot.append_event("error", message=str(error), operation_id=op_id)
+                slot.append_event("error", message=err_msg, operation_id=op_id)
             try:
-                if client is not None:
-                    await client.disconnect()
+                await driver.close(slot)
             except Exception:  # noqa: BLE001
                 pass
-            slot.active_client = None
         finally:
             slot.last_sdk_write_ms = time.time() * 1000.0
             with self._lock:
@@ -494,6 +652,11 @@ class SDKRuntime:
                 slot.active_op_id = None
                 slot.append_event("turn_done", operation_id=op_id)
                 has_more = bool(slot.queue)
+            if on_done is not None:
+                try:
+                    on_done(ok, err_msg)
+                except Exception:  # noqa: BLE001
+                    pass
             if has_more and not self._closed:
                 await self._schedule_drain(slot)
 
@@ -573,7 +736,7 @@ class SDKRuntime:
                 except Exception:  # noqa: BLE001
                     pass
 
-    def _prepare_linked_worktree(self, root, role, task=None, requested_worktree=None):
+    def _prepare_linked_worktree(self, root, role, task=None, requested_worktree=None, slot_name=None):
         """Enforce the linked-worktree rule: new role sessions NEVER run in the project's main folder."""
         main = teamlib.main_folder(root).resolve()
         pmap = teamlib.ProjectMap.load(main)
@@ -590,7 +753,8 @@ class SDKRuntime:
             return target
 
         safe_slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", (task or "records").lower()).strip("-") or "records"
-        wt_dir = main / ".claude" / "worktrees" / ("%s-%s" % (role, safe_slug))
+        prefix = re.sub(r"[^A-Za-z0-9_.-]+", "-", (slot_name or role).lower()).strip("-") or role
+        wt_dir = main / ".claude" / "worktrees" / ("%s-%s" % (prefix, safe_slug))
         if wt_dir.is_dir():
             if teamlib.is_main_folder(wt_dir):
                 raise ValueError("refused to use main folder as session worktree")
@@ -623,7 +787,19 @@ class SDKRuntime:
             raise ValueError("created worktree differs from main folder in team files: %s" % ", ".join(diffs[:3]))
         return wt_dir
 
-    def start_session(self, project, root, role, task=None, prompt="", operation_id="", worktree=None):
+    def start_session(
+        self,
+        project,
+        root,
+        role,
+        task=None,
+        prompt="",
+        operation_id="",
+        worktree=None,
+        title=None,
+        slot_name=None,
+        via="dashboard",
+    ):
         """Start a new native role session in a verified linked worktree and record its role marker."""
         role_name = str(role or "").strip().lower()
         if role_name not in teamlib.ROLES:
@@ -635,28 +811,42 @@ class SDKRuntime:
                 return dict(cached, duplicate=True)
 
         self._check_sdk_available()
-        wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree)
+        wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree, slot_name=slot_name)
         session_id = str(uuid.uuid4())
         task_name = "records" if role_name == "coordinator" else (task or "records")
         teamlib.write_marker(wt, session_id, role_name, task_name)
 
+        session_title = str(title or ("%s · %s" % (slot_name or role_name, task_name)))
         status_dir = build.status_folder(root)
         status_dir.mkdir(exist_ok=True)
         sessions_dir = status_dir / "sessions"
         sessions_dir.mkdir(exist_ok=True)
         (sessions_dir / (native_sessions.safe_session_name(session_id) + ".json")).write_text(
-            json.dumps({"session_id": session_id, "cwd": str(wt), "updated_at": round(time.time(), 3)}) + "\n",
+            json.dumps({
+                "session_id": session_id,
+                "cwd": str(wt),
+                "title": session_title,
+                "updated_at": round(time.time(), 3),
+            }) + "\n",
             encoding="utf-8",
         )
         with open(status_dir / "events.jsonl", "a", encoding="utf-8") as out:
             out.write(json.dumps({
                 "at": round(time.time(), 3), "event": "SessionStart", "session": session_id,
-                "cwd": str(wt), "source": "dashboard",
+                "cwd": str(wt), "source": via,
             }) + "\n")
+
+        if claude_agent_sdk is not None and os.environ.get("TEAM_FORBID_LIVE_CLAUDE") != "1":
+            rename_fn = getattr(claude_agent_sdk, "rename_session", None)
+            if callable(rename_fn):
+                try:
+                    rename_fn(session_id, session_title, directory=str(wt))
+                except Exception:  # noqa: BLE001
+                    pass
 
         slot = self._get_or_create_slot(project, root, session_id, cwd=wt, role=role_name, task=None if task_name == "records" else task_name)
         slot.started_fresh = True
-        authorlib.typed(Path(root), session_id, "start session %s (%s)" % (role_name, task_name), str(wt), via="dashboard")
+        authorlib.typed(Path(root), session_id, "start session %s (%s)" % (role_name, task_name), str(wt), via=via)
 
         prompt_text = str(prompt or "").strip()
         if prompt_text:
@@ -672,9 +862,161 @@ class SDKRuntime:
             "role": role_name,
             "task": None if task_name == "records" else task_name,
             "worktree": str(wt),
+            "title": session_title,
             "operation_id": op_id,
             "status": "started" if prompt_text else "ready",
         }
         with self._lock:
             self._record_ledger(project, op_id, res)
         return res
+
+    # ------------------------------------------------------------------
+    # Signaling bus orchestration (`tools/bus.py` -> `/api/internal/bus`)
+
+    def _ensure_bus_watchdog(self, project, root):
+        main = str(teamlib.main_folder(root).resolve())
+        with self._lock:
+            self._watched_projects[main] = str(project)
+            need_start = self._watchdog_task is None or self._watchdog_task.done()
+        if need_start and not self._closed:
+            loop = self._ensure_loop()
+            asyncio.run_coroutine_threadsafe(self._start_watchdog_task(), loop)
+
+    async def _start_watchdog_task(self):
+        with self._lock:
+            if self._watchdog_task is not None and not self._watchdog_task.done():
+                return
+            self._watchdog_task = asyncio.create_task(self._watchdog_loop())
+
+    async def _watchdog_loop(self):
+        while not self._closed:
+            await asyncio.sleep(self.watchdog_poll_s)
+            with self._lock:
+                items = list(self._watched_projects.items())
+            for root_str, project in items:
+                if self._closed:
+                    return
+                try:
+                    if self.bus.is_cli_active(root_str):
+                        self.drain_bus(project, root_str)
+                except Exception:  # noqa: BLE001
+                    pass
+
+    def _is_bus_slot_busy(self, project, root, reg_slot):
+        sid = reg_slot["session_id"]
+        slot = self._get_or_create_slot(
+            project, root, sid,
+            cwd=reg_slot.get("worktree"), role=reg_slot.get("role"),
+            task=None if reg_slot.get("task") == "records" else reg_slot.get("task"),
+        )
+        with self._lock:
+            if slot.running:
+                return True
+            return self._is_externally_busy(slot)
+
+    def _dispatch_bus_message(self, project, root, reg_slot, msg):
+        self._check_sdk_available()
+        sid = reg_slot["session_id"]
+        slot = self._get_or_create_slot(
+            project, root, sid,
+            cwd=reg_slot.get("worktree"), role=reg_slot.get("role"),
+            task=None if reg_slot.get("task") == "records" else reg_slot.get("task"),
+        )
+        host = self.bus.get_host(root)
+        driver_name = host.get("driver") or "sdk"
+        prompt = "[Bus from %s (%s)] %s" % (msg.get("from_role") or msg.get("from_slot"), msg.get("task") or "records", msg["message"])
+        op_id = msg["id"]
+        with self._lock:
+            if slot.running:
+                raise RuntimeConflictError("target slot %s became busy before dispatch" % reg_slot["slot"])
+            slot.running = True
+            slot.active_op_id = op_id
+            slot.append_event("user", text=prompt, operation_id=op_id)
+
+        def on_done(ok, err_msg):
+            self.bus.complete_delivery(root, msg["id"], ok=ok, error=err_msg)
+            if not self._closed:
+                try:
+                    self.drain_bus(project, root)
+                except Exception:  # noqa: BLE001
+                    pass
+
+        loop = self._ensure_loop()
+        agent = reg_slot.get("role") if slot.started_fresh else None
+        asyncio.run_coroutine_threadsafe(
+            self._run_turn(slot, prompt, op_id, agent=agent, on_done=on_done, driver_name=driver_name),
+            loop,
+        )
+
+    def drain_bus(self, project, root, now=None):
+        """Run one bus watchdog tick for `root`, dispatching any idle queued/retry messages."""
+        return self.bus.tick_watchdog(
+            root,
+            is_busy_fn=lambda reg_slot: self._is_bus_slot_busy(project, root, reg_slot),
+            dispatch_fn=lambda reg_slot, msg: self._dispatch_bus_message(project, root, reg_slot, msg),
+            now=now,
+        )
+
+    def handle_bus_command(self, project, root, ticket, argv):
+        """Execute a guard-verified `.claude/team/bus.py` command on `root`."""
+        main = teamlib.main_folder(root).resolve()
+        if not self.bus.is_cli_active(main):
+            raise BusError("this project is not in `cli` host mode; acquire CLI host mode before using bus.py")
+        parsed = parse_bus_argv(argv)
+        sub = parsed["subcommand"]
+        caller_role = ticket.get("role") or ""
+        caller_session = ticket.get("session") or ""
+        caller_task = ticket.get("task") or ""
+        self._ensure_bus_watchdog(project, main)
+
+        if sub == "status":
+            return self.bus.status_snapshot(main)
+
+        if sub == "send":
+            msg = self.bus.enqueue_signal(
+                main,
+                from_slot=caller_role or caller_session,
+                from_role=caller_role,
+                to=parsed["to"],
+                message=parsed["message"],
+                task=parsed.get("task"),
+                caller_task=caller_task,
+            )
+            drain = self.drain_bus(project, main)
+            return {"ok": True, "message": msg, "dispatched": drain["dispatched"]}
+
+        def _start_fn(role_name, task_name, title=None, slot_name=None):
+            return self.start_session(
+                project, main, role_name, task=task_name, prompt="",
+                title=title, slot_name=slot_name, via="coordinator-bus",
+            )
+
+        def _close_fn(old_sid):
+            self.interrupt(project, old_sid)
+
+        if sub == "spawn":
+            res = self.bus.spawn_slot(
+                main, caller_role, parsed["role"], parsed.get("task"), _start_fn,
+                slot=parsed.get("slot"), prompt=parsed.get("prompt") or "",
+                caller_session=caller_session, via="coordinator-bus",
+            )
+            drain = self.drain_bus(project, main) if res.get("message") else {"dispatched": []}
+            return {"ok": True, **res, "dispatched": drain["dispatched"]}
+
+        if sub == "rotate":
+            res = self.bus.rotate_slot(
+                main, caller_role, parsed["slot"], parsed.get("task"), parsed["reason"],
+                _start_fn, close_fn=_close_fn, prompt=parsed.get("prompt") or "",
+                caller_session=caller_session, via="coordinator-bus",
+            )
+            drain = self.drain_bus(project, main)
+            return {"ok": True, **res, "dispatched": drain["dispatched"]}
+
+        if sub == "retire":
+            res = self.bus.retire_slot(
+                main, caller_role, parsed["slot"], parsed["reason"],
+                close_fn=_close_fn, caller_session=caller_session, via="coordinator-bus",
+            )
+            return {"ok": True, **res}
+
+        raise BusError("unsupported bus subcommand %r" % sub)

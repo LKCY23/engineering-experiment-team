@@ -684,7 +684,7 @@ def handler(status, token, page=PAGE, reach="local", public_origin=None, allow_l
 
         def _handle_mutation(self, method):
             url = urlsplit(self.path)
-            if url.path == "/api/internal/wait" and method == "POST":
+            if url.path in ("/api/internal/wait", "/api/internal/bus") and method == "POST":
                 client_ip = self.client_address[0]
                 secret = bridge_key if bridge_key is not None else bridge_secret()
                 given = self.headers.get("X-Team-Bridge", "")
@@ -810,6 +810,32 @@ def _default_api_dispatch(status, broker=None, runtime=None, run=subprocess.run)
             if broker is None:
                 return 200, {"decision": "fallback_local"}
             return 200, broker.wait_bridge_approval(body)
+
+        if method == "POST" and path == "/api/internal/bus":
+            raw_root = str(body.get("root") or "").strip()
+            argv = body.get("argv")
+            if not raw_root or not isinstance(argv, list):
+                return 400, {"error": "root and argv list are required"}
+            try:
+                proj_root = build.teamlib.project_root(raw_root) or Path(raw_root)
+                main = build.teamlib.main_folder(proj_root).resolve()
+            except Exception as error:  # noqa: BLE001
+                return 400, {"error": str(error)}
+            ticket = build.teamlib.consume_bus_ticket(main, argv)
+            if ticket is None:
+                return 403, {
+                    "error": "bus_ticket_missing_or_expired: bus.py must run through the team's command guard",
+                }
+            if runtime is None:
+                return 503, {"error": "sdk_unavailable"}
+            project_label = status.projects.canonical_label(main)
+            try:
+                res = runtime.handle_bus_command(project_label, main, ticket, argv)
+                status.invalidate(main)
+                return 200, res
+            except Exception as error:  # noqa: BLE001
+                code = getattr(error, "status_code", 400)
+                return code, {"error": str(error)}
 
         parts = [unquote(part) for part in path.split("/") if part]
         hub_id, _hub_name = status.workspace.machine_identity()

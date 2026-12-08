@@ -28,7 +28,7 @@ Each design has a Chinese version beside it, with `_ZH` in its name. The decisio
 | `agents/` | The seven role files |
 | `skills/` | `team-protocol`, `team-coordinate`, the Reviewer's five configurations, and the commands the author types in a project: `team-mode`, `team-approve`, `team-update` and `team-worker-parallel` |
 | `hooks/` | The guards, the hooks that carry out the author's commands and keep a worker's record, the lessons hook, the status recorder, and the settings fragment ([docs/DESIGN.md](docs/DESIGN.md), Section 11.4) |
-| `tools/` | `teamlib.py`, `authorlib.py`, `installed.py`, `role.py` and `check.py`, which a project receives; `deploy.py` and `selfupdate.py`, which install and update a project; `release_page.sh`, which builds the status page for a release |
+| `tools/` | `teamlib.py`, `authorlib.py`, `installed.py`, `role.py`, `bus.py` and `check.py`, which a project receives; `deploy.py` and `selfupdate.py`, which install and update a project; `release_page.sh`, which builds the status page for a release |
 | `status/` | The status tool: a small server and a web page. Each release carries the built page, and it runs from the installed copy of the release ([docs/status.md](docs/status.md)) |
 | `author/` | The author's own commands: `/team-deploy`, which installs or updates the team in a project, and `/team-dashboard`, which starts the status page. No project receives them |
 | `templates/` | The files a project receives once |

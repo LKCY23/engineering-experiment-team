@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -37,11 +38,13 @@ LOCK_FILE = "team/deploy-lock.json"
 MARKER_FOLDER = "team-roles"
 
 # What the hooks keep in the git folder that all worktrees share: the roles of the sessions with the records of
-# workers, what the author typed, and the status tool's records. The write guard closes these folders to the edit
-# tools, and the command guard refuses a command that names one (docs/commands-and-modes.md, Section 3; docs/status.md, Section 9).
+# workers, what the author typed, the status tool's records, and the signaling bus records. The write guard closes these
+# folders to the edit tools, and the command guard refuses a command that names one (docs/commands-and-modes.md,
+# Section 3; docs/status.md, Section 9; docs/session-bus.md, Section 3).
 AUTHOR_FOLDER = "team-author"
 STATUS_FOLDER = "team-status"
-RECORD_FOLDERS = (MARKER_FOLDER, AUTHOR_FOLDER, STATUS_FOLDER)
+BUS_FOLDER = "team-bus"
+RECORD_FOLDERS = (MARKER_FOLDER, AUTHOR_FOLDER, STATUS_FOLDER, BUS_FOLDER)
 
 # Claude Code's settings of a project: the team's hooks are entries there, so no session edits them.
 SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
@@ -1423,6 +1426,106 @@ def map_for(root, hook_input):
     if folder is not None and (folder / MAP_FILE).is_file() and common_dir(folder) == common_dir(root):
         return ProjectMap.load(folder)
     return ProjectMap.load(root)
+
+
+# ---------------------------------------------------------------------------
+# signaling bus: active-host mode and guard-verified pending tickets (docs/session-bus.md, Section 3)
+
+
+def bus_folder(folder):
+    """Where the signaling bus keeps host.json, registry.json, mailbox state, and pending tickets."""
+    return common_dir(folder) / BUS_FOLDER
+
+
+def bus_host(folder):
+    """Read `<git-common-dir>/team-bus/host.json`, or an empty dict if absent or unreadable."""
+    try:
+        data = json.loads((bus_folder(folder) / "host.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, TeamError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def bus_host_mode(folder):
+    """Active host mode for a project: `'cli'` when the CLI bus lock is active, else `'desktop'`."""
+    data = bus_host(folder)
+    if data.get("host_mode") == "cli" and data.get("active", True) is not False:
+        return "cli"
+    return "desktop"
+
+
+def _bus_pending_dir(folder):
+    return bus_folder(folder) / "pending"
+
+
+def stage_bus_ticket(folder, session_id, role, task, argv, cwd, now=None):
+    """Write a short-lived caller-verified ticket before `.claude/team/bus.py` executes."""
+    ts = float(time.time() if now is None else now)
+    pending = _bus_pending_dir(folder)
+    pending.mkdir(parents=True, exist_ok=True)
+    for stale in pending.glob("*.json"):
+        try:
+            old = json.loads(stale.read_text(encoding="utf-8"))
+            if not isinstance(old, dict) or ts - float(old.get("at") or 0) > 120.0:
+                stale.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            try:
+                stale.unlink(missing_ok=True)
+            except OSError:
+                pass
+    nonce = secrets.token_hex(12)
+    ticket = {
+        "id": nonce,
+        "session": str(session_id or ""),
+        "role": str(role or ""),
+        "task": str(task or ""),
+        "argv": [str(arg) for arg in argv],
+        "cwd": str(cwd or ""),
+        "at": ts,
+    }
+    target = pending / (nonce + ".json")
+    partial = pending / (nonce + ".partial")
+    partial.write_text(json.dumps(ticket, ensure_ascii=False), encoding="utf-8")
+    os.replace(partial, target)
+    return ticket
+
+
+def consume_bus_ticket(folder, argv, max_age=30.0, now=None):
+    """Atomically consume the newest valid caller ticket matching `argv`, or return None."""
+    ts = float(time.time() if now is None else now)
+    pending = _bus_pending_dir(folder)
+    if not pending.is_dir():
+        return None
+    wanted = [str(arg) for arg in argv]
+    matches = []
+    for path in pending.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        age = ts - float(data.get("at") or 0)
+        if age > 120.0:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            continue
+        if age < -5.0 or age > float(max_age):
+            continue
+        if data.get("argv") == wanted:
+            matches.append((float(data.get("at") or 0), path, data))
+    matches.sort(key=lambda entry: entry[0], reverse=True)
+    for _, path, data in matches:
+        try:
+            path.unlink()
+            return data
+        except FileNotFoundError:
+            continue
+        except OSError:
+            continue
+    return None
 
 
 # ---------------------------------------------------------------------------

@@ -90,6 +90,46 @@ def desktop_titles():
     return titles
 
 
+def session_titles(root=None):
+    """Unified `{session_id: title}` map merging Desktop `local_*.json`, CLI/SDK session metadata, and bus slots."""
+    titles = desktop_titles()
+    if root is None:
+        return titles
+    try:
+        common = teamlib.common_dir(root)
+    except Exception:  # noqa: BLE001
+        return titles
+    sessions_dir = common / teamlib.STATUS_FOLDER / "sessions"
+    if sessions_dir.is_dir():
+        for path in sessions_dir.glob("*.json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            sid = str(data.get("session_id") or "").strip()
+            title = str(data.get("title") or "").strip()
+            if sid and title:
+                titles[sid] = title
+    reg_path = common / teamlib.BUS_FOLDER / "registry.json"
+    if reg_path.is_file():
+        try:
+            reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            reg = {}
+        slots = reg.get("slots") if isinstance(reg, dict) else None
+        if isinstance(slots, dict):
+            for slot in slots.values():
+                if not isinstance(slot, dict):
+                    continue
+                sid = str(slot.get("session_id") or "").strip()
+                title = str(slot.get("title") or "").strip()
+                if sid and title:
+                    titles[sid] = title
+    return titles
+
+
 def _allowed_roots(root):
     roots = [claude_home()]
     try:

@@ -83,7 +83,7 @@ def test_case_1_install_into_an_empty_project_puts_every_file_of_section_3_in_pl
     for name in ("write_guard.py", "sealed_guard.py", "command_guard.py", "worker_guard.py", "worker_life.py",
                  "lessons.py", "status_recorder.py", "status_bridge.py", "author_command.py", "autopilot_guard.py", "session_guard.py", "mode_line.py"):
         assert ".claude/hooks/team/" + name in files
-    for name in ("authorlib.py", "installed.py", "check.py", "role.py", "teamlib.py", "VERSION"):
+    for name in ("authorlib.py", "bus.py", "installed.py", "check.py", "role.py", "teamlib.py", "VERSION"):
         assert ".claude/team/" + name in files
     for path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml", SETTINGS, "CLAUDE.md", "team/project.json", "team/board.md",
                  "team/delegations.md", "team/lessons/all.md", "team/models.json", "plan/research-plan.md",
