@@ -257,6 +257,29 @@ def test_a_role_s_newest_live_session_is_the_one_shown_and_a_long_ended_one_is_n
     assert [(role["role"], role["session_id"], role["task"]) for role in roles] == [("developer", "new", "S1-T2")]
 
 
+def test_parallel_active_sessions_of_one_role_are_all_shown_while_old_idle_markers_collapse(stage):
+    teamlib.write_marker(stage.root, "old-merged", "developer", "S1-T1")
+    teamlib.write_marker(stage.tree, "dev-t2", "developer", "S1-T2")
+    teamlib.write_marker(stage.root, "dev-t3", "developer", "S1-T3")
+    write_events(
+        stage,
+        line("UserPromptSubmit", 10_000, session="old-merged"),
+        line("Stop", 9_900, session="old-merged", text="Done with S1-T1."),
+        line("UserPromptSubmit", 300, session="dev-t2"),
+        line("Notification", 240, session="dev-t2", notification_type="agent_needs_input"),
+        line("UserPromptSubmit", 120, session="dev-t3"),
+        line("PostToolBatch", 60, session="dev-t3"),
+    )
+    record = build.project_record(stage.root, now=NOW, pulls={})
+    devs = [(role["role"], role["session_id"], role["task"], role["state"]) for role in record["roles"]]
+    assert devs == [
+        ("developer", "dev-t3", "S1-T3", "working"),
+        ("developer", "dev-t2", "S1-T2", "waiting"),
+    ]
+    waits, = record["waiting"]
+    assert waits["session_id"] == "dev-t2" and waits["task"] == "S1-T2"
+
+
 def test_workers_of_a_session_are_its_writing_ones_from_the_records_and_its_reading_ones_from_the_events(stage):
     teamlib.write_marker(stage.tree, "s1", "developer", "S1-T2")
     teamlib.write_worker(stage.root, {"agent": "w1", "session": "s1", "worktree": "/x", "branch": "s1/t2-work-w1", "ended": None})

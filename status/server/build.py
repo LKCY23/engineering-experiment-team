@@ -362,14 +362,17 @@ def writing_workers(root):
     return by_session
 
 
-def roles_of(root, sessions, now, broker=None, runtime=None):
-    """One line per role that has a session: the role's newest session that is not long ended.
+def roles_of(root, sessions, now, broker=None, runtime=None, tasks=None):
+    """Live sessions of each role, plus the newest session per role when none are concurrently active.
 
-    A session without a role marker is not the team's and is left out.
+    A session without a role marker is not the team's and is left out. Parallel live sessions
+    (working, waiting, queued, pending approval, or newest non-ended session on an open task)
+    are all kept so multi-worker/reviewer worktrees remain individually addressable.
     """
     writing = writing_workers(root)
     titles = native_sessions.desktop_titles()
-    chosen = {}
+    open_task_ids = {t["id"] for t in (tasks or []) if t.get("step", 4) < 4 and not t.get("dropped")}
+    by_role = {}
     for marker in markers_of(root):
         session = sessions.get(marker["session"])
         if session is None:
@@ -377,42 +380,62 @@ def roles_of(root, sessions, now, broker=None, runtime=None):
         if session["state"] == "ended" and now - session["seen"] > ENDED_SHOWN_FOR:
             continue
         rank = (session["state"] != "ended", session["seen"])
-        if marker["role"] not in chosen or rank > chosen[marker["role"]][0]:
-            chosen[marker["role"]] = (rank, marker, session)
+        by_role.setdefault(marker["role"], []).append((rank, marker, session))
     found = []
     for role in teamlib.ROLES:
-        if role not in chosen:
+        candidates = by_role.get(role)
+        if not candidates:
             continue
-        _, marker, session = chosen[role]
-        task = marker.get("task") if marker.get("task") != "records" else None
-        workers = writing.get(session["id"], [])
-        reading = [worker for worker in session["workers"].values() if worker["id"] not in {own["id"] for own in workers}]
-        item = {
-            "role": role, "task": task, "session_id": session["id"],
-            "session": session["title"] or "%s · %s" % (role.capitalize(), task or "records"),
-            "state": session["state"], "since": iso(session["since"]), "seen": iso(session["seen"]),
-            "waiting_for": session["waiting_for"], "asks": session["asks"], "last": live.last_message(status_folder(root), session["id"]) or session["text"],
-            "said_at": iso(session["said_at"]),
-            "workers": workers + [{"id": worker["id"], "branch": None, "writes": False} for worker in reading],
-        }
-        custom_title = titles.get(session["id"])
-        if custom_title:
-            item["title"] = custom_title
-        tpath = native_sessions.resolve_transcript_path(root, session["id"])
-        last_sdk = runtime.last_sdk_write_ms(root, session["id"]) if runtime is not None else 0.0
-        if tpath is not None and native_sessions.is_busy_externally(tpath, last_sdk_write_ms=last_sdk, now_ms=now * 1000.0):
-            item["busy_externally"] = True
-        if runtime is not None:
-            q_count = runtime.queued_count(root, session["id"])
-            if q_count:
-                item["queued_count"] = q_count
-        if broker is not None:
-            pending = broker.pending_for_session(root, session["id"])
-            if pending:
-                item["pending_approval_id"] = pending[0]["id"]
-                item["state"] = "waiting"
-                item["asks"] = pending[0]["asks"]
-        found.append(item)
+        candidates.sort(key=lambda entry: entry[0], reverse=True)
+        selected = [candidates[0]]
+        seen_ids = {candidates[0][2]["id"]}
+        seen_open_tasks = {(role, candidates[0][1].get("task"))}
+        for rank, marker, session in candidates[1:]:
+            sid = session["id"]
+            if sid in seen_ids or session["state"] == "ended":
+                continue
+            has_pending = broker is not None and bool(broker.pending_for_session(root, sid))
+            has_queue = runtime is not None and runtime.queued_count(root, sid) > 0
+            task_name = marker.get("task") if marker.get("task") != "records" else None
+            is_live_open_task = bool(
+                task_name and task_name in open_task_ids and (now - session["seen"]) <= ENDED_SHOWN_FOR
+                and (role, task_name) not in seen_open_tasks
+            )
+            if session["state"] in ("working", "waiting") or has_pending or has_queue or is_live_open_task:
+                selected.append((rank, marker, session))
+                seen_ids.add(sid)
+                if task_name:
+                    seen_open_tasks.add((role, task_name))
+        for _, marker, session in selected:
+            task = marker.get("task") if marker.get("task") != "records" else None
+            workers = writing.get(session["id"], [])
+            reading = [worker for worker in session["workers"].values() if worker["id"] not in {own["id"] for own in workers}]
+            item = {
+                "role": role, "task": task, "session_id": session["id"],
+                "session": session["title"] or "%s · %s" % (role.capitalize(), task or "records"),
+                "state": session["state"], "since": iso(session["since"]), "seen": iso(session["seen"]),
+                "waiting_for": session["waiting_for"], "asks": session["asks"], "last": live.last_message(status_folder(root), session["id"]) or session["text"],
+                "said_at": iso(session["said_at"]),
+                "workers": workers + [{"id": worker["id"], "branch": None, "writes": False} for worker in reading],
+            }
+            custom_title = titles.get(session["id"])
+            if custom_title:
+                item["title"] = custom_title
+            tpath = native_sessions.resolve_transcript_path(root, session["id"])
+            last_sdk = runtime.last_sdk_write_ms(root, session["id"]) if runtime is not None else 0.0
+            if tpath is not None and native_sessions.is_busy_externally(tpath, last_sdk_write_ms=last_sdk, now_ms=now * 1000.0):
+                item["busy_externally"] = True
+            if runtime is not None:
+                q_count = runtime.queued_count(root, session["id"])
+                if q_count:
+                    item["queued_count"] = q_count
+            if broker is not None:
+                pending = broker.pending_for_session(root, session["id"])
+                if pending:
+                    item["pending_approval_id"] = pending[0]["id"]
+                    item["state"] = "waiting"
+                    item["asks"] = pending[0]["asks"]
+            found.append(item)
     return found
 
 
@@ -438,7 +461,7 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
     folder = status_folder(root)
     lines = live.read_events(folder) if folder.is_dir() else []
     sessions = live.sessions(lines, now)
-    roles = roles_of(root, sessions, now, broker=broker, runtime=runtime)
+    roles = roles_of(root, sessions, now, broker=broker, runtime=runtime, tasks=tasks)
     by_session = {role["session_id"]: role for role in roles}
     approvals = broker.pending_for_project(root) if broker is not None else []
     approval_by_session = {item["session_id"]: item for item in approvals}
@@ -455,6 +478,7 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
                      "title": appr["title"] if appr else ("The %s asks for %s" % (role["role"], asked[0].lower() + asked[1:])),
                      "where": "Session “%s”" % role["session"], "occasion": None,
                      "asks": appr["asks"] if appr else role["asks"], "session": role["session"],
+                     "session_id": role["session_id"],
                      "at": appr["created_at"] if appr else role["since"], "pr": None, "url": None,
                      "task": role["task"], "role": role["role"]}
             if appr:
@@ -467,6 +491,7 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
             "id": appr["id"], "approval_id": appr["id"], "kind": "answer",
             "title": appr["title"], "where": "Session “%s”" % (appr.get("role") or appr["session_id"]),
             "occasion": None, "asks": appr["asks"], "session": appr["session_id"],
+            "session_id": appr["session_id"],
             "at": appr["created_at"], "pr": None, "url": None,
             "task": appr.get("task"), "role": appr.get("role"),
         })

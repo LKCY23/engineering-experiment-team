@@ -14,7 +14,7 @@ export const STARTABLE_ROLES = ['developer', 'experimenter', 'reviewer', 'mathem
 export interface Worker { id: string; branch?: string; writes: boolean; ended: boolean }
 
 export interface QuestionOption { label: string; description?: string }
-export interface QuestionPrompt { question: string; options: QuestionOption[]; multi?: boolean }
+export interface QuestionPrompt { header?: string; question: string; options: QuestionOption[]; multi?: boolean }
 
 /** What a session waits for, in parts. */
 export interface Asks {
@@ -125,7 +125,7 @@ export interface Waiting {
   id: string; kind: WaitingKind; title: string; where: string; ago: number
   role?: string; task?: string; pr?: number; url?: string
   /** The session that asks, and for what; the occasion of a pull request, null where it names none. */
-  session?: string; asks?: Asks; occasion?: string | null
+  session?: string; sessionId?: string; asks?: Asks; occasion?: string | null
   approvalId?: string
   reserved?: ReservedClass[]
   headOid?: string
@@ -197,6 +197,16 @@ export interface Project {
 
 export function projectTitle(project: Pick<Project, 'label' | 'title'>): string {
   return project.title || project.label
+}
+
+/** Stable identifier for a role session entry (`sessionId` when present, else `role`). */
+export function roleKey(role: Pick<Role, 'role' | 'sessionId'>): string {
+  return role.sessionId || role.role
+}
+
+/** Match a role entry by either its unique `sessionId` or legacy `role` name. */
+export function matchesRoleTarget(role: Pick<Role, 'role' | 'sessionId'>, target: string | undefined): boolean {
+  return Boolean(target) && (role.sessionId === target || role.role === target)
 }
 
 /** Steps from proposed to merged, and columns of the board; their words are in words.ts. */

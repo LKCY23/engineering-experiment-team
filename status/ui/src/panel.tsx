@@ -1,10 +1,11 @@
-import { FileDiff, GitBranch, MessageSquare, PanelRight } from 'lucide-react'
+import { FileDiff, GitBranch, MessageSquare, PanelRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { ConversationView } from './conversation'
+import { matchesRoleTarget, roleKey } from './model'
 import type { Happening, Project, Role, Task } from './model'
 import { Checks, Mono, PrCheckPill, RoleBadge, SessionMark, TaskPath, TaskState } from './parts'
 import { useApp, useWords } from './state'
@@ -145,8 +146,11 @@ function RolePanel({ project, role, initialTab = 'conversation' }: { project: Pr
 }
 
 function TaskPanel({ project, task }: { project: Project; task: Task }) {
-  const { open, words } = useApp()
-  const holder = project.roles.find((role) => role.task === task.id && role.state !== 'ended')
+  const { open, setNewSessionDialog, canWriteProject, words } = useApp()
+  const canWrite = canWriteProject(project.label)
+  const holders = project.roles.filter((role) => role.task === task.id && role.state !== 'ended')
+  const coord = project.roles.find((role) => role.role === 'coordinator' && role.state !== 'ended')
+    ?? project.roles.find((role) => role.role === 'coordinator')
   return (
     <>
       <SheetHeader className="px-5 pt-5 pb-4">
@@ -155,15 +159,55 @@ function TaskPanel({ project, task }: { project: Project; task: Task }) {
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Block title={words.whereItIs}><TaskFacts project={project} task={task} /></Block>
-        {holder && (
-          <Block title={words.whoIsOnIt}>
-            <button type="button" className="flex w-full items-center gap-3 rounded-md border p-2.5 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              onClick={() => open({ kind: 'role', project: project.label, id: holder.role, tab: 'conversation' })}>
-              <RoleBadge role={holder.role} state={holder.state} />
-              <span className="min-w-0 flex-1"><span className="block font-medium">{words.role(holder.role)}</span><SessionMark role={holder} className="text-[12px]" /></span>
-            </button>
-          </Block>
-        )}
+        <Block title={words.whoIsOnIt}>
+          <div className="space-y-2">
+            {holders.map((holder) => (
+              <button
+                key={roleKey(holder)}
+                type="button"
+                className="flex min-h-11 w-full items-center gap-3 rounded-md border p-2.5 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => open({ kind: 'role', project: project.label, id: roleKey(holder), tab: 'conversation' })}
+              >
+                <RoleBadge role={holder.role} state={holder.state} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{holder.title ?? words.role(holder.role)}</span>
+                  <SessionMark role={holder} className="text-[12px]" />
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-secondary/60 px-2 py-1 text-[11px] font-medium text-foreground">
+                  <MessageSquare className="size-3" aria-hidden="true" />
+                  <span>{words.messageRole}</span>
+                </span>
+              </button>
+            ))}
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {coord && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="max-md:h-10"
+                  onClick={() => open({ kind: 'role', project: project.label, id: roleKey(coord), tab: 'conversation' })}
+                >
+                  <MessageSquare data-icon="inline-start" aria-hidden="true" />
+                  {words.openCoordinatorChat}
+                </Button>
+              )}
+              {canWrite && task.step < 4 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="max-md:h-10"
+                  onClick={() => {
+                    open(null)
+                    setNewSessionDialog({ project: project.label, role: task.owner.toLowerCase(), taskId: task.id })
+                  }}
+                >
+                  <Plus data-icon="inline-start" aria-hidden="true" />
+                  {words.startTaskSession}
+                </Button>
+              )}
+            </div>
+          </div>
+        </Block>
         <Block title={words.recent}><Recent events={project.events.filter((event) => event.task === task.id)} /></Block>
       </div>
     </>
@@ -174,13 +218,13 @@ function TaskPanel({ project, task }: { project: Project; task: Task }) {
 export function SidePanel() {
   const { panel, open, projects } = useApp()
   const project = panel && panel.kind !== 'pr' ? projects.find((candidate) => candidate.label === panel.project) : undefined
-  const role = panel?.kind === 'role' && project ? project.roles.find((candidate) => candidate.role === panel.id) : undefined
+  const role = panel?.kind === 'role' && project ? project.roles.find((candidate) => matchesRoleTarget(candidate, panel.id)) : undefined
   const task = panel?.kind === 'task' && project ? project.tasks.find((candidate) => candidate.id === panel.id) : undefined
   const isRole = Boolean(project && role)
   return (
     <Sheet open={Boolean(project && (role || task))} onOpenChange={(now) => { if (!now) open(null) }}>
       <SheetContent className={cn('gap-0 p-0 data-[side=right]:w-full', isRole ? 'data-[side=right]:sm:max-w-[600px]' : 'data-[side=right]:sm:max-w-[480px]')}>
-        {project && role && <RolePanel key={`${project.label}:${role.role}`} project={project} role={role} initialTab={panel?.kind === 'role' ? panel.tab : 'conversation'} />}
+        {project && role && <RolePanel key={`${project.label}:${roleKey(role)}`} project={project} role={role} initialTab={panel?.kind === 'role' ? panel.tab : 'conversation'} />}
         {project && task && <TaskPanel project={project} task={task} />}
       </SheetContent>
     </Sheet>

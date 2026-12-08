@@ -9,7 +9,7 @@ import {
 import type { ApprovalDecision, ServerDevicesResponse, ServerPairTicket } from './api'
 import { useLive } from './live'
 import type { LiveProblem } from './live'
-import { projectTitle } from './model'
+import { matchesRoleTarget, projectTitle, roleKey } from './model'
 import type { MachineNode, PairedDevice, PairRoute, PairTicket, Project, Reach, ReservedClass } from './model'
 import { minutes } from './record'
 import type { Unreadable } from './record'
@@ -20,6 +20,8 @@ import type { Language, Words } from './words'
 export type ProjectTab = 'board' | 'roles' | 'activity'
 export type DevicesTab = 'nodes' | 'clients'
 export type OverviewFilter = 'all' | 'waiting' | 'working'
+export type NewSessionRequest = { project: string; role?: string; taskId?: string }
+export type NewSessionInput = string | NewSessionRequest | null
 export type Route =
   | { view: 'inbox' }
   | { view: 'overview' }
@@ -54,7 +56,7 @@ interface App {
   language: Language; setLanguage: (language: Language) => void; words: Words
   palette: boolean; setPalette: (open: boolean) => void
   modeDialog: string | null; setModeDialog: (project: string | null) => void
-  newSessionDialog: string | null; setNewSessionDialog: (project: string | null) => void
+  newSessionDialog: NewSessionRequest | null; setNewSessionDialog: (next: NewSessionInput) => void
   pairDialog: boolean; setPairDialog: (open: boolean) => void
   // 0.20 multi-machine workspace & modals
   machines: MachineNode[]
@@ -78,7 +80,7 @@ interface App {
   loading: boolean
   down: boolean; answered: number | null; problem: LiveProblem | null; now: number
   // 1.0 control-plane actions
-  resolveApproval: (project: string, waitingId: string, role: string | undefined, decision: ApprovalDecision, answerText?: string) => void
+  resolveApproval: (project: string, waitingId: string, role: string | undefined, decision: ApprovalDecision, answerInput?: string | Record<string, string>) => void
   loadOlderMessages: (project: string, role: string) => void
   sendMessage: (project: string, role: string, text: string) => void
   editQueue: (project: string, role: string, queueId: string, text: string) => void
@@ -181,7 +183,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(() => firstLanguage(window.localStorage?.getItem('team-status-language'), window.navigator?.language))
   const [palette, setPalette] = useState(false)
   const [modeDialog, setModeDialog] = useState<string | null>(null)
-  const [newSessionDialog, setNewSessionDialog] = useState<string | null>(null)
+  const [newSessionDialog, setNewSessionDialogState] = useState<NewSessionRequest | null>(null)
+  const setNewSessionDialog = useCallback((next: NewSessionInput) => {
+    if (next === null) setNewSessionDialogState(null)
+    else if (typeof next === 'string') setNewSessionDialogState({ project: next })
+    else setNewSessionDialogState(next)
+  }, [])
   const [pairDialog, setPairDialog] = useState(() => new URLSearchParams(window.location.search).get('pair') === '1')
   const [devices, setDevices] = useState<PairedDevice[]>(() => cloneSampleDevices())
   const [pairRoutes, setPairRoutes] = useState<PairRoute[]>(() => SAMPLE_PAIR_ROUTES)
@@ -247,7 +254,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setModeDialog(null)
     setNewSessionDialog(null)
     if (next === 'none') go({ view: 'inbox' })
-  }, [go])
+  }, [go, setNewSessionDialog])
 
   useEffect(() => {
     if (sampling || live.status === null) return
@@ -297,78 +304,121 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
   }, [flash, live])
 
-  const resolveApproval = useCallback((project: string, waitingId: string, role: string | undefined, decision: ApprovalDecision, answerText?: string) => {
+  const resolveApproval = useCallback((project: string, waitingId: string, roleTarget: string | undefined, decision: ApprovalDecision, answerInput?: string | Record<string, string>) => {
     if (!canWriteProject(project)) return
+    const summaryText = typeof answerInput === 'string'
+      ? answerInput.trim()
+      : answerInput
+        ? Object.entries(answerInput).map(([k, v]) => [k.trim(), v.trim()] as const).filter(([, v]) => Boolean(v)).map(([k, v], _, all) => (all.length === 1 ? v : `${k}: ${v}`)).join('\n')
+        : ''
     if (sampling) {
-      setSampleProjects((prev) => applyApproval(prev, project, waitingId, role, decision, answerText))
-      flash(answerText ? words.questionAnswered : decision === 'deny' ? words.permissionDenied : words.permissionApproved)
+      setSampleProjects((prev) => applyApproval(prev, project, waitingId, roleTarget, decision, answerInput))
+      flash(summaryText ? words.questionAnswered : decision === 'deny' ? words.permissionDenied : words.permissionApproved)
       return
     }
-    const item = projects.find((p) => p.label === project)?.waiting.find((w) => w.id === waitingId)
-    const targetId = item?.approvalId ?? waitingId
-    const questionKey = item?.asks?.questions?.[0]?.question
-    const answers = answerText ? (questionKey ? { [questionKey]: answerText } : { answer: answerText }) : undefined
-    const toast = answerText ? words.questionAnswered : decision === 'deny' ? words.permissionDenied : words.permissionApproved
-    runLive(liveApi.resolveApproval(project, targetId, { decision, answers }, csrf), toast)
-  }, [canWriteProject, sampling, flash, words, projects, csrf, runLive])
+    const targetProject = projects.find((p) => p.label === project)
+    const item = targetProject?.waiting.find((w) => w.id === waitingId)
+    const matchedRole = targetProject?.roles.find((r) => matchesRoleTarget(r, item?.sessionId ?? roleTarget))
+      ?? (item?.role ? targetProject?.roles.find((r) => r.role === item.role) : undefined)
+    const targetSessionId = item?.sessionId ?? matchedRole?.sessionId
+    const toast = summaryText ? words.questionAnswered : decision === 'deny' ? words.permissionDenied : words.permissionApproved
 
-  const loadOlderMessages = useCallback((project: string, role: string) => {
-    if (sampling) setSampleProjects((prev) => applyLoadOlder(prev, project, role))
+    // When a `waiting` session no longer has an active broker `approvalId` (e.g. 9-minute hook bridge elapsed),
+    // send answer replies directly via `sendMessage` instead of hitting 404 `approval_not_found`.
+    if (!item?.approvalId) {
+      if (item?.asks?.what === 'answer' && summaryText && targetSessionId) {
+        void liveApi.sendMessage(project, targetSessionId, summaryText, `op-${Date.now()}`, csrf)
+          .then((res) => { flash(res.status === 'queued' ? words.messageQueued : words.questionAnswered); live.refresh() })
+          .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
+        return
+      }
+      if (matchedRole) {
+        open({ kind: 'role', project, id: roleKey(matchedRole), tab: 'conversation' })
+      }
+      return
+    }
+
+    const questionKey = item.asks?.questions?.[0]?.question
+    const answers = typeof answerInput === 'object' && answerInput !== null
+      ? answerInput
+      : summaryText
+        ? (questionKey ? { [questionKey]: summaryText } : { answer: summaryText })
+        : undefined
+    void liveApi.resolveApproval(project, item.approvalId, { decision, answers }, csrf)
+      .then(() => { flash(toast); live.refresh() })
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : 'Request failed'
+        if (msg === 'approval_not_found' && item.asks?.what === 'answer' && summaryText && targetSessionId) {
+          void liveApi.sendMessage(project, targetSessionId, summaryText, `op-${Date.now()}`, csrf)
+            .then((res) => { flash(res.status === 'queued' ? words.messageQueued : words.questionAnswered); live.refresh() })
+            .catch((sendErr: unknown) => flash(sendErr instanceof Error ? sendErr.message : 'Request failed'))
+          return
+        }
+        flash(msg)
+      })
+  }, [canWriteProject, sampling, flash, words, projects, csrf, live])
+
+  const loadOlderMessages = useCallback((project: string, roleTarget: string) => {
+    if (sampling) setSampleProjects((prev) => applyLoadOlder(prev, project, roleTarget))
   }, [sampling])
 
-  const sendMessage = useCallback((project: string, role: string, text: string) => {
+  const sendMessage = useCallback((project: string, roleTarget: string, text: string) => {
     if (!canWriteProject(project) || !text.trim()) return
     if (sampling) {
       let wasQueued = false
       setSampleProjects((prev) => {
-        const res = applySendMessage(prev, project, role, text)
+        const res = applySendMessage(prev, project, roleTarget, text)
         wasQueued = res.queued
         return res.projects
       })
       flash(wasQueued ? words.messageQueued : words.messageSent)
       if (!wasQueued) {
         window.setTimeout(() => {
-          setSampleProjects((prev) => applyFinishStream(prev, project, role, `Received: “${text.trim()}”. I have updated the active check list and will keep you posted.`))
+          setSampleProjects((prev) => applyFinishStream(prev, project, roleTarget, `Received: “${text.trim()}”. I have updated the active check list and will keep you posted.`))
         }, 900)
       }
       return
     }
-    const sessionId = projects.find((p) => p.label === project)?.roles.find((r) => r.role === role)?.sessionId ?? role
+    const matched = projects.find((p) => p.label === project)?.roles.find((r) => matchesRoleTarget(r, roleTarget))
+    const sessionId = matched?.sessionId ?? roleTarget
     void liveApi.sendMessage(project, sessionId, text, `op-${Date.now()}`, csrf)
       .then((res) => { flash(res.status === 'queued' ? words.messageQueued : words.messageSent); live.refresh() })
       .catch((err: unknown) => flash(err instanceof Error ? err.message : 'Request failed'))
   }, [canWriteProject, sampling, flash, words, projects, csrf, live])
 
-  const editQueue = useCallback((project: string, role: string, queueId: string, text: string) => {
+  const editQueue = useCallback((project: string, roleTarget: string, queueId: string, text: string) => {
     if (!canWriteProject(project) || !text.trim()) return
     if (sampling) {
-      setSampleProjects((prev) => applyEditQueue(prev, project, role, queueId, text))
+      setSampleProjects((prev) => applyEditQueue(prev, project, roleTarget, queueId, text))
       flash(words.queueUpdated)
       return
     }
-    const sessionId = projects.find((p) => p.label === project)?.roles.find((r) => r.role === role)?.sessionId ?? role
+    const matched = projects.find((p) => p.label === project)?.roles.find((r) => matchesRoleTarget(r, roleTarget))
+    const sessionId = matched?.sessionId ?? roleTarget
     runLive(liveApi.editQueue(project, sessionId, queueId, text, csrf), words.queueUpdated)
   }, [canWriteProject, sampling, flash, words, projects, csrf, runLive])
 
-  const cancelQueue = useCallback((project: string, role: string, queueId: string) => {
+  const cancelQueue = useCallback((project: string, roleTarget: string, queueId: string) => {
     if (!canWriteProject(project)) return
     if (sampling) {
-      setSampleProjects((prev) => applyCancelQueue(prev, project, role, queueId))
+      setSampleProjects((prev) => applyCancelQueue(prev, project, roleTarget, queueId))
       flash(words.queueCancelled)
       return
     }
-    const sessionId = projects.find((p) => p.label === project)?.roles.find((r) => r.role === role)?.sessionId ?? role
+    const matched = projects.find((p) => p.label === project)?.roles.find((r) => matchesRoleTarget(r, roleTarget))
+    const sessionId = matched?.sessionId ?? roleTarget
     runLive(liveApi.cancelQueue(project, sessionId, queueId, csrf), words.queueCancelled)
   }, [canWriteProject, sampling, flash, words, projects, csrf, runLive])
 
-  const interruptSession = useCallback((project: string, role: string) => {
+  const interruptSession = useCallback((project: string, roleTarget: string) => {
     if (!canWriteProject(project)) return
     if (sampling) {
-      setSampleProjects((prev) => applyInterrupt(prev, project, role))
+      setSampleProjects((prev) => applyInterrupt(prev, project, roleTarget))
       flash(words.interruptedNote)
       return
     }
-    const sessionId = projects.find((p) => p.label === project)?.roles.find((r) => r.role === role)?.sessionId ?? role
+    const matched = projects.find((p) => p.label === project)?.roles.find((r) => matchesRoleTarget(r, roleTarget))
+    const sessionId = matched?.sessionId ?? roleTarget
     runLive(liveApi.interruptSession(project, sessionId, csrf), words.interruptedNote)
   }, [canWriteProject, sampling, flash, words, projects, csrf, runLive])
 

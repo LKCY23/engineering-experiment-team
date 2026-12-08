@@ -184,7 +184,7 @@ export const PROJECTS: Project[] = [
     waiting: [
       {
         id: 'w1', kind: 'answer', title: 'The developer asks for a permission: Bash', where: 'Session “Developer · S3-T4”', ago: 12,
-        role: 'developer', task: 'S3-T4', session: 'Developer · S3-T4',
+        role: 'developer', task: 'S3-T4', session: 'Developer · S3-T4', sessionId: 'sess-dev-01',
         asks: {
           id: 'appr-1', what: 'permission', tool: 'Bash', worker: false,
           command: 'uv run pytest tests/loaders -q --full-instances',
@@ -193,10 +193,11 @@ export const PROJECTS: Project[] = [
       },
       {
         id: 'w4', kind: 'answer', title: 'The reviewer asks for your answer', where: 'Session “Reviewer · S3-T2”', ago: 9,
-        role: 'reviewer', task: 'S3-T2', session: 'Reviewer · S3-T2',
+        role: 'reviewer', task: 'S3-T2', session: 'Reviewer · S3-T2', sessionId: 'sess-rev-03',
         asks: {
           id: 'appr-2', what: 'answer', tool: 'AskUserQuestion', worker: false,
           questions: [{
+            header: 'Timeout unit',
             question: 'Brief S3-T2 specifies timeout in seconds (30s) while stage3-seeds.toml uses timeout_ms = 30000. Which contract should hold?',
             options: [
               { label: 'Normalize config to timeout_seconds = 30', description: 'Matches brief and research plan D-342; requires a 1-line edit in S3-T2' },
@@ -477,6 +478,40 @@ export function cloneSampleProjects(preset: 'normal' | 'review' | 'readonly' | '
     first.waiting.unshift({
       id: 'w-r1', kind: 'merge', title: PR_56_R1.title, where: 'Reserved path · hard limit', ago: 5,
       role: 'coordinator', pr: 56, reserved: ['R1', 'R4'], headOid: PR_56_R1.headOid, prChecks: PR_56_R1.checks,
+    })
+    // Showcase parallel sessions of the same role + multi-question / multi-select AskUserQuestion in `review` preset.
+    const multiQuestions = [
+      {
+        header: 'D-665',
+        question: 'S3-T26 fixed the uv import check without changing reference numbers. How do you mark D-665?',
+        options: [
+          { label: 'Confirmed', description: 'S3-T26 fix stands as merged.' },
+          { label: 'Overridden', description: 'Revert and run with stdlib distutils.' },
+        ],
+      },
+      {
+        header: 'Follow-up checks',
+        question: 'Which extra verifications should run before closing stage 3?',
+        multi: true,
+        options: [
+          { label: 'Byte-identical rerun', description: 'Verify deterministic outputs across two runs.' },
+          { label: 'Checksum manifest', description: 'Record SHA-256 hashes for all artifacts.' },
+        ],
+      },
+    ]
+    const revWait = first.waiting.find((w) => w.id === 'w4')
+    if (revWait?.asks) revWait.asks.questions = structuredClone(multiQuestions)
+    const revRole = first.roles.find((r) => r.sessionId === 'sess-rev-03')
+    if (revRole?.asks) revRole.asks.questions = structuredClone(multiQuestions)
+    first.roles.splice(1, 0, {
+      role: 'developer', state: 'working', ago: 3, session: 'Developer · S3-T5', sessionId: 'sess-dev-02', task: 'S3-T5',
+      title: 'Parallel worker · S3-T5',
+      workers: [],
+      last: ['Implementing table export schema and checking floating-point formatting.'],
+      messages: [
+        { seq: 1, role: 'user', ago: 14, text: ['Build the summary table generator for S3-T5 in a parallel worktree.'] },
+        { seq: 2, role: 'assistant', ago: 3, text: ['Implementing table export schema and checking floating-point formatting.'] },
+      ],
     })
   }
   return cloned

@@ -1,6 +1,6 @@
 import {
   Archive, ArchiveRestore, Check, ChevronDown, ChevronRight, ChevronsUpDown, FolderGit2, GripVertical, Inbox,
-  Languages, Laptop, LayoutGrid, Lock, Moon, Plus, Search, Server, SlidersHorizontal, Smartphone,
+  Languages, Laptop, LayoutGrid, Lock, MessageSquare, Moon, Plus, Search, Server, SlidersHorizontal, Smartphone,
   SquareKanban, Sun, WifiOff,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { ModeDialog, NewSessionDialog } from './controls'
 import { DecisionDialog } from './decision-dialog'
 import { DevicesView } from './devices-view'
-import { projectTitle } from './model'
+import { projectTitle, roleKey } from './model'
 import type { Project } from './model'
 import { PairDialog, PairingGate } from './pairing'
 import { SidePanel } from './panel'
@@ -75,6 +75,14 @@ function Live() {
   if (loading) return <span className="flex items-center gap-1.5 text-muted-foreground" role="status"><span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true" />{words.asking}</span>
   const seconds = answered ? Math.max(0, Math.round((now - answered) / 1000)) : 0
   return <span className="flex items-center gap-1.5 text-muted-foreground tabular-nums" role="status"><span className="size-1.5 rounded-full bg-positive" aria-hidden="true" />{words.live(seconds)}</span>
+}
+
+function LiveDot({ className }: { className?: string }) {
+  const { sampling, loading, down, answered, now, words } = useApp()
+  const seconds = answered ? Math.max(0, Math.round((now - answered) / 1000)) : 0
+  const label = down ? words.noAnswer : sampling ? words.sample : loading ? words.asking : words.live(seconds)
+  const color = down ? 'bg-danger' : (sampling || loading) ? 'bg-muted-foreground' : 'bg-positive'
+  return <span title={label} aria-label={label} className={cn('size-2 shrink-0 rounded-full', color, className)} />
 }
 
 function BrandMark() {
@@ -475,17 +483,20 @@ function Header({ onOpenProjectSheet }: { onOpenProjectSheet: () => void }) {
       <div className="flex min-w-0 items-center gap-2">
         <h1 className="min-w-0 truncate text-[14px] font-semibold">
           {route.view === 'inbox' ? (
-            <>
+            <span className="inline-flex items-center gap-2">
+              <LiveDot className="md:hidden" />
               <span>{words.inbox}</span>
-              {activeMachineName && <span className="ml-2 font-normal text-muted-foreground">· {activeMachineName}</span>}
-            </>
+              {activeMachineName && <span className="font-normal text-muted-foreground">· {activeMachineName}</span>}
+            </span>
           ) : route.view === 'overview' ? (
-            <>
+            <span className="inline-flex items-center gap-2">
+              <LiveDot className="md:hidden" />
               <span>{words.allProjects}</span>
-              {activeMachineName && <span className="ml-2 font-normal text-muted-foreground">· {activeMachineName}</span>}
-            </>
+              {activeMachineName && <span className="font-normal text-muted-foreground">· {activeMachineName}</span>}
+            </span>
           ) : route.view === 'devices' ? (
             <span className="inline-flex items-center gap-2">
+              <LiveDot className="md:hidden" />
               <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
               <span>{words.nodesAndDevices}</span>
             </span>
@@ -503,8 +514,19 @@ function Header({ onOpenProjectSheet }: { onOpenProjectSheet: () => void }) {
                   </span>
                 )}
               </span>
-              <button type="button" className="-ml-2 flex h-10 max-w-full items-center gap-1 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden" onClick={onOpenProjectSheet}>
-                <span className="truncate">{activeTitle}</span><ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="sr-only">{words.switchProject}</span>
+              <button type="button" className="-ml-2 flex h-10 max-w-full items-center gap-1.5 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden" onClick={onOpenProjectSheet}>
+                <LiveDot />
+                <span className="truncate">{activeTitle}</span>
+                {activeProject?.machineName && (
+                  <span className={cn(
+                    'shrink-0 rounded border px-1.5 py-0.5 text-[10px] leading-[14px] font-normal',
+                    activeProject.machineOnline === false ? 'border-warning/35 bg-warning/10 text-warning' : 'bg-secondary text-muted-foreground',
+                  )}>
+                    {activeProject.machineName}
+                  </span>
+                )}
+                <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="sr-only">{words.switchProject}</span>
               </button>
             </>
           )}
@@ -573,19 +595,27 @@ function Header({ onOpenProjectSheet }: { onOpenProjectSheet: () => void }) {
 function BottomBar() {
   const { route, go, projects, scopedWaiting, words } = useApp()
   const activeProject = route.view === 'project' ? route.project : projects.find((p) => !p.archived)?.label ?? projects[0]?.label
-  const item = (active: boolean, label: string, icon: ReactNode, target: Route | null, count = 0) => (
+  const activeProjectObj = activeProject ? projects.find((p) => p.label === activeProject) : undefined
+  const rolesWaiting = activeProjectObj ? activeProjectObj.roles.filter((r) => r.state === 'waiting').length : 0
+  const rolesWorking = activeProjectObj ? activeProjectObj.roles.some((r) => r.state === 'working') : false
+  const item = (active: boolean, label: string, icon: ReactNode, target: Route | null, count = 0, pulseDot = false) => (
     <button type="button" disabled={!target} aria-current={active ? 'page' : undefined} onClick={() => target && go(target)}
-      className={cn('relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors focus-visible:bg-muted focus-visible:outline-none disabled:opacity-40',
+      className={cn('relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] transition-colors focus-visible:bg-muted focus-visible:outline-none disabled:opacity-40',
         active ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-      <span className="relative">{icon}{count > 0 && <span className="absolute -top-1 -right-2.5 rounded-full bg-warning px-1 text-[10px] leading-[14px] font-semibold text-background tabular-nums">{count}</span>}</span>
-      <span className="truncate">{label}</span>
+      <span className="relative">
+        {icon}
+        {count > 0 && <span className="absolute -top-1 -right-2.5 rounded-full bg-warning px-1 text-[10px] leading-[14px] font-semibold text-background tabular-nums">{count}</span>}
+        {count === 0 && pulseDot && <span className="pulse-dot absolute -top-0.5 -right-1 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
+      </span>
+      <span className="max-w-full truncate">{label}</span>
     </button>
   )
   return (
     <nav className="flex shrink-0 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden" aria-label={words.main}>
       {item(route.view === 'inbox', words.inbox, <Inbox className="size-5" aria-hidden="true" />, { view: 'inbox' }, scopedWaiting)}
       {item(route.view === 'overview', words.allProjects, <LayoutGrid className="size-5" aria-hidden="true" />, { view: 'overview' })}
-      {item(route.view === 'project', words.board, <SquareKanban className="size-5" aria-hidden="true" />, activeProject ? { view: 'project', project: activeProject, tab: 'board' } : null)}
+      {item(route.view === 'project' && route.tab !== 'roles', words.board, <SquareKanban className="size-5" aria-hidden="true" />, activeProject ? { view: 'project', project: activeProject, tab: 'board' } : null)}
+      {item(route.view === 'project' && route.tab === 'roles', words.chatsButton, <MessageSquare className="size-5" aria-hidden="true" />, activeProject ? { view: 'project', project: activeProject, tab: 'roles' } : null, rolesWaiting, rolesWorking)}
       {item(route.view === 'devices', words.devicesButton, <Smartphone className="size-5" aria-hidden="true" />, { view: 'devices', tab: 'nodes' })}
     </nav>
   )
@@ -631,9 +661,11 @@ function Palette() {
           )}
           {projects.filter((p) => !p.archived).map((project) => (
             <CommandGroup key={project.label} heading={projectTitle(project)}>
-              {project.roles.map((role) => (
-                <CommandItem key={role.role} value={`${projectTitle(project)} ${project.label} ${role.role} ${words.role(role.role)}`} onSelect={run(() => { go({ view: 'project', project: project.label, tab: 'roles' }); open({ kind: 'role', project: project.label, id: role.role, tab: 'conversation' }) })}>
-                  <RoleBadge role={role.role} size="sm" /><span>{words.role(role.role)}</span>
+              {project.roles.map((role, index) => (
+                <CommandItem key={`${role.role}:${role.sessionId ?? index}`} value={`${projectTitle(project)} ${project.label} ${role.role} ${words.role(role.role)} ${role.title ?? ''} ${role.task ?? ''}`} onSelect={run(() => { go({ view: 'project', project: project.label, tab: 'roles' }); open({ kind: 'role', project: project.label, id: roleKey(role), tab: 'conversation' }) })}>
+                  <RoleBadge role={role.role} size="sm" />
+                  <span className="truncate">{role.title ?? words.role(role.role)}</span>
+                  {role.task && <Mono className="ml-auto text-muted-foreground">{role.task}</Mono>}
                 </CommandItem>
               ))}
               {project.tasks.map((task) => (
@@ -660,51 +692,98 @@ function Palette() {
 }
 
 function MobileProjectSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { route, go, projects, machines, canWrite, setAddProjectMachine, toggleArchiveProject, words } = useApp()
+  const {
+    route, go, projects, machines, scope, setScope, canWrite, loading, sampling, sample, setSample,
+    setAddProjectMachine, toggleArchiveProject, words,
+  } = useApp()
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [archivedOpen, setArchivedOpen] = useState(false)
   const activeLabel = route.view === 'project' ? route.project : null
   const activeTab: ProjectTab = route.view === 'project' ? route.tab : 'board'
-  const activeProjects = projects.filter((p) => !p.archived)
+  const scopedProjects = projects.filter((p) => scope === 'all' || p.machineId === scope)
+  const activeProjects = scopedProjects.filter((p) => !p.archived)
   const pinned = activeProjects.filter((p) => p.pinned).sort((a, b) => (a.pinOrder ?? 0) - (b.pinOrder ?? 0))
-  const archived = projects.filter((p) => p.archived)
+  const archived = scopedProjects.filter((p) => p.archived)
+  const visibleMachines = scope === 'all' ? machines : machines.filter((m) => m.id === scope)
+  const onlineMachinesCount = machines.filter((m) => m.online).length
 
   const pick = (label: string) => {
     go({ view: 'project', project: label, tab: activeTab })
     onOpenChange(false)
   }
 
-  const renderRow = (project: Project) => {
+  const renderRow = (project: Project, groupKey: string, orderedLabels: string[]) => {
     const active = activeLabel === project.label
     const working = project.roles.some((r) => r.state === 'working')
     return (
-      <button
+      <div
         key={project.label}
-        type="button"
-        onClick={() => pick(project.label)}
         className={cn(
-          'flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'flex min-h-11 items-center gap-1 rounded-lg pr-1 transition-colors',
           active ? 'bg-muted font-medium text-foreground' : 'text-foreground/90 hover:bg-muted/60',
         )}
       >
-        <span className="relative flex shrink-0 items-center justify-center">
-          <FolderGit2 className={cn('size-4', working ? 'text-primary' : 'text-muted-foreground')} aria-hidden="true" />
-          {working && <span className="pulse-dot absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[14px]">{projectTitle(project)}</span>
-        {project.machineOnline === false && <WifiOff className="size-3.5 shrink-0 text-warning" aria-hidden="true" />}
-        {project.waiting.length > 0 && <Count value={project.waiting.length} />}
-        {active && <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />}
-      </button>
+        <button
+          type="button"
+          onClick={() => pick(project.label)}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <span className="relative flex shrink-0 items-center justify-center">
+            <FolderGit2 className={cn('size-4', working ? 'text-primary' : 'text-muted-foreground')} aria-hidden="true" />
+            {working && <span className="pulse-dot absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[14px]">{projectTitle(project)}</span>
+            {project.path && <Mono className="block truncate text-[11px] text-muted-foreground">{project.path}</Mono>}
+          </span>
+          {project.machineOnline === false && <WifiOff className="size-3.5 shrink-0 text-warning" aria-hidden="true" />}
+          {project.waiting.length > 0 && <Count value={project.waiting.length} />}
+          {active && <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />}
+        </button>
+        <ProjectActionMenu project={project} groupKey={groupKey} orderedLabels={orderedLabels} />
+      </div>
     )
   }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="max-h-[78dvh] gap-0 rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom)] md:hidden">
+      <SheetContent side="bottom" className="max-h-[82dvh] gap-0 rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom)] md:hidden">
         <SheetHeader className="border-b px-4 pt-2.5 pb-3 text-left">
           <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" aria-hidden="true" />
           <SheetTitle className="text-[14px] font-semibold">{words.switchProject}</SheetTitle>
           <SheetDescription className="sr-only">{words.jumpHint}</SheetDescription>
+          {machines.length > 1 && (
+            <div className="seg-track mt-2 flex items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label={words.switchScope}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scope === 'all'}
+                onClick={() => setScope('all')}
+                className={cn(
+                  'flex h-7 shrink-0 flex-1 items-center justify-center rounded-md px-2 text-[12px] transition-colors focus-visible:outline-none',
+                  scope === 'all' ? 'seg-item-active font-medium' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {words.allMachines}
+              </button>
+              {machines.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={scope === m.id}
+                  onClick={() => setScope(m.id)}
+                  className={cn(
+                    'flex h-7 shrink-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2 text-[12px] transition-colors focus-visible:outline-none',
+                    scope === m.id ? 'seg-item-active font-medium' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <span className={cn('size-1.5 shrink-0 rounded-full', m.online ? 'bg-positive' : 'bg-warning')} aria-hidden="true" />
+                  <span className="max-w-[92px] truncate">{m.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
           {pinned.length > 0 && (
@@ -713,36 +792,50 @@ function MobileProjectSheet({ open, onOpenChange }: { open: boolean; onOpenChang
                 <span>{words.pinnedSection}</span>
                 <span className="tabular-nums">{pinned.length}</span>
               </p>
-              <div className="space-y-0.5">{pinned.map(renderRow)}</div>
+              <div className="space-y-0.5">
+                {pinned.map((project) => renderRow(project, 'pinned', pinned.map((p) => p.label)))}
+              </div>
             </section>
           )}
-          {machines.map((machine) => {
+          {visibleMachines.map((machine) => {
             const unpinned = activeProjects
               .filter((p) => !p.pinned && (p.machineId || machines[0]?.id) === machine.id)
               .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            const isCollapsed = Boolean(collapsed[machine.id])
+            const groupKey = `machine:${machine.id}`
+            const orderedLabels = unpinned.map((p) => p.label)
             return (
               <section key={machine.id}>
-                <div className="flex items-center gap-1.5 px-3 pb-1 text-[11px] font-medium text-muted-foreground">
-                  {machine.role === 'hub' ? <Server className="size-3 shrink-0" aria-hidden="true" /> : <Laptop className="size-3 shrink-0" aria-hidden="true" />}
-                  <span className="truncate">{machine.name}</span>
-                  <span className={cn('size-1.5 shrink-0 rounded-full', machine.online ? 'bg-positive' : 'bg-warning')} aria-hidden="true" />
-                  <span className="ml-auto tabular-nums">{unpinned.length}</span>
+                <div className="flex items-center gap-1 px-2 pb-1 text-[11px] font-medium text-muted-foreground">
+                  <button
+                    type="button"
+                    onClick={() => setCollapsed((prev) => ({ ...prev, [machine.id]: !prev[machine.id] }))}
+                    className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-left transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    {isCollapsed ? <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" /> : <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />}
+                    {machine.role === 'hub' ? <Server className="size-3 shrink-0" aria-hidden="true" /> : <Laptop className="size-3 shrink-0" aria-hidden="true" />}
+                    <span className="truncate">{machine.name}</span>
+                    <span className={cn('size-1.5 shrink-0 rounded-full', machine.online ? 'bg-positive' : 'bg-warning')} aria-hidden="true" />
+                    <span className="ml-auto tabular-nums">{unpinned.length}</span>
+                  </button>
                   {canWrite && machine.online && (
                     <button
                       type="button"
                       aria-label={`${words.addProject} · ${machine.name}`}
                       onClick={() => { onOpenChange(false); setAddProjectMachine(machine.id) }}
-                      className="ml-1 flex size-7 items-center justify-center rounded-md border bg-card text-foreground"
+                      className="flex size-8 items-center justify-center rounded-md border bg-card text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       <Plus className="size-3.5" aria-hidden="true" />
                     </button>
                   )}
                 </div>
-                {unpinned.length > 0 ? (
-                  <div className="space-y-0.5">{unpinned.map(renderRow)}</div>
-                ) : (
-                  pinned.every((p) => p.machineId !== machine.id) && (
-                    <p className="px-3 py-1.5 text-[12px] text-muted-foreground/70">{words.noneYet}</p>
+                {!isCollapsed && (
+                  unpinned.length > 0 ? (
+                    <div className="space-y-0.5">{unpinned.map((project) => renderRow(project, groupKey, orderedLabels))}</div>
+                  ) : (
+                    pinned.every((p) => p.machineId !== machine.id) && (
+                      <p className="px-3 py-1.5 text-[12px] text-muted-foreground/70">{words.noneYet}</p>
+                    )
                   )
                 )}
               </section>
@@ -780,6 +873,31 @@ function MobileProjectSheet({ open, onOpenChange }: { open: boolean; onOpenChang
               )}
             </section>
           )}
+        </div>
+        <div className="space-y-2 border-t bg-background/60 px-4 py-3 text-[12px]">
+          {sampling && (
+            <label className="block text-[11px] text-muted-foreground">
+              {words.sampleWhen}
+              <select
+                className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-[12px] text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                value={sample}
+                onChange={(event) => { setSample(event.target.value as Sample); onOpenChange(false) }}
+              >
+                {SAMPLES.map((value) => <option key={value} value={value}>{words.samples[value]}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <Live />
+            <button
+              type="button"
+              onClick={() => { onOpenChange(false); go({ view: 'devices', tab: 'nodes' }) }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-2.5 text-[11px] font-medium text-muted-foreground tabular-nums hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <span className={cn('size-1.5 rounded-full', loading ? 'bg-muted-foreground' : onlineMachinesCount === machines.length ? 'bg-positive' : 'bg-warning')} aria-hidden="true" />
+              <span>{loading ? words.asking : words.nodesOnlineSummary(onlineMachinesCount, Math.max(1, machines.length))}</span>
+            </button>
+          </div>
         </div>
       </SheetContent>
     </Sheet>
