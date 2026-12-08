@@ -1237,7 +1237,7 @@ def compute_refusal(pmap, what):
 
 def check_compute_command(call, words, background=False, heredocs=()):
     """Refuse heavy or background local compute commands when `compute.host` is configured."""
-    host = call.pmap.compute_host
+    host = getattr(call.pmap, "compute_host", "")
     if not host:
         return
     clean = without_redirections(words)
@@ -1285,7 +1285,7 @@ def check_compute_command(call, words, background=False, heredocs=()):
 
 def check_compute_line(call, raw_command):
     """Check every local simple command of `raw_command` against `compute`, tracking `&` backgrounding."""
-    host = call.pmap.compute_host
+    host = getattr(call.pmap, "compute_host", "")
     if not host:
         return
     tool_bg = bool((call.input.get("tool_input") or {}).get("run_in_background"))
