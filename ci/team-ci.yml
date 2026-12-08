@@ -46,30 +46,104 @@ jobs:
             echo "The project map names no CI test command in ci_tests." >&2
             exit 1
           fi
-          # Reuse an earlier passing `tests` run on this pull request when only files under `paths.tasks`
-          # (such as report-N.md or review-N.md) or the pull request's title/body changed since that commit.
-          if MAP_JSON="$map" python3 - <<'PY'
+          # Skip `ci_tests` when the pull request changes only non-code record/documentation paths
+          # against the default branch, or reuse an earlier passing `tests` run on this pull request
+          # when only non-code record/documentation paths or pull-request metadata changed since then.
+          if MAP_JSON="$map" DEFAULT_HAS_MAP="$(git cat-file -e "origin/$DEFAULT_BRANCH:team/project.json" 2>/dev/null && echo 1 || echo 0)" python3 - <<'PY'
           import json, os, subprocess, sys
 
           repo = os.environ.get("GITHUB_REPOSITORY", "")
           default_branch = os.environ.get("DEFAULT_BRANCH", "")
-          if not repo or not default_branch:
+          if not repo or not default_branch or os.environ.get("DEFAULT_HAS_MAP") != "1":
               sys.exit(1)
           try:
               pmap = json.loads(os.environ["MAP_JSON"])
           except ValueError:
               pmap = {}
-          tasks_dir = ((pmap.get("paths") or {}).get("tasks") or "team/tasks").strip("/")
-          prefix = tasks_dir + "/"
+
+          CODE_EXTS = (
+              ".py", ".pyi", ".pyx", ".sh", ".bash", ".zsh",
+              ".toml", ".yaml", ".yml", ".ini", ".cfg", ".lock",
+              ".whl", ".so", ".dylib", ".dll", ".c", ".cc", ".cpp",
+              ".cu", ".h", ".hpp", ".rs", ".go", ".js", ".ts",
+              ".tsx", ".jsx", ".mjs", ".cjs", ".sql",
+          )
+          NEVER_SKIP_EXACT = {
+              "team/project.json", ".claude/settings.json",
+              "pyproject.toml", "uv.lock", "poetry.lock",
+              "setup.py", "setup.cfg", "pytest.ini", "tox.ini",
+              "Makefile", ".gitignore",
+          }
+          NEVER_SKIP_PREFIXES = (
+              "tests/", "env/", "sdk/", "configs/", "data/", "tools/",
+              ".github/", ".claude/hooks/", ".claude/team/",
+          )
+          RECORD_KEYS = (
+              "tasks", "board", "changes", "delegations",
+              "decision_log", "experiment_log", "plan",
+              "lessons", "requests", "math", "references",
+              "runs", "results", "archive",
+          )
+
+          def is_non_code_record(path):
+              p = path.strip("/")
+              if not p or p in NEVER_SKIP_EXACT:
+                  return False
+              low = os.path.basename(p).lower()
+              if low.startswith(("requirements", "pipfile", "dockerfile", "makefile")):
+                  return False
+              if p.lower().endswith(CODE_EXTS) or p.startswith(NEVER_SKIP_PREFIXES):
+                  return False
+              raw_paths = pmap.get("paths") or {}
+              for key in RECORD_KEYS:
+                  val = (raw_paths.get(key) or "").strip("/")
+                  if val and (p == val or p.startswith(val + "/")):
+                      return True
+              if p in ("CLAUDE.md", "README.md", "team/models.json", "team/deploy-lock.json"):
+                  return True
+              if p.startswith((".claude/agents/", ".claude/skills/")) and p.endswith(".md"):
+                  return True
+              if p.endswith(".md") and p.startswith(("docs/", "proposal/", "plan/", "team/")):
+                  return True
+              return False
 
           def git(*args):
               r = subprocess.run(["git", *args], capture_output=True, text=True)
               return r.stdout.strip() if r.returncode == 0 else ""
 
+          def latest_conclusion(sha, check_name):
+              api = subprocess.run(
+                  ["gh", "api", f"repos/{repo}/commits/{sha}/check-runs?check_name={check_name}&per_page=100"],
+                  capture_output=True, text=True, timeout=15,
+              )
+              if api.returncode != 0:
+                  return None
+              try:
+                  runs = (json.loads(api.stdout) or {}).get("check_runs") or []
+              except ValueError:
+                  return None
+              done = [
+                  r for r in runs
+                  if r.get("name") == check_name and (r.get("status") or "").lower() == "completed"
+              ]
+              done.sort(key=lambda r: (r.get("completed_at") or "", r.get("id") or 0))
+              decided = [r for r in done if (r.get("conclusion") or "").lower() not in ("cancelled", "skipped", "")]
+              return (decided[-1].get("conclusion") or "").lower() if decided else ""
+
           head = git("rev-parse", "HEAD")
           if not head:
               sys.exit(1)
           base = git("merge-base", f"origin/{default_branch}", "HEAD")
+          if base and base != head:
+              base_diff = subprocess.run(["git", "diff", "--name-only", base, "HEAD"], capture_output=True, text=True)
+              if base_diff.returncode == 0:
+                  since_base = [p for p in base_diff.stdout.splitlines() if p]
+                  if since_base and all(is_non_code_record(p) for p in since_base):
+                      base_state = latest_conclusion(base, "default-branch")
+                      if base_state not in ("failure", "timed_out", "action_required"):
+                          print("Skipping ci_tests: pull request changes only non-code records or documentation.")
+                          sys.exit(0)
+
           revs = git("rev-list", "--first-parent", "--max-count=16", f"{base}..HEAD").splitlines() if base and base != head else [head]
           if not revs:
               revs = [head]
@@ -79,28 +153,15 @@ jobs:
               if diff_proc.returncode != 0:
                   break
               changed = [p for p in diff_proc.stdout.splitlines() if p]
-              if any(not p.startswith(prefix) for p in changed):
+              if any(not is_non_code_record(p) for p in changed):
                   break
-              api = subprocess.run(
-                  ["gh", "api", f"repos/{repo}/commits/{cand}/check-runs?check_name=tests&per_page=100"],
-                  capture_output=True, text=True, timeout=15,
-              )
-              if api.returncode != 0:
+              state = latest_conclusion(cand, "tests")
+              if state is None:
                   break
-              try:
-                  runs = (json.loads(api.stdout) or {}).get("check_runs") or []
-              except ValueError:
-                  break
-              done = [
-                  r for r in runs
-                  if r.get("name") == "tests" and (r.get("status") or "").lower() == "completed"
-              ]
-              done.sort(key=lambda r: (r.get("completed_at") or "", r.get("id") or 0))
-              decided = [r for r in done if (r.get("conclusion") or "").lower() not in ("cancelled", "skipped", "")]
-              if not decided:
+              if state == "":
                   continue
-              if (decided[-1].get("conclusion") or "").lower() == "success":
-                  print(f"Reusing passing tests result from commit {cand[:12]} (only {tasks_dir}/ or PR metadata changed).")
+              if state == "success":
+                  print(f"Reusing passing tests result from commit {cand[:12]} (only non-code records or PR metadata changed).")
                   sys.exit(0)
               break
           sys.exit(1)
