@@ -102,7 +102,8 @@ def test_only_the_job_with_the_gate_may_write_and_only_to_the_pull_request():
     assert WORKFLOW["permissions"] == {"contents": "read", "checks": "read"}
     assert "permissions" not in JOBS["tests"], "the job that runs the project's own code only reads"
     assert JOBS["team-check"]["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "write", "statuses": "write"}
-    assert DEFAULT_WORKFLOW["permissions"] == {"contents": "read"} and "permissions" not in DEFAULT_JOBS["default-branch"]
+    assert DEFAULT_WORKFLOW["permissions"] == {"contents": "read", "checks": "read", "pull-requests": "read"} \
+        and "permissions" not in DEFAULT_JOBS["default-branch"]
 
 
 def step(name):
@@ -460,3 +461,131 @@ def test_tests_does_not_skip_past_a_failed_check_run(project):
     name, code, output = last(run_job(project, "tests", tree, "s1/t2-work"))
     assert code != 0
     assert "ran-full-suite" in output
+
+
+def test_tests_skips_full_suite_on_non_code_records_and_audit_pull_requests(project):
+    with_ci_tests(project, "echo ran-full-suite")
+    base_sha = project.git("rev-parse", "origin/main")
+    records = project.worktree("wt-records-pr", "records")
+    project.write("plan/decision-log.md", project.read("plan/decision-log.md", records) + "\n### D-1 · 2026-12-08 · note · class 1 · decided\n", records)
+    project.write("results/stage-1/AUDIT.md", "---\ntype: audit\n---\npass\n", records)
+    project.write("archive/2026-12-08_old-plan.md", "archived\n", records)
+    project.commit("Records: log and audit", records)
+    project.fake_gh({})
+    _, code, output = last(run_job(project, "tests", records, "records"))
+    assert code == 0, output
+    assert "Skipping ci_tests: pull request changes only non-code records or documentation." in output
+    assert "ran-full-suite" not in output
+
+    # If the default branch's latest `default-branch` check failed, do not skip `ci_tests`.
+    project.fake_gh({
+        f"api repos/owner/project/commits/{base_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 1, "name": "default-branch", "status": "completed", "conclusion": "failure",
+                            "completed_at": "2026-12-08T12:00:00Z"}],
+        }),
+    })
+    _, code_broken, output_broken = last(run_job(project, "tests", records, "records"))
+    assert code_broken == 0, output_broken
+    assert "ran-full-suite" in output_broken
+
+
+@pytest.mark.parametrize("touched, content", [
+    ("src/model.py", "VALUE = 42\n"),
+    ("configs/e1.toml", "seed = 9\n"),
+    ("tests/fixture.json", "{}\n"),
+    ("env/requirements-lock.txt", "pytest==8.0.0\n"),
+    ("tools/helper.sh", "#!/bin/sh\n"),
+    ("results/stage-1/analysis/table.py", "print(1)\n"),
+])
+def test_tests_never_skips_when_code_config_env_script_or_test_files_change(project, touched, content):
+    with_ci_tests(project, "echo ran-full-suite")
+    branch = "s1/t9-touch"
+    tree = project.worktree("wt-touch", branch)
+    project.write(touched, content, tree)
+    project.commit("touch " + touched, tree)
+    project.fake_gh({})
+    _, code, output = last(run_job(project, "tests", tree, branch))
+    assert code == 0, output
+    assert "ran-full-suite" in output
+
+
+def test_default_branch_skips_ci_tests_on_non_code_merge_and_still_runs_team_check(project):
+    with_ci_tests(project, "echo ran-full-suite")
+    parent_sha = project.git("rev-parse", "HEAD")
+    project.write("plan/decision-log.md", project.read("plan/decision-log.md") + "\n### D-1 · 2026-12-08 · note · class 1 · decided\n")
+    project.commit("Records: log entry (#12)")
+    project.git("push", "-q", "origin", "main")
+    project.fake_gh({
+        f"api repos/owner/project/commits/{parent_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 1, "name": "default-branch", "status": "completed", "conclusion": "success",
+                            "completed_at": "2026-12-08T12:00:00Z"}],
+        }),
+    })
+    done = run_job(project, "default-branch", project.root, "")
+    assert done[0][1].returncode == 0
+    assert "Skipping ci_tests on the default branch" in done[0][1].stdout
+    assert "ran-full-suite" not in done[0][1].stdout
+    assert done[-1][0] == "team check" and done[-1][1].returncode == 0
+
+    # If the parent commit on the default branch failed `default-branch`, `ci_tests` must run.
+    project.fake_gh({
+        f"api repos/owner/project/commits/{parent_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 2, "name": "default-branch", "status": "completed", "conclusion": "failure",
+                            "completed_at": "2026-12-08T12:01:00Z"}],
+        }),
+    })
+    done_broken = run_job(project, "default-branch", project.root, "")
+    assert "ran-full-suite" in done_broken[0][1].stdout
+
+
+def test_default_branch_reuses_passing_pr_tests_when_merged_code_tree_is_unchanged(project):
+    with_ci_tests(project, "echo ran-full-suite")
+    tree = passed(project)
+    cand_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    parent_sha = project.git("rev-parse", "HEAD")
+    project.merge("S1-T2", tree, title="S1-T2: a task (#7)")
+    project.set_state("S1-T2", "merged")
+    # Also verify that even if only a board record differs or exact squash tree matches, reuse holds.
+    project.git("reset", "--hard", "origin/main")
+    project.fake_gh({
+        "api repos/owner/project/pulls/7": json.dumps({"head": {"sha": cand_sha}}),
+        f"api repos/owner/project/commits/{cand_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 10, "name": "tests", "status": "completed", "conclusion": "success",
+                            "completed_at": "2026-12-08T12:05:00Z"}],
+        }),
+        f"api repos/owner/project/commits/{parent_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 9, "name": "default-branch", "status": "completed", "conclusion": "success",
+                            "completed_at": "2026-12-08T12:00:00Z"}],
+        }),
+    })
+    done = run_job(project, "default-branch", project.root, "")
+    assert done[0][1].returncode == 0, done[0][1].stderr
+    assert f"Reusing passing pull-request tests result from commit {cand_sha[:12]}" in done[0][1].stdout
+    assert "ran-full-suite" not in done[0][1].stdout
+    assert done[-1][0] == "team check"
+
+
+def test_default_branch_runs_full_suite_when_another_code_change_merged_in_between(project):
+    with_ci_tests(project, "echo ran-full-suite")
+    tree = passed(project)
+    cand_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    # Another code PR lands on `main` after `tree` was cut and tested!
+    project.write("src/other.py", "OTHER = 1\n")
+    project.commit("S1-T1: sibling code task (#6)")
+    project.git("push", "-q", "origin", "main")
+    parent_sha = project.git("rev-parse", "HEAD")
+    project.merge("S1-T2", tree, title="S1-T2: a task (#7)")
+    project.fake_gh({
+        "api repos/owner/project/pulls/7": json.dumps({"head": {"sha": cand_sha}}),
+        f"api repos/owner/project/commits/{cand_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 10, "name": "tests", "status": "completed", "conclusion": "success",
+                            "completed_at": "2026-12-08T12:05:00Z"}],
+        }),
+        f"api repos/owner/project/commits/{parent_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 11, "name": "default-branch", "status": "completed", "conclusion": "success",
+                            "completed_at": "2026-12-08T12:06:00Z"}],
+        }),
+    })
+    done = run_job(project, "default-branch", project.root, "")
+    assert done[0][1].returncode == 0, done[0][1].stderr
+    assert "ran-full-suite" in done[0][1].stdout

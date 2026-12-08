@@ -2,7 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.22.0, not yet released
+## 0.22.1, not yet released
+
+Non-code pull-request `ci_tests` fast-path and post-merge `default-branch` code-tree deduplication (`ci/team-ci.yml`, `ci/team-ci-default.yml`, `docs/task-workflow.md`):
+
+- **Non-code pull-request `tests` skip and wider record-commit reuse (`ci/team-ci.yml`, `tests/ci/test_team_ci.py`):** `jobs.tests` now skips `ci_tests` immediately when every changed file against `origin/$DEFAULT_BRANCH` lies inside non-code record or documentation paths (preserving full execution whenever any code, script, configuration, lock, hook, tool, workflow, or `team/project.json` file changes, or when the default branch's latest `default-branch` run failed), and extends in-PR `tests` reuse across all non-code record and documentation commits.
+- **Post-merge `default-branch` code-tree deduplication (`ci/team-ci-default.yml`, `tests/ci/test_team_ci.py`):** On pushes to the default branch, `jobs.default-branch` continues to run `check.py --ci` unconditionally while skipping `ci_tests` when the commit changed only non-code record/documentation paths on a healthy default branch, or when the merged code tree matches the pull-request head commit that already passed `tests` (running `ci_tests` in full whenever two code pull requests merged across each other produce a new combined code tree).
+
+## 0.22.0, 8 Dec 2026
 
 Remote compute host enforcement, `Runs on:` brief validation, CI-backed test routing, non-rerun `runs` reviews, and author-owned `standing` lessons (issue 130 / TR-10):
 
