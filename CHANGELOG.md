@@ -2,6 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.23.0, not yet released
+
+Dual-host (`desktop` and `cli`) multi-agent session runtime, persistent signaling bus, and host-agnostic dashboard projection (issue 133, `docs/session-bus.md`):
+
+- **Persistent signaling bus & dual-host mutual exclusion (`tools/teamlib.py`, `status/server/bus_store.py`, `status/server/sdk_runtime.py`, `status/server/web.py`, `status/server/__main__.py`):** Added `<git-common-dir>/team-bus/` (`host.json`, `registry.json`, `mailbox.json`, `mailbox.jsonl`, `tickets/`) with per-run `desktop` vs `cli` host locking, pluggable `SessionDriver` (`sdk` default, experimental `cli-bg`), persistent mailbox state machine (`queued -> delivering -> delivered / retry_wait -> dead_letter -> escalated`), 15s watchdog, fission caps (`max_active_sessions=6`, `max_per_role=2`), spawn circuit breakers, `POST /api/internal/bus` and `POST /api/internal/cli-host` loopback endpoints, and `python -m status.server cli-start` / `cli-stop` entry points.
+- **Deployed stdlib `bus.py` CLI & host-aware guards (`tools/bus.py`, `tools/deploy.py`, `hooks/write_guard.py`, `hooks/command_guard.py`, `hooks/session_guard.py`, `hooks/mode_line.py`):** Deployed pure-stdlib `.claude/team/bus.py` (`send`, `status`, `spawn`, `rotate`, `retire`) protected by guard-staged single-use caller tickets, role/board/injection checks, Desktop-tool blocking (`SendMessage`, `mcp__ccd_session__*`) when `Transport: cli` is active, and `Transport: cli` status injection in `mode_line.py`.
+- **Host-agnostic dashboard projection & dual-host protocol wording (`status/server/native_sessions.py`, `status/server/build.py`, `agents/`, `skills/`, `scripts/verify_macmini_live.py`):** Unified Desktop and CLI/SDK session titles (`native_sessions.session_titles`) and projected bus queue counts and escalated/dead-letter/circuit-open alerts into existing `/status.json` fields with zero UI host branching; decoupled Desktop-only session wording across `agents/*.md` and `skills/`; and added `--mode bus-loop` to `scripts/verify_macmini_live.py`.
+
 ## 0.22.1, not yet released
 
 Non-code pull-request `ci_tests` fast-path and post-merge `default-branch` code-tree deduplication (`ci/team-ci.yml`, `ci/team-ci-default.yml`, `docs/task-workflow.md`):

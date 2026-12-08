@@ -54,7 +54,7 @@ A mismatch between the results and a hypothesis is reported to the Coordinator a
 | Every number | Comes from a table that a script made. Beside each table and figure lies its provenance file: the script, its commit and the run ids |
 | Every run | Is counted, failed runs included |
 | The stage note | The question. The runs used, by id. The analysis. The explanation. The conclusions, and what cannot be concluded. For each hypothesis its verdict. Anomalies. The evidence level of every number |
-| Self-check | Before handing over directly to the Reviewer's session (`local_<id>` given with the brief), you run every table script again in your own session, read `git diff`, and follow each number of the note to its table, with no fresh worker and no `inner-<n>.md` |
+| Self-check | Before handing over directly to the Reviewer's session (`local_<id>` given with the brief, or `python3 .claude/team/bus.py send --to reviewer` when `Transport: cli` is active), you run every table script again in your own session, read `git diff`, and follow each number of the note to its table, with no fresh worker and no `inner-<n>.md` |
 
 ## Deciding
 

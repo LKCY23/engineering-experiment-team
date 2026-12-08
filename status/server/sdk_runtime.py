@@ -1020,3 +1020,70 @@ class SDKRuntime:
             return {"ok": True, **res}
 
         raise BusError("unsupported bus subcommand %r" % sub)
+
+    def start_cli_host(
+        self,
+        project,
+        root,
+        port=8765,
+        driver="sdk",
+        max_active_sessions=6,
+        max_per_role=2,
+        switch_host=False,
+        prompt="",
+    ):
+        """Acquire CLI host lock for `root`, ensure an active Coordinator slot, and start the watchdog."""
+        main = teamlib.main_folder(root).resolve()
+        host = self.bus.acquire_cli_host(
+            main, port=port, pid=os.getpid(), driver=driver,
+            max_active_sessions=max_active_sessions, max_per_role=max_per_role,
+            switch_host=switch_host,
+        )
+        snap = self.bus.status_snapshot(main)
+        active_coord = next(
+            (s for s in snap["slots"] if s.get("slot") == "coordinator" and s.get("status") == "active"),
+            None,
+        )
+        queued_msg = None
+        if active_coord is None:
+            def _start_fn(role_name, task_name, title=None, slot_name=None):
+                return self.start_session(
+                    project, main, role_name, task=task_name, prompt="",
+                    title=title, slot_name=slot_name, via="cli",
+                )
+
+            spawned = self.bus.spawn_slot(
+                main, "coordinator", "coordinator", "records", _start_fn,
+                slot="coordinator", prompt=prompt or "", caller_session="author",
+                via="cli", via_author=True,
+            )
+            active_coord = spawned["slot"]
+            queued_msg = spawned.get("message")
+        elif str(prompt or "").strip():
+            queued_msg = self.bus.enqueue_signal(
+                main, from_slot="author", from_role="author",
+                to="coordinator", message=str(prompt).strip(), task="records",
+            )
+        self._ensure_bus_watchdog(project, main)
+        drain = self.drain_bus(project, main)
+        return {
+            "ok": True,
+            "host": host,
+            "coordinator": active_coord,
+            "message": queued_msg,
+            "dispatched": drain["dispatched"],
+        }
+
+    def stop_cli_host(self, project, root):
+        """Interrupt active bus slots on `root` and release the CLI host lock back to `desktop`."""
+        main = teamlib.main_folder(root).resolve()
+        snap = self.bus.status_snapshot(main)
+        for item in snap["slots"]:
+            if item.get("status") == "active" and item.get("session_id"):
+                try:
+                    self.interrupt(project, item["session_id"])
+                except Exception:  # noqa: BLE001
+                    pass
+        host = self.bus.release_cli_host(main)
+        authorlib.typed(main, "author", "bus cli-stop", "released cli host", via="cli")
+        return {"ok": True, "host": host}

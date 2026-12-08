@@ -142,6 +142,10 @@
 ### 3.3 角色侧命令行契约（`.claude/team/bus.py`）
 
 ```text
+# 作者入口命令（在团队安装副本中运行）：为项目启动或释放 CLI 宿主模式
+python -m status.server cli-start <project> [--prompt "<pointer>"] [--driver sdk|cli-bg] [--switch-host]
+python -m status.server cli-stop <project>
+
 # 任意已注册角色：向搭档会话发送仅含文件指针的信令
 python3 .claude/team/bus.py send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
 

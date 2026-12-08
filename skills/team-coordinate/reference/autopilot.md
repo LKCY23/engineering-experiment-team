@@ -4,13 +4,13 @@ The author types `/team-mode autopilot` and `/team-mode manual`. Each turn begin
 
 ## 1. Autopilot has just begun
 
-Do this in the turn of the command, which is the author's: the app may refuse to start a session in a turn that another session began.
+In Desktop mode, do this in the turn of the command, which is the author's: the app may refuse to start a session in a turn that another session began. When `Transport: cli` is active, `python3 .claude/team/bus.py spawn` and `rotate` manage role sessions lazily in any turn.
 
 | # | Step |
 |---|---|
 | 1 | Where the hook's lines say that the author's words need a reading, record it first, as a call of its own: `python3 .claude/team/role.py mode-reading --end "2026-12-02 08:00" --stage 3 --bar S4-T1 --bar "stage 5" --off A4 --watch "..."`, with the parts that the words mean and no other. Words that no part fits go into `--watch`. You may ask one question, as a choice, where the words have two meanings. Show the author the line that the command prints |
 | 2 | Log the hand-over: a class 3 entry with the command as typed under `Author` |
-| 3 | Start the sessions of every role that the remaining stages of the plan need and that has no current session running (including any session whose role texts changed in a team update), and two current spare sessions without a role — at most five started in one turn, as the app caps how many sessions work at once. Reuse these role sessions across stages with `role.py set <role> <task id>` instead of starting new sessions at stage boundaries. A spare does nothing until it replaces a session that had to stop; then it sets that role, and the stopped session does no more work |
+| 3 | In Desktop mode, start the sessions of every role that the remaining stages of the plan need and that has no current session running (including any session whose role texts changed in a team update), and two current spare sessions without a role — at most five started in one turn, as the app caps how many sessions work at once. Reuse these role sessions across stages with `role.py set <role> <task id>` instead of starting new sessions at stage boundaries. A spare does nothing until it replaces a session that had to stop; then it sets that role, and the stopped session does no more work. When `Transport: cli` is active, skip pre-warming spares and spawn or rotate role sessions on demand with `python3 .claude/team/bus.py` |
 | 4 | Set an hourly prompt to yourself with the app's scheduling tool: read the board and wake whoever has work. Say in the log that it is set |
 | 5 | Bring the author's list up to date: what is left on it is what Section 3 names. Everything else on it you decide now, by Section 2. Go on |
 

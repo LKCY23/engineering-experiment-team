@@ -142,6 +142,10 @@ Agents address peers by logical role, slot, or task rather than raw Desktop `loc
 ### 3.3 Agent CLI contract (`.claude/team/bus.py`)
 
 ```text
+# Author entrypoints (from the team installation): start or release CLI host mode for a project
+python -m status.server cli-start <project> [--prompt "<pointer>"] [--driver sdk|cli-bg] [--switch-host]
+python -m status.server cli-stop <project>
+
 # Any registered role: send a pointer-only signal to a peer session
 python3 .claude/team/bus.py send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
 

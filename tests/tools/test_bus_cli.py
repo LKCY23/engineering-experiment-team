@@ -165,3 +165,60 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
         server.shutdown()
         server.server_close()
         runtime.close()
+
+
+def test_cli_host_endpoint_and_main_cli_stop(project, tmp_path, monkeypatch):
+    import urllib.request
+    from status.server import __main__ as server_main
+
+    status_home = tmp_path / "team-status-home"
+    status_home.mkdir()
+    monkeypatch.setenv("TEAM_STATUS_HOME", str(status_home))
+    monkeypatch.setenv("TEAM_CLAUDE_HOME", str(tmp_path / "claude-home"))
+
+    project.add_task("S1-T1", owner="developer")
+    project.commit("add S1-T1")
+    project.git("push", "-q", "origin", "main")
+
+    web.Projects(status_home).add(project.root)
+    clients = []
+    broker = ApprovalBroker()
+    runtime = SDKRuntime(broker=broker, client_factory=lambda opts: clients.append(_FakeClient(opts)) or clients[-1])
+    page_dir = tmp_path / "page"
+    page_dir.mkdir()
+    (page_dir / "index.html").write_text("<!doctype html>\n", encoding="utf-8")
+
+    server = web.serve(port=0, token="secret-tok", ask_github=False, page=page_dir, reach="local", broker=broker, runtime=runtime)
+    port = server.server_address[1]
+    (status_home / "server.json").write_text(
+        json.dumps({"pid": os.getpid(), "port": port, "reach": "local"}), encoding="utf-8",
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    try:
+        req = urllib.request.Request(
+            "http://127.0.0.1:%d/api/internal/cli-host" % port,
+            data=json.dumps({
+                "action": "start",
+                "root": str(project.root),
+                "prompt": "Bootstrap stage 1",
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Team-Bridge": web.bridge_secret()},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        assert data["ok"] is True
+        assert data["host"]["host_mode"] == "cli"
+        assert data["coordinator"]["slot"] == "coordinator"
+        assert teamlib.bus_host_mode(project.root) == "cli"
+        assert _wait(lambda: any("Bootstrap stage 1" in p for c in clients for p in c.prompts))
+
+        # Stopping via CLI entry point (`status.server cli-stop`) releases host back to desktop
+        rc = server_main.main(["cli-stop", str(project.root)])
+        assert rc == 0
+        assert teamlib.bus_host_mode(project.root) == "desktop"
+    finally:
+        server.shutdown()
+        server.server_close()
+        runtime.close()

@@ -58,7 +58,7 @@ Routine hand-overs (`Owner -> Reviewer`) and round-1 "changes requested" returns
 
 | Message | Holds |
 |---|---|
-| A brief | The whole brief, as text, the name of the branch, and the Reviewer's session (`local_<id>` and name, such as `reviewer-s1`). The owner saves the brief as `brief.md`, word for word |
-| A review request (sent by the owner, or by you on re-review) | The task id, the branch, the kind of work, and the owner's session (`local_<id>` and name). For a mathematics item, also the command line of `math-proof` with the statement file and the plugin's folder from the project map |
+| A brief | The whole brief, as text, the name of the branch, and the Reviewer's session (`local_<id>` and name, such as `reviewer-s1`, or its `bus.py` slot when `Transport: cli` is active). The owner saves the brief as `brief.md`, word for word |
+| A review request (sent by the owner, or by you on re-review) | The task id, the branch, the kind of work, and the owner's session (`local_<id>` and name, or its `bus.py` slot when `Transport: cli` is active). For a mathematics item, also the command line of `math-proof` with the statement file and the plugin's folder from the project map |
 | A log entry's number | The number, and the text as entered. No role needs to read the live log |
 | A verdict passed on (round 2 or dispute) | The task id, the verdict, the file `review-<n>.md`, and `brief-2.md` where rule E1 applies |

@@ -226,7 +226,7 @@ The owner:
 | 2 | Do the work, in commits that begin with the task id |
 | 3 | Merge the default branch in, if it has moved. Never rebase once a review exists |
 | 4 | Self-check in your own session: run the test suite and every `Done when` command, and read your own `git diff` against the default branch line by line. Do not start a fresh worker or write `inner-<n>.md` |
-| 5 | Write `report-<n>.md` and commit it. Refresh the pull request's body. Run `python3 .claude/team/check.py --task <id>`: all ten checks pass before you push. Push. Mark the pull request ready. Send the review request directly to the Reviewer's session (`local_<id>` given with the brief; or look it up with `list_sessions` `{"linked": true}`), naming the task id, the branch, the kind of work, and your own session |
+| 5 | Write `report-<n>.md` and commit it. Refresh the pull request's body. Run `python3 .claude/team/check.py --task <id>`: all ten checks pass before you push. Push. Mark the pull request ready. Send the review request directly to the Reviewer's session (`local_<id>` given with the brief; or look it up with `list_sessions` `{"linked": true}`; or run `python3 .claude/team/bus.py send --to reviewer` when `Transport: cli` is active), naming the task id, the branch, the kind of work, and your own session |
 | 6 | On "changes requested" (received directly from the Reviewer after round 1, or from the Coordinator with rule E1 after round 2): pull with `git pull --ff-only origin <branch>`, answer every finding, and start the next round at step 2 |
 
 The Reviewer:
@@ -236,6 +236,6 @@ The Reviewer:
 | 1 | Set the role. Fetch, and check out the tip of the task's branch, detached |
 | 2 | Load the configuration for the kind of work the review request names, and inspect `git diff` against the default branch first: run the full check whenever the diff can alter numbers, model behaviour, data selection or claims, regardless of what the brief's `Numbers` line stated; take a light pass only when the diff itself cannot alter numbers or claims |
 | 3 | Do the outer check. Write `review-<n>.md` and commit it. Before a "pass" verdict, run `python3 .claude/team/check.py --task <id>` so every record and the pull request's `tests` check pass |
-| 4 | Refresh the pull request's body, then push the review to the task's branch with `git push origin HEAD:<branch>`. On round-1 "changes requested" with no dispute or class 2 or 3 question, send the verdict directly to the owner's session (`local_<id>` from the review request); on "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked` or a dispute, tell the Coordinator |
+| 4 | Refresh the pull request's body, then push the review to the task's branch with `git push origin HEAD:<branch>`. On round-1 "changes requested" with no dispute or class 2 or 3 question, send the verdict directly to the owner's session (`local_<id>` from the review request, or `python3 .claude/team/bus.py send` to the owner when `Transport: cli` is active); on "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked` or a dispute, tell the Coordinator |
 
 The commands of both are in `reference/pull-requests.md`.

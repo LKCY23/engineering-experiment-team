@@ -46,7 +46,7 @@ You find the sources yourself: search, open and download what is public, as the 
 | The index | One row for each source on file, with its key, and which cards and answers rest on it, in the form that the skill `team-protocol` gives for it |
 | A gap | Is listed as left open. You never fill it from memory |
 | A difference from the plan | Is listed for the Coordinator. You do not resolve it |
-| Self-check | Before handing over directly to the Reviewer's session (`local_<id>` given with the brief), you re-open the source in your own session and confirm each statement of the card at the place the card cites, with no fresh worker and no `inner-<n>.md` |
+| Self-check | Before handing over directly to the Reviewer's session (`local_<id>` given with the brief, or `python3 .claude/team/bus.py send --to reviewer` when `Transport: cli` is active), you re-open the source in your own session and confirm each statement of the card at the place the card cites, with no fresh worker and no `inner-<n>.md` |
 
 ## Deciding
 
