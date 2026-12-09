@@ -53,7 +53,8 @@ def test_tmux_ghostty_and_iterm_splitters_generate_verified_commands():
     ghostty = terminal_ui.GhosttySplitter(runner=fake_run, env={})
     assert ghostty.current_pane_id() == "pane-uuid-99"
     assert ghostty.split_pane("term-1", "down", "/tmp/my wt", "python -m status.server attach") == "pane-uuid-99"
-    assert calls[-1][0] == "osascript" and calls[-1][-3] == "down" and calls[-1][-1].startswith("shell:")
+    assert calls[-1][0] == "osascript" and calls[-1][-2] == "down"
+    assert calls[-1][-1] == "cd '/tmp/my wt' && clear && python -m status.server attach"
 
     iterm = terminal_ui.ITermSplitter(runner=fake_run, env={"ITERM_SESSION_ID": "w0t0p0:ITERM-UUID-1"})
     assert iterm.current_pane_id() == "ITERM-UUID-1"
@@ -572,3 +573,65 @@ def test_tui_relay_server_and_relay_splitter_enforce_bridge_auth():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_release_cli_host_retires_slots_and_start_cli_host_heals_missing_worktrees(project, tmp_path, monkeypatch):
+    import shutil
+    from status.server import build as status_build
+
+    status_home = tmp_path / "team-status-home"
+    status_home.mkdir()
+    monkeypatch.setenv("TEAM_STATUS_HOME", str(status_home))
+    (status_build.status_folder(project.root)).mkdir(parents=True, exist_ok=True)
+
+    class DummySplitter:
+        def split_pane(self, target_id, direction, cwd, cmd_str):
+            return "P-1"
+
+        def send_text(self, target_id, text):
+            return True
+
+        def close_pane(self, target_id):
+            pass
+
+    runtime = SDKRuntime(
+        broker=ApprovalBroker(),
+        splitter_factory=lambda b, tmux_socket=None: DummySplitter(),
+    )
+    try:
+        s1 = runtime.start_cli_host(
+            "p1", project.root, port=8765, driver="tui",
+            split_backend="ghostty", coord_pane_id="G-0",
+        )
+        wt1 = Path(s1["coordinator"]["worktree"])
+        sid1 = s1["coordinator"]["session_id"]
+        assert wt1.is_dir()
+
+        # 1. `stop_cli_host` (`release_cli_host`) retires all active slots so next `cli-start` starts fresh
+        runtime.stop_cli_host("p1", project.root)
+        snap_after_stop = runtime.bus.status_snapshot(project.root)
+        assert all(slot["status"] == "retired" for slot in snap_after_stop["slots"])
+
+        # 2. Even if someone manually removes `.claude/worktrees/coordinator-records` while active,
+        # `start_cli_host` retires the missing-worktree slot and recreates the worktree cleanly
+        s2 = runtime.start_cli_host(
+            "p1", project.root, port=8765, driver="tui",
+            split_backend="ghostty", coord_pane_id="G-1",
+        )
+        wt2 = Path(s2["coordinator"]["worktree"])
+        sid2 = s2["coordinator"]["session_id"]
+        assert sid2 != sid1 and wt2.is_dir()
+
+        subprocess.run(["git", "-C", str(project.root), "worktree", "remove", "--force", str(wt2)], check=True)
+        shutil.rmtree(wt2, ignore_errors=True)
+        assert not wt2.exists()
+
+        s3 = runtime.start_cli_host(
+            "p1", project.root, port=8765, driver="tui",
+            split_backend="ghostty", coord_pane_id="G-2",
+        )
+        wt3 = Path(s3["coordinator"]["worktree"])
+        assert wt3.is_dir()
+        assert s3["coordinator"]["session_id"] != sid2
+    finally:
+        runtime.close()

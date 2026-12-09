@@ -229,7 +229,39 @@ class BusStore:
             data = self.get_host(main)
             data.update({"host_mode": "desktop", "active": False, "stopped_at": round(ts, 3)})
             self._write_json(main, "host.json", data)
+            reg = self._load_registry(main)
+            changed = False
+            for rec in reg["slots"].values():
+                if rec.get("status") == "active":
+                    rec["status"] = "retired"
+                    rec["retired_at"] = round(ts, 3)
+                    rec["retire_reason"] = "cli-stop"
+                    rec["updated_at"] = round(ts, 3)
+                    changed = True
+            if changed:
+                self._save_registry(main, reg)
             return data
+
+    def retire_missing_worktrees(self, root, now=None):
+        """Retire any active registry slot whose linked worktree directory no longer exists on disk."""
+        ts = float(time.time() if now is None else now)
+        main = teamlib.main_folder(root).resolve()
+        retired = []
+        with self._lock:
+            reg = self._load_registry(main)
+            for sname, rec in reg["slots"].items():
+                if rec.get("status") != "active":
+                    continue
+                wt = str(rec.get("worktree") or "").strip()
+                if not wt or not Path(wt).is_dir():
+                    rec["status"] = "retired"
+                    rec["retired_at"] = round(ts, 3)
+                    rec["retire_reason"] = "worktree-missing"
+                    rec["updated_at"] = round(ts, 3)
+                    retired.append(sname)
+            if retired:
+                self._save_registry(main, reg)
+        return retired
 
     def reset_circuit(self, root, now=None):
         ts = float(time.time() if now is None else now)

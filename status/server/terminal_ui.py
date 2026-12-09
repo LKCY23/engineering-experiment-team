@@ -51,21 +51,30 @@ _GHOSTTY_CURRENT_SCRIPT = (
     'tell application "Ghostty" to return id of focused terminal of selected tab of front window'
 )
 
+_GHOSTTY_TTY_SCRIPT = """on run argv
+    set ttyPath to item 1 of argv
+    tell application "Ghostty"
+        return id of (first terminal whose tty is ttyPath)
+    end tell
+end run
+"""
+
 _GHOSTTY_SPLIT_SCRIPT = """on run argv
     set targetId to item 1 of argv
     set dirName to item 2 of argv
-    set workDir to item 3 of argv
-    set cmdText to item 4 of argv
+    set initCmd to item 3 of argv
     tell application "Ghostty"
-        set cfg to new surface configuration
-        set initial working directory of cfg to workDir
-        set command of cfg to cmdText
-        set wait after command of cfg to false
         set targetTerm to first terminal whose id is targetId
         if dirName is "right" then
-            set newTerm to split targetTerm direction right with configuration cfg
+            set newTerm to split targetTerm direction right
         else
-            set newTerm to split targetTerm direction down with configuration cfg
+            set newTerm to split targetTerm direction down
+        end if
+        if initCmd is not "" then
+            delay 0.35
+            input text initCmd to newTerm
+            delay 0.1
+            send key "enter" to newTerm
         end if
         focus targetTerm
         return id of newTerm
@@ -271,6 +280,19 @@ class GhosttySplitter(SplitBackend):
     name = "ghostty"
 
     def current_pane_id(self):
+        if self._runner is subprocess.run:
+            try:
+                if sys.stdin.isatty():
+                    tty_path = os.ttyname(sys.stdin.fileno())
+                    if tty_path:
+                        by_tty = self._runner(
+                            ["osascript", "-e", _GHOSTTY_TTY_SCRIPT, "--", tty_path],
+                            capture_output=True, text=True, timeout=8,
+                        )
+                        if by_tty.returncode == 0 and by_tty.stdout.strip():
+                            return by_tty.stdout.strip()
+            except OSError:
+                pass
         done = self._runner(["osascript", "-e", _GHOSTTY_CURRENT_SCRIPT], capture_output=True, text=True, timeout=8)
         if done.returncode != 0:
             return None
@@ -278,11 +300,9 @@ class GhosttySplitter(SplitBackend):
 
     def split_pane(self, target_id, direction, cwd, cmd_str):
         dir_arg = "right" if direction == "right" else "down"
-        work_dir = str(cwd or os.getcwd())
-        # Ghostty 1.2+ `shell:` prefix guarantees explicit POSIX shell parsing with quoted paths.
-        wrapped = cmd_str if str(cmd_str).startswith("shell:") else ("shell:" + str(cmd_str))
+        init_cmd = ("cd %s && clear && %s" % (shlex.quote(str(cwd)), cmd_str)) if cwd else ("clear && " + str(cmd_str))
         done = self._runner(
-            ["osascript", "-e", _GHOSTTY_SPLIT_SCRIPT, "--", str(target_id), dir_arg, work_dir, wrapped],
+            ["osascript", "-e", _GHOSTTY_SPLIT_SCRIPT, "--", str(target_id), dir_arg, init_cmd],
             capture_output=True, text=True, timeout=12,
         )
         if done.returncode != 0:
@@ -297,6 +317,17 @@ class GhosttySplitter(SplitBackend):
         if done.returncode != 0:
             raise RuntimeError((done.stderr or done.stdout or "Ghostty AppleScript input failed").strip())
         return True
+
+    def close_pane(self, target_id):
+        try:
+            self.send_text(target_id, "/exit")
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.5)
+        try:
+            self.send_text(target_id, "exit")
+        except Exception:  # noqa: BLE001
+            pass
 
 
 class ITermSplitter(SplitBackend):

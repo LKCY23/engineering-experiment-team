@@ -1285,6 +1285,7 @@ class SDKRuntime:
             tui_relay_port=tui_relay_port,
         )
         is_tui = (driver == "tui")
+        self.bus.retire_missing_worktrees(main)
         snap = self.bus.status_snapshot(main)
         active_coord = next(
             (s for s in snap["slots"] if s.get("slot") == "coordinator" and s.get("status") == "active"),
