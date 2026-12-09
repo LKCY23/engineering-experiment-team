@@ -61,6 +61,8 @@ def bridge(hook_input):
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
     if root is None:
         return 0
+    if os.environ.get("TEAM_CLI_TUI") == "1" or teamlib.bus_host(root).get("driver") == "tui":
+        return 0
     if not (teamlib.common_dir(root) / teamlib.STATUS_FOLDER).is_dir():
         return 0
     role, task = teamlib.role_of(root, hook_input)

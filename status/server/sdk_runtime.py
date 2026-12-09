@@ -22,7 +22,9 @@ import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 
 from . import actions, build, events as live_events, native_sessions  # noqa: E402
-from .bus_store import BusError, BusStore  # noqa: E402
+from .bus_store import BusAuthError, BusError, BusStore  # noqa: E402
+
+_BUS_COMMAND_INJECTION = re.compile(r"(?m)^[\s>*`\"'-]*/team-[a-z]")
 
 try:
     import claude_agent_sdk  # type: ignore[import-not-found]
@@ -306,6 +308,69 @@ class CLIBackgroundDriver(SessionDriver):
         await self.interrupt(slot)
 
 
+class TUISessionDriver(SessionDriver):
+    """Interactive multi-pane driver injecting bus messages into live native `claude` CLI TUI panes."""
+
+    name = "tui"
+
+    def __init__(self, runtime):
+        self.runtime = runtime
+
+    def _resolve_pane(self, root, session_id):
+        host = self.runtime.bus.get_host(root)
+        snap = self.runtime.bus.status_snapshot(root)
+        reg_slot = next((s for s in snap.get("slots") or [] if s.get("session_id") == session_id), None)
+        backend = (reg_slot or {}).get("pane_backend") or host.get("split_backend")
+        pane_id = (reg_slot or {}).get("pane_id")
+        if not pane_id and (reg_slot or {}).get("slot") == "coordinator":
+            pane_id = host.get("coord_pane_id")
+        return host, reg_slot, backend, pane_id
+
+    async def start_turn(self, slot, text, op_id, agent=None, can_use_tool=None):
+        host, _reg_slot, backend, pane_id = self._resolve_pane(slot.root, slot.session_id)
+        if not backend or not pane_id:
+            return False, "missing TUI terminal pane for session %s" % slot.session_id
+        splitter = self.runtime._make_splitter(
+            backend, tmux_socket=host.get("tmux_socket"), relay_port=host.get("tui_relay_port"),
+        )
+        if splitter is None:
+            return False, "unsupported TUI split backend %r" % backend
+        single_line = " ".join(part.strip() for part in str(text or "").splitlines() if part.strip())
+        if not single_line:
+            return False, "empty bus prompt"
+        try:
+            await asyncio.to_thread(splitter.send_text, pane_id, single_line)
+        except Exception as exc:  # noqa: BLE001
+            return False, str(exc)[:300]
+
+        # Wait briefly (up to 2.5s) for UserPromptSubmit / working state so consecutive queued
+        # signals for the same slot never double-inject before Turn N starts.
+        status_dir = build.status_folder(slot.root)
+        for _ in range(10):
+            await asyncio.sleep(0.25)
+            if status_dir.is_dir():
+                rec = live_events.sessions(live_events.read_events(status_dir), time.time()).get(slot.session_id)
+                if rec and rec.get("state") in ("working", "waiting"):
+                    break
+        return True, None
+
+    async def interrupt(self, slot):
+        host, reg_slot, backend, pane_id = self._resolve_pane(slot.root, slot.session_id)
+        if not backend or not pane_id or not reg_slot or reg_slot.get("slot") == "coordinator":
+            return
+        splitter = self.runtime._make_splitter(
+            backend, tmux_socket=host.get("tmux_socket"), relay_port=host.get("tui_relay_port"),
+        )
+        if splitter is not None:
+            try:
+                await asyncio.to_thread(splitter.close_pane, pane_id)
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def close(self, slot):
+        await self.interrupt(slot)
+
+
 def parse_bus_argv(argv):
     """Parse `.claude/team/bus.py` CLI arguments shared by `tools/bus.py` and `status.server`."""
     parser = argparse.ArgumentParser(prog="bus.py", add_help=False)
@@ -355,16 +420,22 @@ class SDKRuntime:
         idle_timeout_s=600,
         drain_poll_s=0.25,
         bus=None,
-        watchdog_poll_s=15.0,
+        watchdog_poll_s=2.0,
+        splitter_factory=None,
     ):
         self.broker = broker
         self._client_factory = client_factory
+        self._splitter_factory = splitter_factory
         self.busy_window_ms = float(busy_window_ms)
         self.idle_timeout_s = float(idle_timeout_s)
         self.drain_poll_s = float(drain_poll_s)
         self.watchdog_poll_s = float(watchdog_poll_s)
         self.bus = bus if bus is not None else BusStore()
-        self._drivers = {"sdk": SDKSessionDriver(self), "cli-bg": CLIBackgroundDriver(self)}
+        self._drivers = {
+            "sdk": SDKSessionDriver(self),
+            "tui": TUISessionDriver(self),
+            "cli-bg": CLIBackgroundDriver(self),
+        }
         self._lock = threading.Lock()
         self._slots: dict[tuple[str, str], SessionSlot] = {}
         self._watched_projects: dict[str, str] = {}
@@ -526,6 +597,22 @@ class SDKRuntime:
             raise SDKUnavailableError("sdk_unavailable: live claude CLI execution is forbidden on this machine")
         if claude_agent_sdk is None or not _find_claude_cli():
             raise SDKUnavailableError("sdk_unavailable: claude-agent-sdk or claude CLI is unavailable")
+
+    def _check_tui_available(self):
+        if self._splitter_factory is not None:
+            return
+        if os.environ.get("TEAM_FORBID_LIVE_CLAUDE") == "1":
+            raise SDKUnavailableError("sdk_unavailable: live claude CLI execution is forbidden on this machine")
+        if not _find_claude_cli():
+            raise SDKUnavailableError("sdk_unavailable: local claude CLI is unavailable")
+
+    def _make_splitter(self, backend_name, tmux_socket=None, relay_port=None):
+        if self._splitter_factory is not None:
+            return self._splitter_factory(backend_name, tmux_socket=tmux_socket)
+        from . import terminal_ui
+        if relay_port and backend_name in ("iterm", "ghostty"):
+            return terminal_ui.RelaySplitter(backend_name, int(relay_port))
+        return terminal_ui.make_splitter(backend_name, tmux_socket=tmux_socket)
 
     def _resolve_permission_mode(self, root, session_id):
         desk = native_sessions.desktop_permission_mode(session_id)
@@ -799,6 +886,8 @@ class SDKRuntime:
         title=None,
         slot_name=None,
         via="dashboard",
+        record_synthetic_start=True,
+        driver="sdk",
     ):
         """Start a new native role session in a verified linked worktree and record its role marker."""
         role_name = str(role or "").strip().lower()
@@ -810,7 +899,10 @@ class SDKRuntime:
             if cached is not None:
                 return dict(cached, duplicate=True)
 
-        self._check_sdk_available()
+        if driver == "tui":
+            self._check_tui_available()
+        else:
+            self._check_sdk_available()
         wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree, slot_name=slot_name)
         session_id = str(uuid.uuid4())
         task_name = "records" if role_name == "coordinator" else (task or "records")
@@ -830,11 +922,12 @@ class SDKRuntime:
             }) + "\n",
             encoding="utf-8",
         )
-        with open(status_dir / "events.jsonl", "a", encoding="utf-8") as out:
-            out.write(json.dumps({
-                "at": round(time.time(), 3), "event": "SessionStart", "session": session_id,
-                "cwd": str(wt), "source": via,
-            }) + "\n")
+        if record_synthetic_start:
+            with open(status_dir / "events.jsonl", "a", encoding="utf-8") as out:
+                out.write(json.dumps({
+                    "at": round(time.time(), 3), "event": "SessionStart", "session": session_id,
+                    "cwd": str(wt), "source": via,
+                }) + "\n")
 
         if claude_agent_sdk is not None and os.environ.get("TEAM_FORBID_LIVE_CLAUDE") != "1":
             rename_fn = getattr(claude_agent_sdk, "rename_session", None)
@@ -902,6 +995,100 @@ class SDKRuntime:
                 except Exception:  # noqa: BLE001
                     pass
 
+    def _open_tui_worker_pane(self, main, host, slot_rec, launch_prompt=""):
+        from . import terminal_ui
+
+        backend = host.get("split_backend")
+        coord_pane_id = host.get("coord_pane_id")
+        if not backend or not coord_pane_id:
+            raise BusError(
+                "TUI mode requires iTerm2, Ghostty 1.3+, or tmux split backend to spawn worker panes (or use --driver sdk)"
+            )
+        splitter = self._make_splitter(
+            backend, tmux_socket=host.get("tmux_socket"), relay_port=host.get("tui_relay_port"),
+        )
+        if splitter is None:
+            raise BusError("unsupported TUI split backend %r" % backend)
+
+        sid = slot_rec["session_id"]
+        sname = slot_rec["slot"]
+        wt = slot_rec["worktree"]
+        payload = {
+            "root": str(main),
+            "slot": sname,
+            "session_id": sid,
+            "role": slot_rec.get("role") or sname,
+            "task": slot_rec.get("task") or "records",
+            "title": slot_rec.get("title") or ("%s · %s" % (sname, slot_rec.get("task") or "records")),
+            "worktree": wt,
+            "prompt": str(launch_prompt or "").strip(),
+            "permission_mode": self._resolve_permission_mode(main, sid),
+            "client_path": host.get("client_path") or "",
+            "split_backend": backend,
+            "anthropic_base_url": host.get("anthropic_base_url") or os.environ.get("ANTHROPIC_BASE_URL") or "",
+        }
+        launch_file = terminal_ui.write_tui_launch_file(payload)
+        cmd_str = terminal_ui.build_tui_pane_command(launch_file, python_executable=sys.executable)
+
+        snap = self.bus.status_snapshot(main)
+        existing_workers = [
+            s for s in snap.get("slots") or []
+            if s.get("status") == "active"
+            and s.get("slot") not in ("coordinator", sname)
+            and s.get("pane_id")
+        ]
+        existing_workers.sort(key=lambda s: float(s.get("created_at") or 0))
+        pane_id = None
+        if existing_workers:
+            last_worker_pane = existing_workers[-1]["pane_id"]
+            try:
+                pane_id = splitter.split_pane(last_worker_pane, "down", wt, cmd_str)
+            except Exception:  # noqa: BLE001
+                pane_id = None
+        if not pane_id:
+            pane_id = splitter.split_pane(coord_pane_id, "right", wt, cmd_str)
+        if pane_id:
+            self.bus.update_slot_pane(main, sname, pane_id, pane_backend=backend)
+        return pane_id
+
+    def _close_tui_slot_pane(self, main, host, reg_slot):
+        if not reg_slot or reg_slot.get("slot") == "coordinator":
+            return
+        pane_id = reg_slot.get("pane_id")
+        backend = reg_slot.get("pane_backend") or host.get("split_backend")
+        if not pane_id or not backend:
+            return
+        splitter = self._make_splitter(
+            backend, tmux_socket=host.get("tmux_socket"), relay_port=host.get("tui_relay_port"),
+        )
+        if splitter is not None:
+            try:
+                splitter.close_pane(pane_id)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _is_tui_slot_busy(self, root, slot, reg_slot):
+        with self._lock:
+            if slot.running:
+                return True
+        sid = reg_slot["session_id"]
+        meta = native_sessions.session_meta(root, sid)
+        tpath = native_sessions.resolve_transcript_path(root, sid)
+        has_real_transcript = bool((meta and meta.get("transcript_path")) or (tpath is not None and tpath.is_file()))
+        if not has_real_transcript:
+            return True
+        if (time.time() - float(reg_slot.get("created_at") or 0)) < 3.0:
+            return True
+        folder = build.status_folder(root)
+        if folder.is_dir():
+            ev_sessions = live_events.sessions(live_events.read_events(folder), time.time())
+            rec = ev_sessions.get(sid)
+            if rec and rec.get("state") in ("working", "waiting"):
+                return True
+        if tpath is not None and native_sessions.is_busy_externally(tpath, last_sdk_write_ms=0, busy_window_ms=1500):
+            return True
+        return False
+
     def _is_bus_slot_busy(self, project, root, reg_slot):
         sid = reg_slot["session_id"]
         slot = self._get_or_create_slot(
@@ -909,21 +1096,26 @@ class SDKRuntime:
             cwd=reg_slot.get("worktree"), role=reg_slot.get("role"),
             task=None if reg_slot.get("task") == "records" else reg_slot.get("task"),
         )
+        if self.bus.get_host(root).get("driver") == "tui":
+            return self._is_tui_slot_busy(root, slot, reg_slot)
         with self._lock:
             if slot.running:
                 return True
             return self._is_externally_busy(slot)
 
     def _dispatch_bus_message(self, project, root, reg_slot, msg):
-        self._check_sdk_available()
+        host = self.bus.get_host(root)
+        driver_name = host.get("driver") or "sdk"
+        if driver_name == "tui":
+            self._check_tui_available()
+        else:
+            self._check_sdk_available()
         sid = reg_slot["session_id"]
         slot = self._get_or_create_slot(
             project, root, sid,
             cwd=reg_slot.get("worktree"), role=reg_slot.get("role"),
             task=None if reg_slot.get("task") == "records" else reg_slot.get("task"),
         )
-        host = self.bus.get_host(root)
-        driver_name = host.get("driver") or "sdk"
         prompt = "[Bus from %s (%s)] %s" % (msg.get("from_role") or msg.get("from_slot"), msg.get("task") or "records", msg["message"])
         op_id = msg["id"]
         with self._lock:
@@ -962,6 +1154,8 @@ class SDKRuntime:
         main = teamlib.main_folder(root).resolve()
         if not self.bus.is_cli_active(main):
             raise BusError("this project is not in `cli` host mode; acquire CLI host mode before using bus.py")
+        if any(_BUS_COMMAND_INJECTION.search(str(arg)) for arg in (argv or ())):
+            raise BusAuthError("a bus message holds a line beginning with `/team-`, and only a person types team commands")
         parsed = parse_bus_argv(argv)
         sub = parsed["subcommand"]
         caller_role = ticket.get("role") or ""
@@ -985,10 +1179,15 @@ class SDKRuntime:
             drain = self.drain_bus(project, main)
             return {"ok": True, "message": msg, "dispatched": drain["dispatched"]}
 
+        host = self.bus.get_host(main)
+        driver_name = host.get("driver") or "sdk"
+        is_tui = (driver_name == "tui")
+
         def _start_fn(role_name, task_name, title=None, slot_name=None):
             return self.start_session(
                 project, main, role_name, task=task_name, prompt="",
                 title=title, slot_name=slot_name, via="coordinator-bus",
+                record_synthetic_start=not is_tui, driver=driver_name,
             )
 
         def _close_fn(old_sid):
@@ -999,23 +1198,47 @@ class SDKRuntime:
                 main, caller_role, parsed["role"], parsed.get("task"), _start_fn,
                 slot=parsed.get("slot"), prompt=parsed.get("prompt") or "",
                 caller_session=caller_session, via="coordinator-bus",
+                enqueue_prompt=not is_tui,
             )
+            if is_tui:
+                pane_id = self._open_tui_worker_pane(main, host, res["slot"], res.get("launch_prompt") or "")
+                res["slot"]["pane_id"] = pane_id
+                return {"ok": True, **res, "dispatched": []}
             drain = self.drain_bus(project, main) if res.get("message") else {"dispatched": []}
             return {"ok": True, **res, "dispatched": drain["dispatched"]}
 
         if sub == "rotate":
+            old_reg = None
+            if is_tui:
+                snap = self.bus.status_snapshot(main)
+                old_reg = next((s for s in snap.get("slots") or [] if s.get("slot") == str(parsed["slot"]).strip().lower()), None)
+                self._close_tui_slot_pane(main, host, old_reg)
             res = self.bus.rotate_slot(
                 main, caller_role, parsed["slot"], parsed.get("task"), parsed["reason"],
                 _start_fn, close_fn=_close_fn, prompt=parsed.get("prompt") or "",
                 caller_session=caller_session, via="coordinator-bus",
+                enqueue_prompt=not is_tui,
             )
+            if is_tui and res["slot"].get("slot") != "coordinator":
+                pane_id = self._open_tui_worker_pane(main, host, res["slot"], res.get("launch_prompt") or "")
+                res["slot"]["pane_id"] = pane_id
             drain = self.drain_bus(project, main)
             return {"ok": True, **res, "dispatched": drain["dispatched"]}
 
         if sub == "retire":
+            old_reg = None
+            if is_tui:
+                snap = self.bus.status_snapshot(main)
+                old_reg = next((s for s in snap.get("slots") or [] if s.get("slot") == str(parsed["slot"]).strip().lower()), None)
+
+            def _retire_close(old_sid):
+                _close_fn(old_sid)
+                if is_tui:
+                    self._close_tui_slot_pane(main, host, old_reg)
+
             res = self.bus.retire_slot(
                 main, caller_role, parsed["slot"], parsed["reason"],
-                close_fn=_close_fn, caller_session=caller_session, via="coordinator-bus",
+                close_fn=_retire_close, caller_session=caller_session, via="coordinator-bus",
             )
             return {"ok": True, **res}
 
@@ -1031,34 +1254,69 @@ class SDKRuntime:
         max_per_role=2,
         switch_host=False,
         prompt="",
+        split_backend=None,
+        coord_pane_id=None,
+        tmux_socket=None,
+        client_path=None,
+        anthropic_base_url=None,
+        tui_relay_port=None,
     ):
         """Acquire CLI host lock for `root`, ensure an active Coordinator slot, and start the watchdog."""
         main = teamlib.main_folder(root).resolve()
+        prev_host = self.bus.get_host(main)
+        if prev_host.get("active") and prev_host.get("driver") and prev_host.get("driver") != driver:
+            prev_snap = self.bus.status_snapshot(main)
+            for item in prev_snap.get("slots") or []:
+                if item.get("status") == "active" and item.get("session_id"):
+                    try:
+                        self.interrupt(project, item["session_id"])
+                    except Exception:  # noqa: BLE001
+                        pass
+
         host = self.bus.acquire_cli_host(
             main, port=port, pid=os.getpid(), driver=driver,
             max_active_sessions=max_active_sessions, max_per_role=max_per_role,
             switch_host=switch_host,
+            split_backend=split_backend,
+            coord_pane_id=coord_pane_id,
+            tmux_socket=tmux_socket,
+            client_path=client_path,
+            anthropic_base_url=anthropic_base_url,
+            tui_relay_port=tui_relay_port,
         )
+        is_tui = (driver == "tui")
+        self.bus.retire_missing_worktrees(main)
         snap = self.bus.status_snapshot(main)
         active_coord = next(
             (s for s in snap["slots"] if s.get("slot") == "coordinator" and s.get("status") == "active"),
             None,
         )
         queued_msg = None
+        launch_prompt = str(prompt or "").strip() if is_tui else ""
         if active_coord is None:
             def _start_fn(role_name, task_name, title=None, slot_name=None):
                 return self.start_session(
                     project, main, role_name, task=task_name, prompt="",
                     title=title, slot_name=slot_name, via="cli",
+                    record_synthetic_start=not is_tui, driver=driver,
                 )
 
             spawned = self.bus.spawn_slot(
                 main, "coordinator", "coordinator", "records", _start_fn,
                 slot="coordinator", prompt=prompt or "", caller_session="author",
-                via="cli", via_author=True,
+                via="cli", via_author=True, enqueue_prompt=not is_tui,
             )
             active_coord = spawned["slot"]
             queued_msg = spawned.get("message")
+            if is_tui and coord_pane_id:
+                updated = self.bus.update_slot_pane(main, "coordinator", coord_pane_id, pane_backend=split_backend)
+                if updated:
+                    active_coord = updated
+        elif is_tui:
+            if coord_pane_id:
+                updated = self.bus.update_slot_pane(main, "coordinator", coord_pane_id, pane_backend=split_backend)
+                if updated:
+                    active_coord = updated
         elif str(prompt or "").strip():
             queued_msg = self.bus.enqueue_signal(
                 main, from_slot="author", from_role="author",
@@ -1066,17 +1324,23 @@ class SDKRuntime:
             )
         self._ensure_bus_watchdog(project, main)
         drain = self.drain_bus(project, main)
-        return {
+        out = {
             "ok": True,
             "host": host,
             "coordinator": active_coord,
             "message": queued_msg,
             "dispatched": drain["dispatched"],
         }
+        if is_tui:
+            out["launch_prompt"] = launch_prompt
+            out["permission_mode"] = self._resolve_permission_mode(main, active_coord["session_id"])
+        return out
 
     def stop_cli_host(self, project, root):
         """Interrupt active bus slots on `root` and release the CLI host lock back to `desktop`."""
         main = teamlib.main_folder(root).resolve()
+        host = self.bus.get_host(main)
+        is_tui = (host.get("driver") == "tui")
         snap = self.bus.status_snapshot(main)
         for item in snap["slots"]:
             if item.get("status") == "active" and item.get("session_id"):
@@ -1084,6 +1348,8 @@ class SDKRuntime:
                     self.interrupt(project, item["session_id"])
                 except Exception:  # noqa: BLE001
                     pass
+                if is_tui and item.get("slot") != "coordinator":
+                    self._close_tui_slot_pane(main, host, item)
         host = self.bus.release_cli_host(main)
         authorlib.typed(main, "author", "bus cli-stop", "released cli host", via="cli")
         return {"ok": True, "host": host}

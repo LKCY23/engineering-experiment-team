@@ -162,7 +162,21 @@ def test_session_guard_and_mode_line_host_isolation(project):
         cwd=coord_wt,
     )
     coord_ctx = json.loads(ml_coord.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert "Transport: cli" in coord_ctx and "bus.py spawn" in coord_ctx
+    assert "Transport: cli" in coord_ctx and "bus.py spawn --role" in coord_ctx
+
+    # `bus.py --help` and subcommand `--help` are allowed cleanly without refusal
+    help_top = project.hook(
+        "command_guard.py",
+        {"tool_name": "Bash", "tool_input": {"command": "python3 .claude/team/bus.py --help"}, "session_id": "session-coord"},
+        cwd=coord_wt,
+    )
+    assert help_top.returncode == 0, help_top.stderr
+    help_sub = project.hook(
+        "command_guard.py",
+        {"tool_name": "Bash", "tool_input": {"command": "python3 .claude/team/bus.py spawn --help"}, "session_id": "session-coord"},
+        cwd=coord_wt,
+    )
+    assert help_sub.returncode == 0, help_sub.stderr
 
     ml_dev = project.hook(
         "mode_line.py",
@@ -171,3 +185,43 @@ def test_session_guard_and_mode_line_host_isolation(project):
     )
     dev_ctx = json.loads(ml_dev.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "Transport: cli" in dev_ctx and "bus.py send" in dev_ctx
+
+
+def test_consume_bus_ticket_matches_multiline_escaped_and_shell_expanded_prompts(project):
+    project.add_task("S1-T1", owner="developer")
+    project.commit("board")
+    project.git("push", "-q", "origin", "main")
+    coord_wt = project.worktree("records", "records")
+    teamlib.write_marker(coord_wt, "session-coord", "coordinator", "records")
+    BusStore().acquire_cli_host(project.root, now=1000.0)
+
+    # 1. Multiline double-quoted prompt with escaped backticks (static shlex pads `\n` and keeps `\``)
+    multiline_cmd = (
+        'python3 .claude/team/bus.py spawn --role developer --task S1-T1 --prompt "Brief:\n\n'
+        '---\nObjective: Add \\`median(values)\\` to \\`src/stats.py\\`"'
+    )
+    g1 = project.hook("command_guard.py", _bash(multiline_cmd, session="session-coord"), cwd=coord_wt)
+    assert g1.returncode == 0, g1.stderr
+    # Mismatched role/task/subcommand must NOT consume the developer ticket
+    assert teamlib.consume_bus_ticket(project.root, ["spawn", "--role", "reviewer", "--task", "S1-T1", "--prompt", "x"]) is None
+    assert teamlib.consume_bus_ticket(project.root, ["spawn", "--role", "developer", "--task", "S1-T2", "--prompt", "x"]) is None
+    # Real shell-unescaped runtime argv matches and consumes single-use ticket
+    t1 = teamlib.consume_bus_ticket(
+        project.root,
+        ["spawn", "--role", "developer", "--task", "S1-T1", "--prompt", "Brief:\n\n---\nObjective: Add `median(values)` to `src/stats.py`"],
+    )
+    assert t1 is not None and t1["role"] == "coordinator"
+    assert teamlib.consume_bus_ticket(
+        project.root,
+        ["spawn", "--role", "developer", "--task", "S1-T1", "--prompt", "Brief:\n\n---\nObjective: Add `median(values)` to `src/stats.py`"],
+    ) is None
+
+    # 2. Shell variable expansion (`B=$(cat ...); bus.py spawn ... --prompt "... $B"`)
+    var_cmd = 'B=$(cat team/board.md); python3 .claude/team/bus.py spawn --role developer --task S1-T1 --prompt "Brief:\n\n$B"'
+    g2 = project.hook("command_guard.py", _bash(var_cmd, session="session-coord"), cwd=coord_wt)
+    assert g2.returncode == 0, g2.stderr
+    t2 = teamlib.consume_bus_ticket(
+        project.root,
+        ["spawn", "--role", "developer", "--task", "S1-T1", "--prompt", "Brief:\n\n# Expanded Board Contents"],
+    )
+    assert t2 is not None and t2["session"] == "session-coord"

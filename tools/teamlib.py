@@ -1490,6 +1490,30 @@ def stage_bus_ticket(folder, session_id, role, task, argv, cwd, now=None):
     return ticket
 
 
+def _bus_ticket_signature(argv):
+    """Canonical routing signature of `bus.py` argv, excluding free-text `--prompt`/`--message` prose
+    where static `shlex` tokenization and shell `$VAR`, newline, or `\\`` expansion diverge."""
+    sig = []
+    skip_next = False
+    for token in (argv or ()):
+        s = str(token)
+        if skip_next:
+            skip_next = False
+            continue
+        if s in ("--prompt", "--message"):
+            sig.append(s)
+            skip_next = True
+            continue
+        if s.startswith("--prompt="):
+            sig.append("--prompt")
+            continue
+        if s.startswith("--message="):
+            sig.append("--message")
+            continue
+        sig.append(s)
+    return sig
+
+
 def consume_bus_ticket(folder, argv, max_age=30.0, now=None):
     """Atomically consume the newest valid caller ticket matching `argv`, or return None."""
     ts = float(time.time() if now is None else now)
@@ -1497,6 +1521,7 @@ def consume_bus_ticket(folder, argv, max_age=30.0, now=None):
     if not pending.is_dir():
         return None
     wanted = [str(arg) for arg in argv]
+    wanted_sig = _bus_ticket_signature(wanted)
     matches = []
     for path in pending.glob("*.json"):
         try:
@@ -1514,7 +1539,7 @@ def consume_bus_ticket(folder, argv, max_age=30.0, now=None):
             continue
         if age < -5.0 or age > float(max_age):
             continue
-        if data.get("argv") == wanted:
+        if data.get("argv") == wanted or _bus_ticket_signature(data.get("argv") or ()) == wanted_sig:
             matches.append((float(data.get("at") or 0), path, data))
     matches.sort(key=lambda entry: entry[0], reverse=True)
     for _, path, data in matches:

@@ -203,18 +203,18 @@ dead_letter -> escalated (alert queued to coordinator; if coordinator failed, su
 
 ### 5.1 `SessionDriver` abstraction
 
-Behind the persistent mailbox, `status/server/sdk_runtime.py` defines a thin 4-method `SessionDriver` interface (`start_turn`, `interrupt`, `is_running`, `close`) supporting two backends:
+Behind the persistent mailbox, `status/server/sdk_runtime.py` defines a thin 4-method `SessionDriver` interface (`start_turn`, `interrupt`, `is_running`, `close`) supporting three backends:
 
-| Property | Driver A: `sdk` (`ClaudeSDKClient`, baseline default) | Driver B: `cli-bg` (`claude --bg` PTY backend) |
-|---|---|---|
-| Underlying mechanism | Existing `status/server/sdk_runtime.py` (`--output-format stream-json` pipe) | Native `claude --bg -n <title> --session-id <uuid>` and `claude --bg --resume <uuid>` |
-| Terminal CLI observability | Full native TUI via `claude --resume <id>` (and `claude --desktop --resume <id>`) whenever `idle`; live streaming via `/team-dashboard` or `bus.py logs` | Live mid-turn native TUI via `claude agents` and `claude attach <slot>`, plus `claude logs <slot>` and `claude --resume <id>` |
-| `/team-dashboard` observability | Real-time token streaming and `can_use_tool` approval brokering | Full parity via shared `.jsonl`, `hooks/status_recorder.py`, and `hooks/status_bridge.py` |
-| Adoption rule | Primary default driver (`#133`, Milestone 0 confirmed deterministic `--session-id`, automatic worktree trust, and exact `ResultMessage` turn completion) | Experimental opt-in driver (`#133`, Milestone 0 probe showed `--bg` ignores `--session-id`, requires pre-trusted worktrees, and stays resident across turns) |
+| Property | Driver A: `tui` (interactive terminal default) | Driver B: `sdk` (`ClaudeSDKClient`, headless default) | Driver C: `cli-bg` (`claude --bg` PTY backend) |
+|---|---|---|---|
+| Underlying mechanism | Native interactive `claude` CLI TUI in each terminal pane (iTerm2, Ghostty 1.3+, or `tmux`) with pane splitting on `spawn` and idle-guarded input injection on `send` | Existing `status/server/sdk_runtime.py` (`--output-format stream-json` pipe) | Native `claude --bg -n <title> --session-id <uuid>` and `claude --bg --resume <uuid>` |
+| Terminal CLI observability | Direct native Claude Code CLI TUI in every split pane (native permission prompts, diffs, slash commands, and `claude --resume <id>`) | Full native TUI via `claude --resume <id>` whenever `idle`; live streaming via `/team-dashboard` or `team-status attach` | Live mid-turn native TUI via `claude agents` and `claude attach <slot>`, plus `claude logs <slot>` and `claude --resume <id>` |
+| `/team-dashboard` observability | Full parity via shared `.jsonl` and `hooks/status_recorder.py` (local TUI prompts bypass `status_bridge.py`) | Real-time token streaming and `can_use_tool` approval brokering | Full parity via shared `.jsonl`, `hooks/status_recorder.py`, and `hooks/status_bridge.py` |
+| Adoption rule | Default on interactive TTYs (`cli-start --driver auto`) for native multi-pane CLI experience | Default for detached / non-TTY / headless runs (`cli-start --driver sdk`) | Experimental opt-in driver (`#133`, Milestone 0 probe showed `--bg` ignores `--session-id`, requires pre-trusted worktrees, and stays resident across turns) |
 
 ### 5.2 Host-agnostic visualization
 
-`/team-dashboard` (`status/ui/`) requires zero host-specific branches because every observable artifact is already unified across `desktop`, `sdk`, and `cli-bg`:
+`/team-dashboard` (`status/ui/`) requires zero host-specific branches because every observable artifact is already unified across `desktop`, `tui`, `sdk`, and `cli-bg`:
 
 | Observable channel | Unified source | Required change |
 |---|---|---|

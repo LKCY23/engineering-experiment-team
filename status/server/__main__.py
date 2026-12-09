@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -125,18 +126,24 @@ def main(argv=None):
     command = commands.add_parser("cli-start", help="start a project in CLI/SDK bus host mode with an active Coordinator")
     command.add_argument("folder", help="a folder of the project")
     command.add_argument("--prompt", default="", help="optional initial prompt to send to the Coordinator")
-    command.add_argument("--driver", choices=VALID_DRIVERS, default="sdk", help="execution driver (default: sdk)")
+    command.add_argument("--driver", choices=("auto",) + VALID_DRIVERS, default="auto",
+                         help="execution driver: auto (tui on interactive TTY, sdk otherwise), tui, sdk, or cli-bg")
     command.add_argument("--max-sessions", type=int, default=6, help="maximum concurrent active bus sessions")
     command.add_argument("--max-per-role", type=int, default=2, help="maximum concurrent active sessions per non-coordinator role")
     command.add_argument("--switch-host", action="store_true", help="override active Desktop session check when switching hosts")
     command.add_argument("--split", nargs="?", const="auto", default=None, choices=terminal_ui.SPLIT_CHOICES,
                          help="auto-split worker panes in Ghostty 1.3+, iTerm2, or tmux (default on interactive TTY)")
-    command.add_argument("--no-split", action="store_true", help="attach Coordinator in the current pane without auto-splitting")
-    command.add_argument("--attach", action="store_true", help="attach interactive live terminal panel after starting")
-    command.add_argument("--detach", action="store_true", help="print summary and exit immediately without attaching")
+    command.add_argument("--no-split", action="store_true", help="run Coordinator in the current pane without auto-splitting")
+    command.add_argument("--attach", action="store_true", help="attach lightweight streaming panel (uses sdk driver when --driver=auto)")
+    command.add_argument("--detach", action="store_true", help="print summary and exit immediately without launching interactive CLI")
     command.add_argument("--port", type=int, default=None, help="8765 where none runs yet")
     command.add_argument("--reach", choices=tuple(REACH), default=None, help="as with start; the one that runs already, or %s" % DEFAULT_REACH)
     command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
+    command = commands.add_parser("tui-pane", help="internal: exec native claude CLI TUI for a spawned bus slot")
+    command.add_argument("launch_file", help="path to temporary JSON launch descriptor")
+    command = commands.add_parser("tui-relay", help="internal: terminal-owned AppleScript relay for GUI TUI panes")
+    command.add_argument("--parent-pid", type=int, required=True, help="Coordinator process PID to watch")
+    command.add_argument("--ready-file", default=None, help="optional JSON file to write bound loopback port")
     command = commands.add_parser("attach", help="attach a live streaming/approval terminal panel to a CLI-host slot")
     command.add_argument("folder", nargs="?", default=None, help="a folder of the project (defaults to cwd or sole listed project)")
     command.add_argument("--slot", default="coordinator", help="bus slot name to attach to (default: coordinator)")
@@ -243,15 +250,43 @@ def main(argv=None):
             wanted_reach = args.reach or (found or {}).get("reach") or DEFAULT_REACH
             if not found:
                 background.start(wanted_port, wanted_reach, ask_github=not args.no_github)
-            payload = json.dumps({
+            interactive = bool(sys.stdin.isatty() and sys.stdout.isatty())
+            if args.driver == "auto":
+                eff_driver = "tui" if (interactive and not args.detach and not args.attach) else "sdk"
+            else:
+                eff_driver = args.driver
+            split_backend = None
+            coord_pane_id = None
+            tmux_socket = None
+            tui_relay_port = None
+            if eff_driver == "tui":
+                split_backend = None if args.no_split else terminal_ui.detect_split_backend(args.split or "auto")
+                splitter = terminal_ui.make_splitter(split_backend) if split_backend else None
+                coord_pane_id = splitter.current_pane_id() if splitter is not None else None
+                if split_backend == "tmux":
+                    raw_tmux = str(os.environ.get("TMUX") or "").strip()
+                    tmux_socket = raw_tmux.split(",", 1)[0].strip() if raw_tmux and "," in raw_tmux else None
+                elif not args.detach and split_backend in ("iterm", "ghostty"):
+                    tui_relay_port = terminal_ui.start_tui_relay(parent_pid=os.getpid())
+            body = {
                 "action": "start",
                 "root": str(root),
-                "driver": args.driver,
+                "driver": eff_driver,
                 "max_active_sessions": args.max_sessions,
                 "max_per_role": args.max_per_role,
                 "switch_host": bool(args.switch_host),
                 "prompt": args.prompt or "",
-            }, ensure_ascii=False).encode("utf-8")
+            }
+            if eff_driver == "tui":
+                body.update({
+                    "split_backend": split_backend,
+                    "coord_pane_id": coord_pane_id,
+                    "tmux_socket": tmux_socket,
+                    "client_path": os.environ.get("PATH") or "",
+                    "anthropic_base_url": os.environ.get("ANTHROPIC_BASE_URL") or "",
+                    "tui_relay_port": tui_relay_port,
+                })
+            payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
             req = urllib.request.Request(
                 "http://127.0.0.1:%d/api/internal/cli-host" % wanted_port,
                 data=payload,
@@ -272,12 +307,28 @@ def main(argv=None):
                 raise build.teamlib.TeamError("could not reach background status.server: %s" % error) from error
             coord = res.get("coordinator") or {}
             sid = coord.get("session_id") or "?"
-            print("CLI host mode active for %s (driver: %s)." % (root, args.driver))
+            print("CLI host mode active for %s (driver: %s%s)." % (
+                root, eff_driver, (", split: " + split_backend) if split_backend else "",
+            ))
             print("  Coordinator session: %s" % sid)
             print("  Worktree:            %s" % (coord.get("worktree") or "?"))
             print("  CLI resume:          claude --resume %s" % sid)
-            print("  Dashboard:           http://127.0.0.1:%d/?k=%s" % (wanted_port, the_token()))
-            interactive = bool(sys.stdin.isatty() and sys.stdout.isatty())
+            print("  Dashboard:           http://127.0.0.1:%d/?k=%s" % (wanted_port, the_token()), flush=True)
+            if eff_driver == "tui" and not args.detach:
+                return terminal_ui.exec_claude_tui({
+                    "root": str(root),
+                    "slot": coord.get("slot") or "coordinator",
+                    "session_id": sid,
+                    "role": coord.get("role") or "coordinator",
+                    "task": coord.get("task") or "records",
+                    "title": coord.get("title") or "coordinator · records",
+                    "worktree": coord.get("worktree") or str(root),
+                    "prompt": res.get("launch_prompt") if "launch_prompt" in res else (args.prompt or ""),
+                    "permission_mode": res.get("permission_mode"),
+                    "client_path": os.environ.get("PATH") or "",
+                    "split_backend": split_backend,
+                    "anthropic_base_url": os.environ.get("ANTHROPIC_BASE_URL") or "",
+                })
             should_attach = (not args.detach) and (bool(args.split) or args.attach or interactive)
             if should_attach:
                 if args.no_split or (args.attach and not args.split):
@@ -285,6 +336,10 @@ def main(argv=None):
                 else:
                     split_mode = args.split or "auto"
                 return terminal_ui.attach_project(root, slot="coordinator", port=wanted_port, split_mode=split_mode)
+        elif args.command == "tui-pane":
+            return terminal_ui.run_tui_pane(args.launch_file)
+        elif args.command == "tui-relay":
+            return terminal_ui.serve_tui_relay(args.parent_pid, ready_file=args.ready_file)
         elif args.command == "attach":
             split_mode = None if args.no_split else (args.split if args.split is not None else ("auto" if args.slot == "coordinator" else None))
             return terminal_ui.attach_project(

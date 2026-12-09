@@ -26,7 +26,7 @@ MAX_DELIVERY_RETRIES = 2
 RETRY_BACKOFF_S = (5.0, 20.0)
 ROTATE_HINT_TURNS = 25
 MAX_KEPT_HISTORY = 500
-VALID_DRIVERS = ("sdk", "cli-bg")
+VALID_DRIVERS = ("sdk", "tui", "cli-bg")
 SLOT_NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,31}")
 
 
@@ -162,6 +162,12 @@ class BusStore:
         max_per_role=DEFAULT_MAX_PER_ROLE,
         switch_host=False,
         now=None,
+        split_backend=None,
+        coord_pane_id=None,
+        tmux_socket=None,
+        client_path=None,
+        anthropic_base_url=None,
+        tui_relay_port=None,
     ):
         ts = float(time.time() if now is None else now)
         if driver not in VALID_DRIVERS:
@@ -198,8 +204,22 @@ class BusStore:
                 "max_active_sessions": int(max_active_sessions),
                 "max_per_role": int(max_per_role),
                 "started_at": round(ts, 3),
+                "split_backend": str(split_backend).strip() if split_backend else None,
+                "coord_pane_id": str(coord_pane_id).strip() if coord_pane_id else None,
+                "tmux_socket": str(tmux_socket).strip() if tmux_socket else None,
+                "client_path": str(client_path) if client_path else None,
+                "tui_relay_port": int(tui_relay_port) if tui_relay_port else None,
             }
+            if anthropic_base_url:
+                host_data["anthropic_base_url"] = str(anthropic_base_url).strip()
             self._write_json(main, "host.json", host_data)
+            coord_rec = reg["slots"].get("coordinator")
+            if coord_pane_id and coord_rec and coord_rec.get("status") == "active":
+                coord_rec["pane_id"] = str(coord_pane_id).strip()
+                if split_backend:
+                    coord_rec["pane_backend"] = str(split_backend).strip()
+                coord_rec["updated_at"] = round(ts, 3)
+                self._save_registry(main, reg)
             return host_data
 
     def release_cli_host(self, root, now=None):
@@ -209,7 +229,39 @@ class BusStore:
             data = self.get_host(main)
             data.update({"host_mode": "desktop", "active": False, "stopped_at": round(ts, 3)})
             self._write_json(main, "host.json", data)
+            reg = self._load_registry(main)
+            changed = False
+            for rec in reg["slots"].values():
+                if rec.get("status") == "active":
+                    rec["status"] = "retired"
+                    rec["retired_at"] = round(ts, 3)
+                    rec["retire_reason"] = "cli-stop"
+                    rec["updated_at"] = round(ts, 3)
+                    changed = True
+            if changed:
+                self._save_registry(main, reg)
             return data
+
+    def retire_missing_worktrees(self, root, now=None):
+        """Retire any active registry slot whose linked worktree directory no longer exists on disk."""
+        ts = float(time.time() if now is None else now)
+        main = teamlib.main_folder(root).resolve()
+        retired = []
+        with self._lock:
+            reg = self._load_registry(main)
+            for sname, rec in reg["slots"].items():
+                if rec.get("status") != "active":
+                    continue
+                wt = str(rec.get("worktree") or "").strip()
+                if not wt or not Path(wt).is_dir():
+                    rec["status"] = "retired"
+                    rec["retired_at"] = round(ts, 3)
+                    rec["retire_reason"] = "worktree-missing"
+                    rec["updated_at"] = round(ts, 3)
+                    retired.append(sname)
+            if retired:
+                self._save_registry(main, reg)
+        return retired
 
     def reset_circuit(self, root, now=None):
         ts = float(time.time() if now is None else now)
@@ -252,6 +304,26 @@ class BusStore:
             }
             reg["slots"][sname] = rec
             reg["crash_streaks"].pop(sname, None)
+            self._save_registry(main, reg)
+            return dict(rec)
+
+    def update_slot_pane(self, root, slot_name, pane_id, pane_backend=None, now=None):
+        """Record or update the live terminal pane identifier for a registered bus slot."""
+        sname = str(slot_name or "").strip().lower()
+        pid = str(pane_id or "").strip()
+        if not sname or not pid:
+            return None
+        ts = float(time.time() if now is None else now)
+        main = teamlib.main_folder(root).resolve()
+        with self._lock:
+            reg = self._load_registry(main)
+            rec = reg["slots"].get(sname)
+            if not rec:
+                return None
+            rec["pane_id"] = pid
+            if pane_backend:
+                rec["pane_backend"] = str(pane_backend).strip()
+            rec["updated_at"] = round(ts, 3)
             self._save_registry(main, reg)
             return dict(rec)
 
@@ -350,6 +422,7 @@ class BusStore:
         via="coordinator-bus",
         via_author=False,
         now=None,
+        enqueue_prompt=True,
     ):
         ts = float(time.time() if now is None else now)
         self._require_coordinator(caller_role, via_author=via_author)
@@ -422,12 +495,15 @@ class BusStore:
 
             queued_msg = None
             prompt_text = str(prompt or "").strip()
-            if prompt_text:
+            if prompt_text and enqueue_prompt:
                 queued_msg = self.enqueue_signal(
                     main, from_slot="coordinator", from_role="coordinator",
                     to=sname, message=prompt_text, task=task_name, now=ts,
                 )
-            return {"slot": dict(rec), "message": queued_msg}
+            out = {"slot": dict(rec), "message": queued_msg}
+            if not enqueue_prompt:
+                out["launch_prompt"] = prompt_text
+            return out
 
     def rotate_slot(
         self,
@@ -443,6 +519,7 @@ class BusStore:
         via="coordinator-bus",
         via_author=False,
         now=None,
+        enqueue_prompt=True,
     ):
         ts = float(time.time() if now is None else now)
         self._require_coordinator(caller_role, via_author=via_author)
@@ -519,12 +596,15 @@ class BusStore:
 
             queued_msg = None
             prompt_text = str(prompt or "").strip()
-            if prompt_text:
+            if prompt_text and enqueue_prompt:
                 queued_msg = self.enqueue_signal(
                     main, from_slot="coordinator", from_role="coordinator",
                     to=sname, message=prompt_text, task=task_name, now=ts,
                 )
-            return {"slot": dict(rec), "previous_session_id": old_sid, "rebound": rebound, "message": queued_msg}
+            out = {"slot": dict(rec), "previous_session_id": old_sid, "rebound": rebound, "message": queued_msg}
+            if not enqueue_prompt:
+                out["launch_prompt"] = prompt_text
+            return out
 
     def retire_slot(
         self,
