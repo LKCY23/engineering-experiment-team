@@ -28,6 +28,8 @@ def test_bus_loop_mode_cli_arg_is_accepted_and_guarded():
     mod = _load_verifier()
     assert callable(mod.verify_bus_loop)
     assert mod.main(["--on-mac-mini", "--mode", "bus-loop"]) == 2
+    assert callable(mod.verify_real_bus)
+    assert mod.main(["--on-mac-mini", "--mode", "real-bus"]) == 2
 
 
 def test_make_throwaway_project_creates_directory_and_page(tmp_path):
