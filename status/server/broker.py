@@ -190,10 +190,12 @@ class ApprovalBroker:
 
     def _register(self, project, root, session_id, role, task, source, event_name,
                   tool_name, tool_input, tool_use_id="", operation_id=""):
-        raw_bytes = json.dumps(tool_input if tool_input is not None else {}, ensure_ascii=False).encode("utf-8")
+        raw_bytes = json.dumps(tool_input if tool_input is not None else {}, sort_keys=True, ensure_ascii=False).encode("utf-8")
         if len(raw_bytes) > MAX_INPUT_BYTES:
             return None, "Tool input exceeds 100 KB dashboard safety limit; handle locally"
-        fingerprint = (str(operation_id or session_id), str(tool_use_id)) if tool_use_id else None
+        fingerprint = (str(session_id), str(tool_use_id)) if (session_id and tool_use_id) else None
+        norm_root = str(Path(root).resolve()) if root else ""
+        now = time.time()
         with self._lock:
             if self._closed:
                 return None, "Approval broker is closed"
@@ -201,6 +203,26 @@ class ApprovalBroker:
                 existing = self._items.get(self._by_fingerprint[fingerprint])
                 if existing is not None and existing.state == "pending":
                     return existing, None
+            # Also deduplicate simultaneous `sdk` (`can_use_tool`) and `bridge` (`PermissionRequest` hook)
+            # arrivals for the same tool call when the hook payload omits `tool_use_id`.
+            if session_id:
+                for existing in self._items.values():
+                    if existing.state != "pending":
+                        continue
+                    if (
+                        existing.session_id == session_id
+                        and existing.tool_name == tool_name
+                        and (str(Path(existing.root).resolve()) if existing.root else "") == norm_root
+                        and (now - existing.created_at) <= 10.0
+                    ):
+                        ex_bytes = json.dumps(
+                            existing.tool_input if existing.tool_input is not None else {},
+                            sort_keys=True, ensure_ascii=False,
+                        ).encode("utf-8")
+                        if ex_bytes == raw_bytes:
+                            if fingerprint:
+                                self._by_fingerprint[fingerprint] = existing.id
+                            return existing, None
             approval_id = "appr-" + secrets.token_hex(8)
             item = PendingApproval(
                 approval_id, project, root, session_id, role, task, source,

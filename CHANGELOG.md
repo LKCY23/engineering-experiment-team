@@ -2,7 +2,15 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.23.1, not yet released
+## 0.23.2, not yet released
+
+Interactive TTY keystroke responsiveness, prompt-hijack guard, and `sdk`/`bridge` approval deduplication (issue 138):
+
+- **Unbuffered `cbreak` keystrokes & prompt guard (`status/server/terminal_ui.py`):** Replaced buffered `sys.stdin.read(1)` with unbuffered `os.read(fd, 32)` plus `termios.tcflush` on attach and CSI/escape-sequence filtering (`\x1b...`), so single-key `[y]` / `[s]` / `[n]` approval works immediately without pressing Enter; prevented `Enter` from falling through into blocking `Message (...) > ` while a permission is pending or the agent is working (requiring explicit `[m]` / `[/]`, or `Enter` only when idle); and resolved all simultaneously matching pending approvals for the slot.
+- **Deduplicate `sdk` + `bridge` permissions (`status/server/broker.py`):** Keyed `_by_fingerprint` by `(session_id, tool_use_id)` instead of `(operation_id or session_id, tool_use_id)` and matched simultaneous pending `(root, session_id, tool_name, canonical tool_input)` entries within 10s when `PermissionRequest` hooks omit `tool_use_id`, ensuring one approval decision wakes both `ClaudeSDKClient` and `status_bridge.py`.
+- **Real POSIX PTY integration tests (`tests/status/test_terminal_ui.py`):** Added end-to-end `pty.openpty()` child-process tests verifying single raw `b"s"` approval without newline, `Enter`/CSI-escape resilience while pending, and dual `sdk`+`bridge` broker deduplication.
+
+## 0.23.1, 9 Dec 2026
 
 Editable `team-status` CLI packaging, per-slot live terminal attach panel, and Ghostty 1.3+ / iTerm2 / `tmux` automatic multi-pane splitting (issue 136):
 

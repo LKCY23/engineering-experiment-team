@@ -450,9 +450,11 @@ class SlotAttachSession:
         self.title = self.slot_name
         self.worktree = str(self.root)
         self.seq = 0
+        self.session_state = "working"
         self.in_text_stream = False
         self.in_think_stream = False
         self.active_approval: dict | None = None
+        self.active_approvals: list[dict] = []
         self.shown_approval_ids: set[str] = set()
         self.orchestrator: PaneOrchestrator | None = None
         self._saved_termios = None
@@ -504,7 +506,7 @@ class SlotAttachSession:
         self._write(
             _style("╭─ ● %s" % self.title, _CYAN + _BOLD, self.color)
             + _style("  [%s]  wt:%s%s\n" % (str(self.session_id)[:8], wt_short, split_note), _DIM, self.color)
-            + _style("╰─ Keys: [y] allow  [s] session  [n] deny  [Enter] prompt  [Ctrl-C] detach\n", _DIM, self.color)
+            + _style("╰─ Keys: [y] allow  [s] session  [n] deny  [m] message  [/] command  [Ctrl-C] detach\n", _DIM, self.color)
         )
 
     def _print_history(self):
@@ -566,7 +568,9 @@ class SlotAttachSession:
         projects = data.get("projects") or []
         proj = next((p for p in projects if p.get("label") == self.project_label), None)
         approvals = (proj or {}).get("approvals") or []
-        mine = next((a for a in approvals if a.get("session_id") == self.session_id and a.get("state") == "pending"), None)
+        mine_list = [a for a in approvals if a.get("session_id") == self.session_id and a.get("state") == "pending"]
+        self.active_approvals = mine_list
+        mine = mine_list[0] if mine_list else None
         if mine is None:
             if self.active_approval is not None:
                 self._end_stream_line()
@@ -614,13 +618,21 @@ class SlotAttachSession:
                 return False
         return True
 
-    def _enter_cbreak(self):
+    def _enter_cbreak(self, flush=False):
         if termios is None or tty is None or not sys.stdin.isatty():
             return
         try:
             fd = sys.stdin.fileno()
-            self._saved_termios = termios.tcgetattr(fd)
-            tty.setcbreak(fd)
+            if self._saved_termios is None:
+                self._saved_termios = termios.tcgetattr(fd)
+            attrs = termios.tcgetattr(fd)
+            # Non-canonical, no-echo single-keystroke mode while preserving ISIG (Ctrl-C -> SIGINT)
+            attrs[3] &= ~(termios.ICANON | termios.ECHO)
+            attrs[6][termios.VMIN] = 1
+            attrs[6][termios.VTIME] = 0
+            termios.tcsetattr(fd, termios.TCSANOW, attrs)
+            if flush:
+                termios.tcflush(fd, termios.TCIFLUSH)
         except Exception:  # noqa: BLE001
             self._saved_termios = None
 
@@ -640,7 +652,7 @@ class SlotAttachSession:
         except EOFError:
             return ""
         finally:
-            self._enter_cbreak()
+            self._enter_cbreak(flush=False)
 
     def _handle_key(self, ch):
         appr = self.active_approval
@@ -652,14 +664,30 @@ class SlotAttachSession:
                 decision_map = {"y": ("allow", "Allowed once"), "s": ("allow_session", "Allowed for session"), "n": ("deny", "Denied")}
                 if ch.lower() in decision_map:
                     dec, label = decision_map[ch.lower()]
-                    code, res = self.client.resolve_approval(self.project_label, aid, dec)
+                    target_ids = [
+                        a["id"] for a in (self.active_approvals or [appr])
+                        if a.get("tool_name") == appr.get("tool_name")
+                    ] or [aid]
+                    ok_any = False
+                    last_err = ""
+                    for target_aid in target_ids:
+                        code, res = self.client.resolve_approval(self.project_label, target_aid, dec)
+                        if code == 200:
+                            ok_any = True
+                        else:
+                            last_err = res.get("error") or ("HTTP %d" % code)
                     self._end_stream_line()
-                    if code == 200:
+                    if ok_any:
                         self._write(_style("  ✓ %s\n" % label, _GREEN, self.color))
                         self.active_approval = None
+                        self.active_approvals = []
                     else:
-                        self._write(_style("  ! %s\n" % (res.get("error") or ("HTTP %d" % code)), _RED, self.color))
+                        self._write(_style("  ! %s\n" % last_err, _RED, self.color))
                     return
+                if ch in ("\r", "\n"):
+                    self._end_stream_line()
+                    self._write(_style("  (Waiting for permission — press [y] allow once, [s] allow session, or [n] deny)\n", _YELLOW, self.color))
+                return
             else:
                 questions = asks.get("questions") or []
                 opts = (questions[0].get("options") or []) if questions else []
@@ -690,8 +718,9 @@ class SlotAttachSession:
                         else:
                             self._write(_style("  ! %s\n" % (res.get("error") or ("HTTP %d" % code)), _RED, self.color))
                     return
+                return
 
-        if ch in ("\r", "\n", "/"):
+        if ch in ("m", "M", "/") or (ch in ("\r", "\n") and self.session_state == "idle"):
             prefix = "/" if ch == "/" else ""
             prompt = self._prompt_line("Message (%s) > %s" % (self.slot_name, prefix))
             text = (prefix + prompt).strip()
@@ -699,6 +728,9 @@ class SlotAttachSession:
                 code, res = self.client.send_message(self.project_label, self.session_id, text)
                 if code != 200:
                     self._write(_style("  ! Send failed: %s\n" % (res.get("error") or ("HTTP %d" % code)), _RED, self.color))
+        elif ch in ("\r", "\n"):
+            self._end_stream_line()
+            self._write(_style("  (Agent is working — press [m] to queue a message, or [Ctrl-C] to detach)\n", _DIM, self.color))
 
     def run(self):
         bus = self._resolve_initial_slot()
@@ -719,17 +751,19 @@ class SlotAttachSession:
         last_ev = 0.0
         last_appr = 0.0
         last_bus = 0.0
-        self._enter_cbreak()
+        stdin_fd = sys.stdin.fileno() if sys.stdin.isatty() else None
+        self._enter_cbreak(flush=True)
         try:
             while True:
                 now = time.monotonic()
                 if now - last_ev >= 0.2:
                     last_ev = now
                     ev_data = self.client.events(self.project_label, self.session_id, after=self.seq)
+                    self.session_state = str(ev_data.get("state") or self.session_state)
                     for ev in ev_data.get("events") or []:
                         self._render_event(ev)
                     self.seq = max(self.seq, int(ev_data.get("next_seq") or self.seq))
-                if now - last_appr >= 0.5:
+                if now - last_appr >= 0.35:
                     last_appr = now
                     self._poll_approvals()
                 if now - last_bus >= 0.8:
@@ -737,14 +771,24 @@ class SlotAttachSession:
                     if not self._poll_bus_and_splits():
                         break
 
-                if sys.stdin.isatty():
+                if stdin_fd is not None:
                     try:
-                        ready, _, _ = select.select([sys.stdin], [], [], 0.12)
+                        ready, _, _ = select.select([stdin_fd], [], [], 0.1)
                     except (OSError, ValueError):
                         ready = []
                     if ready:
-                        ch = sys.stdin.read(1)
-                        if ch:
+                        try:
+                            raw = os.read(stdin_fd, 32)
+                        except OSError:
+                            raw = b""
+                        if not raw:
+                            break
+                        if b"\x03" in raw:
+                            raise KeyboardInterrupt
+                        # Ignore terminal escape sequences (arrows, mouse, iTerm2/Ghostty focus events `\x1b[I` / `\x1b[O`)
+                        if raw.startswith(b"\x1b"):
+                            continue
+                        for ch in raw.decode("utf-8", "ignore"):
                             self._handle_key(ch)
                 else:
                     time.sleep(0.15)
