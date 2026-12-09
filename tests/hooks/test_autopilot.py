@@ -645,6 +645,8 @@ def page(team):
     """An installed copy of the team with a program in place of the page."""
     home, top = team.base / "home", team.base / "the team"
     (top / "status" / "server").mkdir(parents=True)
+    (top / "status" / "__init__.py").write_text("")
+    (top / "status" / "server" / "__init__.py").write_text("")
     (top / "author" / "skills" / "team-dashboard").mkdir(parents=True)
     (top / "status" / "ui" / "dist").mkdir(parents=True)
     (top / "status" / "ui" / "dist" / "index.html").write_text("")
