@@ -22,7 +22,9 @@ import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 
 from . import actions, build, events as live_events, native_sessions  # noqa: E402
-from .bus_store import BusError, BusStore  # noqa: E402
+from .bus_store import BusAuthError, BusError, BusStore  # noqa: E402
+
+_BUS_COMMAND_INJECTION = re.compile(r"(?m)^[\s>*`\"'-]*/team-[a-z]")
 
 try:
     import claude_agent_sdk  # type: ignore[import-not-found]
@@ -1152,6 +1154,8 @@ class SDKRuntime:
         main = teamlib.main_folder(root).resolve()
         if not self.bus.is_cli_active(main):
             raise BusError("this project is not in `cli` host mode; acquire CLI host mode before using bus.py")
+        if any(_BUS_COMMAND_INJECTION.search(str(arg)) for arg in (argv or ())):
+            raise BusAuthError("a bus message holds a line beginning with `/team-`, and only a person types team commands")
         parsed = parse_bus_argv(argv)
         sub = parsed["subcommand"]
         caller_role = ticket.get("role") or ""
