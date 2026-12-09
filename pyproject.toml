@@ -1,15 +1,22 @@
 # The environment of this repository and its installed copy (`status.server` uses `claude-agent-sdk`).
 # Nothing here is deployed into projects: deployed `hooks/*.py` and `tools/*.py` use Python 3.12 stdlib only.
-#   uv sync          build .venv from uv.lock
+#   uv sync          build .venv from uv.lock and install `team-status` editable
 #   uv run pytest    run the tests
+[build-system]
+requires = ["uv_build>=0.9.0,<1.0.0"]
+build-backend = "uv_build"
+
 [project]
 name = "engineering-experiment-team"
-version = "0.23.0"  # equals the file VERSION; a test of tests/repo/ compares them (P1-1)
+version = "0.23.1"  # equals the file VERSION; a test of tests/repo/ compares them (P1-1)
 description = "A team of Claude Code agents for planning, building, running and checking engineering experiments"
 requires-python = ">=3.12"
 dependencies = [
     "claude-agent-sdk>=0.1.46",
 ]
+
+[project.scripts]
+team-status = "status.server.__main__:main"
 
 [dependency-groups]
 dev = [
@@ -18,8 +25,9 @@ dev = [
     "pyyaml>=6.0.4",
 ]
 
-[tool.uv]
-package = false
+[tool.uv.build-backend]
+module-name = "status"
+module-root = ""
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

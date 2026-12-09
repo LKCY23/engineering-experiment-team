@@ -110,7 +110,7 @@ def page(here, repository, tag):
 
 
 def links(here):
-    """Point the author's two personal commands to this copy, where they are missing or links into a team repository."""
+    """Point the author's personal commands and `team-status` CLI to this copy, where missing or already linked here."""
     done = []
     if os.environ.get("TEAM_INSTALLED"):
         return done  # a copy at another place than the usual one, as in a try, is not the author's
@@ -128,6 +128,22 @@ def links(here):
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(target)
         done.append(name)
+    cli_target = Path(here) / ".venv" / "bin" / "team-status"
+    cli_link = Path("~/.local/bin/team-status").expanduser()
+    if cli_target.is_file() and not (cli_link.exists() and not cli_link.is_symlink()):
+        should_link = True
+        if cli_link.is_symlink():
+            current = os.readlink(cli_link)
+            if current == str(cli_target):
+                should_link = False
+            elif not current.endswith("/.venv/bin/team-status"):
+                should_link = False
+            else:
+                cli_link.unlink()
+        if should_link:
+            cli_link.parent.mkdir(parents=True, exist_ok=True)
+            cli_link.symlink_to(cli_target)
+            done.append("team-status")
     return done
 
 
@@ -142,6 +158,11 @@ def ensure_venv(here):
                 subprocess.run([uv, "sync", "--locked", "--quiet"], cwd=str(folder), capture_output=True, timeout=180)
             except (OSError, subprocess.SubprocessError):
                 pass
+    if (folder / ".venv" / "bin" / "team-status").is_file():
+        try:
+            links(folder)
+        except OSError:
+            pass
     if venv_python.is_file() and os.access(venv_python, os.X_OK):
         return venv_python
     return Path(sys.executable)

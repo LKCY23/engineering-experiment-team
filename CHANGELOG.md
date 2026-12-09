@@ -2,7 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.23.0, not yet released
+## 0.23.1, not yet released
+
+Editable `team-status` CLI packaging, per-slot live terminal attach panel, and Ghostty 1.3+ / iTerm2 / `tmux` automatic multi-pane splitting (issue 136):
+
+- **Editable `status` package & `team-status` console script (`pyproject.toml`, `uv.lock`, `tools/installed.py`):** Switched from `package = false` to `uv_build` editable packaging of `status` with `[project.scripts] team-status = "status.server.__main__:main"`, and updated `installed.links()` / `ensure_venv()` to symlink `~/.local/bin/team-status` to the installed `.venv/bin/team-status` so `team-status` and `.venv/bin/python -m status.server` work from any directory without `PYTHONPATH`.
+- **Live per-slot terminal attach panel & tri-backend auto-split (`status/server/terminal_ui.py`, `status/server/__main__.py`, `status/server/web.py`, `docs/session-bus.md`):** Added `action="status"` on `POST /api/internal/cli-host`, a pure-stdlib live terminal panel (`team-status attach [folder] --slot <name>`) with streaming text/tool output, inline `[y]/[s]/[n]` permission and `[1-9]` question resolution, cooked-mode prompt input (supporting full IME editing), and automatic slot-rotation tracking; and added `--split` (default on interactive `cli-start` in Ghostty 1.3+, iTerm2, or `tmux`, opt-out via `--no-split` / `--detach`) to split Coordinator on the left and spawned worker slots in a right-hand stack while keeping background execution and Web Dashboard parity intact.
+
+## 0.23.0, 9 Dec 2026
 
 Dual-host (`desktop` and `cli`) multi-agent session runtime, persistent signaling bus, and host-agnostic dashboard projection (issue 133, `docs/session-bus.md`):
 
