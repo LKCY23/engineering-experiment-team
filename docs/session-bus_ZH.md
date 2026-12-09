@@ -203,18 +203,18 @@ dead_letter -> escalated（自动向协调者入队告警；若协调者自身�
 
 ### 5.1 `SessionDriver` 抽象
 
-在持久化邮箱之下，`status/server/sdk_runtime.py` 定义精简的 4 方法 `SessionDriver` 接口（`start_turn`、`interrupt`、`is_running`、`close`），支持两种后端：
+在持久化邮箱之下，`status/server/sdk_runtime.py` 定义精简的 4 方法 `SessionDriver` 接口（`start_turn`、`interrupt`、`is_running`、`close`），支持三种后端：
 
-| 维度 | 驱动 A：`sdk`（`ClaudeSDKClient`，基线默认） | 驱动 B：`cli-bg`（`claude --bg` 后台 PTY 驱动） |
-|---|---|---|
-| 底层机制 | 复用现有 `status/server/sdk_runtime.py`（`--output-format stream-json` 管道） | 调用原生 `claude --bg -n <标题> --session-id <会话ID>` 与 `claude --bg --resume <会话ID>` |
-| 终端 CLI 可观测性 | 处于 `idle` 时支持 `claude --resume <会话ID>`（及 `claude --desktop --resume <会话ID>`）完整原生界面；运行中可通过 `/team-dashboard` 或 `bus.py logs` 看流 | 运行中即可通过 `claude agents` 与 `claude attach <槽位>` 实时切入原生终端界面，并支持 `claude logs <槽位>` 与 `claude --resume <会话ID>` |
-| `/team-dashboard` 可观测性 | 实时 Token 级流式展示与 `can_use_tool` 权限审批 | 经由共享 `.jsonl`、`hooks/status_recorder.py` 与 `hooks/status_bridge.py` 完全等效 |
-| 启用策略 | 主默认驱动（`#133` 里程碑 0 确认其支持确定性 `--session-id`、新工作树免信任弹窗与精确的 `ResultMessage` 回合结束信号） | 可选实验驱动（`#133` 里程碑 0 实测显示 `--bg` 忽略 `--session-id`、要求工作树预先信任且回合间进程常驻） |
+| 维度 | 驱动 A：`tui`（交互终端默认） | 驱动 B：`sdk`（`ClaudeSDKClient`，无头后台默认） | 驱动 C：`cli-bg`（`claude --bg` 后台 PTY 驱动） |
+|---|---|---|---|
+| 底层机制 | 每个终端分屏直接运行原生交互式 `claude` CLI TUI（支持 iTerm2、Ghostty 1.3+ 或 `tmux`），`spawn` 自动拆窗，`send` 在目标空闲时自动投递 | 复用现有 `status/server/sdk_runtime.py`（`--output-format stream-json` 管道） | 调用原生 `claude --bg -n <标题> --session-id <会话ID>` 与 `claude --bg --resume <会话ID>` |
+| 终端 CLI 可观测性 | 每个分屏即 100% 原生 Claude Code CLI 界面（原生权限确认、Diff、斜杠命令补全与 `claude --resume <会话ID>`） | 处于 `idle` 时支持 `claude --resume <会话ID>` 完整原生界面；运行中可通过 `/team-dashboard` 或 `team-status attach` 观察 | 运行中即可通过 `claude agents` 与 `claude attach <槽位>` 实时切入原生终端界面，并支持 `claude logs <槽位>` 与 `claude --resume <会话ID>` |
+| `/team-dashboard` 可观测性 | 经由共享 `.jsonl` 与 `hooks/status_recorder.py` 完全同步（本地 TUI 权限直接走终端原生交互，不阻塞等待 `status_bridge.py`） | 实时 Token 级流式展示与 `can_use_tool` 权限审批 | 经由共享 `.jsonl`、`hooks/status_recorder.py` 与 `hooks/status_bridge.py` 完全等效 |
+| 启用策略 | 交互终端（`cli-start --driver auto`）默认启用，提供原生多窗格 CLI 体验 | 后台分离/无终端/自动化运行（`cli-start --driver sdk`）默认驱动 | 可选实验驱动（`#133` 里程碑 0 实测显示 `--bg` 忽略 `--session-id`、要求工作树预先信任且回合间进程常驻） |
 
 ### 5.2 宿主无感的可视化层
 
-`/team-dashboard`（`status/ui/`）无需编写任何宿主条件分支，因为所有可观测数据源在 `desktop`、`sdk` 与 `cli-bg` 之间天然统一：
+`/team-dashboard`（`status/ui/`）无需编写任何宿主条件分支，因为所有可观测数据源在 `desktop`、`tui`、`sdk` 与 `cli-bg` 之间天然统一：
 
 | 可观测通道 | 统一数据源 | 所需改动 |
 |---|---|---|

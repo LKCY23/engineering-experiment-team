@@ -151,8 +151,13 @@ def role_lines(root, hook_input, role, pmap):
     authorlib.tell(root, session, mode.autopilot)
     if teamlib.bus_host_mode(root) == "cli":
         if role == "coordinator":
-            lines.append("Transport: cli (`python3 .claude/team/bus.py`). Use `bus.py spawn`, `rotate`, `retire`, `send`, "
-                         "and `status` instead of Desktop session tools.")
+            lines.append(
+                "Transport: cli (`python3 .claude/team/bus.py`). Commands: "
+                "`bus.py spawn --role <role> --task <S#-T#> [--slot <name>] --prompt \"...\"`; "
+                "`bus.py send --to <role_or_slot> [--task <id>] --message \"...\"`; "
+                "`bus.py rotate --slot <name> [--task <id>] --reason <compaction|failed|stale> [--prompt \"...\"]`; "
+                "`bus.py retire --slot <name> --reason \"...\"`; `bus.py status`."
+            )
         else:
             lines.append("Transport: cli (`python3 .claude/team/bus.py`). Send hand-overs and messages with "
                          "`python3 .claude/team/bus.py send --to <role_or_slot> [--task <id>] --message \"...\"`.")

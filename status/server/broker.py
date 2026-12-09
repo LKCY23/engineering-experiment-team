@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import authorlib  # noqa: E402
+import teamlib  # noqa: E402
 
 try:
     from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny  # type: ignore[import-not-found]
@@ -157,7 +158,15 @@ class ApprovalBroker:
         self._lock = threading.Lock()
         self._items: dict[str, PendingApproval] = {}
         self._by_fingerprint: dict[tuple[str, str], str] = {}
+        self._session_allowed_tools: dict[tuple[str, str], set[str]] = {}
         self._closed = False
+
+    def _is_session_allowed(self, root, session_id, tool_name):
+        if not root or not session_id or tool_name in QUESTION_TOOLS:
+            return False
+        key = (str(Path(root).resolve()), str(session_id))
+        with self._lock:
+            return tool_name in self._session_allowed_tools.get(key, ())
 
     def close(self):
         """Expire all pending approvals cleanly (used on server shutdown)."""
@@ -236,7 +245,7 @@ class ApprovalBroker:
     async def await_sdk_approval(self, project, root, session_id, role, task, tool_name, tool_input,
                                  tool_use_id="", operation_id="", allow_tools=None, timeout=540):
         """Async callback for `ClaudeAgentOptions.can_use_tool`."""
-        if allow_tools and tool_name in allow_tools and tool_name not in QUESTION_TOOLS:
+        if (allow_tools and tool_name in allow_tools and tool_name not in QUESTION_TOOLS) or self._is_session_allowed(root, session_id, tool_name):
             return PermissionResultAllow(updated_input=dict(tool_input) if isinstance(tool_input, dict) else {})
         item, err = self._register(
             project, root, session_id, role, task, "sdk",
@@ -282,6 +291,15 @@ class ApprovalBroker:
         tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
         tool_use_id = str(payload.get("tool_use_id") or "")
         wait_limit = float(payload.get("timeout") or timeout)
+
+        if root:
+            try:
+                if teamlib.bus_host(Path(root)).get("driver") == "tui":
+                    return {"decision": "fallback_local"}
+            except Exception:  # noqa: BLE001
+                pass
+            if self._is_session_allowed(root, session_id, tool_name):
+                return {"decision": "allow", "updated_input": dict(tool_input)}
 
         item, err = self._register(
             project, root, session_id, role, task, "bridge", event_name,
@@ -372,6 +390,9 @@ class ApprovalBroker:
                 "message": item.message,
             }
             item.wake_waiters(payload)
+            if decision == "allow_session" and item.tool_name not in QUESTION_TOOLS and item.root and item.session_id:
+                skey = (str(Path(item.root).resolve()), str(item.session_id))
+                self._session_allowed_tools.setdefault(skey, set()).add(item.tool_name)
 
         if decision == "allow_session" and session_allow_callback is not None and item.tool_name not in QUESTION_TOOLS:
             session_allow_callback(item.root, item.session_id, item.tool_name)

@@ -873,6 +873,12 @@ def _default_api_dispatch(status, broker=None, runtime=None, run=subprocess.run)
                         max_per_role=int(body.get("max_per_role") or 2),
                         switch_host=bool(body.get("switch_host", False)),
                         prompt=str(body.get("prompt") or ""),
+                        split_backend=body.get("split_backend"),
+                        coord_pane_id=body.get("coord_pane_id"),
+                        tmux_socket=body.get("tmux_socket"),
+                        client_path=body.get("client_path"),
+                        anthropic_base_url=body.get("anthropic_base_url"),
+                        tui_relay_port=body.get("tui_relay_port"),
                     )
                     status.invalidate(main)
                     return 200, res

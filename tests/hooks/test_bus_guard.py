@@ -162,7 +162,21 @@ def test_session_guard_and_mode_line_host_isolation(project):
         cwd=coord_wt,
     )
     coord_ctx = json.loads(ml_coord.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert "Transport: cli" in coord_ctx and "bus.py spawn" in coord_ctx
+    assert "Transport: cli" in coord_ctx and "bus.py spawn --role" in coord_ctx
+
+    # `bus.py --help` and subcommand `--help` are allowed cleanly without refusal
+    help_top = project.hook(
+        "command_guard.py",
+        {"tool_name": "Bash", "tool_input": {"command": "python3 .claude/team/bus.py --help"}, "session_id": "session-coord"},
+        cwd=coord_wt,
+    )
+    assert help_top.returncode == 0, help_top.stderr
+    help_sub = project.hook(
+        "command_guard.py",
+        {"tool_name": "Bash", "tool_input": {"command": "python3 .claude/team/bus.py spawn --help"}, "session_id": "session-coord"},
+        cwd=coord_wt,
+    )
+    assert help_sub.returncode == 0, help_sub.stderr
 
     ml_dev = project.hook(
         "mode_line.py",

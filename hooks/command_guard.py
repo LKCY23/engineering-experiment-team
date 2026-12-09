@@ -350,6 +350,11 @@ def check_bus(call, arguments):
     if any(_BUS_COMMAND_INJECTION.search(arg) for arg in arguments):
         raise Refusal("a bus message holds a line beginning with `/team-`, and only a person types team commands")
     sub = arguments[0] if arguments else ""
+    if sub in ("-h", "--help") or (
+        sub in ("send", "status", "spawn", "rotate", "retire")
+        and any(arg in ("-h", "--help") for arg in arguments[1:])
+    ):
+        return
     if sub not in ("send", "status", "spawn", "rotate", "retire"):
         raise Refusal("`bus.py` expects one of: send, status, spawn, rotate, retire")
     if sub in ("spawn", "rotate", "retire"):
