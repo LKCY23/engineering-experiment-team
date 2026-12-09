@@ -26,7 +26,7 @@ hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.p
                autopilot_guard.py  session_guard.py  mode_line.py
                settings-fragment.json
 ci/            team-ci.yml, team-ci-default.yml
-tools/         deploy.py  selfupdate.py  check.py  role.py  teamlib.py  authorlib.py  installed.py
+tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
                models.json
@@ -44,7 +44,7 @@ VERSION        CHANGELOG.md
 | `hooks/*.py` | `.claude/hooks/team/*.py` | 团队的 |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | 团队的 |
 | `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | 团队的 |
-| `tools/check.py`、`tools/role.py`、`tools/teamlib.py`、`tools/authorlib.py`、`tools/installed.py`、`VERSION` | `.claude/team/` | 团队的 |
+| `tools/check.py`、`tools/role.py`、`tools/bus.py`、`tools/teamlib.py`、`tools/authorlib.py`、`tools/installed.py`、`VERSION` | `.claude/team/` | 团队的 |
 | `hooks/settings-fragment.json` | `.claude/settings.json` 中的若干条目 | 共享 |
 | `templates/CLAUDE.block.md` | `CLAUDE.md` 中一个带标记的文本块 | 共享 |
 | `templates/CODEOWNERS.block` | `.github/CODEOWNERS` 中一个带标记的文本块，只在机器账号模式下 | 共享 |

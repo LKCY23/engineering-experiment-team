@@ -149,6 +149,13 @@ def role_lines(root, hook_input, role, pmap):
         lines.append("Standing reserved merge word in manual mode: %s (excluding `records` plan changes, R1, R4, and sealed paths)."
                      % ", ".join(mode.allowed_reserved))
     authorlib.tell(root, session, mode.autopilot)
+    if teamlib.bus_host_mode(root) == "cli":
+        if role == "coordinator":
+            lines.append("Transport: cli (`python3 .claude/team/bus.py`). Use `bus.py spawn`, `rotate`, `retire`, `send`, "
+                         "and `status` instead of Desktop session tools.")
+        else:
+            lines.append("Transport: cli (`python3 .claude/team/bus.py`). Send hand-overs and messages with "
+                         "`python3 .claude/team/bus.py send --to <role_or_slot> [--task <id>] --message \"...\"`.")
     lines += [line for line in [begun_under_another(root, hook_input)] if line]
     if role == "coordinator":
         lines += ["To enter: " + line for line in to_enter(root, pmap)]

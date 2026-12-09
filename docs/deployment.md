@@ -26,7 +26,7 @@ hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.p
                autopilot_guard.py  session_guard.py  mode_line.py
                settings-fragment.json
 ci/            team-ci.yml, team-ci-default.yml
-tools/         deploy.py  selfupdate.py  check.py  role.py  teamlib.py  authorlib.py  installed.py
+tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
                models.json
@@ -44,7 +44,7 @@ VERSION        CHANGELOG.md
 | `hooks/*.py` | `.claude/hooks/team/*.py` | The team's |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | The team's |
 | `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | The team's |
-| `tools/check.py`, `tools/role.py`, `tools/teamlib.py`, `tools/authorlib.py`, `tools/installed.py`, `VERSION` | `.claude/team/` | The team's |
+| `tools/check.py`, `tools/role.py`, `tools/bus.py`, `tools/teamlib.py`, `tools/authorlib.py`, `tools/installed.py`, `VERSION` | `.claude/team/` | The team's |
 | `hooks/settings-fragment.json` | Entries inside `.claude/settings.json` | Shared |
 | `templates/CLAUDE.block.md` | One marked block inside `CLAUDE.md` | Shared |
 | `templates/CODEOWNERS.block` | One marked block inside `.github/CODEOWNERS`, in machine-account mode only | Shared |

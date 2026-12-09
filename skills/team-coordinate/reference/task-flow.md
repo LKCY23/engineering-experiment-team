@@ -7,9 +7,9 @@
 | 1 | You | Add the task to the board | proposed |
 | 2 | Author | Approves the stage's task list | approved |
 | 3 | You, Reviewer | You draft the brief (`Numbers: yes` or `no`, with reason); when `Numbers` is `yes`, the Reviewer adds the checks it will run | approved |
-| 4 | You | Send the brief, the branch name, and the Reviewer's session (`local_<id>` and name) to the owner's session | in progress |
+| 4 | You | Send the brief, the branch name, and the Reviewer's session (`local_<id>` and name, or its `bus.py` slot when `Transport: cli` is active) to the owner's session | in progress |
 | 5 | Owner | Opens the branch, the task folder and a draft pull request; does the work; self-checks in its session; writes a concise `report-<n>.md`; marks the pull request ready | handed over |
-| 6 | Owner | Sends the review request directly to the Reviewer's session: the task id, the branch, the kind of work, and the owner's session (`local_<id>` and name) | in review |
+| 6 | Owner | Sends the review request directly to the Reviewer's session: the task id, the branch, the kind of work, and the owner's session (`local_<id>` and name, or its `bus.py` slot when `Transport: cli` is active) | in review |
 | 7 | Reviewer | Does the diff-driven outer check, commits the review, and sends round-1 "changes requested" directly to the owner, or sends "pass", round-2 "changes requested", "blocked", non-empty `Not checked` or a dispute to you | changes requested, or passed |
 | 8 | You, on "changes requested" | Round 1 went directly from the Reviewer to the owner (`board.md` needs no relay edit). On the second "changes requested" of a task, rule E1 raises the owner's build, which then runs in a writing worker: unless the brief already names a number under `workers`, send `brief-2.md` with `workers: 1` and a line `Parallel` that names the rule, together with the verdict. There are at most three rounds | in progress |
 | 9 | You, on "pass" | Merging, as in Section 2 | passed |

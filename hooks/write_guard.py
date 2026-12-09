@@ -59,7 +59,8 @@ def for_everyone(path, pmap):
             raise Refusal("%s is kept by the team's hooks, and no session edits it. %s" % (path, {
                 teamlib.MARKER_FOLDER: "It is a role marker: a role is set with `role.py set`",
                 teamlib.AUTHOR_FOLDER: "It holds what the author typed",
-                teamlib.STATUS_FOLDER: "It holds the status tool's session records"}[folder]))
+                teamlib.STATUS_FOLDER: "It holds the status tool's session records",
+                teamlib.BUS_FOLDER: "It holds the signaling bus records: use `python3 .claude/team/bus.py`"}[folder]))
     if teamlib.is_deployed(path):
         raise Refusal("%s is one of the team's deployed files. It is never edited in a project: a fault in it, "
                       "or an improvement, goes to the Coordinator as a request to the team" % path)

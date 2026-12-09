@@ -10,18 +10,28 @@ Modes:
   --mode fake-model   Loopback fake Anthropic Messages SSE server + real local `claude` CLI / SDK
                       end-to-end loop (zero token cost): linked worktree start, resume, streaming,
                       `status_bridge.py` permission/question/wrap_up, native `.jsonl` readback.
+  --mode bus-loop     Loopback fake Anthropic Messages SSE server + real `claude` CLI / SDK
+                      3-session signaling bus loop (zero token cost): `cli-start` -> Coordinator
+                      spawns Reviewer & Developer -> `bus.py send` relay -> unified `/status.json`
+                      readback -> `retire` -> `cli-stop`.
   --mode public-net   Tailscale `status --json`, `--reach public` (and optional `--public-origin`),
                       cookie + CSRF write pass, spoofed Origin 403 refusal.
   --mode real-smoke   Single bounded real-model prompt through `status.server` in a throwaway repo.
-  --mode all          Runs `fake-model`, `public-net`, and `real-smoke` in sequence.
+  --mode real-bus     Real Claude model autonomous signaling-bus smoke test: `cli-start` -> real
+                      Coordinator model runs `bus.py spawn` via Bash (guarded by real `command_guard.py`)
+                      -> spawned real Reviewer model runs `bus.py send --to coordinator` via Bash
+                      -> Coordinator receives delivered signal -> unified `/status.json` & `.jsonl` check.
+  --mode all          Runs `fake-model`, `bus-loop`, `public-net`, `real-smoke`, and `real-bus` in sequence.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import shlex
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -310,6 +320,172 @@ def verify_fake_model():
                 os.environ[k] = v
 
 
+def verify_bus_loop():
+    print("[L4/bus-loop] Starting loopback Anthropic server + 3-session CLI bus loop...")
+    fake_api, api_url = _make_fake_anthropic_server()
+    env_keys = ("ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", web.HOME, "TEAM_BUS_NO_AUTOSTART")
+    old_env = {k: os.environ.get(k) for k in env_keys}
+    try:
+        with tempfile.TemporaryDirectory(prefix="team-l4-bus-") as td:
+            tmp = Path(td)
+            os.environ["ANTHROPIC_BASE_URL"] = api_url
+            os.environ["ANTHROPIC_API_KEY"] = "sk-ant-fake-macmini-verify"
+            os.environ.pop("ANTHROPIC_AUTH_TOKEN", None)
+            os.environ[web.HOME] = str(tmp / "status_home")
+            os.environ["TEAM_BUS_NO_AUTOSTART"] = "1"
+
+            proj, page = _make_throwaway_project(tmp)
+            proj.add_task("S1-T1", owner="developer")
+            settings_path = proj.root / ".claude" / "settings.json"
+            settings = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.is_file() else {}
+            settings["env"] = {
+                "ANTHROPIC_BASE_URL": api_url,
+                "ANTHROPIC_API_KEY": "sk-ant-fake-macmini-verify",
+                "ANTHROPIC_AUTH_TOKEN": "",
+            }
+            settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+            proj.write_lock()
+            proj.commit("add S1-T1 and fake anthropic env")
+            proj.git("push", "-q", "origin", "main")
+
+            web.Projects().add(proj.root)
+            broker = ApprovalBroker()
+            runtime = SDKRuntime(broker=broker)
+            server = web.serve(
+                port=0, token="l4-bus-secret", ask_github=False, page=page,
+                reach="local", broker=broker, runtime=runtime,
+            )
+            port = server.server_address[1]
+            (Path(os.environ[web.HOME]) / "server.json").write_text(
+                json.dumps({"pid": os.getpid(), "port": port, "reach": "local"}), encoding="utf-8",
+            )
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            base = "http://127.0.0.1:%d" % port
+            cookie = "team_status=l4-bus-secret"
+            bridge_hdrs = {"X-Team-Bridge": web.bridge_secret()}
+
+            def _run_bus(cwd, sid, argv):
+                cmd_str = "python3 .claude/team/bus.py " + " ".join(
+                    ("'%s'" % a.replace("'", "'\"'\"'")) if (" " in a or not a) else a for a in argv
+                )
+                guard = proj.hook(
+                    "command_guard.py",
+                    {"tool_name": "Bash", "tool_input": {"command": cmd_str}, "session_id": sid},
+                    cwd=cwd,
+                )
+                assert guard.returncode == 0, "command_guard refused %r: %s" % (argv, guard.stderr)
+                done = subprocess.run(
+                    [sys.executable, str(Path(cwd) / ".claude" / "team" / "bus.py"), *argv],
+                    cwd=str(cwd), capture_output=True, text=True, env=dict(os.environ),
+                )
+                assert done.returncode == 0, "bus.py %r failed (%d): %s %s" % (argv, done.returncode, done.stdout, done.stderr)
+                return done.stdout
+
+            try:
+                # 1. Acquire CLI host and start Coordinator via /api/internal/cli-host
+                code, body, _ = _req(
+                    base + "/api/internal/cli-host", method="POST", headers=bridge_hdrs,
+                    body={"action": "start", "root": str(proj.root), "driver": "sdk", "prompt": "Coordinator bootstrap"},
+                )
+                assert code == 200, (code, body)
+                started = json.loads(body)
+                coord_slot = started["coordinator"]
+                coord_sid = coord_slot["session_id"]
+                coord_wt = Path(coord_slot["worktree"])
+                assert teamlib.bus_host_mode(proj.root) == "cli"
+
+                c_ev1 = _wait_for_turn_done(base, coord_sid, cookie, after=0, timeout=45.0)
+                assert not [e for e in c_ev1["events"] if e.get("type") == "error"], c_ev1
+                assert "FAKE_MODEL_READY" in "".join(e.get("text", "") for e in c_ev1["events"] if e.get("type") == "text_delta")
+                print("  coordinator turn-1 OK (%s)" % coord_sid)
+
+                # 2. Verify CLI-mode hooks: session_guard blocks Desktop SendMessage; mode_line injects Transport: cli
+                blocked = proj.hook(
+                    "session_guard.py",
+                    {"tool_name": "SendMessage", "tool_input": {"to": "local_123", "message": "hi"}, "session_id": coord_sid},
+                    cwd=coord_wt,
+                )
+                assert blocked.returncode == 2, (blocked.returncode, blocked.stdout, blocked.stderr)
+                mline = proj.hook("mode_line.py", {"session_id": coord_sid}, cwd=coord_wt)
+                assert mline.returncode == 0 and "Transport: cli" in mline.stdout, (mline.returncode, mline.stdout)
+                print("  cli-mode guards & mode_line OK")
+
+                # 3. Coordinator spawns Reviewer -> Reviewer Turn 1 -> Reviewer sends back to Coordinator (Turn 2)
+                _run_bus(coord_wt, coord_sid, ["spawn", "--role", "reviewer", "--task", "S1-T1", "--prompt", "Contract check S1-T1"])
+                snap = json.loads(_run_bus(coord_wt, coord_sid, ["status", "--json"]))
+                rev_slot = next(s for s in snap["slots"] if s["slot"] == "reviewer")
+                rev_sid = rev_slot["session_id"]
+                rev_wt = Path(rev_slot["worktree"])
+
+                r_ev1 = _wait_for_turn_done(base, rev_sid, cookie, after=0, timeout=45.0)
+                assert not [e for e in r_ev1["events"] if e.get("type") == "error"], r_ev1
+                print("  reviewer spawn & turn-1 OK (%s)" % rev_sid)
+
+                _run_bus(rev_wt, rev_sid, ["send", "--to", "coordinator", "--message", "S1-T1 contract check ok"])
+                c_ev2 = _wait_for_turn_done(base, coord_sid, cookie, after=c_ev1["next_seq"], timeout=45.0)
+                assert not [e for e in c_ev2["events"] if e.get("type") == "error"], c_ev2
+                print("  reviewer -> coordinator relay (turn-2) OK")
+
+                # 4. Coordinator spawns Developer -> Developer Turn 1 -> Developer -> Reviewer (Turn 2) -> Reviewer -> Coordinator (Turn 3)
+                _run_bus(coord_wt, coord_sid, ["spawn", "--role", "developer", "--task", "S1-T1", "--prompt", "Implement S1-T1"])
+                snap = json.loads(_run_bus(coord_wt, coord_sid, ["status", "--json"]))
+                dev_slot = next(s for s in snap["slots"] if s["slot"] == "developer")
+                dev_sid = dev_slot["session_id"]
+                dev_wt = Path(dev_slot["worktree"])
+
+                d_ev1 = _wait_for_turn_done(base, dev_sid, cookie, after=0, timeout=45.0)
+                assert not [e for e in d_ev1["events"] if e.get("type") == "error"], d_ev1
+                print("  developer spawn & turn-1 OK (%s)" % dev_sid)
+
+                _run_bus(dev_wt, dev_sid, ["send", "--to", "reviewer", "--message", "S1-T1 ready for review"])
+                r_ev2 = _wait_for_turn_done(base, rev_sid, cookie, after=r_ev1["next_seq"], timeout=45.0)
+                assert not [e for e in r_ev2["events"] if e.get("type") == "error"], r_ev2
+
+                _run_bus(rev_wt, rev_sid, ["send", "--to", "coordinator", "--message", "S1-T1 pass"])
+                c_ev3 = _wait_for_turn_done(base, coord_sid, cookie, after=c_ev2["next_seq"], timeout=45.0)
+                assert not [e for e in c_ev3["events"] if e.get("type") == "error"], c_ev3
+                print("  developer -> reviewer -> coordinator loop OK")
+
+                # 5. Verify host-agnostic /status.json unified titles & native .jsonl transcript readback
+                scode, sbody, _ = _req(base + "/status.json?k=l4-bus-secret")
+                assert scode == 200, (scode, sbody)
+                proj_data = json.loads(sbody)["projects"][0]
+                titles = {r["session_id"]: r.get("title") for r in proj_data["roles"]}
+                assert titles.get(coord_sid) == "coordinator · records", titles
+                assert titles.get(rev_sid) == "reviewer · S1-T1", titles
+                assert titles.get(dev_sid) == "developer · S1-T1", titles
+
+                mcode, mbody, _ = _req(base + "/api/projects/p1/sessions/%s/messages" % coord_sid, headers={"Cookie": cookie})
+                assert mcode == 200, (mcode, mbody)
+                msgs = json.loads(mbody).get("messages") or []
+                assert len(msgs) >= 1, "expected native .jsonl messages for coordinator %s, got %r" % (coord_sid, mbody)
+                print("  /status.json parity & native .jsonl readback OK (%d messages)" % len(msgs))
+
+                # 6. Retire worker slots and release CLI host lock cleanly
+                _run_bus(coord_wt, coord_sid, ["retire", "--slot", "developer", "--reason", "task-merged"])
+                _run_bus(coord_wt, coord_sid, ["retire", "--slot", "reviewer", "--reason", "task-merged"])
+                code, body, _ = _req(
+                    base + "/api/internal/cli-host", method="POST", headers=bridge_hdrs,
+                    body={"action": "stop", "root": str(proj.root)},
+                )
+                assert code == 200, (code, body)
+                assert teamlib.bus_host_mode(proj.root) == "desktop"
+                print("[L4/bus-loop] PASS")
+            finally:
+                broker.close()
+                runtime.close()
+                server.shutdown()
+                server.server_close()
+    finally:
+        fake_api.shutdown()
+        fake_api.server_close()
+        for k, v in old_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 def verify_public_net(public_origin=None):
     print("[L4/public-net] Checking Tailscale & `--reach public` contract...")
     ts_ip, ts_dns = web.private_network_address()
@@ -414,21 +590,209 @@ def verify_real_smoke():
             os.environ[web.HOME] = old_home
 
 
+def verify_real_bus():
+    print("[L4/real-bus] Running real-model autonomous Coordinator -> Reviewer -> Coordinator bus smoke...")
+    env_keys = (web.HOME, "TEAM_BUS_NO_AUTOSTART", "PATH")
+    old_env = {k: os.environ.get(k) for k in env_keys}
+    try:
+        with tempfile.TemporaryDirectory(prefix="team-l4-realbus-") as td:
+            tmp = Path(td)
+            status_home = tmp / "status_home"
+            os.environ[web.HOME] = str(status_home)
+            os.environ["TEAM_BUS_NO_AUTOSTART"] = "1"
+            extra_bins = [str(Path(sys.executable).parent), str(Path.home() / ".local" / "bin")]
+            cur_path = os.environ.get("PATH") or ""
+            os.environ["PATH"] = os.pathsep.join(extra_bins + ([cur_path] if cur_path else []))
+
+            proj, page = _make_throwaway_project(tmp)
+            proj.add_task("S1-T1", owner="developer")
+
+            fragment = json.loads((ROOT / "hooks" / "settings-fragment.json").read_text(encoding="utf-8"))
+            main_q = shlex.quote(proj.root.as_posix())
+            for entries in fragment.get("hooks", {}).values():
+                for entry in entries:
+                    for hook in entry.get("hooks", []):
+                        hook["command"] = hook["command"].replace("<main folder>", main_q)
+            fragment.setdefault("env", {})["TEAM_STATUS_HOME"] = str(status_home)
+            fragment["env"]["TEAM_BUS_NO_AUTOSTART"] = "1"
+            settings_path = proj.root / ".claude" / "settings.json"
+            settings_path.write_text(json.dumps(fragment, indent=2) + "\n", encoding="utf-8")
+            proj.write_lock()
+            proj.commit("add S1-T1 and deployed settings hooks")
+            proj.git("push", "-q", "origin", "main")
+
+            web.Projects().add(proj.root)
+            broker = ApprovalBroker()
+            runtime = SDKRuntime(broker=broker)
+            server = web.serve(
+                port=0, token="realbus-secret", ask_github=False, page=page,
+                reach="local", broker=broker, runtime=runtime,
+            )
+            port = server.server_address[1]
+            (status_home / "server.json").write_text(
+                json.dumps({"pid": os.getpid(), "port": port, "reach": "local"}), encoding="utf-8",
+            )
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            base = "http://127.0.0.1:%d" % port
+            cookie = "team_status=realbus-secret"
+            bridge_hdrs = {"X-Team-Bridge": web.bridge_secret()}
+
+            stop_evt = threading.Event()
+            approved_count = [0]
+            try:
+                scode, sbody, _ = _req(base + "/status.json?k=realbus-secret")
+                assert scode == 200, (scode, sbody)
+                csrf = json.loads(sbody)["csrf"]
+                hdrs = {"Cookie": cookie, "Origin": base, "X-Team-CSRF": csrf}
+
+                def _auto_approve():
+                    seen = set()
+                    while not stop_evt.is_set():
+                        for item in broker.pending_for_project(proj.root):
+                            aid = item["id"]
+                            if aid in seen:
+                                continue
+                            seen.add(aid)
+                            acode, _, _ = _req(
+                                base + "/api/projects/p1/approvals/%s/resolve" % aid,
+                                method="POST", headers=hdrs, body={"decision": "allow"},
+                            )
+                            if acode == 200:
+                                approved_count[0] += 1
+                        time.sleep(0.05)
+
+                approver = threading.Thread(target=_auto_approve, daemon=True)
+                approver.start()
+
+                rev_prompt = (
+                    "Integration smoke test: your role marker is already set. "
+                    "Run this exact Bash command once (run no other tools and edit no files), then reply DONE: "
+                    "python3 .claude/team/bus.py send --to coordinator --message 'S1-T1 smoke signal ok — reply DONE and run no tools.'"
+                )
+                coord_prompt = (
+                    "Integration smoke test: your role marker is already set. "
+                    "Run this exact Bash command once (run no other tools and edit no files), then reply DONE: "
+                    "python3 .claude/team/bus.py spawn --role reviewer --task S1-T1 --prompt %s"
+                    % shlex.quote(rev_prompt)
+                )
+
+                code, body, _ = _req(
+                    base + "/api/internal/cli-host", method="POST", headers=bridge_hdrs,
+                    body={"action": "start", "root": str(proj.root), "driver": "sdk", "prompt": coord_prompt},
+                )
+                assert code == 200, (code, body)
+                started = json.loads(body)
+                coord_sid = started["coordinator"]["session_id"]
+                assert teamlib.bus_host_mode(proj.root) == "cli"
+                print("  coordinator started (%s); awaiting autonomous bus spawn + reply..." % coord_sid)
+
+                deadline = time.monotonic() + 150.0
+                rev_sid = None
+                delivered_msg = None
+                last_snap = None
+                while time.monotonic() < deadline:
+                    last_snap = runtime.bus.status_snapshot(proj.root)
+                    assert not last_snap.get("dead_letters"), "bus dead-lettered during real-bus: %r" % (last_snap,)
+
+                    rev_slot = next(
+                        (s for s in last_snap["slots"] if s.get("slot") == "reviewer" and s.get("status") == "active"),
+                        None,
+                    )
+                    if rev_slot and rev_sid is None:
+                        rev_sid = rev_slot["session_id"]
+                        assert rev_slot.get("task") == "S1-T1", rev_slot
+                        print("  coordinator autonomously spawned reviewer (%s)" % rev_sid)
+
+                    _, c_raw, _ = _req("%s/api/projects/p1/sessions/%s/events?after=0" % (base, coord_sid), headers={"Cookie": cookie})
+                    c_ev = json.loads(c_raw)
+                    c_errs = [e for e in c_ev.get("events", []) if e.get("type") == "error"]
+                    assert not c_errs, "coordinator SDK error: %r" % (c_errs,)
+
+                    r_ev = None
+                    if rev_sid:
+                        _, r_raw, _ = _req("%s/api/projects/p1/sessions/%s/events?after=0" % (base, rev_sid), headers={"Cookie": cookie})
+                        r_ev = json.loads(r_raw)
+                        r_errs = [e for e in r_ev.get("events", []) if e.get("type") == "error"]
+                        assert not r_errs, "reviewer SDK error: %r" % (r_errs,)
+
+                    mb_path = teamlib.bus_folder(proj.root) / "mailbox.json"
+                    if mb_path.is_file():
+                        box = json.loads(mb_path.read_text(encoding="utf-8"))
+                        delivered_msg = next(
+                            (
+                                m for m in box.get("messages", [])
+                                if (m.get("from_role") == "reviewer" or m.get("from_slot") == "reviewer")
+                                and m.get("to_slot") == "coordinator"
+                                and m.get("state") == "delivered"
+                            ),
+                            None,
+                        )
+
+                    if rev_sid and delivered_msg and c_ev.get("state") == "idle" and r_ev and r_ev.get("state") == "idle":
+                        break
+                    time.sleep(0.4)
+
+                assert rev_sid, "coordinator did not autonomously spawn reviewer within 150s; snap=%r" % (last_snap,)
+                assert delivered_msg, "reviewer->coordinator signal not delivered within 150s; snap=%r" % (last_snap,)
+                print(
+                    "  autonomous reviewer -> coordinator signal delivered (msg=%s, approvals=%d)"
+                    % (delivered_msg["id"], approved_count[0])
+                )
+
+                scode, sbody, _ = _req(base + "/status.json?k=realbus-secret")
+                assert scode == 200, (scode, sbody)
+                proj_data = json.loads(sbody)["projects"][0]
+                titles = {r["session_id"]: r.get("title") for r in proj_data["roles"]}
+                assert titles.get(coord_sid) == "coordinator · records", titles
+                assert titles.get(rev_sid) == "reviewer · S1-T1", titles
+
+                for label, sid in (("coordinator", coord_sid), ("reviewer", rev_sid)):
+                    mcode, mbody, _ = _req(base + "/api/projects/p1/sessions/%s/messages" % sid, headers={"Cookie": cookie})
+                    assert mcode == 200, (mcode, mbody)
+                    msgs = json.loads(mbody).get("messages") or []
+                    assert len(msgs) >= 1, "expected native .jsonl messages for %s (%s), got %r" % (label, sid, mbody)
+                    print("  %s native .jsonl readback OK (%d messages)" % (label, len(msgs)))
+
+                code, body, _ = _req(
+                    base + "/api/internal/cli-host", method="POST", headers=bridge_hdrs,
+                    body={"action": "stop", "root": str(proj.root)},
+                )
+                assert code == 200, (code, body)
+                assert teamlib.bus_host_mode(proj.root) == "desktop"
+                print("[L4/real-bus] PASS")
+            finally:
+                stop_evt.set()
+                broker.close()
+                runtime.close()
+                server.shutdown()
+                server.server_close()
+    finally:
+        for k, v in old_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Mac mini L4 live verifier for Dashboard 1.0")
     parser.add_argument("--on-mac-mini", action="store_true", help="Required safety flag confirming Mac mini host")
     parser.add_argument("--allow-host", action="store_true", help="Override hostname macbook check if running on a custom host")
-    parser.add_argument("--mode", choices=("fake-model", "public-net", "real-smoke", "all"), default="all")
+    parser.add_argument("--mode", choices=("fake-model", "bus-loop", "public-net", "real-smoke", "real-bus", "all"), default="all")
     parser.add_argument("--public-origin", default=None, help="Optional HTTPS --public-origin to verify in public-net mode")
     args = parser.parse_args(argv)
     if not _check_machine_guard(args):
         return 2
     if args.mode in ("fake-model", "all"):
         verify_fake_model()
+    if args.mode in ("bus-loop", "all"):
+        verify_bus_loop()
     if args.mode in ("public-net", "all"):
         verify_public_net(public_origin=args.public_origin)
     if args.mode in ("real-smoke", "all"):
         verify_real_smoke()
+    if args.mode in ("real-bus", "all"):
+        verify_real_bus()
     print("All requested Mac mini L4 checks passed.")
     return 0
 

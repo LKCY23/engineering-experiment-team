@@ -42,7 +42,7 @@ The task folder is what counts; the board repeats it for the reader.
 | 3 | When `Numbers` is `yes`, send the draft to the Reviewer for the contract check, with `workers` and `Parallel` in it where the task has them: the Reviewer adds the checks it will run (never rerunning jobs, pilots or trainings on `runs` tasks), confirms `Runs on` when `compute.host` is set, and flags any condition that no command can test; repair those conditions. When `Numbers` is `no`, skip the contract check and keep every "done when" testable by command |
 | 4 | A separate Mathematician task precedes code only for the paper's proposed method or claims the paper rests on, and the brief names its result under `inputs`. For literature baselines, method cards may be written inside the Developer's vertical `code` task via `may_write` (or batched upfront in one Librarian task when no code task waits on a single card) |
 | 5 | Keep one hand-over per task: if a piece of work would need intermediate checkpoints, split it into separate tasks instead |
-| 6 | Send the brief, the branch name, and the Reviewer's session (`local_<id>` and name, such as `reviewer-s1`) to the owner's session. Set the board to `in progress` |
+| 6 | Send the brief, the branch name, and the Reviewer's session (`local_<id>` and name, such as `reviewer-s1`, or its `bus.py` slot when `Transport: cli` is active) to the owner's session. Set the board to `in progress` |
 
 A brief is never rewritten. A change arrives as `brief-2.md`, which names what it replaces. One change comes by rule: when a task gets "changes requested" for the second time, its owner's build is raised and runs in a writing worker, so a brief that names no number under `workers` is followed by one with `workers: 1` (`reference/task-flow.md`, Section 1, step 8). That needs none of the three conditions of step 2, and holds whatever the limit; its line `Parallel` names the rule E1 in place of pieces.
 
@@ -51,8 +51,8 @@ A brief is never rewritten. A change arrives as `brief-2.md`, which names what i
 | Rule | Detail |
 |---|---|
 | One session for each role | Started when a stage first needs the role, and kept for the follow-up work. Never a second session of the same role, with one exception: a sub-session, which the author approved with the stage's task list and starts (the skill `team-protocol`, Section 5) — for example a second Developer and a paired second Reviewer when two Developers build in parallel |
-| Who starts it | You, once the author has approved the stage's task list, which names the sessions. Where the app lets a session start only on the author's click, show the card and wait |
-| What it is told | Its role, the task id, to load the skill `team-protocol` and set its role first, and (for an owner) the Reviewer's `local_<id>` and session name. Keep all role sessions in the same permission mode |
+| Who starts it | You, once the author has approved the stage's task list, which names the sessions. Where the app lets a session start only on the author's click, show the card and wait. When `Transport: cli` is active, start role sessions on demand with `python3 .claude/team/bus.py spawn` |
+| What it is told | Its role, the task id, to load the skill `team-protocol` and set its role first, and (for an owner) the Reviewer's `local_<id>` and session name (or `bus.py` slot when `Transport: cli` is active). Keep all role sessions in the same permission mode |
 | Parallel work | The exception, and inside a role: a role's session does its work itself, and uses writing workers only where its brief turns them on (Section 3, step 2). You start no second session for it; a sub-session is the author's to approve and to start |
 
 ## 5. Your records

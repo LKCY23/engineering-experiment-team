@@ -370,7 +370,15 @@ def roles_of(root, sessions, now, broker=None, runtime=None, tasks=None):
     are all kept so multi-worker/reviewer worktrees remain individually addressable.
     """
     writing = writing_workers(root)
-    titles = native_sessions.desktop_titles()
+    titles = native_sessions.session_titles(root)
+    bus_store = getattr(runtime, "bus", None)
+    if bus_store is None:
+        try:
+            if teamlib.bus_folder(root).is_dir():
+                from .bus_store import BusStore
+                bus_store = BusStore()
+        except Exception:  # noqa: BLE001
+            bus_store = None
     open_task_ids = {t["id"] for t in (tasks or []) if t.get("step", 4) < 4 and not t.get("dropped")}
     by_role = {}
     for marker in markers_of(root):
@@ -395,7 +403,10 @@ def roles_of(root, sessions, now, broker=None, runtime=None, tasks=None):
             if sid in seen_ids or session["state"] == "ended":
                 continue
             has_pending = broker is not None and bool(broker.pending_for_session(root, sid))
-            has_queue = runtime is not None and runtime.queued_count(root, sid) > 0
+            has_queue = (
+                (runtime is not None and runtime.queued_count(root, sid) > 0)
+                or (bus_store is not None and bus_store.queued_count_for_session(root, sid) > 0)
+            )
             task_name = marker.get("task") if marker.get("task") != "records" else None
             is_live_open_task = bool(
                 task_name and task_name in open_task_ids and (now - session["seen"]) <= ENDED_SHOWN_FOR
@@ -425,10 +436,11 @@ def roles_of(root, sessions, now, broker=None, runtime=None, tasks=None):
             last_sdk = runtime.last_sdk_write_ms(root, session["id"]) if runtime is not None else 0.0
             if tpath is not None and native_sessions.is_busy_externally(tpath, last_sdk_write_ms=last_sdk, now_ms=now * 1000.0):
                 item["busy_externally"] = True
-            if runtime is not None:
-                q_count = runtime.queued_count(root, session["id"])
-                if q_count:
-                    item["queued_count"] = q_count
+            q_count = runtime.queued_count(root, session["id"]) if runtime is not None else 0
+            if bus_store is not None:
+                q_count += bus_store.queued_count_for_session(root, session["id"])
+            if q_count:
+                item["queued_count"] = q_count
             if broker is not None:
                 pending = broker.pending_for_session(root, session["id"])
                 if pending:
@@ -496,6 +508,16 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
             "task": appr.get("task"), "role": appr.get("role"),
         })
     waiting += listed(board, waiting, now, root=root, pmap=pmap, pulls=pulls, board_ref=board_ref)
+    bus_store = getattr(runtime, "bus", None)
+    if bus_store is None:
+        try:
+            if teamlib.bus_folder(root).is_dir():
+                from .bus_store import BusStore
+                bus_store = BusStore()
+        except Exception:  # noqa: BLE001
+            bus_store = None
+    if bus_store is not None:
+        waiting += bus_store.waiting_alerts(root)
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
     happenings = []

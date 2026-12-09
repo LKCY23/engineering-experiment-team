@@ -5,10 +5,13 @@ import argparse
 import json
 import sys
 import time
+import urllib.error
+import urllib.request
 
 from . import background, build
+from .bus_store import BusStore, VALID_DRIVERS
 from .pairing import PairingStore
-from .web import DEFAULT_REACH, REACH, Projects, Status, addresses, pair_routes, serve, the_token
+from .web import DEFAULT_REACH, REACH, Projects, Status, addresses, bridge_secret, pair_routes, serve, the_token
 from .workspace import PeerStore, WorkspaceStore
 
 COLUMNS = ("Not started", "In work", "In review", "Done")
@@ -119,6 +122,18 @@ def main(argv=None):
     command.add_argument("--tunnel-port", type=int, default=None, help="optional tunnel port number")
     command = commands.add_parser("node-name", help="set this machine's display name on the dashboard")
     command.add_argument("name", help="display name (e.g. 'MacBook' or 'Mac mini')")
+    command = commands.add_parser("cli-start", help="start a project in CLI/SDK bus host mode with an active Coordinator")
+    command.add_argument("folder", help="a folder of the project")
+    command.add_argument("--prompt", default="", help="optional initial prompt to send to the Coordinator")
+    command.add_argument("--driver", choices=VALID_DRIVERS, default="sdk", help="execution driver (default: sdk)")
+    command.add_argument("--max-sessions", type=int, default=6, help="maximum concurrent active bus sessions")
+    command.add_argument("--max-per-role", type=int, default=2, help="maximum concurrent active sessions per non-coordinator role")
+    command.add_argument("--switch-host", action="store_true", help="override active Desktop session check when switching hosts")
+    command.add_argument("--port", type=int, default=None, help="8765 where none runs yet")
+    command.add_argument("--reach", choices=tuple(REACH), default=None, help="as with start; the one that runs already, or %s" % DEFAULT_REACH)
+    command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
+    command = commands.add_parser("cli-stop", help="release CLI/SDK bus host mode for a project")
+    command.add_argument("folder", help="a folder of the project")
     args = parse.parse_args(argv)
     projects = Projects()
     try:
@@ -207,6 +222,67 @@ def main(argv=None):
             except ValueError as error:
                 raise build.teamlib.TeamError(str(error)) from error
             print("Machine display name set to %s (%s)." % (updated["name"], updated["id"]))
+        elif args.command == "cli-start":
+            root = build.teamlib.main_folder(build.teamlib.project_root(args.folder) or args.folder).resolve()
+            projects.add(root)
+            found = background.running()
+            wanted_port = args.port or (found or {}).get("port") or 8765
+            wanted_reach = args.reach or (found or {}).get("reach") or DEFAULT_REACH
+            if not found:
+                background.start(wanted_port, wanted_reach, ask_github=not args.no_github)
+            payload = json.dumps({
+                "action": "start",
+                "root": str(root),
+                "driver": args.driver,
+                "max_active_sessions": args.max_sessions,
+                "max_per_role": args.max_per_role,
+                "switch_host": bool(args.switch_host),
+                "prompt": args.prompt or "",
+            }, ensure_ascii=False).encode("utf-8")
+            req = urllib.request.Request(
+                "http://127.0.0.1:%d/api/internal/cli-host" % wanted_port,
+                data=payload,
+                headers={"Content-Type": "application/json", "X-Team-Bridge": bridge_secret()},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    res = json.loads(resp.read().decode("utf-8") or "{}")
+            except urllib.error.HTTPError as err:
+                raw = err.read().decode("utf-8", "replace").strip()
+                try:
+                    msg = json.loads(raw).get("error") or raw
+                except ValueError:
+                    msg = raw or str(err)
+                raise build.teamlib.TeamError(msg) from err
+            except (urllib.error.URLError, OSError) as error:
+                raise build.teamlib.TeamError("could not reach background status.server: %s" % error) from error
+            coord = res.get("coordinator") or {}
+            sid = coord.get("session_id") or "?"
+            print("CLI host mode active for %s (driver: %s)." % (root, args.driver))
+            print("  Coordinator session: %s" % sid)
+            print("  Worktree:            %s" % (coord.get("worktree") or "?"))
+            print("  CLI resume:          claude --resume %s" % sid)
+            print("  Dashboard:           http://127.0.0.1:%d/?k=%s" % (wanted_port, the_token()))
+        elif args.command == "cli-stop":
+            root = build.teamlib.main_folder(build.teamlib.project_root(args.folder) or args.folder).resolve()
+            found = background.running()
+            if found and found.get("port"):
+                payload = json.dumps({"action": "stop", "root": str(root)}, ensure_ascii=False).encode("utf-8")
+                req = urllib.request.Request(
+                    "http://127.0.0.1:%d/api/internal/cli-host" % int(found["port"]),
+                    data=payload,
+                    headers={"Content-Type": "application/json", "X-Team-Bridge": bridge_secret()},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=15):
+                        pass
+                except (urllib.error.URLError, OSError):
+                    BusStore().release_cli_host(root)
+            else:
+                BusStore().release_cli_host(root)
+            print("CLI host mode released for %s (host mode is now desktop)." % root)
         elif args.command == "serve":
             token = None if args.no_token else the_token()
             server = serve(args.port, token, ask_github=not args.no_github, reach=args.reach,

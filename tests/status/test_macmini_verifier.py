@@ -24,6 +24,14 @@ def test_machine_guard_blocks_without_flag_or_when_forbidden():
     assert mod._check_machine_guard(types.SimpleNamespace(on_mac_mini=True, allow_host=True)) is False
 
 
+def test_bus_loop_mode_cli_arg_is_accepted_and_guarded():
+    mod = _load_verifier()
+    assert callable(mod.verify_bus_loop)
+    assert mod.main(["--on-mac-mini", "--mode", "bus-loop"]) == 2
+    assert callable(mod.verify_real_bus)
+    assert mod.main(["--on-mac-mini", "--mode", "real-bus"]) == 2
+
+
 def test_make_throwaway_project_creates_directory_and_page(tmp_path):
     mod = _load_verifier()
     proj, page = mod._make_throwaway_project(tmp_path)

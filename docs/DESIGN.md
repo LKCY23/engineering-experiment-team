@@ -584,7 +584,7 @@ ci/                team-ci.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block
-tools/             deploy.py  selfupdate.py  check.py  role.py  teamlib.py  authorlib.py  installed.py
+tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  teamlib.py  authorlib.py  installed.py
 status/            the status tool: server/ in Python and ui/, the page; run from here, deployed nowhere
 author/            the author's own commands, team-deploy and team-dashboard; deployed nowhere
 tests/             tests of the hooks, the tools and the deployment, with their fixtures

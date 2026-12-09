@@ -325,6 +325,81 @@ def check_approval_reading(call, arguments):
 
 
 # ---------------------------------------------------------------------------
+# bus.py: caller identity and role permissions verified here before loopback dispatch
+
+_BUS_COMMAND_INJECTION = re.compile(r"(?m)^[\s>*`\"'-]*/team-[a-z]")
+
+
+def bus_arguments(words):
+    """The words after `bus.py`, or None if the command does not invoke `bus.py`."""
+    for index, word in enumerate(words):
+        if os.path.basename(word) == "bus.py":
+            return words[index + 1:]
+    return None
+
+
+def check_bus(call, arguments):
+    if call.input.get("agent_id"):
+        raise Refusal("a worker uses no cross-session bus command; report back to your parent session instead")
+    if not call.role:
+        raise Refusal("set a role before using `bus.py`: python3 .claude/team/role.py set <role> <task>")
+    if teamlib.is_main_folder(call.folder):
+        raise Refusal("this is the project's main folder, and role sessions run `bus.py` only from linked worktrees")
+    if teamlib.bus_host_mode(call.root) != "cli":
+        raise Refusal("this project is not in `cli` host mode; cross-session `bus.py` commands run only when `cli` mode is active")
+    if any(_BUS_COMMAND_INJECTION.search(arg) for arg in arguments):
+        raise Refusal("a bus message holds a line beginning with `/team-`, and only a person types team commands")
+    sub = arguments[0] if arguments else ""
+    if sub not in ("send", "status", "spawn", "rotate", "retire"):
+        raise Refusal("`bus.py` expects one of: send, status, spawn, rotate, retire")
+    if sub in ("spawn", "rotate", "retire"):
+        if call.role != "coordinator":
+            raise Refusal("only the Coordinator session may run `bus.py %s`" % sub)
+        if sub == "spawn":
+            role = option_value(arguments[1:], "--role")
+            task = option_value(arguments[1:], "--task")
+            if role not in teamlib.ROLES:
+                raise Refusal("%r is not a role of the team. The roles are: %s" % (role, ", ".join(teamlib.ROLES)))
+            if role == "coordinator":
+                if task and task != "records":
+                    raise Refusal("the Coordinator has no task: omit `--task` or pass `--task records`")
+            else:
+                if not task or not teamlib.TASK_ID.fullmatch(task):
+                    raise Refusal("`bus.py spawn` for %s requires `--task S<stage>-T<number>`" % role)
+                if "-V" in task:
+                    raise Refusal("%s: check tasks of the Reviewer's own are not used" % task)
+                if not teamlib.task_on_board(call.folder, call.pmap, task):
+                    raise Refusal("the task %s is not on the board; list it before spawning a session for it" % task)
+                barred = authorlib.mode(call.root).bars(task)
+                if barred:
+                    raise Refusal("the task %s is not taken up now: %s" % (task, barred))
+        elif sub == "rotate":
+            slot = option_value(arguments[1:], "--slot")
+            reason = option_value(arguments[1:], "--reason")
+            task = option_value(arguments[1:], "--task")
+            if not slot or not reason:
+                raise Refusal("`bus.py rotate` requires `--slot <name>` and `--reason <compaction|failed|stale>`")
+            if task and slot != "coordinator":
+                if not teamlib.TASK_ID.fullmatch(task):
+                    raise Refusal("%r is not a valid task id (expected S<stage>-T<number>)" % task)
+                if not teamlib.task_on_board(call.folder, call.pmap, task):
+                    raise Refusal("the task %s is not on the board" % task)
+                barred = authorlib.mode(call.root).bars(task)
+                if barred:
+                    raise Refusal("the task %s is not taken up now: %s" % (task, barred))
+        elif sub == "retire":
+            slot = option_value(arguments[1:], "--slot")
+            reason = option_value(arguments[1:], "--reason")
+            if not slot or not reason:
+                raise Refusal("`bus.py retire` requires `--slot <name>` and `--reason <reason>`")
+            if slot.strip().lower() == "coordinator":
+                raise Refusal("the Coordinator slot cannot be retired by an agent call")
+    here = call.folder
+    args_copy = list(arguments)
+    call.actions.append(lambda: teamlib.stage_bus_ticket(call.root, call.session, call.role, call.task, args_copy, here))
+
+
+# ---------------------------------------------------------------------------
 # rules for every session
 
 
@@ -363,6 +438,9 @@ def check_names(words):
         if teamlib.STATUS_FOLDER in word:
             raise Refusal("the command names the folder that holds the status tool's records and secrets, which no "
                           "command reads or writes")
+        if teamlib.BUS_FOLDER in word:
+            raise Refusal("the command names the folder that holds the signaling bus records and tickets, which no "
+                          "command reads or writes directly. Use `python3 .claude/team/bus.py`")
 
 
 def check_for_everyone(call, words, assignments):
@@ -1355,6 +1433,10 @@ def check(call, words, assignments):
         if arguments is not None:
             judge(call, arguments)
             return
+    arguments = bus_arguments(words)
+    if arguments is not None:
+        check_bus(call, arguments)
+        return
     if any(os.path.basename(word) == "check.py" for word in words) and \
             any(word == "--accept-note" or word.startswith("--accept-note=") for word in words):
         check_accept_note(call)
