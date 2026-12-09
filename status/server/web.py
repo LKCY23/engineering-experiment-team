@@ -840,13 +840,21 @@ def _default_api_dispatch(status, broker=None, runtime=None, run=subprocess.run)
         if method == "POST" and path == "/api/internal/cli-host":
             raw_root = str(body.get("root") or "").strip()
             action = str(body.get("action") or "").strip().lower()
-            if not raw_root or action not in ("start", "stop"):
-                return 400, {"error": "root and action (start|stop) are required"}
+            if not raw_root or action not in ("start", "stop", "status"):
+                return 400, {"error": "root and action (start|stop|status) are required"}
             try:
                 proj_root = build.teamlib.project_root(raw_root) or Path(raw_root)
                 main = build.teamlib.main_folder(proj_root).resolve()
             except Exception as error:  # noqa: BLE001
                 return 400, {"error": str(error)}
+            if action == "status":
+                project_label = status.projects.canonical_label(main)
+                if runtime is not None:
+                    bus_snap = runtime.bus.status_snapshot(main)
+                else:
+                    from .bus_store import BusStore
+                    bus_snap = BusStore().status_snapshot(main)
+                return 200, {"ok": True, "project_label": project_label, "bus": bus_snap}
             if action == "start":
                 if runtime is None:
                     return 503, {"error": "sdk_unavailable"}

@@ -142,9 +142,10 @@ Agents address peers by logical role, slot, or task rather than raw Desktop `loc
 ### 3.3 Agent CLI contract (`.claude/team/bus.py`)
 
 ```text
-# Author entrypoints (from the team installation): start or release CLI host mode for a project
-python -m status.server cli-start <project> [--prompt "<pointer>"] [--driver sdk|cli-bg] [--switch-host]
-python -m status.server cli-stop <project>
+# Author entrypoints (`team-status`, installed editable via `uv sync`): start, attach/auto-split, or release CLI host mode
+team-status cli-start <project> [--prompt "<pointer>"] [--split [auto|ghostty|iterm|tmux|none]] [--detach] [--switch-host]
+team-status attach [project] [--slot <name>] [--split [auto|ghostty|iterm|tmux|none]]
+team-status cli-stop <project>
 
 # Any registered role: send a pointer-only signal to a peer session
 python3 .claude/team/bus.py send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
