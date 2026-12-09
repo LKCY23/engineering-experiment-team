@@ -93,21 +93,24 @@ _ITERM_CURRENT_SCRIPT = (
 _ITERM_SPLIT_SCRIPT = """on run argv
     set targetId to item 1 of argv
     set dirName to item 2 of argv
-    set cmdText to item 3 of argv
+    set initCmd to item 3 of argv
     tell application "iTerm2"
         repeat with w in windows
             repeat with t in tabs of w
                 repeat with s in sessions of t
                     if unique ID of s is targetId then
                         if dirName is "right" then
-                            tell s to set newSess to (split vertically with same profile command cmdText)
+                            tell s to set newSess to (split vertically with same profile)
                         else
-                            tell s to set newSess to (split horizontally with same profile command cmdText)
+                            tell s to set newSess to (split horizontally with same profile)
                         end if
-                        tell s to select
                         if newSess is missing value then
                             return ""
                         end if
+                        if initCmd is not "" then
+                            tell newSess to write text initCmd
+                        end if
+                        tell s to select
                         return unique ID of newSess
                     end if
                 end repeat
@@ -310,11 +313,9 @@ class ITermSplitter(SplitBackend):
 
     def split_pane(self, target_id, direction, cwd, cmd_str):
         dir_arg = "right" if direction == "right" else "down"
-        shell_bin = "/bin/zsh" if os.path.exists("/bin/zsh") else "/bin/sh"
-        inner = ("cd %s && exec %s" % (shlex.quote(str(cwd)), cmd_str)) if cwd else ("exec " + str(cmd_str))
-        full_cmd = "%s -lc %s" % (shell_bin, shlex.quote(inner))
+        init_cmd = ("cd %s && clear && %s" % (shlex.quote(str(cwd)), cmd_str)) if cwd else ("clear && " + str(cmd_str))
         done = self._runner(
-            ["osascript", "-e", _ITERM_SPLIT_SCRIPT, "--", str(target_id), dir_arg, full_cmd],
+            ["osascript", "-e", _ITERM_SPLIT_SCRIPT, "--", str(target_id), dir_arg, init_cmd],
             capture_output=True, text=True, timeout=12,
         )
         if done.returncode != 0:
@@ -329,6 +330,17 @@ class ITermSplitter(SplitBackend):
         if done.returncode != 0:
             raise RuntimeError((done.stderr or done.stdout or "iTerm2 AppleScript write failed").strip())
         return True
+
+    def close_pane(self, target_id):
+        try:
+            self.send_text(target_id, "/exit")
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.5)
+        try:
+            self.send_text(target_id, "exit")
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def make_splitter(backend_name, runner=subprocess.run, env=None, tmux_socket=None):

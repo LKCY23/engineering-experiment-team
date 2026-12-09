@@ -59,10 +59,7 @@ def test_tmux_ghostty_and_iterm_splitters_generate_verified_commands():
     assert iterm.current_pane_id() == "ITERM-UUID-1"
     assert iterm.split_pane("ITERM-UUID-1", "right", "/tmp/my wt", "python -m status.server attach") == "pane-uuid-99"
     assert calls[-1][0] == "osascript" and calls[-1][-2] == "right"
-    import shlex as _shlex
-    parsed_cmd = _shlex.split(calls[-1][-1])
-    assert parsed_cmd[:2] in (["/bin/zsh", "-lc"], ["/bin/sh", "-lc"])
-    assert parsed_cmd[2] == "cd '/tmp/my wt' && exec python -m status.server attach"
+    assert calls[-1][-1] == "cd '/tmp/my wt' && clear && python -m status.server attach"
 
     # send_text works cleanly across all three backends
     assert tmux.send_text("%42", "hello tmux") is True
