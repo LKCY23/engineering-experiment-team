@@ -648,11 +648,6 @@ class BusStore:
             if rec.get("role") == "coordinator" and not via_author:
                 raise BusAuthError("the Coordinator slot cannot be retired by an agent call")
             sid = rec["session_id"]
-            if close_fn is not None:
-                try:
-                    close_fn(sid)
-                except Exception:  # noqa: BLE001
-                    pass
             rec["status"] = "retired"
             rec["retired_at"] = round(ts, 3)
             rec["retire_reason"] = reason_text
@@ -665,7 +660,13 @@ class BusStore:
                 "session=%s retired" % sid,
                 via=via,
             )
-            return {"slot": dict(rec)}
+            out = {"slot": dict(rec)}
+        if close_fn is not None:
+            try:
+                close_fn(sid)
+            except Exception:  # noqa: BLE001
+                pass
+        return out
 
     # ------------------------------------------------------------------
     # Persistent mailbox state machine & anti-stall watchdog

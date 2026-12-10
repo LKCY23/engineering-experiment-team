@@ -1191,9 +1191,11 @@ class SDKRuntime:
                 old_reg = next((s for s in snap.get("slots") or [] if s.get("slot") == str(parsed["slot"]).strip().lower()), None)
 
             def _retire_close(old_sid):
-                _close_fn(old_sid)
-                if is_tui:
-                    self._close_tui_slot_pane(main, host, old_reg)
+                try:
+                    _close_fn(old_sid)
+                finally:
+                    if is_tui:
+                        self._close_tui_slot_pane(main, host, old_reg)
 
             res = self.bus.retire_slot(
                 main, caller_role, parsed["slot"], parsed["reason"],
