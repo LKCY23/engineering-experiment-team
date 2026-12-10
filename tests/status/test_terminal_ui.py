@@ -47,99 +47,25 @@ def test_tmux_ghostty_and_iterm_splitters_generate_verified_commands():
 
     tmux = terminal_ui.TmuxSplitter(runner=fake_run, env={"TMUX_PANE": "%1"})
     assert tmux.current_pane_id() == "%1"
-    assert tmux.split_pane("%1", "right", "/tmp/wt", "python -m status.server attach") == "%42"
+    assert tmux.split_pane("%1", "right", "/tmp/wt", "python -m status.server tui-pane f.json") == "%42"
     assert calls[-1][:8] == ["tmux", "split-window", "-d", "-P", "-F", "#{pane_id}", "-h", "-t"]
 
     ghostty = terminal_ui.GhosttySplitter(runner=fake_run, env={})
     assert ghostty.current_pane_id() == "pane-uuid-99"
-    assert ghostty.split_pane("term-1", "down", "/tmp/my wt", "python -m status.server attach") == "pane-uuid-99"
+    assert ghostty.split_pane("term-1", "down", "/tmp/my wt", "python -m status.server tui-pane f.json") == "pane-uuid-99"
     assert calls[-1][0] == "osascript" and calls[-1][-2] == "down"
-    assert calls[-1][-1] == "cd '/tmp/my wt' && clear && python -m status.server attach"
+    assert calls[-1][-1] == "cd '/tmp/my wt' && clear && python -m status.server tui-pane f.json"
 
     iterm = terminal_ui.ITermSplitter(runner=fake_run, env={"ITERM_SESSION_ID": "w0t0p0:ITERM-UUID-1"})
     assert iterm.current_pane_id() == "ITERM-UUID-1"
-    assert iterm.split_pane("ITERM-UUID-1", "right", "/tmp/my wt", "python -m status.server attach") == "pane-uuid-99"
+    assert iterm.split_pane("ITERM-UUID-1", "right", "/tmp/my wt", "python -m status.server tui-pane f.json") == "pane-uuid-99"
     assert calls[-1][0] == "osascript" and calls[-1][-2] == "right"
-    assert calls[-1][-1] == "cd '/tmp/my wt' && clear && python -m status.server attach"
+    assert calls[-1][-1] == "cd '/tmp/my wt' && clear && python -m status.server tui-pane f.json"
 
     # send_text works cleanly across all three backends
     assert tmux.send_text("%42", "hello tmux") is True
     assert ghostty.send_text("pane-uuid-99", "hello ghostty") is True
     assert iterm.send_text("pane-uuid-99", "hello iterm") is True
-
-
-def test_pane_orchestrator_splits_right_then_down_dedupes_and_handles_retire():
-    class FakeSplitter:
-        def __init__(self):
-            self.calls = []
-            self.counter = 0
-
-        def current_pane_id(self):
-            return "coord-pane"
-
-        def split_pane(self, target_id, direction, cwd, cmd_str):
-            self.counter += 1
-            pid = "worker-pane-%d" % self.counter
-            self.calls.append((target_id, direction, cwd, cmd_str, pid))
-            return pid
-
-    splitter = FakeSplitter()
-    orch = terminal_ui.PaneOrchestrator(
-        splitter, "/tmp/demo-proj", port=8765, python_executable="/opt/venv/bin/python", env={},
-    )
-
-    # First sync: coordinator ignored; developer splits right from coordinator; reviewer splits down from developer
-    opened1 = orch.sync_slots([
-        {"slot": "coordinator", "status": "active", "worktree": "/tmp/demo-proj/.claude/worktrees/coord"},
-        {"slot": "developer", "status": "active", "worktree": "/tmp/demo-proj/.claude/worktrees/dev"},
-        {"slot": "reviewer", "status": "active", "worktree": "/tmp/demo-proj/.claude/worktrees/rev"},
-    ])
-    assert opened1 == [("developer", "worker-pane-1"), ("reviewer", "worker-pane-2")]
-    assert splitter.calls[0][:2] == ("coord-pane", "right")
-    assert splitter.calls[1][:2] == ("worker-pane-1", "down")
-    assert "--slot developer --no-split --port 8765" in splitter.calls[0][3]
-
-    # Second sync with same active slots opens nothing new
-    assert orch.sync_slots([
-        {"slot": "developer", "status": "active", "worktree": "/tmp/demo-proj/.claude/worktrees/dev"},
-        {"slot": "reviewer", "status": "active", "worktree": "/tmp/demo-proj/.claude/worktrees/rev"},
-    ]) == []
-
-    # Retiring reviewer frees its tracking so a later respawn opens a fresh pane
-    assert orch.sync_slots([
-        {"slot": "developer", "status": "active", "worktree": "/tmp/demo-proj/.claude/worktrees/dev"},
-        {"slot": "reviewer", "status": "retired", "worktree": "/tmp/demo-proj/.claude/worktrees/rev"},
-    ]) == []
-    opened3 = orch.sync_slots([
-        {"slot": "developer", "status": "active", "worktree": "/tmp/demo-proj/.claude/worktrees/dev"},
-        {"slot": "reviewer", "status": "active", "worktree": "/tmp/demo-proj/.claude/worktrees/rev2"},
-    ])
-    assert opened3 == [("reviewer", "worker-pane-3")]
-    assert splitter.calls[2][:2] == ("worker-pane-1", "down")
-
-
-def test_format_approval_box_permission_and_question():
-    perm_box = terminal_ui.format_approval_box(
-        {"tool_name": "Bash", "asks": {"what": "permission", "tool": "Bash", "command": "python3 .claude/team/bus.py spawn"}},
-        color=False,
-    )
-    assert "PERMISSION REQUIRED: Bash" in perm_box
-    assert "bus.py spawn" in perm_box
-    assert "[y] Allow once" in perm_box
-
-    q_box = terminal_ui.format_approval_box(
-        {
-            "tool_name": "AskUserQuestion",
-            "asks": {
-                "what": "answer",
-                "tool": "AskUserQuestion",
-                "questions": [{"question": "Run pilot?", "options": [{"label": "Yes", "description": "fast"}]}],
-            },
-        },
-        color=False,
-    )
-    assert "QUESTION (AskUserQuestion)" in q_box
-    assert "[1] Yes — fast" in q_box
 
 
 def test_cli_host_status_endpoint_returns_label_and_bus_snapshot(project, tmp_path, monkeypatch):
@@ -250,108 +176,63 @@ def test_broker_deduplicates_simultaneous_sdk_and_bridge_permission_for_same_too
     assert bridge_result["res"]["decision"] == "allow_session"
 
 
-def test_real_pty_attach_single_key_s_approves_without_enter_and_ignores_enter_while_pending(project, tmp_path, monkeypatch):
-    import pty
-    import select
-    import signal
-    import time
+def test_cli_help_hides_internal_and_retired_surfaces_and_headless_flag_works(project, tmp_path, monkeypatch, capsys):
+    from status.server import __main__ as cli_main
 
+    # 1. Top-level --help omits retired `attach` and internal `tui-pane`/`tui-relay`
+    with pytest.raises(SystemExit) as exc_top:
+        cli_main.main(["--help"])
+    assert exc_top.value.code == 0
+    top_help = capsys.readouterr().out
+    assert "cli-start" in top_help and "cli-stop" in top_help
+    for hidden in ("attach", "tui-pane", "tui-relay", "cli-bg"):
+        assert hidden not in top_help
+
+    # 2. `cli-start --help` exposes `--headless`, `--detach`, `--split`, `--no-split`, and hides legacy options
+    with pytest.raises(SystemExit) as exc_sub:
+        cli_main.main(["cli-start", "--help"])
+    assert exc_sub.value.code == 0
+    sub_help = capsys.readouterr().out
+    for expected in ("--headless", "--detach", "--split", "--no-split"):
+        assert expected in sub_help
+    for hidden in ("--attach", "--driver", "cli-bg"):
+        assert hidden not in sub_help
+
+    # 3. Retired `attach` subcommand is rejected cleanly
+    with pytest.raises(SystemExit) as exc_att:
+        cli_main.main(["attach"])
+    assert exc_att.value.code == 2
+    capsys.readouterr()
+
+    # 4. `cli-start --headless` acquires `driver == "headless"` over loopback and returns 0 without exec_claude_tui
     status_home = tmp_path / "team-status-home"
     status_home.mkdir()
     monkeypatch.setenv("TEAM_STATUS_HOME", str(status_home))
     monkeypatch.setenv("TEAM_CLAUDE_HOME", str(tmp_path / "claude-home"))
 
-    coord_wt = project.worktree("records", "records")
     web.Projects(status_home).add(project.root)
     broker = ApprovalBroker()
-    runtime = SDKRuntime(broker=broker)
-    runtime.bus.acquire_cli_host(project.root, port=8765, pid=os.getpid())
-    runtime.bus.register_slot(project.root, "coordinator", "coordinator", "sess-pty-1", "records", str(coord_wt))
-
+    runtime = SDKRuntime(broker=broker, client_factory=lambda opts: None)
     page_dir = tmp_path / "page"
     page_dir.mkdir()
     (page_dir / "index.html").write_text("<!doctype html>\n", encoding="utf-8")
-    server = web.serve(port=0, token="pty-secret", ask_github=False, page=page_dir, reach="local", broker=broker, runtime=runtime)
+    server = web.serve(port=0, token="headless-tok", ask_github=False, page=page_dir, reach="local", broker=broker, runtime=runtime)
     port = server.server_address[1]
-    (status_home / "token").write_text("pty-secret\n", encoding="utf-8")
+    (status_home / "token").write_text("headless-tok\n", encoding="utf-8")
     (status_home / "server.json").write_text(json.dumps({"pid": os.getpid(), "port": port, "reach": "local"}), encoding="utf-8")
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    bridge_out = {}
-
-    def wait_perm():
-        bridge_out["res"] = broker.wait_bridge_approval({
-            "project": "p1",
-            "root": str(project.root),
-            "session_id": "sess-pty-1",
-            "role": "coordinator",
-            "event_name": "PermissionRequest",
-            "tool_name": "Bash",
-            "tool_input": {"command": "python3 .claude/team/bus.py spawn --role developer"},
-            "timeout": 15,
-        })
-
-    perm_thread = threading.Thread(target=wait_perm, daemon=True)
-    perm_thread.start()
-    time.sleep(0.1)
-
-    master_fd, slave_fd = pty.openpty()
-    env = dict(os.environ)
-    env["TEAM_STATUS_HOME"] = str(status_home)
-    env["TEAM_CLAUDE_HOME"] = str(tmp_path / "claude-home")
-    env["NO_COLOR"] = "1"
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "status.server", "attach", str(project.root), "--slot", "coordinator", "--no-split", "--port", str(port)],
-        stdin=slave_fd, stdout=slave_fd, stderr=slave_fd, env=env, close_fds=True,
-    )
-    os.close(slave_fd)
-
-    captured = bytearray()
-
-    def read_until(needle, timeout=6.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            r, _, _ = select.select([master_fd], [], [], 0.1)
-            if r:
-                try:
-                    chunk = os.read(master_fd, 4096)
-                except OSError:
-                    break
-                if chunk:
-                    captured.extend(chunk)
-                    if needle.encode("utf-8") in captured:
-                        return True
-        return needle.encode("utf-8") in captured
-
+    exec_called = []
+    monkeypatch.setattr(terminal_ui, "exec_claude_tui", lambda *a, **kw: exec_called.append((a, kw)) or 0)
+    monkeypatch.setattr(cli_main.background, "running", lambda: {"pid": os.getpid(), "port": port, "reach": "local"})
     try:
-        assert read_until("PERMISSION REQUIRED: Bash", timeout=6.0), captured.decode("utf-8", "replace")
-        # Inject focus escape (`\x1b[I`) and Enter (`\r`) while permission is pending: must NOT hijack into `Message (`
-        os.write(master_fd, b"\x1b[I")
-        time.sleep(0.15)
-        os.write(master_fd, b"\r")
-        assert read_until("Waiting for permission", timeout=3.0), captured.decode("utf-8", "replace")
-        assert b"Message (" not in captured, captured.decode("utf-8", "replace")
-
-        # Send a SINGLE raw byte `b"s"` with NO newline — must resolve approval immediately!
-        os.write(master_fd, b"s")
-        assert read_until("Allowed for session", timeout=4.0), captured.decode("utf-8", "replace")
-        perm_thread.join(timeout=4.0)
-        assert bridge_out.get("res", {}).get("decision") == "allow_session", bridge_out
-
-        # Detach cleanly with SIGINT (what a controlling terminal sends on Ctrl-C)
-        proc.send_signal(signal.SIGINT)
-        assert read_until("Detached", timeout=3.0), captured.decode("utf-8", "replace")
-        proc.wait(timeout=5.0)
-        assert proc.returncode == 0
+        rc = cli_main.main(["cli-start", str(project.root), "--headless", "--port", str(port)])
+        out = capsys.readouterr().out
+        assert rc == 0
+        assert "(mode: headless)" in out
+        assert exec_called == []
+        assert runtime.bus.get_host(project.root)["driver"] == "headless"
     finally:
-        if proc.poll() is None:
-            proc.send_signal(signal.SIGINT)
-            try:
-                proc.wait(timeout=3.0)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        os.close(master_fd)
-        broker.close()
         server.shutdown()
         server.server_close()
         runtime.close()

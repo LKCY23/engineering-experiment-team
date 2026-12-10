@@ -2,13 +2,20 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.23.2, not yet released
+## 0.23.3, not yet released
 
-Interactive TTY keystroke responsiveness, prompt-hijack guard, and `sdk`/`bridge` approval deduplication (issue 138):
+CLI runtime taxonomy cleanup: unify CLI execution modes to `tui` and `headless`, retire transitional `cli-bg` and `attach` surfaces, and hide internal pane helpers (issue 145):
 
-- **Unbuffered `cbreak` keystrokes & prompt guard (`status/server/terminal_ui.py`):** Replaced buffered `sys.stdin.read(1)` with unbuffered `os.read(fd, 32)` plus `termios.tcflush` on attach and CSI/escape-sequence filtering (`\x1b...`), so single-key `[y]` / `[s]` / `[n]` approval works immediately without pressing Enter; prevented `Enter` from falling through into blocking `Message (...) > ` while a permission is pending or the agent is working (requiring explicit `[m]` / `[/]`, or `Enter` only when idle); and resolved all simultaneously matching pending approvals for the slot.
-- **Deduplicate `sdk` + `bridge` permissions (`status/server/broker.py`):** Keyed `_by_fingerprint` by `(session_id, tool_use_id)` instead of `(operation_id or session_id, tool_use_id)` and matched simultaneous pending `(root, session_id, tool_name, canonical tool_input)` entries within 10s when `PermissionRequest` hooks omit `tool_use_id`, ensuring one approval decision wakes both `ClaudeSDKClient` and `status_bridge.py`.
-- **Real POSIX PTY integration tests (`tests/status/test_terminal_ui.py`):** Added end-to-end `pty.openpty()` child-process tests verifying single raw `b"s"` approval without newline, `Enter`/CSI-escape resilience while pending, and dual `sdk`+`bridge` broker deduplication.
+- **Two-mode CLI taxonomy (`status/server/bus_store.py`, `status/server/sdk_runtime.py`, `status/server/web.py`, `status/server/__main__.py`):** Narrowed `VALID_DRIVERS` to `("tui", "headless")` (preserving legacy `"sdk"` as a transparent internal alias for `"headless"`), removed the experimental `cli-bg` driver (`CLIBackgroundDriver`), added `--headless` to `team-status cli-start`, hid internal `tui-pane` and `tui-relay` helpers from public `--help`, and retired the transitional `attach` subcommand and `--attach` flag.
+- **Trimmed `terminal_ui.py` & aligned dual-host docs (`status/server/terminal_ui.py`, `docs/session-bus.md`, `docs/session-bus_ZH.md`, `scripts/verify_macmini_live.py`, `tests/status/`):** Removed the obsolete custom ANSI `SlotAttachSession` / `PaneOrchestrator` / `attach_project` panel (~600 lines) so `terminal_ui.py` focuses solely on native `claude` CLI TUI launching, `tui-relay`, and tri-backend pane splitters; updated `docs/session-bus{,_ZH}.md` to present the clean `desktop` vs `cli` (`tui` | `headless`) taxonomy.
+
+## 0.23.2, 10 Dec 2026
+
+Native multi-pane Claude Code CLI TUI driver, profile-native iTerm2/Ghostty splitting, routing-signature bus tickets, and `sdk`/`bridge` approval deduplication (issue 138):
+
+- **Native multi-pane `claude` CLI TUI driver (`status/server/terminal_ui.py`, `status/server/sdk_runtime.py`, `status/server/bus_store.py`, `status/server/__main__.py`, `hooks/status_bridge.py`):** Made interactive `cli-start` default to launching native `claude` Code CLI TUI panes across iTerm2, Ghostty 1.3+, and `tmux` with a terminal-attributed loopback `tui-relay` helper, idle-guarded bus prompt delivery, immediate local TUI prompt bypass (`TEAM_CLI_TUI=1`), `cli-stop` slot retirement, and missing-worktree self-healing.
+- **Routing-signature bus tickets & command-guard UX (`tools/teamlib.py`, `hooks/command_guard.py`, `hooks/mode_line.py`):** Matched guard-staged `bus.py` tickets by routing signature so multiline and shell-expanded `--prompt`/`--message` bodies pass cleanly while preserving role/slot/task verification and `/team-*` injection checks; allowed `bus.py --help` and added exact `bus.py` flag hints to `Transport: cli` mode lines.
+- **Deduplicate `sdk` + `bridge` permissions & session allow persistence (`status/server/broker.py`, `tests/status/test_terminal_ui.py`):** Keyed `_by_fingerprint` by `(session_id, tool_use_id)` with 10s payload matching for simultaneous `sdk` + `bridge` arrivals, and persisted `allow_session` decisions across subsequent bridge waits.
 
 ## 0.23.1, 9 Dec 2026
 

@@ -26,8 +26,14 @@ MAX_DELIVERY_RETRIES = 2
 RETRY_BACKOFF_S = (5.0, 20.0)
 ROTATE_HINT_TURNS = 25
 MAX_KEPT_HISTORY = 500
-VALID_DRIVERS = ("sdk", "tui", "cli-bg")
+VALID_DRIVERS = ("tui", "headless")
 SLOT_NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,31}")
+
+
+def normalize_driver(driver):
+    """Map canonical or legacy driver names onto `tui` or `headless`."""
+    d = str(driver or "headless").strip().lower()
+    return "headless" if d == "sdk" else d
 
 
 class BusError(ValueError):
@@ -146,7 +152,10 @@ class BusStore:
 
     def get_host(self, root):
         with self._lock:
-            return teamlib.bus_host(root)
+            data = dict(teamlib.bus_host(root))
+            if data.get("driver") == "sdk":
+                data["driver"] = "headless"
+            return data
 
     def is_cli_active(self, root):
         with self._lock:
@@ -157,7 +166,7 @@ class BusStore:
         root,
         port=8765,
         pid=None,
-        driver="sdk",
+        driver="headless",
         max_active_sessions=DEFAULT_MAX_ACTIVE_SESSIONS,
         max_per_role=DEFAULT_MAX_PER_ROLE,
         switch_host=False,
@@ -170,6 +179,7 @@ class BusStore:
         tui_relay_port=None,
     ):
         ts = float(time.time() if now is None else now)
+        driver = normalize_driver(driver)
         if driver not in VALID_DRIVERS:
             raise BusError("unknown driver %r; expected one of %s" % (driver, ", ".join(VALID_DRIVERS)))
         if int(max_active_sessions) < 2:
@@ -638,11 +648,6 @@ class BusStore:
             if rec.get("role") == "coordinator" and not via_author:
                 raise BusAuthError("the Coordinator slot cannot be retired by an agent call")
             sid = rec["session_id"]
-            if close_fn is not None:
-                try:
-                    close_fn(sid)
-                except Exception:  # noqa: BLE001
-                    pass
             rec["status"] = "retired"
             rec["retired_at"] = round(ts, 3)
             rec["retire_reason"] = reason_text
@@ -655,7 +660,13 @@ class BusStore:
                 "session=%s retired" % sid,
                 via=via,
             )
-            return {"slot": dict(rec)}
+            out = {"slot": dict(rec)}
+        if close_fn is not None:
+            try:
+                close_fn(sid)
+            except Exception:  # noqa: BLE001
+                pass
+        return out
 
     # ------------------------------------------------------------------
     # Persistent mailbox state machine & anti-stall watchdog

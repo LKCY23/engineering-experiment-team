@@ -1,6 +1,6 @@
 # Dual-host session runtime and signaling bus
 
-> **Draft 1.0, 8 Dec 2026. Architecture specification for the dual-host (`desktop` and `cli`) multi-agent session runtime and persistent signaling bus on branch `feat/sdk-session-bus` (based on `v0.22.1`, `#133`).**
+> **Version 1.1, 10 Dec 2026. Architecture specification for the dual-host (`desktop` and `cli`) multi-agent session runtime and persistent signaling bus (`#133`, `#138`, `#145`).**
 > Cross-references: `docs/DESIGN.md`, `docs/status.md`, `docs/deployment.md`, `docs/protection.md`, `docs/task-workflow.md`, `docs/checking-protocol.md`, `docs/maintenance.md`, `docs/workflow-slimming.md`, `docs/coordination.md`, `docs/commands-and-modes.md`, `docs/decision-log.md`, and `docs/dependencies.md`.
 > The Chinese version is `docs/session-bus_ZH.md`, section for section and table for table.
 
@@ -22,7 +22,7 @@ The governance protocol (role separation, file-based hand-overs, Git branch bato
 |---|---|---|
 | 1 | Zero protocol bifurcation: the seven role files (`agents/*.md`) and skills (`skills/team-*/`) never fork into parallel Desktop and CLI rulebooks; hand-over files (`brief.md`, `report-<n>.md`, `review-<n>.md`), `check.py`, and all guards remain shared | Host-specific transport instructions are injected thinly at turn start by `hooks/mode_line.py` |
 | 2 | Pure stdlib in deployed project files: every script deployed under `.claude/team/` and `.claude/hooks/team/` uses Python 3.12 stdlib only and never imports `claude-agent-sdk` or touches the project's research `.venv` | `tools/bus.py` talks over `127.0.0.1` to `status.server`, which runs inside `<installed>/.venv` |
-| 3 | Host-agnostic visualization: `/team-dashboard` (`status/ui/`) renders Desktop and CLI/SDK sessions identically with no host-branching UI logic | All hosts emit the same `.git/team-roles/*.json`, `team-status/events.jsonl`, native `~/.claude/projects/<slug>/<uuid>.jsonl`, and `status/server/broker.py` approval records |
+| 3 | Host-agnostic visualization: `/team-dashboard` (`status/ui/`) renders Desktop and CLI sessions identically with no host-branching UI logic | All hosts emit the same `.git/team-roles/*.json`, `team-status/events.jsonl`, native `~/.claude/projects/<slug>/<uuid>.jsonl`, and `status/server/broker.py` approval records |
 | 4 | Single planner and anti-fission bounds: keep `docs/coordination.md` intact; only `coordinator` (and the author) may spawn, rotate, or retire role sessions, subject to hard concurrency caps and a rate circuit breaker | Enforced jointly by `hooks/command_guard.py` (caller role verification) and `status/server/bus_store.py` |
 | 5 | Project-agnostic framework: never hardcode project names, machine names, or branch literals such as `main` | Verified by `tests/repo/` and review checks |
 
@@ -53,10 +53,10 @@ The governance protocol (role separation, file-based hand-overs, Git branch bato
                           |                       |
                           v                       v
 +-------------------------------+   +-----------------------------------------+
-| Layer 1A: Desktop Adapter     |   | Layer 1B: CLI / SDK Bus Adapter         |
+| Layer 1A: Desktop Adapter     |   | Layer 1B: CLI Bus Adapter               |
 | (existing v0.22.1 behaviour)  |   | • deployed stdlib .claude/team/bus.py   |
 | • built-in start_session      |   | • status.server mailbox + watchdog      |
-| • built-in SendMessage        |   | • pluggable driver (sdk / cli-bg)       |
+| • built-in SendMessage        |   | • execution modes (tui / headless)      |
 +-------------------------------+   +-----------------------------------------+
                           |                       |
                           +-----------+-----------+
@@ -75,7 +75,8 @@ The governance protocol (role separation, file-based hand-overs, Git branch bato
 | `hooks/command_guard.py` | `PreToolUse` (`Bash`) | Intercepts `bus.py` commands before execution, verifies caller `session_id` and role from `.git/team-roles/`, blocks non-Coordinator lifecycle calls, rejects `/team-*` injection, and writes a signed pending ticket (same idiom as `tools/role.py`) |
 | `hooks/session_guard.py` and `hooks/mode_line.py` | `PreToolUse`, `SessionStart`, `UserPromptSubmit` | Enforces active-host mutual exclusion and injects a concise `[Transport: cli]` usage hint into role turns when `host_mode` is `cli`, leaving `desktop` mode unchanged |
 | `status/server/bus_store.py` (new) | Daemon (`<installed>/.venv`) | Manages `<git-common-dir>/team-bus/` state: `host.json` active-host lock, `registry.json` logical slot table, `mailbox.jsonl` persistent delivery ledger, concurrency caps, and spawn circuit breaker |
-| `status/server/sdk_runtime.py` (extended) | Daemon (`<installed>/.venv`) | Abstracts pluggable `SessionDriver` backends (`sdk` and `cli-bg`), runs asynchronous mailbox draining, captures turn errors, and executes the 15-second anti-stall watchdog |
+| `status/server/sdk_runtime.py` | Daemon (`<installed>/.venv`) | Abstracts CLI execution modes (`tui` and `headless`), runs asynchronous mailbox draining, captures turn errors, and executes the anti-stall watchdog |
+| `status/server/terminal_ui.py` | Daemon & client (`<installed>/.venv`) | Launches native interactive `claude` CLI TUI panes, manages the terminal-attributed `tui-relay` helper, and splits panes in iTerm2, Ghostty 1.3+, or `tmux` |
 | `status/server/native_sessions.py` (minor update) | Daemon (`<installed>/.venv`) | Merges CLI/SDK session titles (`rename_session`, `-n`, and `team-status/sessions/<id>.json`) with `desktop_titles()` so `/team-dashboard` displays titles identically across hosts |
 
 ## 3. Data structures and CLI contract
@@ -90,7 +91,7 @@ Each deployed project holds at most one active host mode at a time to prevent si
   "project_root": "/path/to/project",
   "server_port": 8765,
   "server_pid": 48210,
-  "driver": "sdk",
+  "driver": "tui",
   "max_active_sessions": 6,
   "max_per_role": 2,
   "started_at": 1796742000.12
@@ -142,9 +143,8 @@ Agents address peers by logical role, slot, or task rather than raw Desktop `loc
 ### 3.3 Agent CLI contract (`.claude/team/bus.py`)
 
 ```text
-# Author entrypoints (`team-status`, installed editable via `uv sync`): start, attach/auto-split, or release CLI host mode
-team-status cli-start <project> [--prompt "<pointer>"] [--split [auto|ghostty|iterm|tmux|none]] [--detach] [--switch-host]
-team-status attach [project] [--slot <name>] [--split [auto|ghostty|iterm|tmux|none]]
+# Author entrypoints (`team-status`, installed editable via `uv sync`): start (`tui` default or `--headless`) or release CLI host mode
+team-status cli-start <project> [--prompt "<pointer>"] [--split [auto|ghostty|iterm|tmux|none]] [--no-split] [--headless] [--switch-host]
 team-status cli-stop <project>
 
 # Any registered role: send a pointer-only signal to a peer session
@@ -196,25 +196,25 @@ dead_letter -> escalated (alert queued to coordinator; if coordinator failed, su
 |---|---|
 | Runaway session fission burning tokens | `command_guard.py` and `bus_store.py` both restrict `spawn` and `rotate` to `coordinator`; hard caps enforce `max_active_sessions` (default `6`) and `max_per_role` (default `1`, raised to `2` for authorized parallel work); a rate circuit breaker trips after `6` spawns in `10` minutes or `2` consecutive crashes within `60` seconds and surfaces a dashboard `waiting` alert |
 | Silent overnight stall | A 15-second daemon watchdog drains any `queued` signal whose target has been `idle` for `> 5` seconds (`not is_busy_externally`), and notifies `coordinator` if an active slot becomes `stale` (`> 15` minutes with no `PostToolBatch` heartbeat and no active remote launch process) |
-| Concurrent human and bus writes to the same session | Reuses `is_busy_externally` (5-second `.jsonl` modification guard in `status/server/sdk_runtime.py`): while the author interacts via `claude --resume`, `claude attach`, or `/team-dashboard`, incoming bus signals stay safely `queued` until the human turn ends |
+| Concurrent human and bus writes to the same session | Reuses `is_busy_externally` (5-second `.jsonl` modification guard in `status/server/sdk_runtime.py`): while the author interacts via native TUI panes, `claude --resume`, or `/team-dashboard`, incoming bus signals stay safely `queued` until the human turn ends |
 | Auditability | Every `spawn`, `rotate`, and `retire` appends an entry to `<git-common-dir>/team-author/commands.jsonl` with `"via": "coordinator-bus"` or `"cli"` |
 
-## 5. Pluggable execution drivers and visualization equivalence
+## 5. CLI execution modes and visualization equivalence
 
-### 5.1 `SessionDriver` abstraction
+### 5.1 Execution modes (`tui` and `headless`)
 
-Behind the persistent mailbox, `status/server/sdk_runtime.py` defines a thin 4-method `SessionDriver` interface (`start_turn`, `interrupt`, `is_running`, `close`) supporting three backends:
+Behind the persistent mailbox, `status/server/sdk_runtime.py` defines a thin 4-method `SessionDriver` interface (`start_turn`, `interrupt`, `is_running`, `close`) supporting two CLI execution modes (accepting legacy `sdk` as an internal alias for `headless`):
 
-| Property | Driver A: `tui` (interactive terminal default) | Driver B: `sdk` (`ClaudeSDKClient`, headless default) | Driver C: `cli-bg` (`claude --bg` PTY backend) |
-|---|---|---|---|
-| Underlying mechanism | Native interactive `claude` CLI TUI in each terminal pane (iTerm2, Ghostty 1.3+, or `tmux`) with pane splitting on `spawn` and idle-guarded input injection on `send` | Existing `status/server/sdk_runtime.py` (`--output-format stream-json` pipe) | Native `claude --bg -n <title> --session-id <uuid>` and `claude --bg --resume <uuid>` |
-| Terminal CLI observability | Direct native Claude Code CLI TUI in every split pane (native permission prompts, diffs, slash commands, and `claude --resume <id>`) | Full native TUI via `claude --resume <id>` whenever `idle`; live streaming via `/team-dashboard` or `team-status attach` | Live mid-turn native TUI via `claude agents` and `claude attach <slot>`, plus `claude logs <slot>` and `claude --resume <id>` |
-| `/team-dashboard` observability | Full parity via shared `.jsonl` and `hooks/status_recorder.py` (local TUI prompts bypass `status_bridge.py`) | Real-time token streaming and `can_use_tool` approval brokering | Full parity via shared `.jsonl`, `hooks/status_recorder.py`, and `hooks/status_bridge.py` |
-| Adoption rule | Default on interactive TTYs (`cli-start --driver auto`) for native multi-pane CLI experience | Default for detached / non-TTY / headless runs (`cli-start --driver sdk`) | Experimental opt-in driver (`#133`, Milestone 0 probe showed `--bg` ignores `--session-id`, requires pre-trusted worktrees, and stays resident across turns) |
+| Property | Mode A: `tui` (interactive multi-pane default) | Mode B: `headless` (background windowless mode) |
+|---|---|---|
+| Underlying mechanism | Native interactive `claude` CLI TUI in each terminal pane (iTerm2, Ghostty 1.3+, or `tmux`) with pane splitting on `spawn` and idle-guarded input injection on `send` | Background windowless execution inside `status.server` driven internally by `ClaudeSDKClient` (`--output-format stream-json` pipe) |
+| Terminal CLI observability | Direct native Claude Code CLI TUI in every split pane (native permission prompts, diffs, slash commands, and `claude --resume <id>`) | Full native TUI via `claude --resume <id>` whenever `idle`; live supervision and messaging via `/team-dashboard` |
+| `/team-dashboard` observability | Full parity via shared `.jsonl` and `hooks/status_recorder.py` (local TUI prompts bypass `status_bridge.py` with zero delay) | Real-time token streaming, remote messaging, and `ApprovalBroker` permission/`AskUserQuestion` brokering |
+| Adoption rule | Default on interactive TTYs (`team-status cli-start`) for native multi-pane CLI experience | Selected via `--headless` / `--detach`, or automatically when `cli-start` runs without an interactive TTY |
 
 ### 5.2 Host-agnostic visualization
 
-`/team-dashboard` (`status/ui/`) requires zero host-specific branches because every observable artifact is already unified across `desktop`, `tui`, `sdk`, and `cli-bg`:
+`/team-dashboard` (`status/ui/`) requires zero host-specific branches because every observable artifact is already unified across `desktop` and `cli` (`tui` and `headless`):
 
 | Observable channel | Unified source | Required change |
 |---|---|---|
@@ -231,6 +231,7 @@ Behind the persistent mailbox, `status/server/sdk_runtime.py` defines a thin 4-m
 | Patching Desktop `app.asar` or synthesizing `local_*.json` sidebar files | Relies on undocumented Electron internal fields (`turnBoxMounted`, `bridgeSessionIds`) that break on client updates (`docs/decision-log.md`, `D-72`) |
 | Maintaining separate Desktop and CLI versions of `agents/*.md` and `skills/` | Doubles prompt maintenance and test surface; turn-start injection in `hooks/mode_line.py` keeps protocol files unified |
 | Decentralized agent work-stealing pool without a Coordinator | Violates independent review separation and explicit `may_write` planning (`docs/coordination.md`) |
+| Experimental `claude --bg` (`cli-bg`) driver and custom ANSI `team-status attach` panel | `claude --bg` ignored `--session-id`, stalled on untrusted worktrees, and left resident background processes across turns; the custom ANSI `attach` stream panel duplicated `/team-dashboard` without matching native `claude` CLI TUI fidelity |
 
 ## 7. Phased implementation and verification plan
 
@@ -238,7 +239,7 @@ All work proceeds on branch `feat/sdk-session-bus`, keeping offline development 
 
 | Milestone | Scope | Verification criteria |
 |---|---|---|
-| Milestone 0 (Driver spike) | Run a zero-token `FakeAnthropic` probe on the live verification host to confirm `claude --bg` turn exit semantics, hook execution, and `claude --bg --resume <uuid>` multi-turn queuing | Confirmed matrix deciding whether `cli-bg` joins `sdk` as an opt-in or default driver |
+| Milestone 0 (Driver spike) | Run a zero-token `FakeAnthropic` probe on the live verification host to confirm `claude --bg` turn exit semantics, hook execution, and `claude --bg --resume <uuid>` multi-turn queuing | Confirmed matrix ruling out `cli-bg` in favour of native multi-pane `tui` and `headless` modes |
 | Milestone 1 (Bus core) | Implement `status/server/bus_store.py` (`host.json`, `registry.json`, `mailbox.jsonl`, retries, dead-letter escalation, concurrency caps, rate circuit breaker, and 15-second watchdog) | Offline unit tests in `tests/status/test_bus_store.py` covering state transitions, caps, circuit breaker, and host-lock conflict refusal |
 | Milestone 2 (CLI client and guards) | Implement stdlib `tools/bus.py`, `deploy.py` wiring, `hooks/command_guard.py` caller-verified tickets, `hooks/mode_line.py` transport injection, `hooks/session_guard.py` host guard, and `native_sessions.py` title merge | Offline tests in `tests/tools/test_bus_cli.py`, `tests/hooks/test_bus_guard.py`, and `tests/status/test_native_sessions.py`; zero regression across all existing `tests/` |
 | Milestone 3 (CLI entry and protocol decoupling) | Add CLI startup command (`status.server cli-start <project>`) and decouple Desktop-specific wording in `agents/*.md` and `skills/team-coordinate/` while preserving `desktop` mode behaviour verbatim | `tests/repo/`, `tests/roles/`, and `tests/skills/` pass 100% |

@@ -385,7 +385,7 @@ def verify_bus_loop():
                 # 1. Acquire CLI host and start Coordinator via /api/internal/cli-host
                 code, body, _ = _req(
                     base + "/api/internal/cli-host", method="POST", headers=bridge_hdrs,
-                    body={"action": "start", "root": str(proj.root), "driver": "sdk", "prompt": "Coordinator bootstrap"},
+                    body={"action": "start", "root": str(proj.root), "driver": "headless", "prompt": "Coordinator bootstrap"},
                 )
                 assert code == 200, (code, body)
                 started = json.loads(body)
@@ -678,7 +678,7 @@ def verify_real_bus():
 
                 code, body, _ = _req(
                     base + "/api/internal/cli-host", method="POST", headers=bridge_hdrs,
-                    body={"action": "start", "root": str(proj.root), "driver": "sdk", "prompt": coord_prompt},
+                    body={"action": "start", "root": str(proj.root), "driver": "headless", "prompt": coord_prompt},
                 )
                 assert code == 200, (code, body)
                 started = json.loads(body)
