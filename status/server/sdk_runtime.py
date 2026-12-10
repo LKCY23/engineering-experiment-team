@@ -266,48 +266,6 @@ class SDKSessionDriver(SessionDriver):
                 pass
 
 
-class CLIBackgroundDriver(SessionDriver):
-    """Experimental opt-in driver wrapping `claude --bg` / `claude --bg --resume` (Milestone 0 findings)."""
-
-    name = "cli-bg"
-
-    def __init__(self, runtime, runner=subprocess.run):
-        self.runtime = runtime
-        self._runner = runner
-
-    async def start_turn(self, slot, text, op_id, agent=None, can_use_tool=None):
-        cli = _find_claude_cli()
-        if not cli:
-            raise SDKUnavailableError("sdk_unavailable: local claude executable not found on PATH")
-        mode = self.runtime._resolve_permission_mode(slot.root, slot.session_id)
-        if slot.started_fresh:
-            cmd = [cli, "--bg", "--permission-mode", mode]
-            if agent:
-                cmd += ["--agent", agent]
-            cmd.append(text)
-            slot.started_fresh = False
-        else:
-            self._runner([cli, "stop", slot.session_id], cwd=slot.cwd, capture_output=True, text=True, timeout=15)
-            cmd = [cli, "--bg", "--resume", slot.session_id, "--permission-mode", mode, text]
-        done = await asyncio.to_thread(
-            self._runner, cmd, cwd=slot.cwd, capture_output=True, text=True, timeout=30,
-        )
-        if done.returncode != 0:
-            err = (done.stderr or done.stdout or "claude --bg failed").strip()
-            return False, err[:300]
-        return True, None
-
-    async def interrupt(self, slot):
-        cli = _find_claude_cli()
-        if cli:
-            await asyncio.to_thread(
-                self._runner, [cli, "stop", slot.session_id], cwd=slot.cwd, capture_output=True, text=True, timeout=15,
-            )
-
-    async def close(self, slot):
-        await self.interrupt(slot)
-
-
 class TUISessionDriver(SessionDriver):
     """Interactive multi-pane driver injecting bus messages into live native `claude` CLI TUI panes."""
 
@@ -431,10 +389,11 @@ class SDKRuntime:
         self.drain_poll_s = float(drain_poll_s)
         self.watchdog_poll_s = float(watchdog_poll_s)
         self.bus = bus if bus is not None else BusStore()
+        headless_driver = SDKSessionDriver(self)
         self._drivers = {
-            "sdk": SDKSessionDriver(self),
             "tui": TUISessionDriver(self),
-            "cli-bg": CLIBackgroundDriver(self),
+            "headless": headless_driver,
+            "sdk": headless_driver,
         }
         self._lock = threading.Lock()
         self._slots: dict[tuple[str, str], SessionSlot] = {}
@@ -706,7 +665,7 @@ class SDKRuntime:
                 continue
             await asyncio.sleep(self.drain_poll_s)
 
-    async def _run_turn(self, slot, text, op_id, agent=None, on_done=None, driver_name="sdk"):
+    async def _run_turn(self, slot, text, op_id, agent=None, on_done=None, driver_name="headless"):
         async def can_use_tool(tool_name, tool_input, context=None):
             if self.broker is None:
                 from .broker import PermissionResultAllow
@@ -718,7 +677,7 @@ class SDKRuntime:
                 allow_tools=slot.allow_tools,
             )
 
-        driver = self._drivers.get(driver_name) or self._drivers["sdk"]
+        driver = self._drivers.get(driver_name) or self._drivers["headless"]
         ok = False
         err_msg = None
         try:
@@ -887,7 +846,7 @@ class SDKRuntime:
         slot_name=None,
         via="dashboard",
         record_synthetic_start=True,
-        driver="sdk",
+        driver="headless",
     ):
         """Start a new native role session in a verified linked worktree and record its role marker."""
         role_name = str(role or "").strip().lower()
@@ -1002,7 +961,7 @@ class SDKRuntime:
         coord_pane_id = host.get("coord_pane_id")
         if not backend or not coord_pane_id:
             raise BusError(
-                "TUI mode requires iTerm2, Ghostty 1.3+, or tmux split backend to spawn worker panes (or use --driver sdk)"
+                "TUI mode requires iTerm2, Ghostty 1.3+, or tmux split backend to spawn worker panes (or use --headless)"
             )
         splitter = self._make_splitter(
             backend, tmux_socket=host.get("tmux_socket"), relay_port=host.get("tui_relay_port"),
@@ -1105,7 +1064,7 @@ class SDKRuntime:
 
     def _dispatch_bus_message(self, project, root, reg_slot, msg):
         host = self.bus.get_host(root)
-        driver_name = host.get("driver") or "sdk"
+        driver_name = host.get("driver") or "headless"
         if driver_name == "tui":
             self._check_tui_available()
         else:
@@ -1180,7 +1139,7 @@ class SDKRuntime:
             return {"ok": True, "message": msg, "dispatched": drain["dispatched"]}
 
         host = self.bus.get_host(main)
-        driver_name = host.get("driver") or "sdk"
+        driver_name = host.get("driver") or "headless"
         is_tui = (driver_name == "tui")
 
         def _start_fn(role_name, task_name, title=None, slot_name=None):
@@ -1249,7 +1208,7 @@ class SDKRuntime:
         project,
         root,
         port=8765,
-        driver="sdk",
+        driver="headless",
         max_active_sessions=6,
         max_per_role=2,
         switch_host=False,

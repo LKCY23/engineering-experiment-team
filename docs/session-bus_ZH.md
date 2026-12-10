@@ -1,6 +1,6 @@
 # 双宿主会话运行时与信令总线
 
-> **草案 1.0，2026 年 12 月 8 日。本文规定位于分支 `feat/sdk-session-bus`（基于 `v0.22.1`，`#133`）的双宿主（`desktop` 与 `cli`）多智能体会话运行时与持久化信令总线架构规范。**
+> **版本 1.1，2026 年 12 月 10 日。本文规定双宿主（`desktop` 与 `cli`）多智能体会话运行时与持久化信令总线架构规范（`#133`、`#138`、`#145`）。**
 > 关联规范：`docs/DESIGN_ZH.md`、`docs/status_ZH.md`、`docs/deployment_ZH.md`、`docs/protection_ZH.md`、`docs/task-workflow_ZH.md`、`docs/checking-protocol_ZH.md`、`docs/maintenance_ZH.md`、`docs/workflow-slimming_ZH.md`、`docs/coordination.md`、`docs/commands-and-modes.md`、`docs/decision-log.md` 与 `docs/dependencies.md`。
 > 英文版是 `docs/session-bus.md`，本文与它逐节、逐表对应。
 
@@ -22,7 +22,7 @@
 |---|---|---|
 | 1 | 业务协议零分叉：七个角色文件（`agents/*.md`）与技能（`skills/team-*/`）绝不分裂成 Desktop 与 CLI 两套业务规则；交接文件（`brief.md`、`report-<n>.md`、`review-<n>.md`）、`check.py` 与全部守卫保持完全共用 | 宿主相关的通信方式由 `hooks/mode_line.py` 在回合入口动态注入薄提示 |
 | 2 | 部署侧纯标准库：部署到项目 `.claude/team/` 与 `.claude/hooks/team/` 下的所有脚本仅使用 Python 3.12 标准库，绝不导入 `claude-agent-sdk` 或污染项目的科研 `.venv` | `tools/bus.py` 通过 `127.0.0.1` 与运行在 `<installed>/.venv` 中的 `status.server` 通信 |
-| 3 | 可视化层宿主无感：`/team-dashboard`（`status/ui/`）对 Desktop 与 CLI/SDK 会话采用完全一致的渲染逻辑，前端不写任何宿主分支 | 所有宿主均产出统一的 `.git/team-roles/*.json`、`team-status/events.jsonl`、原生 `~/.claude/projects/<slug>/<uuid>.jsonl` 与 `status/server/broker.py` 审批记录 |
+| 3 | 可视化层宿主无感：`/team-dashboard`（`status/ui/`）对 Desktop 与 CLI 会话采用完全一致的渲染逻辑，前端不写任何宿主分支 | 所有宿主均产出统一的 `.git/team-roles/*.json`、`team-status/events.jsonl`、原生 `~/.claude/projects/<slug>/<uuid>.jsonl` 与 `status/server/broker.py` 审批记录 |
 | 4 | 单规划者与防裂变边界：保持 `docs/coordination.md` 不变；仅 `coordinator`（及作者）有权创建、轮换或退役角色会话，并受硬性并发上限与速率熔断器约束 | 由 `hooks/command_guard.py`（调用者角色核验）与 `status/server/bus_store.py` 双重强制 |
 | 5 | 框架项目无关性：绝不硬编码任何具体科研项目名、机器名或 `main` 等分支字面量 | 由 `tests/repo/` 与代码审查保障 |
 
@@ -53,10 +53,10 @@
                           |                       |
                           v                       v
 +-------------------------------+   +-----------------------------------------+
-| 第 1A 层：Desktop 适配器      |   | 第 1B 层：CLI / SDK 总线适配器          |
+| 第 1A 层：Desktop 适配器      |   | 第 1B 层：CLI 总线适配器                |
 | （完整保留 v0.22.1 行为）     |   | • 部署侧纯标准库 .claude/team/bus.py    |
 | • 内置 start_session          |   | • status.server 持久化邮局 + 看门狗     |
-| • 内置 SendMessage            |   | • 可插拔驱动（sdk / cli-bg）            |
+| • 内置 SendMessage            |   | • 执行模式（tui / headless）            |
 +-------------------------------+   +-----------------------------------------+
                           |                       |
                           +-----------+-----------+
@@ -75,7 +75,8 @@
 | `hooks/command_guard.py` | `PreToolUse`（`Bash`） | 在 `bus.py` 执行前拦截命令，依据真实 `session_id` 从 `.git/team-roles/` 校验调用者角色，拦截非协调者的生命周期调用与 `/team-*` 注入，并写入防伪造待办票据（与 `tools/role.py` 同构） |
 | `hooks/session_guard.py` 与 `hooks/mode_line.py` | `PreToolUse`、`SessionStart`、`UserPromptSubmit` | 强制活跃宿主互斥，并在 `host_mode` 为 `cli` 时向角色回合注入精简的 `[Transport: cli]` 通信指引；`desktop` 模式保持不变 |
 | `status/server/bus_store.py`（新增） | 守护进程（`<installed>/.venv`） | 管理 `<git-common-dir>/team-bus/` 状态：`host.json` 活跃宿主锁、`registry.json` 逻辑槽位表、`mailbox.jsonl` 持久化投递台账、并发上限与裂变熔断器 |
-| `status/server/sdk_runtime.py`（扩展） | 守护进程（`<installed>/.venv`） | 抽象可插拔 `SessionDriver` 后端（`sdk` 与 `cli-bg`），驱动异步邮箱队列消费、捕获回合异常并执行 15 秒防停摆看门狗 |
+| `status/server/sdk_runtime.py` | 守护进程（`<installed>/.venv`） | 抽象 CLI 执行模式（`tui` 与 `headless`），驱动异步邮箱队列消费、捕获回合异常并执行防停摆看门狗 |
+| `status/server/terminal_ui.py` | 守护进程与客户端（`<installed>/.venv`） | 拉起原生交互式 `claude` CLI TUI 分屏，管理终端归属的 `tui-relay` 辅助进程，并在 iTerm2、Ghostty 1.3+ 或 `tmux` 中拆窗 |
 | `status/server/native_sessions.py`（微调） | 守护进程（`<installed>/.venv`） | 将 CLI/SDK 会话标题（`rename_session`、`-n` 与 `team-status/sessions/<id>.json`）合并入 `desktop_titles()`，保证 `/team-dashboard` 跨宿主展示完全一致 |
 
 ## 3. 数据结构与命令行契约
@@ -90,7 +91,7 @@
   "project_root": "/path/to/project",
   "server_port": 8765,
   "server_pid": 48210,
-  "driver": "sdk",
+  "driver": "tui",
   "max_active_sessions": 6,
   "max_per_role": 2,
   "started_at": 1796742000.12
@@ -142,9 +143,8 @@
 ### 3.3 角色侧命令行契约（`.claude/team/bus.py`）
 
 ```text
-# 作者入口命令（`team-status`，经 `uv sync` 可编辑安装）：启动、附着/自动分屏或释放 CLI 宿主模式
-team-status cli-start <project> [--prompt "<pointer>"] [--split [auto|ghostty|iterm|tmux|none]] [--detach] [--switch-host]
-team-status attach [project] [--slot <name>] [--split [auto|ghostty|iterm|tmux|none]]
+# 作者入口命令（`team-status`，经 `uv sync` 可编辑安装）：启动（默认 `tui` 或 `--headless`）或释放 CLI 宿主模式
+team-status cli-start <project> [--prompt "<pointer>"] [--split [auto|ghostty|iterm|tmux|none]] [--no-split] [--headless] [--switch-host]
 team-status cli-stop <project>
 
 # 任意已注册角色：向搭档会话发送仅含文件指针的信令
@@ -196,25 +196,25 @@ dead_letter -> escalated（自动向协调者入队告警；若协调者自身�
 |---|---|
 | 会话失控裂变烧穿额度 | `command_guard.py` 与 `bus_store.py` 双重限制仅 `coordinator` 可调 `spawn` 与 `rotate`；硬上限强制约束 `max_active_sessions`（默认 `6`）与 `max_per_role`（默认 `1`，获批并行任务时提至 `2`）；速率熔断器在 `10` 分钟内达到 `6` 次创建或 `60` 秒内连续 `2` 次崩溃时立即熔断并在面板置顶 `waiting` 告警 |
 | 夜间静默停摆 | 守护进程每 15 秒巡检一次：若某槽位存在 `queued` 信令且目标已 `idle` 超过 `> 5` 秒（`not is_busy_externally`）立即排空投递；若活跃槽位进入 `stale`（超过 `> 15` 分钟无 `PostToolBatch` 心跳且无活跃远端启动进程），自动向 `coordinator` 发送诊断信令 |
-| 人类交互与总线发信并发撞车 | 复用 `status/server/sdk_runtime.py` 中的 `is_busy_externally`（5 秒 `.jsonl` 写入守卫）：当作者正在通过 `claude --resume`、`claude attach` 或 `/team-dashboard` 交互时，新到总线信令安全停留在 `queued` 队列直至人类回合结束 |
+| 人类交互与总线发信并发撞车 | 复用 `status/server/sdk_runtime.py` 中的 `is_busy_externally`（5 秒 `.jsonl` 写入守卫）：当作者正在通过原生 TUI 分屏、`claude --resume` 或 `/team-dashboard` 交互时，新到总线信令安全停留在 `queued` 队列直至人类回合结束 |
 | 操作审计 | 每次 `spawn`、`rotate` 与 `retire` 均向 `<git-common-dir>/team-author/commands.jsonl` 追加审计记录，标注 `"via": "coordinator-bus"` 或 `"cli"` |
 
-## 5. 可插拔执行驱动与可视化等效性
+## 5. CLI 执行模式与可视化等效性
 
-### 5.1 `SessionDriver` 抽象
+### 5.1 执行模式（`tui` 与 `headless`）
 
-在持久化邮箱之下，`status/server/sdk_runtime.py` 定义精简的 4 方法 `SessionDriver` 接口（`start_turn`、`interrupt`、`is_running`、`close`），支持三种后端：
+在持久化邮箱之下，`status/server/sdk_runtime.py` 定义精简的 4 方法 `SessionDriver` 接口（`start_turn`、`interrupt`、`is_running`、`close`），支持两种 CLI 执行模式（内部兼容旧名 `sdk` 作为 `headless` 别名）：
 
-| 维度 | 驱动 A：`tui`（交互终端默认） | 驱动 B：`sdk`（`ClaudeSDKClient`，无头后台默认） | 驱动 C：`cli-bg`（`claude --bg` 后台 PTY 驱动） |
-|---|---|---|---|
-| 底层机制 | 每个终端分屏直接运行原生交互式 `claude` CLI TUI（支持 iTerm2、Ghostty 1.3+ 或 `tmux`），`spawn` 自动拆窗，`send` 在目标空闲时自动投递 | 复用现有 `status/server/sdk_runtime.py`（`--output-format stream-json` 管道） | 调用原生 `claude --bg -n <标题> --session-id <会话ID>` 与 `claude --bg --resume <会话ID>` |
-| 终端 CLI 可观测性 | 每个分屏即 100% 原生 Claude Code CLI 界面（原生权限确认、Diff、斜杠命令补全与 `claude --resume <会话ID>`） | 处于 `idle` 时支持 `claude --resume <会话ID>` 完整原生界面；运行中可通过 `/team-dashboard` 或 `team-status attach` 观察 | 运行中即可通过 `claude agents` 与 `claude attach <槽位>` 实时切入原生终端界面，并支持 `claude logs <槽位>` 与 `claude --resume <会话ID>` |
-| `/team-dashboard` 可观测性 | 经由共享 `.jsonl` 与 `hooks/status_recorder.py` 完全同步（本地 TUI 权限直接走终端原生交互，不阻塞等待 `status_bridge.py`） | 实时 Token 级流式展示与 `can_use_tool` 权限审批 | 经由共享 `.jsonl`、`hooks/status_recorder.py` 与 `hooks/status_bridge.py` 完全等效 |
-| 启用策略 | 交互终端（`cli-start --driver auto`）默认启用，提供原生多窗格 CLI 体验 | 后台分离/无终端/自动化运行（`cli-start --driver sdk`）默认驱动 | 可选实验驱动（`#133` 里程碑 0 实测显示 `--bg` 忽略 `--session-id`、要求工作树预先信任且回合间进程常驻） |
+| 维度 | 模式 A：`tui`（交互多窗格默认） | 模式 B：`headless`（无窗口后台模式） |
+|---|---|---|
+| 底层机制 | 每个终端分屏直接运行原生交互式 `claude` CLI TUI（支持 iTerm2、Ghostty 1.3+ 或 `tmux`），`spawn` 自动拆窗，`send` 在目标空闲时自动投递 | 在 `status.server` 内无窗口后台运行，内部由 `ClaudeSDKClient`（`--output-format stream-json` 管道）驱动 |
+| 终端 CLI 可观测性 | 每个分屏即 100% 原生 Claude Code CLI 界面（原生权限确认、Diff、斜杠命令补全与 `claude --resume <会话ID>`） | 处于 `idle` 时支持 `claude --resume <会话ID>` 完整原生界面；运行中通过 `/team-dashboard` 实时观察与发信 |
+| `/team-dashboard` 可观测性 | 经由共享 `.jsonl` 与 `hooks/status_recorder.py` 完全同步（本地 TUI 提示零延迟绕过 `status_bridge.py`） | 实时 Token 级流式展示、远程发信与 `ApprovalBroker` 权限/`AskUserQuestion` 审批 |
+| 启用策略 | 交互终端下执行 `team-status cli-start` 默认启用，提供原生多窗格 CLI 体验 | 通过 `--headless` / `--detach` 启用，或在无交互终端执行 `cli-start` 时自动选用 |
 
 ### 5.2 宿主无感的可视化层
 
-`/team-dashboard`（`status/ui/`）无需编写任何宿主条件分支，因为所有可观测数据源在 `desktop`、`tui`、`sdk` 与 `cli-bg` 之间天然统一：
+`/team-dashboard`（`status/ui/`）无需编写任何宿主条件分支，因为所有可观测数据源在 `desktop` 与 `cli`（`tui` 与 `headless`）之间天然统一：
 
 | 可观测通道 | 统一数据源 | 所需改动 |
 |---|---|---|
@@ -231,6 +231,7 @@ dead_letter -> escalated（自动向协调者入队告警；若协调者自身�
 | 篡改 Desktop `app.asar` 或伪造 `local_*.json` 侧边栏文件 | 依赖未公开的 Electron 内部字段（`turnBoxMounted`、`bridgeSessionIds`），客户端升级即破坏（`docs/decision-log.md`，`D-72`） |
 | 维护 Desktop 与 CLI 两套分叉的 `agents/*.md` 与 `skills/` | 提示词维护与测试面翻倍；在 `hooks/mode_line.py` 回合入口动态注入即可保持协议文件完全统一 |
 | 无协调者的去中心化自由抢单池 | 违背独立审查分离与由协调者统一规划 `may_write` 路径的原则（`docs/coordination.md`） |
+| 实验性 `claude --bg`（`cli-bg`）驱动与自绘 ANSI `team-status attach` 面板 | `claude --bg` 忽略 `--session-id`、遇未信任工作树卡死且回合间进程常驻；自绘 ANSI `attach` 面板与 `/team-dashboard` 重复，且体验远不如原生 `claude` CLI TUI |
 
 ## 7. 分阶段实施与验证路线图
 
@@ -238,7 +239,7 @@ dead_letter -> escalated（自动向协调者入队告警；若协调者自身�
 
 | 里程碑 | 范围 | 验收标准 |
 |---|---|---|
-| 里程碑 0（驱动探针） | 在实机验证主机上运行零 Token `FakeAnthropic` 探针，实测 `claude --bg` 单轮退出语义、钩子触发与 `claude --bg --resume <会话ID>` 多轮队列续跑 | 产出实测结论，决定 `cli-bg` 作为可选驱动还是默认驱动接入 `sdk` 旁侧 |
+| 里程碑 0（驱动探针） | 在实机验证主机上运行零 Token `FakeAnthropic` 探针，实测 `claude --bg` 单轮退出语义、钩子触发与 `claude --bg --resume <会话ID>` 多轮队列续跑 | 产出实测结论，排除 `cli-bg` 并确立原生多窗格 `tui` 与 `headless` 两种模式 |
 | 里程碑 1（总线核心） | 实现 `status/server/bus_store.py`（`host.json`、`registry.json`、`mailbox.jsonl`、退避重试、死信上报、并发硬上限、速率熔断器与 15 秒看门狗） | `tests/status/test_bus_store.py` 离线单测覆盖状态流转、配额拒绝、熔断触发与宿主锁冲突 |
 | 里程碑 2（CLI 客户端与守卫） | 实现纯标准库 `tools/bus.py`、`deploy.py` 部署映射、`hooks/command_guard.py` 身份票据、`hooks/mode_line.py` 通信指引注入、`hooks/session_guard.py` 宿主拦截及 `native_sessions.py` 标题合并 | `tests/tools/test_bus_cli.py`、`tests/hooks/test_bus_guard.py` 与 `tests/status/test_native_sessions.py` 通过，且既有 `tests/` 零回归 |
 | 里程碑 3（CLI 入口与协议解耦） | 新增 CLI 一键启动命令（`status.server cli-start <项目>`），将 `agents/*.md` 与 `skills/team-coordinate/` 中写死的 Desktop 表述平滑解耦为宿主无关表述，完整保留 `desktop` 模式原行为 | `tests/repo/`、`tests/roles/` 与 `tests/skills/` 100% 通过 |

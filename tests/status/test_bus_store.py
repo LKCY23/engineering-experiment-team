@@ -15,12 +15,15 @@ sys.path.insert(0, str(spec.ROOT / "tools"))
 import teamlib  # noqa: E402
 from status.server import build, native_sessions  # noqa: E402
 from status.server.bus_store import (  # noqa: E402
+    VALID_DRIVERS,
     BusAuthError,
     BusCapError,
     BusCircuitOpenError,
     BusConflictError,
+    BusError,
     BusRoutingError,
     BusStore,
+    normalize_driver,
 )
 
 
@@ -239,3 +242,25 @@ def test_watchdog_detects_stale_slot_once_and_dispatches_to_coordinator(project)
         now=now + 1215.0,
     )
     assert res2["stale_notified"] == []
+
+
+def test_driver_taxonomy_normalizes_legacy_sdk_and_rejects_retired_cli_bg(project):
+    assert VALID_DRIVERS == ("tui", "headless")
+    assert normalize_driver("sdk") == "headless"
+    assert normalize_driver("tui") == "tui"
+    assert normalize_driver("headless") == "headless"
+
+    bus = BusStore()
+    host = bus.acquire_cli_host(project.root, driver="sdk", now=6000.0)
+    assert host["driver"] == "headless"
+    assert bus.get_host(project.root)["driver"] == "headless"
+
+    # Existing legacy host.json written with `"driver": "sdk"` is normalized on read
+    host_path = teamlib.bus_folder(project.root) / "host.json"
+    raw = json.loads(host_path.read_text(encoding="utf-8"))
+    raw["driver"] = "sdk"
+    host_path.write_text(json.dumps(raw), encoding="utf-8")
+    assert bus.get_host(project.root)["driver"] == "headless"
+
+    with pytest.raises(BusError, match="unknown driver"):
+        bus.acquire_cli_host(project.root, driver="cli-bg", now=6001.0)

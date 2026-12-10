@@ -868,7 +868,7 @@ def _default_api_dispatch(status, broker=None, runtime=None, run=subprocess.run)
                         project_label,
                         main,
                         port=int(status.port or 8765),
-                        driver=str(body.get("driver") or "sdk"),
+                        driver=str(body.get("driver") or "headless"),
                         max_active_sessions=int(body.get("max_active_sessions") or 6),
                         max_per_role=int(body.get("max_per_role") or 2),
                         switch_host=bool(body.get("switch_host", False)),
