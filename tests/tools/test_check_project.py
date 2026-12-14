@@ -543,6 +543,37 @@ def test_7_an_input_of_a_brief_that_does_not_exist(sound):
     assert "smith2021.md does not" not in output
 
 
+def test_7_a_newer_brief_replaces_or_inherits_inputs(sound):
+    """Issue 143 (TR-15): check 7 validates `inputs` from the newest brief that names them."""
+    brief1_path = "team/tasks/S1-T1/brief.md"
+    brief1 = sound.read(brief1_path)
+    sound.write(brief1_path, brief1.replace("inputs: []", "inputs: [data/missing/SHA256SUMS]"))
+    _, output, _ = check(sound)
+    only(output, 7)
+
+    # brief-2.md replaces `inputs` with an existing path -> check 7 passes!
+    sound.write("team/tasks/S1-T1/brief-2.md", brief1.replace("inputs: []", "inputs: [references/cards/smith2021.md]"))
+    code, output, _ = check(sound)
+    assert code == 0, output
+
+    # brief-3.md leaves `inputs:` bare (not a bracketed list) -> inherits brief-2.md's valid inputs!
+    bare_inputs = brief1.replace("inputs: []", "inputs:")
+    sound.write("team/tasks/S1-T1/brief-3.md", bare_inputs)
+    code, output, _ = check(sound)
+    assert code == 0, output
+
+    # If brief-2.md itself has a missing input and brief-3.md leaves `inputs:` bare, check 7 still catches brief-2.md!
+    sound.write("team/tasks/S1-T1/brief-2.md", brief1.replace("inputs: []", "inputs: [references/cards/gone.md]"))
+    _, output, _ = check(sound)
+    only(output, 7)
+    assert "brief-2.md: its input references/cards/gone.md does not exist" in output
+
+    # brief-4.md explicitly writes `inputs: []` -> clears brief-2.md's missing input!
+    sound.write("team/tasks/S1-T1/brief-4.md", brief1)
+    code, output, _ = check(sound)
+    assert code == 0, output
+
+
 def test_7_an_input_named_inside_the_task_folder_or_in_another_task(sound):
     path = "team/tasks/S1-T1/review-1.md"
     text = sound.read(path)
