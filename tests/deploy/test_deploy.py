@@ -85,7 +85,7 @@ def test_case_1_install_into_an_empty_project_puts_every_file_of_section_3_in_pl
         assert ".claude/hooks/team/" + name in files
     for name in ("authorlib.py", "bus.py", "installed.py", "check.py", "role.py", "teamlib.py", "VERSION"):
         assert ".claude/team/" + name in files
-    for path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml", SETTINGS, "CLAUDE.md", "team/project.json", "team/board.md",
+    for path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-check.yml", ".github/workflows/team-ci-default.yml", SETTINGS, "CLAUDE.md", "team/project.json", "team/board.md",
                  "team/delegations.md", "team/lessons/all.md", "team/models.json", "plan/research-plan.md",
                  "plan/decision-log.md", "plan/experiment-log.md", LOCK):
         assert path in files, path
@@ -126,13 +126,13 @@ def test_case_1_the_copies_are_the_files_of_the_release_and_the_lock_holds_their
     assert re.fullmatch(r"\d{4}-\d\d-\d\d", lock["deployed_on"])
     assert (project / ".claude/agents/developer.md").read_bytes() == (team.root / "agents/developer.md").read_bytes()
     assert (project / ".claude/hooks/team/write_guard.py").read_bytes() == (team.root / "hooks/write_guard.py").read_bytes()
-    for name in ("team-ci.yml", "team-ci-default.yml"):
+    for name in ("team-ci.yml", "team-ci-check.yml", "team-ci-default.yml"):
         assert (project / ".github/workflows" / name).read_bytes() == (team.root / "ci" / name).read_bytes(), name
     for path, expected in lock["files"].items():
         assert "sha256:" + hashlib.sha256((project / path).read_bytes()).hexdigest() == expected, path
     assert set(lock["files"]) == {path for path in snapshot(project)
                                   if path.startswith((".claude/agents/", ".claude/skills/", ".claude/hooks/team/", ".claude/team/"))
-                                  or path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml")}
+                                  or path in (".github/workflows/team-ci.yml", ".github/workflows/team-ci-check.yml", ".github/workflows/team-ci-default.yml")}
 
 
 def fragment_for(team, project):

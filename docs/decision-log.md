@@ -1660,3 +1660,33 @@ Not taken:  splitting tasks into separate `path: light` / `high-risk` schemas; a
 Evidence:   docs/workflow-slimming.md; tools/check.py; tests/tools/{test_check_task.py,test_check_project.py};
             tests/roles/test_roles.py; tests/skills/; tests/repo/
 ```
+
+```
+D-74 · 2026-12-14 · CI runner protection: split light PR workflow, draft `ci_tests` deferral, `config_tests` narrowing, and non-cancelling body edits (issue 141 / TR-13) · class 3 · decided by the author (D-754)
+Trigger:    in Stage 6 of `project tia` (`D-754`, `TR-13`, `#141`), two self-hosted Mac mini CI runners (`TEAM_CI_RUNNER`)
+            had their queue choked: frequent `records` pushes and a draft `runs` pull request (`PR 142`, configs only) each
+            started the full 3,731-test suite while a critical code pull request (`PR 139`) waited behind them, `gh pr edit`
+            body refreshes cancelled and restarted active `tests` runs, and lightweight `team-check` / `review-gate` jobs
+            occupied the same two self-hosted runners
+Decision:   four runner protections shipped in v0.24.0, amending `D-69` (draft CI) and `D-39` / `D-48` (PR workflow split):
+            (1) Split pull-request checks into `ci/team-ci.yml` (`tests` only; triggers `[opened, synchronize, reopened,
+            ready_for_review]`, omitting `edited` so PR title/body edits never cancel or re-queue `tests`) and
+            `ci/team-ci-check.yml` (`team-check` + `review-gate`; triggers include `edited` and `runs-on` resolves
+            `${{ vars.TEAM_CI_LIGHT_RUNNER || vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}`). Code pushes still run two jobs
+            total; body edits drop from two jobs to one.
+            (2) Defer `ci_tests` when `pull_request.draft` is `true`, tagging the check-run via the Checks annotation
+            `::notice title=team-ci-scope::draft-deferred`. Neither `team-ci.yml` (on `ready_for_review` or later commits)
+            nor `team-ci-default.yml` (on merge) reuses a `draft-deferred` check-run, and `check.py --task` Check 10 refuses
+            `verdict: pass` while `isDraft` is `true`.
+            (3) Add optional `config_tests` in `team/project.json`: when configured, pull requests whose diff against the
+            default branch touches only non-executable files under `paths.configs` (and non-code records/documentation) run
+            `config_tests` instead of `ci_tests`, tagged `::notice title=team-ci-scope::config-only` so any code or script
+            change forces the full `ci_tests` suite.
+Changes:    ci/team-ci.yml, ci/team-ci-check.yml, ci/team-ci-default.yml, templates/project.json, tools/teamlib.py,
+            tools/check.py, docs/task-workflow.md (`_ZH.md`), docs/deployment.md (`_ZH.md`), docs/DESIGN.md (`_ZH.md`)
+Not taken:  job-level `if: !github.event.pull_request.draft` on `tests` (GitHub marks a skipped required job as passed, `D-48`);
+            hardcoding `ubuntu-latest` on `team-check` without `TEAM_CI_LIGHT_RUNNER` fallback (private repositories pay for
+            hosted minutes beyond plan allowance); reusing a draft-deferred `tests` run after `gh pr ready`
+Evidence:   ci/{team-ci.yml,team-ci-check.yml,team-ci-default.yml}; tests/ci/test_team_ci.py; tests/deploy/test_deploy.py;
+            tests/tools/test_check_task.py
+```

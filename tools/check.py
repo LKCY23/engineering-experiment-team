@@ -379,13 +379,15 @@ def brief_predates_compute(project, task_id, brief_name):
 
 
 def compute_map_problems(pmap):
-    """Structural problems in `compute` of `team/project.json`, when the field is present."""
+    """Structural problems in `compute` and `config_tests` of `team/project.json`, when present."""
+    problems = []
+    if "config_tests" in pmap.data and not isinstance(pmap.data.get("config_tests"), str):
+        problems.append("team/project.json: `config_tests` must be a string")
     if "compute" not in pmap.data:
-        return []
+        return problems
     raw = pmap.data.get("compute")
     if not isinstance(raw, dict):
-        return ["team/project.json: `compute` must be an object"]
-    problems = []
+        return problems + ["team/project.json: `compute` must be an object"]
     for key in ("host", "scratch"):
         if key in raw and not isinstance(raw[key], str):
             problems.append("team/project.json: `compute.%s` must be a string" % key)
@@ -1084,15 +1086,16 @@ _FAIL_CONCLUSIONS = ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUI
 
 
 def pull_request(project, branch):
-    """The title, body, url, head commit and checks of the pull request of a branch: from CI's event or from GitHub."""
+    """The title, body, url, draft flag, head commit and checks of the pull request of a branch."""
     event = os.environ.get("GITHUB_EVENT_PATH")
     if event and os.path.isfile(event):
         data = json.loads(read(event)).get("pull_request")
         if data:
             return {"title": data.get("title") or "", "body": data.get("body") or "",
-                    "url": data.get("html_url") or data.get("url") or ""}
+                    "url": data.get("html_url") or data.get("url") or "",
+                    "isDraft": bool(data.get("draft"))}
     try:
-        done = subprocess.run(["gh", "pr", "view", branch, "--json", "title,body,url,headRefOid,statusCheckRollup"],
+        done = subprocess.run(["gh", "pr", "view", branch, "--json", "title,body,url,isDraft,headRefOid,statusCheckRollup"],
                               cwd=str(project.root), capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise teamlib.TeamError("GitHub could not be asked: %s" % error)
@@ -1100,7 +1103,8 @@ def pull_request(project, branch):
         raise teamlib.TeamError("GitHub could not be asked: gh pr view %s: %s"
                                 % (branch, done.stderr.strip() or "exit code %d" % done.returncode))
     data = json.loads(done.stdout)
-    out = {"title": data.get("title") or "", "body": data.get("body") or "", "url": data.get("url") or ""}
+    out = {"title": data.get("title") or "", "body": data.get("body") or "",
+           "url": data.get("url") or "", "isDraft": bool(data.get("isDraft"))}
     if "headRefOid" in data:
         out["headRefOid"] = data.get("headRefOid") or ""
     if "statusCheckRollup" in data:
@@ -1273,6 +1277,10 @@ def check_pr_tests(project, report, this, request):
         report.fail(10, "the pull request's `tests` check failed (%s)" % tests_status.lower())
         return
     if this.state() == "passed":
+        if request.get("isDraft"):
+            report.fail(10, "before a verdict of pass, the pull request must be marked ready for review so `tests` "
+                            "runs in full (pull request is still a draft)")
+            return
         pr_head = request.get("headRefOid") or ""
         head = teamlib.git(project.root, "rev-parse", "HEAD", check=False)
         reviews = this.rounds("review")

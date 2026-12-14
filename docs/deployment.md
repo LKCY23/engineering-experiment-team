@@ -25,7 +25,7 @@ hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.p
                lessons.py  status_recorder.py  status_bridge.py  author_command.py
                autopilot_guard.py  session_guard.py  mode_line.py
                settings-fragment.json
-ci/            team-ci.yml, team-ci-default.yml
+ci/            team-ci.yml, team-ci-check.yml, team-ci-default.yml
 tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
@@ -43,6 +43,7 @@ VERSION        CHANGELOG.md
 | `skills/team-*/` | `.claude/skills/team-*/` | The team's |
 | `hooks/*.py` | `.claude/hooks/team/*.py` | The team's |
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | The team's |
+| `ci/team-ci-check.yml` | `.github/workflows/team-ci-check.yml` | The team's |
 | `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | The team's |
 | `tools/check.py`, `tools/role.py`, `tools/bus.py`, `tools/teamlib.py`, `tools/authorlib.py`, `tools/installed.py`, `VERSION` | `.claude/team/` | The team's |
 | `hooks/settings-fragment.json` | Entries inside `.claude/settings.json` | Shared |
@@ -79,6 +80,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `github_identity` | How the agents sign in to GitHub: `single`, the author's own account, or `machine`, a machine account (task workflow, Section 13.4) |
 | `author_account`, `machine_account` | The GitHub login names. The machine account is used only in `machine` mode |
 | `ci_tests` | The command that runs, for CI, the tests that need no licence and no data outside git |
+| `config_tests` | Optional CI test command run instead of `ci_tests` when a pull request changes only non-executable files under `paths.configs` (and non-code records); empty runs `ci_tests` |
 | `commands` | `launch`: the commands that launch runs or send code to a compute host, allowed only in a launch worktree whose checkout is clean and is the pinned commit (task workflow, Section 10). `never`: commands that are always refused |
 | `compute` | Optional remote compute configuration: `host` (SSH host name), `scratch` (per-session scratch root on that host, where `HOME` and `TMPDIR` are placed), `heavy` (module or command patterns refused locally unless sent to `host` or run through `launch`), and `host_tests` (tests that `ci_tests` skips or leaves out, run on `host` when touched) |
 | `default_branch` | The branch that pull requests go into |
@@ -137,6 +139,7 @@ At installation the script drafts this file. It looks for files the project alre
   "author_account": "",
   "machine_account": "",
   "ci_tests": "",
+  "config_tests": "",
   "commands": {"launch": [], "never": []},
   "compute": {"host": "", "scratch": "", "heavy": [], "host_tests": []},
   "default_branch": "main",

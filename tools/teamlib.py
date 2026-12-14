@@ -40,7 +40,7 @@ TASK_RECORD_FILES = re.compile(r"(brief(-\d+)?|inner-\d+|report-\d+|review-\d+|d
 TEAM_ISSUE_FILES = (
     "agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "docs/", "migrations/", "tests/",
     ".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
-    ".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml",
+    ".github/workflows/team-ci.yml", ".github/workflows/team-ci-check.yml", ".github/workflows/team-ci-default.yml",
 )
 _ISSUE_PATH = re.compile(r"[A-Za-z0-9_.~*<>-]*(?:/[A-Za-z0-9_.*<>-]+)+/?")
 _PROJECT_ROOT_WORDS = frozenset({
@@ -339,6 +339,11 @@ class ProjectMap:
     def ci_configured(self):
         ci = str(self.data.get("ci_tests") or "").strip()
         return bool(ci and ci != "TODO")
+
+    @property
+    def config_tests(self):
+        cmd = str(self.data.get("config_tests") or "").strip()
+        return "" if cmd == "TODO" else cmd
 
     def default_ref(self):
         """The default branch as the remote has it, or the local one where no remote copy exists."""
