@@ -39,6 +39,7 @@
   "author_account": "TODO",
   "machine_account": "",
   "ci_tests": "TODO",
+  "config_tests": "",
   "commands": {"launch": [], "never": []},
   "compute": {"host": "", "scratch": "", "heavy": [], "host_tests": []},
   "default_branch": "main",

@@ -27,7 +27,13 @@ FILE = spec.ROOT / "ci" / "team-ci.yml"
 TEXT = FILE.read_text(encoding="utf-8")
 WORKFLOW = yaml.safe_load(TEXT)
 TRIGGERS = WORKFLOW[True] if True in WORKFLOW else WORKFLOW["on"]  # YAML reads a bare `on` as true
-JOBS = WORKFLOW["jobs"]
+TEST_JOBS = WORKFLOW["jobs"]
+CHECK_FILE = spec.ROOT / "ci" / "team-ci-check.yml"
+CHECK_TEXT = CHECK_FILE.read_text(encoding="utf-8")
+CHECK_WORKFLOW = yaml.safe_load(CHECK_TEXT)
+CHECK_TRIGGERS = CHECK_WORKFLOW[True] if True in CHECK_WORKFLOW else CHECK_WORKFLOW["on"]
+CHECK_JOBS = CHECK_WORKFLOW["jobs"]
+JOBS = {**TEST_JOBS, **CHECK_JOBS}
 DEFAULT_FILE = spec.ROOT / "ci" / "team-ci-default.yml"
 DEFAULT_TEXT = DEFAULT_FILE.read_text(encoding="utf-8")
 DEFAULT_WORKFLOW = yaml.safe_load(DEFAULT_TEXT)
@@ -35,7 +41,8 @@ DEFAULT_TRIGGERS = DEFAULT_WORKFLOW[True] if True in DEFAULT_WORKFLOW else DEFAU
 DEFAULT_JOBS = DEFAULT_WORKFLOW["jobs"]
 REQUIRED = {"tests", "team-check"}  # the checks that the default branch requires (task workflow, Section 13.6)
 EXPRESSIONS = {"github.event.repository.default_branch": "main", "github.token": "a-token",
-               "github.event.pull_request.number": "7", "github.event.pull_request.head.sha": "0123456789abcdef"}
+               "github.event.pull_request.number": "7", "github.event.pull_request.head.sha": "0123456789abcdef",
+               "github.event.pull_request.draft": "false"}
 
 
 # --- the file ---
@@ -47,18 +54,23 @@ def test_the_jobs_are_the_two_of_the_design_by_their_names():
     assert [row[0] for row in rows if row[-1] == "Yes"] == list(JOBS) and set(JOBS) == REQUIRED
     assert all(job["name"] == key for key, job in list(JOBS.items()) + list(DEFAULT_JOBS.items())), \
         "a required check is found by the job's name"
-    assert all(job["runs-on"] == "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
-               for job in list(JOBS.values()) + list(DEFAULT_JOBS.values())), \
-        "every job defaults to ubuntu-latest and can switch runners via the repository variable TEAM_CI_RUNNER"
+    assert TEST_JOBS["tests"]["runs-on"] == "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
+    assert DEFAULT_JOBS["default-branch"]["runs-on"] == "${{ vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}"
+    assert CHECK_JOBS["team-check"]["runs-on"] == "${{ vars.TEAM_CI_LIGHT_RUNNER || vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}", \
+        "team-check routes to TEAM_CI_LIGHT_RUNNER when configured so light checks stay off heavy self-hosted test runners"
     settings = spec.section(spec.document("task-workflow.md"), "13.6 Repository settings")
     assert "required checks `tests`, `team-check` and `review-gate`" in settings
 
 
 def test_pull_requests_and_pushes_each_start_a_file_of_their_own_and_never_with_the_target_s_rights():
-    assert set(TRIGGERS) == {"pull_request"} and set(DEFAULT_TRIGGERS) == {"push"}
-    assert "pull_request_target" not in TEXT + DEFAULT_TEXT
-    assert {"opened", "synchronize", "reopened", "edited"} <= set(TRIGGERS["pull_request"]["types"]), \
-        "`edited`: a body typed by hand is checked too"
+    assert set(TRIGGERS) == {"pull_request"} and set(CHECK_TRIGGERS) == {"pull_request"} and set(DEFAULT_TRIGGERS) == {"push"}
+    assert "pull_request_target" not in TEXT + CHECK_TEXT + DEFAULT_TEXT
+    assert set(TRIGGERS["pull_request"]["types"]) == {"opened", "synchronize", "reopened", "ready_for_review"}, \
+        "`edited` never triggers team-ci.yml so `gh pr edit` never cancels or re-runs `tests` (issue 141)"
+    assert {"opened", "synchronize", "reopened", "edited", "ready_for_review"} <= set(CHECK_TRIGGERS["pull_request"]["types"]), \
+        "`edited`: a body typed by hand is checked by team-check immediately"
+    assert WORKFLOW["concurrency"]["group"] != CHECK_WORKFLOW["concurrency"]["group"], \
+        "distinct concurrency groups so `team-check` on `edited` never cancels `tests`"
 
 
 def test_no_job_with_a_required_name_can_be_skipped():
@@ -67,7 +79,7 @@ def test_no_job_with_a_required_name_can_be_skipped():
     for name in REQUIRED:
         assert "if" not in JOBS[name], "a required check is reported only by a run that checked"
     assert "if" not in step("List the reserved paths this pull request changes")
-    for workflow in (WORKFLOW, DEFAULT_WORKFLOW):
+    for workflow in (WORKFLOW, CHECK_WORKFLOW, DEFAULT_WORKFLOW):
         triggers = workflow[True] if True in workflow else workflow["on"]
         for key, job in workflow["jobs"].items():
             if set(triggers) != {"pull_request"} or "if" in job:
@@ -78,7 +90,7 @@ def test_on_a_push_only_the_default_branch_is_checked_and_no_branch_is_named_in_
     assert list(DEFAULT_JOBS) == ["default-branch"], "one job: GitHub counts each job as at least a minute"
     assert DEFAULT_JOBS["default-branch"]["if"] == "github.ref_name == github.event.repository.default_branch"
     assert DEFAULT_TRIGGERS["push"] is None, "a trigger names branches only as written words, and the file names none"
-    for text in (TEXT, DEFAULT_TEXT):
+    for text in (TEXT, CHECK_TEXT, DEFAULT_TEXT):
         assert not re.search(r"\b(main|master)\b", text), "the default branch is read, never written into the file"
     assert "--reserved-gate" not in DEFAULT_TEXT and "gh " not in DEFAULT_TEXT, "the gate is for pull requests"
     names = [item.get("name") for item in DEFAULT_JOBS["default-branch"]["steps"] if "run" in item]
@@ -100,6 +112,7 @@ def test_every_job_checks_out_the_head_of_the_pull_request_with_its_whole_histor
 
 def test_only_the_job_with_the_gate_may_write_and_only_to_the_pull_request():
     assert WORKFLOW["permissions"] == {"contents": "read", "checks": "read"}
+    assert CHECK_WORKFLOW["permissions"] == {"contents": "read"}
     assert "permissions" not in JOBS["tests"], "the job that runs the project's own code only reads"
     assert JOBS["team-check"]["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "write", "statuses": "write"}
     assert DEFAULT_WORKFLOW["permissions"] == {"contents": "read", "checks": "read", "pull-requests": "read"} \
@@ -126,13 +139,14 @@ def test_every_command_of_the_check_tool_in_the_file_is_one_the_tool_has():
     tool = importlib.util.module_from_spec(module)
     module.loader.exec_module(tool)
     known = {option for action in tool.parser()._actions for option in action.option_strings}
-    used = set(re.findall(r"check\.py\" (--[a-z-]+)", TEXT))
+    used = set(re.findall(r"check\.py\" (--[a-z-]+)", TEXT + CHECK_TEXT))
     assert used == {"--ci", "--reserved-gate", "--review-gate"} and used <= known
     assert set(re.findall(r"check\.py (--[a-z-]+)", DEFAULT_TEXT)) == {"--ci"}
 
 
 def test_the_workflows_are_two_of_the_team_s_deployed_files():
     assert teamlib.is_deployed(".github/workflows/team-ci.yml")
+    assert teamlib.is_deployed(".github/workflows/team-ci-check.yml")
     assert teamlib.is_deployed(".github/workflows/team-ci-default.yml")
     assert not teamlib.is_deployed(".github/workflows/ci.yml"), "a project's own workflow is the project's"
 
@@ -144,7 +158,7 @@ def test_every_expression_in_a_shell_step_is_one_this_test_knows():
             for value in step.get("env", {}).values():
                 for expression in re.findall(r"\$\{\{ (.*?) \}\}", value):
                     assert expression in EXPRESSIONS, expression
-    for workflow in (WORKFLOW, DEFAULT_WORKFLOW):
+    for workflow in (WORKFLOW, CHECK_WORKFLOW, DEFAULT_WORKFLOW):
         for expression in re.findall(r"\$\{\{ (.*?) \}\}", workflow["env"]["DEFAULT_BRANCH"]):
             assert expression in EXPRESSIONS
 
@@ -152,23 +166,25 @@ def test_every_expression_in_a_shell_step_is_one_this_test_knows():
 # --- the jobs, run here ---
 
 
-def expand(value):
-    return re.sub(r"\$\{\{ (.*?) \}\}", lambda match: EXPRESSIONS[match.group(1)], value)
+def expand(value, overrides=None):
+    table = dict(EXPRESSIONS, **(overrides or {}))
+    return re.sub(r"\$\{\{ (.*?) \}\}", lambda match: table[match.group(1)], value)
 
 
-def run_job(project, name, tree, branch, title="", body="", event=None):
+def run_job(project, name, tree, branch, title="", body="", event=None, draft=False):
     """Run the shell steps of a job as GitHub's runner would; returns each step's name with its finished process.
 
     The event is the one that starts the job's file: a pull request, or a push for the job of the default branch.
     """
     assert event is None, "a job runs on the event of its own file"
     event = "push" if name in DEFAULT_JOBS else "pull_request"
+    overrides = {"github.event.pull_request.draft": "true" if draft else "false"}
     runner = project.base / "runner"
     runner.mkdir(exist_ok=True)
     output = project.base / "github-output"
     output.write_text("")
     payload = project.base / "event.json"
-    payload.write_text(json.dumps({"pull_request": {"title": title, "body": body}} if event == "pull_request" else {}))
+    payload.write_text(json.dumps({"pull_request": {"title": title, "body": body, "draft": bool(draft)}} if event == "pull_request" else {}))
     project.bin.mkdir(exist_ok=True)
     python = project.bin / "python3"
     if not python.exists():
@@ -177,7 +193,7 @@ def run_job(project, name, tree, branch, title="", body="", event=None):
         project.fake_gh({})
     env = project.env({"RUNNER_TEMP": str(runner), "GITHUB_OUTPUT": str(output), "GITHUB_EVENT_NAME": event,
                        "GITHUB_EVENT_PATH": str(payload), "GITHUB_HEAD_REF": branch if event == "pull_request" else "",
-                       "GITHUB_REPOSITORY": "owner/project", "DEFAULT_BRANCH": expand(WORKFLOW["env"]["DEFAULT_BRANCH"])})
+                       "GITHUB_REPOSITORY": "owner/project", "DEFAULT_BRANCH": expand(WORKFLOW["env"]["DEFAULT_BRANCH"], overrides)})
     done, failed = [], False
     for step in (DEFAULT_JOBS if name in DEFAULT_JOBS else JOBS)[name]["steps"]:
         if "run" not in step:
@@ -192,7 +208,7 @@ def run_job(project, name, tree, branch, title="", body="", event=None):
                 continue
         else:
             assert condition == "success()", condition
-        step_env = dict(env, **{key: expand(value) for key, value in step.get("env", {}).items()})
+        step_env = dict(env, **{key: expand(value, overrides) for key, value in step.get("env", {}).items()})
         process = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=str(tree), env=step_env, capture_output=True, text=True)
         done.append((step["name"], process))
         failed = failed or process.returncode != 0
@@ -589,3 +605,125 @@ def test_default_branch_runs_full_suite_when_another_code_change_merged_in_betwe
     done = run_job(project, "default-branch", project.root, "")
     assert done[0][1].returncode == 0, done[0][1].stderr
     assert "ran-full-suite" in done[0][1].stdout
+
+
+# --- issue 141: draft deferral (never reused on ready/merge) and config_tests narrowing ---
+
+
+def test_draft_pr_defers_ci_tests_and_ready_for_review_never_reuses_draft_run(project):
+    with_ci_tests(project, "echo ran-full-suite")
+    tree = handed_over(project)
+    head_sha = project.git("rev-parse", "HEAD", cwd=tree)
+
+    # 1. On a draft PR, `tests` defers `ci_tests` and tags the run `team-ci-scope::draft-deferred`.
+    _, code, output = last(run_job(project, "tests", tree, "s1/t2-work", draft=True))
+    assert code == 0, output
+    assert "::notice title=team-ci-scope::draft-deferred" in output
+    assert "Deferring ci_tests: pull request is a draft" in output
+    assert "ran-full-suite" not in output
+
+    # 2. When `gh pr ready` fires on the EXACT SAME `head_sha`, `tests` sees the `draft-deferred`
+    #    annotation on `head_sha` and MUST NOT reuse it — it runs `ci_tests` in full!
+    project.fake_gh({
+        f"api repos/owner/project/commits/{head_sha}/check-runs": json.dumps({
+            "check_runs": [{
+                "id": 77,
+                "name": "tests",
+                "status": "completed",
+                "conclusion": "success",
+                "completed_at": "2026-12-10T12:00:00Z",
+                "output": {"annotations_count": 1},
+            }],
+        }),
+        "api repos/owner/project/check-runs/77/annotations": json.dumps([
+            {"title": "team-ci-scope", "message": "draft-deferred"},
+        ]),
+    })
+    _, code_ready, out_ready = last(run_job(project, "tests", tree, "s1/t2-work", draft=False))
+    assert code_ready == 0, out_ready
+    assert "ran-full-suite" in out_ready
+    assert "Reusing passing tests result" not in out_ready
+
+    # 3. `default-branch` post-merge check also refuses to reuse a `draft-deferred` check-run!
+    project.review("S1-T2", 1, tree)
+    project.git("push", "-q", cwd=tree)
+    cand_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    parent_sha = project.git("rev-parse", "HEAD")
+    project.merge("S1-T2", tree, title="S1-T2: a task (#7)")
+    project.fake_gh({
+        "api repos/owner/project/pulls/7": json.dumps({"head": {"sha": cand_sha}}),
+        f"api repos/owner/project/commits/{cand_sha}/check-runs": json.dumps({
+            "check_runs": [{
+                "id": 78,
+                "name": "tests",
+                "status": "completed",
+                "conclusion": "success",
+                "completed_at": "2026-12-10T12:02:00Z",
+                "output": {"annotations_count": 1},
+            }],
+        }),
+        "api repos/owner/project/check-runs/78/annotations": json.dumps([
+            {"title": "team-ci-scope", "message": "draft-deferred"},
+        ]),
+        f"api repos/owner/project/commits/{parent_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 70, "name": "default-branch", "status": "completed", "conclusion": "success",
+                            "completed_at": "2026-12-10T11:55:00Z"}],
+        }),
+    })
+    done_default = run_job(project, "default-branch", project.root, "")
+    assert done_default[0][1].returncode == 0
+    assert "ran-full-suite" in done_default[0][1].stdout
+
+
+def test_config_only_pr_runs_config_tests_and_escalates_on_code_or_script_changes(project):
+    project.set_map(ci_tests="echo ran-full-suite", config_tests="echo ran-config-validation")
+    project.write_lock()
+    project.commit("Team: configure ci_tests and config_tests")
+    project.git("push", "-q", "origin", "main")
+
+    # 1. Config-only PR (`configs/*.toml` + task records) runs `config_tests`, not `ci_tests`.
+    project.add_task("S1-T5", kind="runs", owner="experimenter")
+    project.commit("Records: S1-T5")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T5", kind="runs", owner="experimenter", may_write=("configs/**", "runs/**"))
+    cfg_sha = project.work("S1-T5", tree, path="configs/stage6/search.toml", text="seed = 11\n")
+    project.fake_gh({})
+    _, code_cfg, out_cfg = last(run_job(project, "tests", tree, project.branch_of("S1-T5")))
+    assert code_cfg == 0, out_cfg
+    assert "::notice title=team-ci-scope::config-only" in out_cfg
+    assert "ran-config-validation" in out_cfg
+    assert "ran-full-suite" not in out_cfg
+
+    # 2. Adding a record commit (`report-1.md`) on the config-only PR reuses the `config-only` pass!
+    project.report("S1-T5", 1, tree, owner="experimenter")
+    rep_sha = project.git("rev-parse", "HEAD", cwd=tree)
+    project.fake_gh({
+        f"api repos/owner/project/commits/{rep_sha}/check-runs": json.dumps({
+            "check_runs": [{"id": 92, "name": "tests", "status": "in_progress", "conclusion": None}],
+        }),
+        f"api repos/owner/project/commits/{cfg_sha}/check-runs": json.dumps({
+            "check_runs": [{
+                "id": 91,
+                "name": "tests",
+                "status": "completed",
+                "conclusion": "success",
+                "completed_at": "2026-12-10T12:10:00Z",
+                "output": {"annotations_count": 1},
+            }],
+        }),
+        "api repos/owner/project/check-runs/91/annotations": json.dumps([
+            {"title": "team-ci-scope", "message": "config-only"},
+        ]),
+    })
+    _, code_reuse, out_reuse = last(run_job(project, "tests", tree, project.branch_of("S1-T5")))
+    assert code_reuse == 0, out_reuse
+    assert f"Reusing passing tests result from commit {cfg_sha[:12]}" in out_reuse
+    assert "ran-config-validation" not in out_reuse and "ran-full-suite" not in out_reuse
+
+    # 3. Adding an executable script inside `configs/` or code in `src/` escalates to full `ci_tests`
+    #    and refuses to reuse the `config-only` check-run!
+    project.work("S1-T5", tree, path="configs/stage6/run_helper.sh", text="#!/bin/sh\n")
+    _, code_script, out_script = last(run_job(project, "tests", tree, project.branch_of("S1-T5")))
+    assert code_script == 0, out_script
+    assert "ran-full-suite" in out_script
+    assert "ran-config-validation" not in out_script

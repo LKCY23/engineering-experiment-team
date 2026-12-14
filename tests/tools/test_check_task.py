@@ -1097,3 +1097,31 @@ def test_9_runs_task_exempts_newly_added_checksum_manifest_of_unchanged_files(pr
     assert code == 2 and failed(output) == [9] and "data/pre.sha256" in output, output
 
 
+# --- issue 141: Check 10 refuses `pass` while pull request is still a draft ---
+
+def test_10_refuses_passing_verdict_while_pull_request_is_still_draft(project):
+    tree = handed_over(project)
+    project.review("S1-T2", 1, tree)
+    body = body_of(project, tree)
+    project.fake_gh({"pr view": json.dumps({
+        "title": TITLE,
+        "body": body,
+        "isDraft": True,
+        "headRefOid": project.head(tree),
+        "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-10T12:00:00Z"}],
+    })})
+    code, output, _ = task_check(project, tree)
+    assert code == 2 and failed(output) == [10] and "still a draft" in output, output
+
+    # Once marked ready (`isDraft: False`), Check 10 passes!
+    project.fake_gh({"pr view": json.dumps({
+        "title": TITLE,
+        "body": body,
+        "isDraft": False,
+        "headRefOid": project.head(tree),
+        "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-10T12:01:00Z"}],
+    })})
+    code, output, _ = task_check(project, tree)
+    assert code == 0, output
+
+

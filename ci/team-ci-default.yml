@@ -6,7 +6,7 @@
 # none: the default branch is read from the event, so on every other branch the job skips itself.
 # GitHub reports a skipped job as passed, under the job's name. That is why this job is not called
 # `tests` or `team-check`, the two names the default branch requires, and why those two jobs are in
-# team-ci.yml, which no push starts. No rule requires the name `default-branch`.
+# team-ci.yml and team-ci-check.yml, which no push starts. No rule requires the name `default-branch`.
 name: team-ci-default
 
 on:
@@ -42,14 +42,15 @@ jobs:
         run: |
           # The command is `ci_tests` of the project map, as the default branch has it.
           map="$(git show "origin/$DEFAULT_BRANCH:team/project.json" 2>/dev/null || cat team/project.json)"
-          command="$(printf '%s' "$map" | python3 -c "import json, sys; print(json.load(sys.stdin)['ci_tests'])")"
+          command="$(printf '%s' "$map" | python3 -c "import json, sys; print(json.load(sys.stdin).get('ci_tests', ''))")"
           if [ -z "$command" ] || [ "$command" = "TODO" ]; then
             echo "The project map names no CI test command in ci_tests." >&2
             exit 1
           fi
           # Skip `ci_tests` when the merged commit changed only non-code records/documentation on a healthy
           # default branch, or when the merged code tree is unchanged from the pull-request commit that just
-          # passed `tests` (two code pull requests merged across each other differ in tree and still run).
+          # passed `tests` (draft-deferred runs are never reused; config-only runs reuse only when the merge
+          # diff also touched only configs and non-code records).
           if MAP_JSON="$map" python3 - <<'PY'
           import json, os, re, subprocess, sys
 
@@ -67,6 +68,12 @@ jobs:
               ".whl", ".so", ".dylib", ".dll", ".c", ".cc", ".cpp",
               ".cu", ".h", ".hpp", ".rs", ".go", ".js", ".ts",
               ".tsx", ".jsx", ".mjs", ".cjs", ".sql",
+          )
+          EXEC_EXTS = (
+              ".py", ".pyi", ".pyx", ".sh", ".bash", ".zsh",
+              ".whl", ".so", ".dylib", ".dll", ".c", ".cc", ".cpp",
+              ".cu", ".h", ".hpp", ".rs", ".go", ".js", ".ts",
+              ".tsx", ".jsx", ".mjs", ".cjs", ".sql", ".lock",
           )
           NEVER_SKIP_EXACT = {
               "team/project.json", ".claude/settings.json",
@@ -107,11 +114,49 @@ jobs:
                   return True
               return False
 
+          def is_config_file(path):
+              p = path.strip("/")
+              if not p or p in NEVER_SKIP_EXACT:
+                  return False
+              low = os.path.basename(p).lower()
+              if low.startswith(("requirements", "pipfile", "dockerfile", "makefile")):
+                  return False
+              if p.lower().endswith(EXEC_EXTS):
+                  return False
+              cfg_dir = ((pmap.get("paths") or {}).get("configs") or "configs").strip("/")
+              if not cfg_dir:
+                  return False
+              return p == cfg_dir or p.startswith(cfg_dir + "/")
+
           def git(*args):
               r = subprocess.run(["git", *args], capture_output=True, text=True)
               return r.stdout.strip() if r.returncode == 0 else ""
 
-          def latest_conclusion(sha, check_name):
+          def check_run_scope(run):
+              direct = (run.get("scope") or "").strip().lower()
+              if direct:
+                  return direct
+              out = run.get("output") or {}
+              if (out.get("title") or "").strip() == "team-ci-scope":
+                  return (out.get("summary") or out.get("text") or "").strip().lower()
+              if int(out.get("annotations_count") or 0) <= 0 or not run.get("id"):
+                  return ""
+              ann = subprocess.run(
+                  ["gh", "api", f"repos/{repo}/check-runs/{run['id']}/annotations"],
+                  capture_output=True, text=True, timeout=15,
+              )
+              if ann.returncode != 0:
+                  return "unknown"
+              try:
+                  items = json.loads(ann.stdout) or []
+              except ValueError:
+                  return "unknown"
+              for item in items:
+                  if isinstance(item, dict) and (item.get("title") or "").strip() == "team-ci-scope":
+                      return (item.get("message") or "").strip().lower()
+              return ""
+
+          def latest_conclusion(sha, check_name, allow_scopes=()):
               api = subprocess.run(
                   ["gh", "api", f"repos/{repo}/commits/{sha}/check-runs?check_name={check_name}&per_page=100"],
                   capture_output=True, text=True, timeout=15,
@@ -128,7 +173,17 @@ jobs:
               ]
               done.sort(key=lambda r: (r.get("completed_at") or "", r.get("id") or 0))
               decided = [r for r in done if (r.get("conclusion") or "").lower() not in ("cancelled", "skipped", "")]
-              return (decided[-1].get("conclusion") or "").lower() if decided else ""
+              if not decided:
+                  return ""
+              chosen = decided[-1]
+              concl = (chosen.get("conclusion") or "").lower()
+              if concl == "success" and check_name == "tests":
+                  scope = check_run_scope(chosen)
+                  if scope == "unknown":
+                      return None
+                  if scope and scope not in allow_scopes:
+                      return ""
+              return concl
 
           parent = git("rev-parse", "--verify", "--quiet", "HEAD~1")
           if not parent:
@@ -136,6 +191,7 @@ jobs:
 
           subject = git("log", "-1", "--format=%s", "HEAD")
           pr_match = re.search(r"\(#(\d+)\)\s*$", subject)
+          changed_from_parent = []
           parent_diff = subprocess.run(["git", "diff", "--name-only", parent, "HEAD"], capture_output=True, text=True)
           if parent_diff.returncode == 0:
               changed_from_parent = [p for p in parent_diff.stdout.splitlines() if p]
@@ -172,7 +228,14 @@ jobs:
           between = [p for p in pr_diff.stdout.splitlines() if p]
           if any(not is_non_code_record(p) for p in between):
               sys.exit(1)
-          if latest_conclusion(cand, "tests") == "success":
+          cfg_cmd = str(pmap.get("config_tests") or "").strip()
+          allow = (
+              ("config-only",)
+              if (cfg_cmd and cfg_cmd != "TODO" and changed_from_parent
+                  and all(is_config_file(p) or is_non_code_record(p) for p in changed_from_parent))
+              else ()
+          )
+          if latest_conclusion(cand, "tests", allow_scopes=allow) == "success":
               parent_state = latest_conclusion(parent, "default-branch")
               if parent_state not in ("failure", "timed_out", "action_required"):
                   print(f"Reusing passing pull-request tests result from commit {cand[:12]} (merged code tree is unchanged).")

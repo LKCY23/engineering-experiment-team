@@ -2,13 +2,14 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.24.0, not yet released
+## 0.24.0, 14 Dec 2026
 
-Provenance, hand-over, input-tracking, and CI runner fixes:
+Provenance, hand-over, input-tracking, and CI runner fixes (issues 141, 142, 143, 144):
 
 - **Per-task run checksum manifests in Project Check 6 (issue 142 / TR-14; `tools/check.py`, `skills/team-protocol/reference/records.md`, `docs/task-workflow{,_ZH}.md`):** Extended `run_exists()` to scan `runs/*.sha256` alongside `runs/SHA256SUMS` (while excluding checksum manifest filenames themselves from direct run-id matches), so stage notes need not copy run checksum lines from per-task `runs/<task>.sha256` manifests into a shared `runs/SHA256SUMS`.
 - **Optional pull-request URL on a report's first line (issue 144 / TR-16; `skills/team-protocol/reference/{handover,pull-requests}.md`, `tools/check.py`, `docs/DESIGN{,_ZH}.md`, `docs/checking-protocol{,_ZH}.md`, `docs/task-workflow{,_ZH}.md`):** Made the pull-request URL on `report-<n>.md`'s first line optional (`<id> · handed over`), since a single push at hand-over commits the report before `gh pr create` opens the pull request and `check.py --task` resolves the pull request directly from the branch (emitting a non-blocking note if a written URL differs from the branch's pull request).
 - **Effective brief `inputs` in Project Check 7 and added checksum-manifest exemption in Task Check 9 (issue 143 / TR-15; `tools/teamlib.py`, `tools/check.py`, `docs/task-workflow{,_ZH}.md`):** Added `Task.effective_inputs()` so Project Check 7 (`check_links`) and Task Check 9 (`check_run_commit`) read `inputs` from the newest brief that names them (letting `brief-2.md` replace or clear an input from `brief.md`), and exempted newly added (`A`) `SHA256SUMS` / `*.sha256` manifests after `run_commit` when every line is a valid SHA-256 checksum of files unchanged since `run_commit` (while still requiring a rerun if an existing manifest is modified or any referenced file changed).
+- **Self-hosted CI runner protections: split `team-ci-check.yml`, `TEAM_CI_LIGHT_RUNNER`, draft `ci_tests` deferral, and `config_tests` narrowing (issue 141 / TR-13, `D-74`; `ci/team-ci.yml`, `ci/team-ci-check.yml`, `ci/team-ci-default.yml`, `templates/project.json`, `tools/teamlib.py`, `tools/check.py`, `docs/{task-workflow,deployment,DESIGN}{,_ZH}.md`):** Split pull-request checks into `team-ci.yml` (`tests`, omitting `edited` so PR title/body edits never cancel or re-queue active test runs) and `team-ci-check.yml` (`team-check` + `review-gate`, including `edited` and routing to `${{ vars.TEAM_CI_LIGHT_RUNNER || vars.TEAM_CI_RUNNER || 'ubuntu-latest' }}`); deferred `ci_tests` on draft pull requests with `team-ci-scope::draft-deferred` annotation tagging (plus `check.py --task` Check 10 draft refusal on `pass`) so `ready_for_review` and `default-branch` always run the real suite; and added optional `config_tests` in `team/project.json` (`team-ci-scope::config-only`) for pull requests touching only non-executable files under `paths.configs` and non-code records.
 
 ## 0.23.4, 14 Dec 2026
 
