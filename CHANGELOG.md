@@ -2,7 +2,18 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.23.3, not yet released
+## 0.23.4, 14 Dec 2026
+
+Guard, task-folder, and issue-filing fault fixes (issues 126, 134, 151, 152, 153; duplicates 148, 149; issue 154 filing-pipeline hardening):
+
+- **Fail-closed local git fallback for large and truncated pull requests (issue 134; `hooks/command_guard.py`, `tools/authorlib.py`):** Added `pr_changed_files()` in `command_guard.py` (used by `check_merge` and `check_approval_reading`) to fall back to local `git diff --no-renames --name-only -z <merge_base> <head_oid>` whenever GitHub's `gh pr view --json files` fails, returns empty, or truncates at 100 entries. Ensures both old and new paths on renames are checked against reserved classes, re-verifies `headRefOid` against mid-check drift, and fails closed on unreachable commits, missing merge-bases, or empty diffs; added matching `--no-renames --numstat -z` fallback to `authorlib.inspect_pr()`.
+- **Unified task-folder and `may_write` boundary (issue 153, duplicate 148; `tools/teamlib.py`, `hooks/write_guard.py`, `tools/check.py`, `skills/team-protocol/`):** Shared `is_task_record_path()` and `may_write_task_folder_problems()` in `teamlib.py` so `check.py` and `write_guard.py` enforce the exact same rule: task folders (`<tasks>/<id>/`) hold protocol records only (`brief`, `inner`, `report`, `review`, `dropped.md`), managed by role permissions and never opened via `may_write` (grandfathering immutable pre-0.23.4 merged briefs on the default branch).
+- **Explicit missing-role and directory-drift diagnostics (issue 152, duplicate 149; `tools/teamlib.py`, `hooks/command_guard.py`, `hooks/write_guard.py`, `hooks/mode_line.py`):** Appended explicit `"this session has no role recorded"` and `role.py set` recovery guidance (including previous worktree role detection and main-folder detection) to all role-gated `command_guard.py` refusals when `call.role` is absent, included the session's recorded worktree path in `write_guard.py` refusals, and added a turn-start `mode_line.py` warning when a role session's `cwd` drifts to the main folder.
+- **Post-round-3 blocked task flow and early check-4 failure (issue 151; `tools/check.py`, `skills/team-coordinate/reference/task-flow.md`, `docs/task-workflow{,_ZH}.md`):** Aligned procedure docs and `check.py` Task Check 4 so blocked tasks after round 3 must be dropped with `dropped.md` and continued under a new task id citing the dropped task, failing immediately if a `brief-<k>.md` is added after `review-3.md` while keeping pre-round-3 brief amendments valid.
+- **Fail-closed team issue-filing pipeline and surgical `screen_issue` refinement (issue 154; `tools/teamlib.py`, `tools/check.py`, `hooks/command_guard.py`, `skills/team-coordinate/reference/lessons-and-requests.md`, `docs/maintenance{,_ZH}.md`):** Pre-validated and screened `## Issue` bodies inside `command_guard.py` (`check_team_repository`) before allowing `gh issue create` so empty or unscreened requests never create empty GitHub issues; refined `looks_like_a_path()` to stop flagging plain alphabetic slash-separated prose alternatives while preserving strict path and `.git/` screening; updated the documented filing command to use a fail-closed `.scratch/issue-body.md && test -s` chain plus post-create `gh issue view` verification.
+- **`statusCheckRollup` normalization in `authorlib.check_triad()` (issue 126; `tools/authorlib.py`):** Aligned `authorlib.check_triad()` with `check.py` Check 10 by ordering rollup entries by timestamp and preferring active runs or non-cancelled terminal conclusions over `CANCELLED`.
+
+## 0.23.3, 10 Dec 2026
 
 CLI runtime taxonomy cleanup: unify CLI execution modes to `tui` and `headless`, retire transitional `cli-bg` and `attach` surfaces, and hide internal pane helpers (issue 145):
 
@@ -32,7 +43,7 @@ Dual-host (`desktop` and `cli`) multi-agent session runtime, persistent signalin
 - **Deployed stdlib `bus.py` CLI & host-aware guards (`tools/bus.py`, `tools/deploy.py`, `hooks/write_guard.py`, `hooks/command_guard.py`, `hooks/session_guard.py`, `hooks/mode_line.py`):** Deployed pure-stdlib `.claude/team/bus.py` (`send`, `status`, `spawn`, `rotate`, `retire`) protected by guard-staged single-use caller tickets, role/board/injection checks, Desktop-tool blocking (`SendMessage`, `mcp__ccd_session__*`) when `Transport: cli` is active, and `Transport: cli` status injection in `mode_line.py`.
 - **Host-agnostic dashboard projection & dual-host protocol wording (`status/server/native_sessions.py`, `status/server/build.py`, `agents/`, `skills/`, `scripts/verify_macmini_live.py`):** Unified Desktop and CLI/SDK session titles (`native_sessions.session_titles`) and projected bus queue counts and escalated/dead-letter/circuit-open alerts into existing `/status.json` fields with zero UI host branching; decoupled Desktop-only session wording across `agents/*.md` and `skills/`; and added `--mode bus-loop` to `scripts/verify_macmini_live.py`.
 
-## 0.22.1, not yet released
+## 0.22.1, 8 Dec 2026
 
 Non-code pull-request `ci_tests` fast-path and post-merge `default-branch` code-tree deduplication (`ci/team-ci.yml`, `ci/team-ci-default.yml`, `docs/task-workflow.md`):
 

@@ -385,3 +385,24 @@ def test_no_session_edits_claude_code_s_settings_of_the_project(project, path):
     assert refused(edit(project, path, tool="Write"), "the team's hooks among them")
     as_role(project, "coordinator", "records")
     assert refused(edit(project, path), "Only the author changes it")
+
+
+# --- issue 153: task folders strictly hold protocol records only, never widened by may_write ---
+
+def test_may_write_never_opens_non_protocol_files_or_subfolders_inside_task_folder(project):
+    project.add_task("S1-T3")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T3", may_write=("src/**", "team/tasks/S1-T3/notes/**", "team/tasks/S1-T3/extra.md"))
+    as_role(project, "developer", "S1-T3", cwd=tree)
+    assert refused(edit(project, "team/tasks/S1-T3/notes/a.md", tool="Write", cwd=tree), "no other files or subfolders")
+    assert refused(edit(project, "team/tasks/S1-T3/extra.md", tool="Write", cwd=tree), "no other files or subfolders")
+    assert allowed(edit(project, "team/tasks/S1-T3/report-1.md", tool="Write", cwd=tree))
+    as_role(project, "coordinator", "records", session="session-C")
+    assert allowed(edit(project, "team/tasks/S1-T3/dropped.md", tool="Write", session_id="session-C"))
+    assert refused(edit(project, "team/tasks/S1-T3/notes/a.md", tool="Write", session_id="session-C"), "protocol records")
+
+
+def test_write_guard_refusal_on_main_folder_names_recorded_worktree(task):
+    as_role(task, "developer", "S1-T3", cwd=task.tree)
+    assert refused(edit(task, "src/model.py", cwd=task.root), "the main folder", str(task.tree))

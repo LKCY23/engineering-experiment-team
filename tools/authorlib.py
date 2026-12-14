@@ -490,18 +490,36 @@ def _gh(root, *args, run=subprocess.run, timeout=60):
 
 def check_triad(rollup):
     """Normalise GitHub statusCheckRollup into the three required team checks (`tests`, `team-check`, `review-gate`)."""
-    raw = {}
-    for item in rollup or []:
+    active_codes = ("IN_PROGRESS", "QUEUED", "REQUESTED", "WAITING")
+    terminal_codes = ("SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED")
+    grouped = {}
+    for index, item in enumerate(rollup or []):
         name = item.get("name") or item.get("context") or ""
-        if name:
-            raw[name] = (item.get("conclusion") or item.get("state") or item.get("status") or "").upper()
+        if not name:
+            continue
+        code = (item.get("conclusion") or item.get("state") or item.get("status") or "").upper()
+        completed = str(item.get("completedAt") or "")
+        started = str(item.get("startedAt") or "")
+        grouped.setdefault(name, []).append((completed, started, index, code))
+
+    raw = {}
+    for name, entries in grouped.items():
+        ordered = sorted(entries, key=lambda e: (e[0], e[1], e[2]))
+        active = [e for e in ordered if e[3] in active_codes]
+        terminal = [e for e in ordered if e[3] in terminal_codes]
+        if active and (not terminal or not active[-1][0] or active[-1][:2] >= terminal[-1][:2]):
+            raw[name] = active[-1][3]
+        elif terminal:
+            raw[name] = terminal[-1][3]
+        else:
+            raw[name] = ordered[-1][3]
 
     def map_state(code):
         if code in ("SUCCESS", "NEUTRAL", "SKIPPED"):
             return "passing"
         if code in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"):
             return "failing"
-        if code in ("IN_PROGRESS", "QUEUED", "REQUESTED", "WAITING"):
+        if code in active_codes:
             return "running"
         return "pending"
 
@@ -516,6 +534,39 @@ def check_triad(rollup):
     return out
 
 
+def _local_pr_numstat(root, base_oid, head_oid):
+    """Return local git `--no-renames --numstat -z` file records if commits exist locally, else None."""
+    if not (re.fullmatch(r"[0-9a-f]{40}", base_oid or "") and re.fullmatch(r"[0-9a-f]{40}", head_oid or "")):
+        return None
+    if not (teamlib.git_ok(root, "cat-file", "-e", base_oid + "^{commit}")
+            and teamlib.git_ok(root, "cat-file", "-e", head_oid + "^{commit}")):
+        return None
+    mb = subprocess.run(["git", "-C", str(root), "merge-base", base_oid, head_oid], capture_output=True, text=True)
+    merge_base = (mb.stdout or "").strip()
+    if mb.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", merge_base):
+        return None
+    diff = subprocess.run(
+        ["git", "-C", str(root), "-c", "core.quotePath=false", "diff", "--no-renames", "--numstat", "-z", merge_base, head_oid],
+        capture_output=True, encoding="utf-8", errors="surrogateescape",
+    )
+    if diff.returncode != 0:
+        return None
+    items = []
+    for rec in diff.stdout.split("\0"):
+        if not rec:
+            continue
+        parts = rec.split("\t", 2)
+        if len(parts) != 3:
+            continue
+        adds, dels, path = parts
+        items.append({
+            "path": path,
+            "additions": int(adds) if adds.isdigit() else 0,
+            "deletions": int(dels) if dels.isdigit() else 0,
+        })
+    return items or None
+
+
 def inspect_pr(root, number, run=subprocess.run):
     """Read one pull request's metadata, changed files, reserved classes (R1-R6), checks and comments."""
     fields = "number,title,state,isDraft,headRefOid,headRefName,url,body,files,comments,statusCheckRollup"
@@ -525,9 +576,21 @@ def inspect_pr(root, number, run=subprocess.run):
         reserved_map = teamlib.ProjectMap.at(root, pmap.default_ref())
     except teamlib.TeamError:
         reserved_map = pmap
+    raw_files = data.get("files") or []
+    if not raw_files or len(raw_files) >= 100:
+        base_oid = (data.get("baseRefOid") or "").strip()
+        head_oid = (data.get("headRefOid") or "").strip()
+        if not base_oid:
+            try:
+                base_oid = teamlib.git(root, "rev-parse", pmap.default_ref(), check=False).strip()
+            except teamlib.TeamError:
+                base_oid = ""
+        local = _local_pr_numstat(root, base_oid, head_oid)
+        if local:
+            raw_files = local
     files = []
     classes = set()
-    for item in data.get("files") or []:
+    for item in raw_files:
         path = item.get("path", "")
         matched = reserved_map.reserved_classes(path)
         classes.update(matched)

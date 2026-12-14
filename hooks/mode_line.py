@@ -162,6 +162,14 @@ def role_lines(root, hook_input, role, pmap):
             lines.append("Transport: cli (`python3 .claude/team/bus.py`). Send hand-overs and messages with "
                          "`python3 .claude/team/bus.py send --to <role_or_slot> [--task <id>] --message \"...\"`.")
     lines += [line for line in [begun_under_another(root, hook_input)] if line]
+    marker = teamlib.read_marker(root, session) or {}
+    recorded_folder = marker.get("folder") or ""
+    cwd_now = hook_input.get("cwd") or os.getcwd()
+    if (recorded_folder and os.path.isdir(recorded_folder)
+            and not teamlib.is_main_folder(recorded_folder)
+            and teamlib.is_main_folder(cwd_now)):
+        lines.append("Your working directory moved to the project's main folder while your %s worktree is %s: "
+                     "switch back to your worktree before editing or committing." % (role, recorded_folder))
     if role == "coordinator":
         lines += ["To enter: " + line for line in to_enter(root, pmap)]
     return lines

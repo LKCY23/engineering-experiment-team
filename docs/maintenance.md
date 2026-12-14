@@ -101,10 +101,10 @@ At the stage review the author reads the issue part against this table before ap
 The Coordinator files exactly the issue part of a drafted request under `auto` (the default), or of an approved request when `request_filing` is `manual`:
 
 ```
-python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file -
+python3 .claude/team/check.py --request TR-3 --issue-body > .scratch/issue-body.md && test -s .scratch/issue-body.md && gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file .scratch/issue-body.md
 ```
 
-It then writes the issue's number into the request file, sets its status to `filed`, and logs it.
+It then confirms the created issue's body is non-empty with `gh issue view`, writes the issue's number into the request file, sets its status to `filed`, and logs it.
 
 | Held by | Rule |
 |---|---|

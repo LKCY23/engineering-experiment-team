@@ -253,6 +253,13 @@ def header_problems(project, path, kind, name_id):
             problems.append("%s: the owner %r is not a role" % (relative, header.get("owner")))
         if "may_write" in header and not isinstance(header["may_write"], list):
             problems.append("%s: `may_write` is not a list in square brackets" % relative)
+        elif isinstance(header.get("may_write"), list):
+            bad_tasks = teamlib.may_write_task_folder_problems(project.pmap, header["may_write"])
+            if bad_tasks and not brief_predates_task_folder_rule(project, relative):
+                problems.append(
+                    "%s: `may_write` names %s inside `%s/`: a task folder holds only protocol records "
+                    "(managed by role, never `may_write`)" % (relative, ", ".join(bad_tasks), project.pmap.path("tasks"))
+                )
     if kind in ("inner", "report", "review"):
         number = int(re.search(r"-(\d+)\.md$", path.name).group(1))
         if header.get("round") != number:
@@ -328,6 +335,30 @@ _LOCAL_HEAVY = re.compile(
     r"(?:runs?\s+)?on\s+(?:the\s+)?(?:local(?:\s+machine)?|laptop|notebook|workstation|author's\s+(?:machine|laptop|notebook|workstation)|session's\s+machine)\b",
     re.I,
 )
+
+
+def _parse_semver(text):
+    match = re.fullmatch(r"v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", str(text or "").strip())
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def brief_predates_task_folder_rule(project, rel_path):
+    """Whether `rel_path` was merged on the default branch before 0.23.4 enforced task-folder `may_write` checks."""
+    added = commit_that_added(project, rel_path)
+    if not added:
+        return False
+    default = project.pmap.default_ref()
+    if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", added, default):
+        return False
+    raw_lock = teamlib.show(project.root, added, teamlib.LOCK_FILE)
+    if not raw_lock:
+        return True
+    try:
+        lock = json.loads(raw_lock)
+    except ValueError:
+        return True
+    ver = _parse_semver(lock.get("team_version") if isinstance(lock, dict) else "")
+    return ver is None or ver < (0, 23, 4)
 
 
 def brief_predates_compute(project, task_id, brief_name):
@@ -647,8 +678,8 @@ def only_accepted(project, name):
 def allowed_for_task(project, this):
     brief = this.brief()
     owner = brief.get("owner")
-    allowed = list(brief.get("may_write") or []) + project.pmap.writes(owner) + project.pmap.writes("reviewer")
-    return allowed + [project.pmap.path("tasks") + "/" + this.id + "/**"]
+    clean_may = [p for p in (brief.get("may_write") or []) if not teamlib.may_write_task_folder_problems(project.pmap, [p])]
+    return clean_may + project.pmap.writes(owner) + project.pmap.writes("reviewer")
 
 
 def new_in_archive(project, name):
@@ -663,7 +694,9 @@ def new_in_archive(project, name):
 def changed_outside(project, this):
     allowed = allowed_for_task(project, this)
     return [name for name in changed_files(project)
-            if not teamlib.matches_any(name, allowed) and not new_in_archive(project, name)]
+            if not teamlib.matches_any(name, allowed)
+            and not teamlib.is_task_record_path(project.pmap, this.id, name)
+            and not new_in_archive(project, name)]
 
 
 def check_changed_files(project, report):
@@ -1195,7 +1228,21 @@ def round_order_problems(project, this):
             if first_commit and second_commit and not comes_before(project, first_commit, second_commit):
                 found.append("%s was not committed before %s" % (first, second))
     if last > teamlib.MAX_ROUNDS:
-        found.append("%d rounds, and there are at most %d" % (last, teamlib.MAX_ROUNDS))
+        found.append("%d rounds, and there are at most %d: drop %s with `dropped.md` and open a new task id that cites it"
+                     % (last, teamlib.MAX_ROUNDS, this.id))
+    final_review = "review-%d.md" % teamlib.MAX_ROUNDS
+    if final_review in this.files and this.verdict(teamlib.MAX_ROUNDS) != "pass" and "dropped.md" not in this.files:
+        rev_commit = commit_that_added(project, folder + final_review)
+        for bname in this.briefs():
+            if bname == "brief.md":
+                continue
+            b_commit = commit_that_added(project, folder + bname)
+            if (b_commit is None and rev_commit is not None) or (
+                    b_commit and rev_commit and b_commit != rev_commit and comes_before(project, rev_commit, b_commit)):
+                found.append(
+                    "%s was added after %s: a task has at most %d rounds. Drop %s with `dropped.md` and open a new "
+                    "task id that cites it" % (bname, final_review, teamlib.MAX_ROUNDS, this.id)
+                )
     return found
 
 
@@ -2399,80 +2446,30 @@ def learning_report(project, stage):
 # ---------------------------------------------------------------------------
 # --request <id> --issue-body: the issue part of an approved request (docs/maintenance.md, Section 3.5)
 
-# What an issue may name: the team's own files, as the team repository and a deployment have them.
-TEAM_FILES = ("agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "docs/", "migrations/", "tests/",
-              ".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
-              ".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml")
-_PATH = re.compile(r"[A-Za-z0-9_.~*<>-]*(?:/[A-Za-z0-9_.*<>-]+)+/?")
+TEAM_FILES = teamlib.TEAM_ISSUE_FILES
+_PATH = teamlib._ISSUE_PATH
 
 
 def looks_like_a_path(word):
-    return word.count("/") >= 2 or word.endswith("/") or bool(re.search(r"\.[A-Za-z0-9]{1,5}$", word))
+    return teamlib.looks_like_a_path(word)
 
 
 def repository_names(project):
     """The names by which the project's repository is known on GitHub: `owner/name`, and the name."""
-    url = teamlib.git(project.root, "remote", "get-url", project.pmap.remote, check=False)
-    match = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", url)
-    return [match.group(1) + "/" + match.group(2), match.group(2)] if match else []
+    return teamlib.repository_names(project.root, project.pmap)
 
 
 def screen_issue(project, text):
     """Why an issue part may not be filed: a simple screen for project content, not a proof that there is none."""
-    problems = []
-    if "```" in text:
-        problems.append("it holds a fenced block, which looks like the content of a file")
-    if any(line.lstrip().startswith("|") and re.search(r"\|\s*-?\d", line) for line in text.split("\n")):
-        problems.append("it holds a table of numbers")
-    runs = sorted(set(re.findall(r"\br-\d{2,}\b", text)))
-    if runs:
-        problems.append("it names runs: %s" % ", ".join(runs))
-    if re.search(r"https?://", text):
-        problems.append("it holds a link")
-    for name in repository_names(project):
-        if re.search(r"(?<![A-Za-z0-9_-])" + re.escape(name) + r"(?![A-Za-z0-9_-])", text, re.I):
-            problems.append("it names the project's repository, %s: the project's label stands in for it" % name)
-            break
-    for word in sorted(set(_PATH.findall(without_links(text)))):
-        word = word.rstrip(".,;:)").lstrip("(")
-        if not looks_like_a_path(word) or word.startswith(TEAM_FILES):
-            continue
-        if re.fullmatch(re.escape(project.pmap.path("requests")) + r"/TR-\d+\.md", word):
-            continue
-        problems.append("it names %s, which is not one of the team's files" % word)
-    return problems
+    return teamlib.screen_issue(project.root, project.pmap, text)
 
 
 def without_links(text):
-    return re.sub(r"https?://\S+", " ", text)
+    return teamlib.without_links(text)
 
 
 def command_issue_body(project, request_id):
-    if not re.fullmatch(r"TR-\d+", request_id):
-        raise teamlib.TeamError("%r is not the id of a request: TR-<number>" % request_id)
-    folder = folder_of(project, "requests")
-    path = folder / (request_id + ".md") if folder is not None else None
-    if path is None or not path.is_file():
-        raise teamlib.TeamError("there is no request %s in %s" % (request_id, project.pmap.path("requests")))
-    header, body = teamlib.split_record(read(path))
-    allowed = ("drafted", "approved") if project.pmap.request_filing == "auto" else ("approved",)
-    if header.get("status") not in allowed:
-        raise teamlib.TeamError("the request %s has the status %r. Only a request that %s is filed, "
-                                "and only once" % (request_id, header.get("status"),
-                                                   "is drafted or approved" if project.pmap.request_filing == "auto"
-                                                   else "the author approved"))
-    if header.get("issue"):
-        raise teamlib.TeamError("the request %s has already been filed, as issue %s. A request is filed once"
-                                % (request_id, header.get("issue")))
-    match = re.search(r"^## Issue\s*\n(.*?)(?=^## |\Z)", body, re.S | re.M)
-    if not match or not match.group(1).strip():
-        raise teamlib.TeamError("the request %s has no part \"## Issue\"" % request_id)
-    issue = match.group(1).strip("\n")
-    problems = screen_issue(project, issue)
-    if problems:
-        raise teamlib.TeamError("the issue part of %s is not printed, because it seems to hold content of the "
-                                "project:\n  - %s\nAn issue describes the problem only in terms of the team's own parts"
-                                % (request_id, "\n  - ".join(problems)))
+    issue = teamlib.extract_screened_issue_body(project.root, project.pmap, request_id)
     sys.stdout.write(issue + "\n")
     return 0
 

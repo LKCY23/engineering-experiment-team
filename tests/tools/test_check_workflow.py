@@ -973,6 +973,8 @@ def with_line(line):
     ("See src/loaders/align.py, line 41.", "it names src/loaders/align.py, which is not one of the team's files"),
     ("The file data/test/2024-03-10.csv shows it.", "it names data/test/2024-03-10.csv"),
     ("It is in plan/research-plan.md.", "it names plan/research-plan.md"),
+    ("The subset data/train/subset is private.", "it names data/train/subset"),
+    ("State lives in .git/team-autopilot/decided.jsonl.", "it names .git/team-autopilot/decided.jsonl"),
     ("The runs r-0012 and r-0013 differ.", "it names runs: r-0012, r-0013"),
     ("| method | success |\n|---|---|\n| ours | 0.93 |", "it holds a table of numbers"),
     ("```\nseed = 1\n```", "it holds a fenced block"),
@@ -997,6 +999,7 @@ def test_the_screen_refuses_the_name_of_the_project_s_repository(project):
     "The hook hooks/write_guard.py and the skill skills/team-protocol/reference/handover.md are concerned.",
     "As deployed: .claude/hooks/team/write_guard.py and .claude/team/check.py.",
     "A pass/fail answer and/or a note would do.",
+    "Status choices confirmed/overridden/superseded/void and risk tags science/data/budget/irreversible.",
     "Version 0.2.0 of the team; three of 12 tasks were sent back.",
 ])
 def test_the_screen_lets_the_team_s_own_parts_and_plain_words_through(project, line):

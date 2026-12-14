@@ -1,6 +1,6 @@
 # Hand-over: the four records of a task, and the steps of a round
 
-The task folder, `<tasks>/<id>/`, holds the records of one task in the order they are written. The tools read these files, so keep the forms exactly. One thing may follow the last field of a report or a review: a line that begins `Slip:`, for each rule that was not kept and is no breach (the skill, Section 3). The tools do not read it.
+The task folder, `<tasks>/<id>/`, holds the records of one task in the order they are written, and no other files or subfolders. The tools read these files, so keep the forms exactly. One thing may follow the last field of a report or a review: a line that begins `Slip:`, for each rule that was not kept and is no breach (the skill, Section 3). The tools do not read it.
 
 | File | Written by | When |
 |---|---|---|
@@ -57,7 +57,7 @@ Hand over:  at the end; one task has one hand-over: a pull request, and report-1
 | `kind` | `code`, `runs`, `results`, `mathematics` or `card` |
 | `Numbers` | `yes` or `no`, with a one-line reason. When `yes`, the brief goes through the Reviewer's contract check before dispatch; when `no`, `Reviewer's checks` may be omitted and the Reviewer still checks `git diff` at review time |
 | `owner` | The role that does the work: `developer` for code, `experimenter` for runs, `analyst` for results, `mathematician` for mathematics, `librarian` for a card |
-| `may_write` | Path patterns, besides the role's own folders, that this task may change |
+| `may_write` | Path patterns, besides the role's own folders, that this task may change (never inside `<tasks>/`, which holds protocol records only) |
 | `Runs on` | Required when `compute.host` is set in the project map (optional otherwise): where the task's runs and checks execute (`compute.host` for `runs` tasks and for `compute.host_tests` or host-only checks; `CI` for the full test suite when `ci_tests` is set; single-file tests and fast read-only checks locally). Validated by `check.py --task` |
 | `workers` | Only where the task has parallel pieces, or a build that rule E1 raised: the number of writing workers its owner may use at once. A brief without it allows none. The body then has a line `Parallel:`, after `May write:`, which names the pieces, their folders and the gain; for a raised build it names the rule E1 in their place. For parallel pieces the number is at most the limit of writing workers, which the author sets with `/team-worker-parallel` and which is otherwise the team's own, 2; a raised build has its one worker whatever the limit. A sub-session has no header field: the line `Parallel:` names it, with the log entry of the author's decision |
 | `Done when` | One condition for each line that begins with `- `, its command in backticks. A line indented under it without a dash continues that condition, such as the output it must print. No command of a condition deletes anything: one that needs an empty folder names a new folder under `.scratch/` |

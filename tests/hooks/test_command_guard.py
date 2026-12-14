@@ -869,3 +869,189 @@ def test_only_the_coordinator_pushes_the_branch_records(project):
     as_role(project, "coordinator", "records", session="session-C")
     assert allowed(bash(project, "git push origin records", session="session-C"))
     assert allowed(bash(project, "git push origin records", session="session-none")), "the author's own session"
+
+
+# --- issue 134: large / truncated PR local git fallback (--no-renames --name-only -z, fail-closed) ---
+
+def _make_pr_branch(project, branch, setup_fn):
+    """Create a branch off main, apply setup_fn(tree), push to origin, and return (base_oid, head_oid)."""
+    base_oid = project.git("rev-parse", "main")
+    tree = project.worktree(branch.replace("/", "_"), branch)
+    setup_fn(tree)
+    project.git("push", "-q", "origin", branch, cwd=tree)
+    head_oid = project.git("rev-parse", "HEAD", cwd=tree)
+    return base_oid, head_oid
+
+
+def _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""), head_check=None):
+    meta = json.dumps({"number": 12, "baseRefOid": base_oid, "headRefOid": head_oid, "baseRefName": "main"})
+    project.fake_gh({
+        "pr view 12 --json files": list(files_answer) if isinstance(files_answer, tuple) else files_answer,
+        "pr view 12 --json number,baseRefOid,headRefOid,baseRefName": meta + "\n",
+        "pr view 12 --json headRefOid --jq .headRefOid": (head_check or head_oid) + "\n",
+    })
+
+
+def test_large_pr_with_null_files_and_only_normal_paths_is_allowed_via_git_fallback(project):
+    def add_many(tree):
+        for i in range(105):
+            project.write("runs/batch/item_%03d.txt" % i, "ok %d\n" % i, tree)
+        project.commit("S1-T9: many normal run outputs", tree)
+
+    base_oid, head_oid = _make_pr_branch(project, "s1/t9-normal", add_many)
+    _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""))
+    as_role(project, "coordinator", "records", session="session-C")
+    assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C"))
+
+
+def test_large_pr_with_empty_files_containing_reserved_path_is_refused(project):
+    def add_reserved(tree):
+        project.write("runs/batch/item_001.txt", "ok\n", tree)
+        project.write("team/models.json", "{}\n", tree)
+        project.commit("S1-T9: touches reserved models.json", tree)
+
+    base_oid, head_oid = _make_pr_branch(project, "s1/t9-reserved", add_reserved)
+    _fallback_gh(project, base_oid, head_oid, files_answer=(0, ""))
+    as_role(project, "coordinator", "records", session="session-C")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "reserved", "R1")
+
+
+def test_git_fallback_catches_reserved_path_moved_out_to_normal_folder(project):
+    def move_out(tree):
+        project.git("mv", "plan/research-plan.md", "src/plan_copy.md", cwd=tree)
+        project.commit("S1-T9: move reserved plan out", tree)
+
+    base_oid, head_oid = _make_pr_branch(project, "s1/t9-move-out", move_out)
+    _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""))
+    as_role(project, "coordinator", "records", session="session-C")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
+                   "reserved", "plan/research-plan.md", "R2")
+
+
+def test_git_fallback_catches_normal_path_moved_into_reserved_folder(project):
+    def move_in(tree):
+        (tree / "data" / "train").mkdir(parents=True, exist_ok=True)
+        project.git("mv", "src/model.py", "data/train/model.py", cwd=tree)
+        project.commit("S1-T9: move normal file into reserved data", tree)
+
+    base_oid, head_oid = _make_pr_branch(project, "s1/t9-move-in", move_in)
+    _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""))
+    as_role(project, "coordinator", "records", session="session-C")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
+                   "reserved", "data/train/model.py", "R5")
+
+
+def test_git_fallback_triggers_when_github_truncates_files_at_100_and_catches_101st_reserved(project):
+    def add_101(tree):
+        for i in range(100):
+            project.write("runs/batch/item_%03d.txt" % i, "ok %d\n" % i, tree)
+        project.write("team/models.json", "{}\n", tree)
+        project.commit("S1-T9: 100 normal plus 1 reserved", tree)
+
+    base_oid, head_oid = _make_pr_branch(project, "s1/t9-trunc", add_101)
+    truncated = "\n".join("runs/batch/item_%03d.txt" % i for i in range(100)) + "\n"
+    _fallback_gh(project, base_oid, head_oid, files_answer=(0, truncated))
+    as_role(project, "coordinator", "records", session="session-C")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
+                   "reserved", "team/models.json", "R1")
+
+
+def test_git_fallback_fails_closed_when_commit_is_unreachable_or_merge_base_missing(project):
+    base_oid = project.git("rev-parse", "main")
+    bogus_head = "f" * 40
+    _fallback_gh(project, base_oid, bogus_head, files_answer=(1, ""))
+    as_role(project, "coordinator", "records", session="session-C")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
+                   "could not load the pull request's commits")
+    # Unrelated orphan history -> commits exist locally, merge-base fails.
+    orphan = project.worktree("orphan", "s1/t9-orphan")
+    project.git("checkout", "--orphan", "s1/t9-orphan-root", cwd=orphan)
+    project.git("rm", "-rf", "-q", ".", cwd=orphan)
+    project.write("runs/alone.txt", "orphan\n", orphan)
+    orphan_head = project.commit("orphan commit", orphan)
+    _fallback_gh(project, base_oid, orphan_head, files_answer=(1, ""))
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
+                   "could not compute the merge-base")
+
+
+def test_git_fallback_fails_closed_when_pr_head_changes_during_verification(project):
+    def add_ok(tree):
+        project.write("runs/ok.txt", "ok\n", tree)
+        project.commit("S1-T9: normal", tree)
+
+    base_oid, head_oid = _make_pr_branch(project, "s1/t9-drift", add_ok)
+    other_head = "a" * 40
+    _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""), head_check=other_head)
+    as_role(project, "coordinator", "records", session="session-C")
+    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
+                   "head commit changed during verification")
+
+
+# --- issue 152: role persistence across cwd & explicit missing-role diagnostics ---
+
+def test_role_persists_when_cwd_moves_to_main_folder_and_mode_line_warns(project):
+    import time
+    coord = project.worktree("coord", "records")
+    as_role(project, "coordinator", "records", session="session-C", folder=coord)
+    # Activate autopilot so `role.py decided` reaches role check and succeeds from main folder cwd.
+    sys.path.insert(0, str(spec.ROOT / "tools"))
+    import authorlib  # noqa: E402
+    authorlib.set_mode(project.root, {"mode": "autopilot", "end": int(time.time()) + 3600})
+    assert allowed(bash(project, 'python3 .claude/team/role.py decided A4 D-10 "choose option A over B for speed"',
+                        session="session-C", cwd=project.root))
+    done = project.hook("mode_line.py", {
+        "hook_event_name": "UserPromptSubmit", "session_id": "session-C", "prompt": "continue"
+    }, cwd=project.root)
+    assert done.returncode == 0
+    assert "working directory moved to the project's main folder" in done.stdout
+    assert str(coord) in done.stdout
+
+
+def test_missing_role_refusals_explicitly_report_no_role_recorded(project):
+    coord = project.worktree("coord", "records")
+    as_role(project, "coordinator", "records", session="session-old", folder=coord)
+    request(project)
+    # Rotated session in coordinator worktree -> suggests exact previous role/task restore command.
+    assert refused(
+        bash(project, 'python3 .claude/team/role.py decided A4 D-10 "choose option A over B"',
+             session="session-rotated", cwd=coord),
+        "this session has no role recorded", "role.py set coordinator records",
+    )
+    # Session with no role in main folder -> reports main folder cwd and role.py set.
+    assert refused(
+        bash(project, "gh pr merge 12 --auto --squash", session="session-lost", cwd=project.root),
+        "No role merges a pull request", "this session has no role recorded", "main folder", "role.py set",
+    )
+    assert refused(
+        bash(project, ACCEPT, session="session-lost", cwd=project.root),
+        "only the Coordinator", "this session has no role recorded", "role.py set",
+    )
+    assert refused(
+        bash(project, FILE, session="session-lost", cwd=project.root),
+        "only the Coordinator files a request", "this session has no role recorded", "role.py set",
+    )
+
+
+# --- issue 154: fail-closed issue-filing guard against empty or unscreened bodies ---
+
+def test_issue_filing_guard_refuses_unscreened_or_empty_request_before_gh_runs(project):
+    bad_req = REQUEST.replace("## Evidence", "See src/loaders/align.py for details.\n\n## Evidence")
+    project.write("team/requests/TR-3.md", bad_req.replace("status: {status}", "status: approved").replace("issue:{issue}", "issue:"))
+    as_role(project, "coordinator", "records")
+    github(project, ())
+    assert refused(bash(project, FILE), "src/loaders/align.py", "not one of the team's files")
+    empty_req = REQUEST.replace("Title:     Code review: compare one day built by hand\nConcerns:  skills/team-review-code\n"
+                                "What:      A check that every test had missed.\nChange:    Add it to the standing list.\n"
+                                "Evidence:  project p1, team/requests/TR-3.md, commit 4f2c9e1\n", "")
+    project.write("team/requests/TR-3.md", empty_req.replace("status: {status}", "status: approved").replace("issue:{issue}", "issue:"))
+    assert refused(bash(project, FILE), 'has no part "## Issue"')
+
+
+def test_issue_filing_guard_allows_fail_closed_temp_file_chain(project):
+    request(project)
+    safe_cmd = (
+        'python3 .claude/team/check.py --request TR-3 --issue-body > .scratch/issue-body.md '
+        '&& test -s .scratch/issue-body.md '
+        '&& gh issue create --repo owner/team --title "Code review" --label lesson --body-file .scratch/issue-body.md'
+    )
+    assert allowed(bash(project, safe_cmd))
