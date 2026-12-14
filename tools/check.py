@@ -37,6 +37,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import argparse  # noqa: E402
+import hashlib  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
 import shlex  # noqa: E402
@@ -787,12 +788,18 @@ _LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 def check_links(project, report):
     tasks = project.pmap.path("tasks")
-    for path, kind, _ in record_files(project):
+    active_brief_for = {}
+    for path, kind, name_id in record_files(project):
         if kind == "lessons":
             continue
         relative = teamlib.relative(path, project.root)
         header, body = teamlib.split_record(read(path))
-        inputs = header.get("inputs") if isinstance(header.get("inputs"), list) else []
+        check_this_header_inputs = True
+        if kind == "brief" and name_id and relative.startswith(tasks + "/" + name_id + "/"):
+            if name_id not in active_brief_for:
+                active_brief_for[name_id] = task(project, name_id).effective_brief_for_inputs()[0]
+            check_this_header_inputs = (path.name == active_brief_for[name_id])
+        inputs = header.get("inputs") if (check_this_header_inputs and isinstance(header.get("inputs"), list)) else []
         for entry in inputs:
             target = None
             match = re.fullmatch(r"(S\d+-[TV]\d+) ([a-z]+-\d+\.md|brief(?:-\d+)?\.md)", entry)
@@ -1143,6 +1150,56 @@ def check_task_protocol_and_project(project, report, task_id, this):
             report.fail(9, "project check %d: %s" % (number, message))
 
 
+_SHA256_MANIFEST_LINE = re.compile(r"^([0-9a-fA-F]{64})\s+[ *]?(\S.*)$")
+
+
+def is_added_checksum_manifest(project, run_commit, rel_path, changed_since_run):
+    """Whether `rel_path` is a `SHA256SUMS` or `*.sha256` manifest newly added after `run_commit` whose lines
+    contain only SHA-256 digests of files that did not change since `run_commit` (issue 143 / TR-15)."""
+    base_name = Path(rel_path).name
+    if base_name != "SHA256SUMS" and not base_name.endswith(".sha256"):
+        return False
+    if teamlib.git_ok(project.root, "cat-file", "-e", "%s:%s" % (run_commit, rel_path)):
+        return False
+    full = project.root / rel_path
+    if not full.is_file():
+        return False
+    try:
+        raw_text = full.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+    if not lines:
+        return False
+    parent = Path(rel_path).parent
+    for line in lines:
+        match = _SHA256_MANIFEST_LINE.match(line)
+        if not match:
+            return False
+        digest, raw_target = match.group(1).lower(), match.group(2).strip()
+        if raw_target.startswith("./"):
+            raw_target = raw_target[2:]
+        target_path = Path(raw_target)
+        if not raw_target or raw_target.startswith(("/", "~")) or ".." in target_path.parts:
+            return False
+        candidates = [target_path.as_posix()]
+        if parent != Path("."):
+            candidates.insert(0, (parent / target_path).as_posix())
+        if any(cand in changed_since_run for cand in candidates):
+            return False
+        for cand in candidates:
+            cand_file = project.root / cand
+            if cand_file.is_file():
+                try:
+                    actual = hashlib.sha256(cand_file.read_bytes()).hexdigest()
+                except OSError:
+                    return False
+                if actual != digest:
+                    return False
+                break
+    return True
+
+
 def check_run_commit(project, report, task_id, this):
     """For an active `runs` task with a report: verify `run_commit` is an ancestor and nothing the run depends on changed after it."""
     brief = this.brief()
@@ -1160,23 +1217,29 @@ def check_run_commit(project, report, task_id, this):
         report.fail(9, "report-%d.md: a `runs` task must name `run_commit` (an ancestor commit of HEAD that executed the run)"
                     % latest)
         return
+    raw_diff_paths = {
+        name for name in teamlib.git(project.root, "diff", "--no-renames", "--name-only", raw, "HEAD", check=False).split("\n")
+        if name
+    }
     own_changed = []
     for commit in teamlib.git(project.root, "rev-list", "--first-parent", "--no-merges", raw + "..HEAD", check=False).split("\n"):
         if not commit:
             continue
         for name in teamlib.git(project.root, "diff-tree", "--no-commit-id", "--name-only", "-r", commit, check=False).split("\n"):
             if name and teamlib.changes_a_run(name, project.pmap):
-                own_changed.append(name)
+                if not is_added_checksum_manifest(project, raw, name, raw_diff_paths):
+                    own_changed.append(name)
     if own_changed:
         report.fail(9, "report-%d.md: code or configurations changed on this branch after `run_commit` (%s): %s. "
                        "Re-run and update `run_commit`" % (latest, raw[:12], ", ".join(sorted(set(own_changed))[:6])))
         return
-    all_changed = [name for name in teamlib.git(project.root, "diff", "--name-only", raw, "HEAD", check=False).split("\n")
-                   if name and teamlib.changes_a_run(name, project.pmap)]
+    all_changed = [name for name in sorted(raw_diff_paths)
+                   if teamlib.changes_a_run(name, project.pmap)
+                   and not is_added_checksum_manifest(project, raw, name, raw_diff_paths)]
     if not all_changed:
         return
     watched = list(brief.get("may_write") or [])
-    for entry in brief.get("inputs") or []:
+    for entry in this.effective_inputs():
         if not isinstance(entry, str):
             continue
         clean = entry.split(" at ")[0].strip()

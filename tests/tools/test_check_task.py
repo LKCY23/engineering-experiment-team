@@ -1036,3 +1036,64 @@ def test_1_report_without_pr_url_passes_and_mismatched_url_emits_note(project):
     assert "https://github.com/owner/project/pull/7 (resolved from the branch)" in output
 
 
+# --- issue 143: effective brief inputs and added checksum manifests after run_commit ---
+
+def test_9_runs_task_exempts_newly_added_checksum_manifest_of_unchanged_files(project):
+    import hashlib
+    project.add_task("S1-T5", kind="runs", owner="experimenter")
+    project.commit("Records: S1-T5")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T5", kind="runs", owner="experimenter", may_write=("configs/**", "runs/**", "data/**"))
+    # brief.md initially names a non-existent checksum list; brief-2.md replaces inputs cleanly.
+    brief1 = project.read("team/tasks/S1-T5/brief.md", tree)
+    project.write("team/tasks/S1-T5/brief.md", brief1.replace("inputs: []", "inputs: [data/missing_old.csv]"), tree)
+    project.git("commit", "-q", "--amend", "--no-edit", "team/tasks/S1-T5/brief.md", cwd=tree)
+    project.write("team/tasks/S1-T5/brief-2.md", brief1.replace("inputs: []", "inputs: [src/model.py, data/split/SHA256SUMS]"), tree)
+    project.commit("S1-T5: brief-2 replacing inputs", tree)
+
+    run_sha = project.work("S1-T5", tree, path="configs/e1.toml", text="seed = 7\n")
+    project.work("S1-T5", tree, path="runs/S1-T5.sha256", text="%s  r-0001.json\n" % ("a" * 64))
+
+    # Add a new checksum manifest on the branch AFTER run_commit referencing unchanged src/model.py and untracked load.csv.
+    model_digest = hashlib.sha256((tree / "src/model.py").read_bytes()).hexdigest()
+    manifest_body = "%s  src/model.py\n%s  load.csv\n" % (model_digest, "b" * 64)
+    project.work("S1-T5", tree, path="data/split/SHA256SUMS", text=manifest_body)
+    project.report("S1-T5", 1, tree, owner="experimenter")
+    rep = project.read("team/tasks/S1-T5/report-1.md", tree).replace("status: submitted", "status: submitted\nrun_commit: " + run_sha)
+    project.write("team/tasks/S1-T5/report-1.md", rep, tree)
+    project.commit("S1-T5: record run_commit", tree)
+
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 0, output
+
+    # Also test a newly added `.sha256` manifest arriving via `main` merge under a watched input path.
+    project.write("configs/inputs.sha256", "%s  src/model.py\n" % model_digest)
+    project.commit("S1-T6: commit configs/inputs.sha256 (#9)")
+    project.git("push", "-q", "origin", "main")
+    project.git("merge", "--no-edit", "origin/main", cwd=tree)
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 0, output
+
+    # Failure case 1: wrong digest for an existing file on disk fails check 9!
+    project.work("S1-T5", tree, path="data/split/bad_digest.sha256", text="%s  src/model.py\n" % ("0" * 64))
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 2 and failed(output) == [9] and "bad_digest.sha256" in output, output
+    project.git("reset", "--hard", "HEAD~1", cwd=tree)
+
+    # Failure case 2: non-checksum config content inside a newly added `.sha256` file fails check 9!
+    project.work("S1-T5", tree, path="configs/sneaky.sha256", text="seed = 999\n")
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 2 and failed(output) == [9] and "sneaky.sha256" in output, output
+    project.git("reset", "--hard", "HEAD~1", cwd=tree)
+
+    # Failure case 3: modifying a `.sha256` manifest that ALREADY existed at `run_commit` fails check 9!
+    pre_existing = project.work("S1-T5", tree, path="data/pre.sha256", text="%s  load.csv\n" % ("c" * 64))
+    rep2 = project.read("team/tasks/S1-T5/report-1.md", tree).replace("run_commit: " + run_sha, "run_commit: " + pre_existing)
+    project.write("team/tasks/S1-T5/report-1.md", rep2, tree)
+    project.commit("S1-T5: advance run_commit to include pre.sha256", tree)
+    assert check(project, "--task", "S1-T5", "--offline", cwd=tree)[0] == 0
+    project.work("S1-T5", tree, path="data/pre.sha256", text="%s  load.csv\n" % ("d" * 64))
+    code, output, _ = check(project, "--task", "S1-T5", "--offline", cwd=tree)
+    assert code == 2 and failed(output) == [9] and "data/pre.sha256" in output, output
+
+

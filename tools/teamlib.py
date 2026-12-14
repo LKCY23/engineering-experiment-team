@@ -716,6 +716,21 @@ class Task:
         names = self.briefs()
         return self.record(names[-1])[0] if names else {}
 
+    def effective_brief_for_inputs(self):
+        """The `(filename, inputs)` of the newest brief whose header explicitly names `inputs`, or `(newest, [])`."""
+        names = self.briefs()
+        if not names:
+            return None, []
+        for name in reversed(names):
+            header, _ = self.record(name)
+            if "inputs" in header and isinstance(header["inputs"], list):
+                return name, list(header["inputs"])
+        return names[-1], []
+
+    def effective_inputs(self):
+        """The list of `inputs` in force for this task: taken from the newest brief that names `inputs`."""
+        return self.effective_brief_for_inputs()[1]
+
     def rounds(self, kind):
         """The rounds for which a record of this kind exists: inner, report or review."""
         found = []

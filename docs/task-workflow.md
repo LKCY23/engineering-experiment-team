@@ -222,7 +222,7 @@ A run must execute committed, reproducible code and configurations, nothing may 
 |---|---|
 | Pin | Each `runs` task runs in one branch, one worktree and one pull request. Before launching, `check.py --launch <task id>` confirms that the branch contains the default branch and has no uncommitted changes to code or configurations; for held-out paths, it also confirms no unmerged code or configuration changes exist against the default branch |
 | Snapshot | Runs are launched in the Experimenter's own task worktree at that clean committed HEAD, prepared by the project's set-up command, which also links the data. Never from the main folder, and never with uncommitted changes to code or configurations |
-| Prove | The report names `run_commit` and each run record names the commit and the code hash. `check.py --task` refuses merge if own commits or watched merged inputs changed after `run_commit`, and in the single runs review the Reviewer computes the hash again from the commit's files and compares |
+| Prove | The report names `run_commit` and each run record names the commit and the code hash. `check.py --task` refuses merge if own commits or watched merged inputs (from the newest brief that names `inputs`) changed after `run_commit` (an added `SHA256SUMS` or `*.sha256` manifest of unchanged files excepted), and in the single runs review the Reviewer computes the hash again from the commit's files and compares |
 | The compute host | Its code does not change while a run from it is active: the project's sync tool refuses to send code meanwhile |
 | Seat belt | The command guard allows the commands that the project map lists under `launch` only in the Experimenter's task worktree whose checkout contains the default branch and has no uncommitted code or configurations (and zero unmerged config diff for held-out paths) |
 | Afterwards | The run data is pulled into the task worktree. What git tracks reaches the default branch through the single runs pull request (including `SHA256SUMS` or per-task `<task>.sha256` checksum files); what git ignores is copied, with checksums, to the project's run paths in the main folder |
@@ -232,7 +232,7 @@ A run must execute committed, reproducible code and configurations, nothing may 
 | Case | What happens |
 |---|---|
 | Multi-part work | One task has one hand-over. Work that needs staggered checkpoints splits into separate tasks |
-| The brief changes | The change arrives as `brief-2.md`, which says what it replaces. `brief.md` is never rewritten |
+| The brief changes | The change arrives as `brief-2.md`, which says what it replaces (`inputs` are read from the newest brief that names them). `brief.md` is never rewritten |
 | Blocked after three rounds | The pull request stays open as a draft. The Coordinator diagnoses the cause (Section 5.5 of the design), drops the task with `dropped.md`, and opens a new task citing it if the work continues |
 | Dropped | The pull request is closed without a merge. The Coordinator copies the task folder to the `records` branch with a note, `dropped.md`, so that the record still reaches the default branch |
 | A fault found after the merge | A new task that names the old one. The old folder is not edited |
