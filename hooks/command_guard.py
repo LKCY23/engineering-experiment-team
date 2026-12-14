@@ -242,9 +242,24 @@ def role_arguments(words, subcommand):
     return None
 
 
+def missing_role_note(call):
+    """Explicit hint appended when a non-worker session with no role hits a role-gated refusal (issue 152)."""
+    if call.role is not None or call.input.get("agent_id"):
+        return ""
+    if teamlib.is_main_folder(call.folder):
+        return (" (this session has no role recorded, and its working directory is the project's main folder; "
+                "switch to your role's worktree and run `python3 .claude/team/role.py set <role> <task>`)")
+    prev = teamlib.latest_marker_for_folder(call.root, call.project)
+    if prev:
+        return (" (this session has no role recorded — if the app moved or restarted the session, restore it with "
+                "`python3 .claude/team/role.py set %s %s`)" % (prev.get("role"), prev.get("task")))
+    return " (this session has no role recorded; set it in your worktree with `python3 .claude/team/role.py set <role> <task>`)"
+
+
 def check_decided(call, arguments):
     if call.role != "coordinator" or call.input.get("agent_id"):
-        raise Refusal("the Coordinator's session decides in the author's place, and no other and no worker")
+        raise Refusal("the Coordinator's session decides in the author's place, and no other and no worker"
+                      + missing_role_note(call))
     if len(arguments) != 3:
         raise Refusal("`role.py decided` takes the rule, the log entry, and one sentence in quotes that says what was "
                       "chosen and why: role.py decided A4 D-325 \"...\"")
@@ -264,7 +279,7 @@ def check_decided(call, arguments):
 
 def check_mode_reading(call, arguments):
     if call.role != "coordinator" or call.input.get("agent_id"):
-        raise Refusal("the Coordinator's session reads the author's words on autopilot")
+        raise Refusal("the Coordinator's session reads the author's words on autopilot" + missing_role_note(call))
     mode = authorlib.mode(call.root)
     if not mode.autopilot or not mode.unread:
         raise Refusal("there are no words of the author to read: %s. An end that stands is changed by the author, who types "
@@ -313,7 +328,11 @@ def check_approval_reading(call, arguments):
         if not re.search(r"(?:\bPR\s*#?|pull request )%d\b" % what, listed, re.I):
             raise Refusal("PR %d is not on the author's list, and words select from it alone" % what)
         data = json.loads(ask_gh(call, "pr", "view", str(what), "--json", "title,headRefOid,files"))
-        names = [item.get("path", "") for item in data.get("files") or []]
+        raw_files = data.get("files") or []
+        if not raw_files or len(raw_files) >= 100:
+            names = pr_changed_files(call, [str(what)])
+        else:
+            names = [item.get("path", "") for item in raw_files if item.get("path")]
         classes = sorted({group for name in names for group in reserved.reserved_classes(name)})
         if "R1" in classes:
             raise Refusal("PR %d changes the team's own rules (R1). It is approved by its number, and never by words" % what)
@@ -342,7 +361,8 @@ def check_bus(call, arguments):
     if call.input.get("agent_id"):
         raise Refusal("a worker uses no cross-session bus command; report back to your parent session instead")
     if not call.role:
-        raise Refusal("set a role before using `bus.py`: python3 .claude/team/role.py set <role> <task>")
+        raise Refusal("set a role before using `bus.py`: python3 .claude/team/role.py set <role> <task>"
+                      + missing_role_note(call))
     if teamlib.is_main_folder(call.folder):
         raise Refusal("this is the project's main folder, and role sessions run `bus.py` only from linked worktrees")
     if teamlib.bus_host_mode(call.root) != "cli":
@@ -484,7 +504,8 @@ def on_team_repository(call, words):
 def requests_in_line(call):
     """The requests whose issue part this command line prints with `check.py --request ... --issue-body`."""
     found = []
-    for words, _ in call.line:
+    for raw_words, _ in call.line:
+        words = without_redirections(raw_words)
         if any(os.path.basename(word) == "check.py" for word in words) and "--issue-body" in words:
             request = option_value(words, "--request")
             if request:
@@ -503,28 +524,35 @@ def check_team_repository(call, words):
                "the Coordinator also reads there, with `gh release view`, `gh release list` and `gh issue view`")
     if os.path.basename(words[0]) == "gh" and tuple(words[1:3]) in READS_OF_THE_TEAM:
         if call.role != "coordinator":
-            raise Refusal("only the Coordinator reads the team repository; " + refusal)
+            raise Refusal("only the Coordinator reads the team repository; " + refusal + missing_role_note(call))
         return
     if os.path.basename(words[0]) != "gh" or words[1:3] != ["issue", "create"]:
         raise Refusal("this command acts on the team repository; " + refusal)
     if call.role != "coordinator":
-        raise Refusal("only the Coordinator files a request; " + refusal)
+        raise Refusal("only the Coordinator files a request; " + refusal + missing_role_note(call))
     requests = requests_in_line(call)
     if len(requests) != 1:
         raise Refusal("the issue must be the issue part of exactly one request; " + refusal)
     request = requests[0]
-    path = call.project / call.pmap.path("requests") / (request + ".md")
-    if not path.is_file():
-        raise Refusal("there is no request %s in %s" % (request, call.pmap.path("requests")))
-    header, _ = teamlib.split_record(path.read_text(encoding="utf-8"))
-    allowed = ("drafted", "approved") if call.pmap.request_filing == "auto" else ("approved",)
-    if header.get("status") not in allowed:
-        raise Refusal("the request %s has the status %r. Only a request %s is filed"
-                      % (request, header.get("status"),
-                         "that is drafted or approved" if call.pmap.request_filing == "auto" else "the author has approved"))
-    if header.get("issue"):
-        raise Refusal("the request %s has already been filed, as issue %s. A request is filed once"
-                      % (request, header.get("issue")))
+    body_flag = option_value(words, "--body", "-b")
+    if body_flag is not None and not body_flag.strip():
+        raise Refusal("refusing to open an issue with an empty `--body`")
+    body_file = option_value(words, "--body-file", "-F")
+    if body_file and body_file != "-":
+        candidate = os.path.normpath(os.path.join(call.folder, os.path.expanduser(body_file)))
+        generated_in_line = any(
+            any(os.path.basename(w) == "check.py" for w in without_redirections(rw)) and "--issue-body" in rw
+            and (">" in rw or ">>" in rw)
+            for rw, _ in call.line
+        )
+        if not generated_in_line and os.path.isfile(candidate) and os.path.getsize(candidate) == 0:
+            raise Refusal("refusing to open an issue from an empty `--body-file` (%s)" % body_file)
+    try:
+        screened_body = teamlib.extract_screened_issue_body(call.project, call.pmap, request)
+    except teamlib.TeamError as error:
+        raise Refusal(str(error))
+    if not screened_body.strip():
+        raise Refusal("the request %s produced an empty issue body; refusing to open an issue" % request)
     # The filing is judged by what GitHub holds, not by a note of this guard: a `gh issue create` that
     # fails after the guard allowed it (a missing label, the network) leaves nothing filed, and may be
     # run again. The issues are listed, not searched: the search index lags behind a new issue.
@@ -621,20 +649,105 @@ def check_standing_lessons(call, number, files, reserved):
                       "merges it in every mode. Put it on the author's list" % "; ".join(problems[:4]))
 
 
+_FULL_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def pr_changed_files(call, pr_args):
+    """List every path changed by a PR, falling back to local `git diff --no-renames --name-only -z`
+    when GitHub's `files` list is unavailable, empty, or truncated at 100 entries (issue 134).
+
+    Fail closed on any ambiguity: unreachable commits, failed merge-base, head movement mid-check,
+    or empty diff all raise Refusal.
+    """
+    files_cmd = ["pr", "view"] + list(pr_args) + ["--json", "files", "--jq", ".files[].path"]
+    try:
+        done = subprocess.run(["gh"] + files_cmd, cwd=call.folder, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Refusal("the guard could not ask GitHub (%s), so it refuses" % error)
+    if done.returncode == 0:
+        files = [name for name in done.stdout.split("\n") if name]
+        if 0 < len(files) < 100:
+            return files
+    meta_cmd = ["pr", "view"] + list(pr_args) + ["--json", "number,baseRefOid,headRefOid,baseRefName"]
+    try:
+        meta_done = subprocess.run(["gh"] + meta_cmd, cwd=call.folder, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Refusal("the guard could not ask GitHub (%s), so it refuses" % error)
+    if meta_done.returncode != 0:
+        if done.returncode != 0:
+            raise Refusal("the guard could not ask GitHub (gh %s: %s), so it refuses"
+                          % (" ".join(files_cmd), done.stderr.strip() or "exit code %d" % done.returncode))
+        raise Refusal("the guard could not confirm the pull request's commits on GitHub (gh %s: %s), so it refuses"
+                      % (" ".join(meta_cmd), meta_done.stderr.strip() or "exit code %d" % meta_done.returncode))
+    try:
+        meta = json.loads(meta_done.stdout or "{}")
+    except ValueError:
+        raise Refusal("the guard could not parse the pull request's commit metadata from GitHub, so it refuses")
+    pr_num = meta.get("number")
+    base_oid = str(meta.get("baseRefOid") or "").strip()
+    head_oid = str(meta.get("headRefOid") or "").strip()
+    base_ref = str(meta.get("baseRefName") or "").strip()
+    if not (_FULL_SHA.fullmatch(base_oid) and _FULL_SHA.fullmatch(head_oid)):
+        raise Refusal("the guard could not confirm the pull request's base and head commits, so it refuses")
+    have_base = teamlib.git_ok(call.root, "cat-file", "-e", base_oid + "^{commit}")
+    have_head = teamlib.git_ok(call.root, "cat-file", "-e", head_oid + "^{commit}")
+    if not (have_base and have_head):
+        refs = []
+        if pr_num:
+            refs.append("refs/pull/%s/head" % pr_num)
+        if base_ref:
+            refs.append("refs/heads/%s" % base_ref)
+        if refs:
+            subprocess.run(["git", "-C", str(call.root), "fetch", "--quiet", "--no-tags", call.pmap.remote] + refs,
+                           capture_output=True, text=True, timeout=60)
+        have_base = teamlib.git_ok(call.root, "cat-file", "-e", base_oid + "^{commit}")
+        have_head = teamlib.git_ok(call.root, "cat-file", "-e", head_oid + "^{commit}")
+        if not (have_base and have_head):
+            missing = [oid for oid, ok in ((base_oid, have_base), (head_oid, have_head)) if not ok]
+            subprocess.run(["git", "-C", str(call.root), "fetch", "--quiet", "--no-tags", call.pmap.remote] + missing,
+                           capture_output=True, text=True, timeout=60)
+            have_base = teamlib.git_ok(call.root, "cat-file", "-e", base_oid + "^{commit}")
+            have_head = teamlib.git_ok(call.root, "cat-file", "-e", head_oid + "^{commit}")
+    if not (have_base and have_head):
+        raise Refusal("the guard could not load the pull request's commits (%s, %s) locally to inspect its full file "
+                      "list, so it refuses" % (base_oid[:12], head_oid[:12]))
+    now_head = ask_gh(call, "pr", "view", *(list(pr_args) + ["--json", "headRefOid", "--jq", ".headRefOid"])).strip()
+    if now_head != head_oid:
+        raise Refusal("the pull request's head commit changed during verification (%s -> %s), so the guard refuses"
+                      % (head_oid[:12], (now_head or "unknown")[:12]))
+    mb = subprocess.run(["git", "-C", str(call.root), "merge-base", base_oid, head_oid],
+                        capture_output=True, text=True, timeout=60)
+    merge_base = (mb.stdout or "").strip()
+    if mb.returncode != 0 or not _FULL_SHA.fullmatch(merge_base):
+        raise Refusal("the guard could not compute the merge-base of the pull request (%s, %s), so it refuses"
+                      % (base_oid[:12], head_oid[:12]))
+    diff = subprocess.run(
+        ["git", "-C", str(call.root), "-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", "-z",
+         merge_base, head_oid],
+        capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=60,
+    )
+    if diff.returncode != 0:
+        raise Refusal("the guard could not compute the pull request's changed files locally, so it refuses")
+    local_files = [path for path in diff.stdout.split("\0") if path]
+    if not local_files:
+        raise Refusal("the pull request shows no changed files between %s and %s, so the guard refuses"
+                      % (merge_base[:12], head_oid[:12]))
+    return local_files
+
+
 def check_merge(call, words):
     refusal = ("No role merges a pull request. The one exception: the Coordinator switches on auto-merge with "
                "`gh pr merge <number> --auto --squash`, for a pull request that touches no reserved path, and in "
                "autopilot for a reserved one as well")
     if call.role != "coordinator":
-        raise Refusal(refusal)
+        raise Refusal(refusal + missing_role_note(call))
     if "--auto" not in words or "--squash" not in words:
         raise Refusal(refusal)
     if any(word in words for word in ("--admin", "--merge", "--rebase", "--disable-auto")):
         raise Refusal(refusal)
     commit = option_value(words, "--match-head-commit")
     named = [word for word in words[3:] if not word.startswith("-") and word != commit]
-    arguments = ["pr", "view"] + named[:1] + ["--json", "files", "--jq", ".files[].path"]
-    files = [name for name in ask_gh(call, *arguments).split("\n") if name]
+    files = pr_changed_files(call, named[:1])
     reserved = teamlib.ProjectMap.at(call.root, call.pmap.default_ref())
     touched = sorted({name + " (" + ", ".join(classes) + ")" for name in files
                       for classes in [reserved.reserved_classes(name)] if classes})
@@ -654,7 +767,7 @@ def check_merge(call, words):
 def check_accept_note(call):
     if call.role != "coordinator":
         raise Refusal("only the Coordinator sets a stage note to accepted: at the close of a stage, on the branch "
-                      "`records`, once the log holds the author's acceptance")
+                      "`records`, once the log holds the author's acceptance" + missing_role_note(call))
     if authorlib.mode(call.root).autopilot:
         raise Refusal("in autopilot the stage note stays submitted: accepting it is the author's, and its records pull "
                       "request would wait for the author's merge, with every record after it. Put the acceptance on the "

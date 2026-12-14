@@ -896,3 +896,108 @@ def test_9_runs_task_verifies_run_commit_and_allows_unrelated_main_merges(projec
     assert code == 2 and failed(output) == [9] and "src/model.py" in output, output
 
 
+# --- issue 153: task folder may_write rejection & non-protocol file rejection ---
+
+@pytest.mark.parametrize("bad_entry", ["team/tasks/S1-T3/notes/**", "team/tasks/S1-T3/extra.md", "team/tasks/**"])
+def test_brief_may_write_naming_task_folder_fails_task_and_project_checks(project, bad_entry):
+    project.add_task("S1-T3")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T3", may_write=("src/**", bad_entry))
+    code, output, _ = check(project, "--task", "S1-T3", "--offline", cwd=tree)
+    assert code == 2 and 7 in failed(output) and bad_entry in output, output
+    code_all, out_all, _ = check(project, cwd=tree)
+    assert code_all == 2 and 1 in failed(out_all) and bad_entry in out_all, out_all
+
+
+def test_non_protocol_file_committed_inside_task_folder_fails_check_2_and_project_check_5(project):
+    project.add_task("S1-T3")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T3", may_write=("src/**", "team/tasks/S1-T3/notes/**"))
+    project.write("team/tasks/S1-T3/notes/a.md", "scratch\n", tree)
+    project.commit("S1-T3: stray note inside task folder", tree)
+    code, output, _ = check(project, "--task", "S1-T3", "--offline", cwd=tree)
+    assert code == 2 and 2 in failed(output) and "team/tasks/S1-T3/notes/a.md" in output, output
+    code_all, out_all, _ = check(project, cwd=tree)
+    assert code_all == 2 and 5 in failed(out_all) and "team/tasks/S1-T3/notes/a.md" in out_all, out_all
+
+
+def test_pre_0234_merged_brief_with_task_folder_may_write_is_grandfathered(project):
+    project.add_task("S1-T1")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T1", may_write=("src/**", "team/tasks/S1-T1/**"))
+    # Lock on default branch is 0.1.0 (< 0.23.4), simulating a pre-0.23.4 historical merge.
+    project.work("S1-T1", tree)
+    project.report("S1-T1", 1, tree)
+    project.review("S1-T1", 1, tree)
+    project.merge("S1-T1", tree)
+    project.set_state("S1-T1", "closed")
+    project.commit("close S1-T1")
+    project.git("push", "-q", "origin", "main")
+    code, output, _ = check(project)
+    assert 1 not in failed(output), output
+
+
+# --- issue 151: post-round-3 brief fails check 4 early; pre-round-3 brief amendments pass ---
+
+def test_4_brief_added_after_round_3_review_fails_early_while_earlier_amendments_pass(project):
+    project.add_task("S1-T3")
+    project.commit("task list")
+    project.git("push", "-q", "origin", "main")
+    tree = project.start_task("S1-T3", may_write=("src/**",))
+    # Multiple brief amendments before review-3.md are valid.
+    project.write("team/tasks/S1-T3/brief-2.md", project.brief("S1-T3", may_write=("src/**",)), tree)
+    project.commit("S1-T3: brief-2", tree)
+    project.report("S1-T3", 1, tree)
+    project.review("S1-T3", 1, tree, verdict="changes requested", findings="Findings:\n  F1 [blocks] fix it\n")
+    project.write("team/tasks/S1-T3/brief-3.md", project.brief("S1-T3", may_write=("src/**",)), tree)
+    project.commit("S1-T3: brief-3", tree)
+    project.report("S1-T3", 2, tree, review_answers="Review findings: F1 fixed\n")
+    project.review("S1-T3", 2, tree, verdict="changes requested", findings="Findings:\n  F2 [blocks] still broken\n")
+    project.write("team/tasks/S1-T3/brief-4.md", project.brief("S1-T3", may_write=("src/**",)), tree)
+    project.commit("S1-T3: brief-4", tree)
+    project.report("S1-T3", 3, tree, review_answers="Review findings: F2 fixed\n")
+    project.review("S1-T3", 3, tree, verdict="blocked", findings="Findings:\n  F3 [blocks] blocked\n")
+    code, output, _ = check(project, "--task", "S1-T3", "--offline", cwd=tree)
+    assert 4 not in failed(output), output
+    # Adding brief-5.md AFTER review-3.md immediately fails check 4.
+    project.write("team/tasks/S1-T3/brief-5.md", project.brief("S1-T3", may_write=("src/**",)), tree)
+    project.commit("S1-T3: brief-5 after round 3", tree)
+    code, output, _ = check(project, "--task", "S1-T3", "--offline", cwd=tree)
+    assert code == 2 and 4 in failed(output), output
+    assert "brief-5.md was added after review-3.md" in output and "dropped.md" in output, output
+
+
+# --- issue 126: authorlib.check_triad rollup normalization ---
+
+def test_authorlib_check_triad_prefers_terminal_and_active_over_cancelled():
+    import sys
+    sys.path.insert(0, str(spec.ROOT / "tools"))
+    import authorlib  # noqa: E402
+
+    def state_map(rollup):
+        return {entry["name"]: entry["state"] for entry in authorlib.check_triad(rollup)}
+
+    # CANCELLED first, SUCCESS second -> passing
+    assert state_map([
+        {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
+        {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T10:10:00Z"},
+    ])["tests"] == "passing"
+    # SUCCESS first, CANCELLED second in array order -> still passing
+    assert state_map([
+        {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T10:10:00Z"},
+        {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
+    ])["tests"] == "passing"
+    # CANCELLED + newer IN_PROGRESS rerun -> running
+    assert state_map([
+        {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
+        {"name": "tests", "status": "IN_PROGRESS", "startedAt": "2026-12-06T10:05:00Z"},
+    ])["tests"] == "running"
+    # Solitary CANCELLED -> failing
+    assert state_map([
+        {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
+    ])["tests"] == "failing"
+
+

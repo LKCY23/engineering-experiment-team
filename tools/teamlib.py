@@ -32,6 +32,23 @@ VERDICTS = ("pass", "changes requested", "blocked")
 WEIGHTS = ("blocks", "to fix", "note", "question")
 MAX_ROUNDS = 3
 
+OWNER_TASK_FILES = re.compile(r"(brief(-\d+)?|inner-\d+|report-\d+)\.md")
+REVIEW_TASK_FILES = re.compile(r"review-\d+\.md")
+TASK_RECORD_FILES = re.compile(r"(brief(-\d+)?|inner-\d+|report-\d+|review-\d+|dropped)\.md")
+
+# What an issue filed to the team repository may name: the team's own files, as the team repository and a deployment have them.
+TEAM_ISSUE_FILES = (
+    "agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "docs/", "migrations/", "tests/",
+    ".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
+    ".github/workflows/team-ci.yml", ".github/workflows/team-ci-default.yml",
+)
+_ISSUE_PATH = re.compile(r"[A-Za-z0-9_.~*<>-]*(?:/[A-Za-z0-9_.*<>-]+)+/?")
+_PROJECT_ROOT_WORDS = frozenset({
+    "src", "data", "plan", "runs", "results", "configs", "checks", "references",
+    "paper", "scripts", "archive", "env", "team", "lib", "pkg", "bin", "build",
+    "dist", "out", "logs", "models", "notebooks", "experiments", "figures", "tables",
+})
+
 TASK_ID = re.compile(r"S(\d+)-([TV])(\d+)")
 MAP_FILE = "team/project.json"
 LOCK_FILE = "team/deploy-lock.json"
@@ -796,9 +813,12 @@ def launch_commit(worktree, pmap, task_id, touches_held_out=False):
     if not git_ok(worktree, "merge-base", "--is-ancestor", default, "HEAD"):
         raise TeamError("this branch is behind %s: merge %s in before launching so the run executes merged code"
                         % (default, default))
-    allowed = list(this.brief().get("may_write") or []) + pmap.writes("experimenter") + [pmap.path("tasks") + "/" + task_id + "/**"]
+    clean_may = [p for p in (this.brief().get("may_write") or []) if not may_write_task_folder_problems(pmap, [p])]
+    allowed = clean_may + pmap.writes("experimenter")
     outside = [name for name in git(worktree, "diff", "--name-only", default, "HEAD").split("\n")
-               if name and changes_a_run(name, pmap) and not matches_any(name, allowed)]
+               if name and changes_a_run(name, pmap)
+               and not matches_any(name, allowed)
+               and not is_task_record_path(pmap, task_id, name)]
     if outside:
         raise TeamError("unmerged code changes against %s: %s" % (default, ", ".join(outside[:8])))
     dirty = [line[3:].split(" -> ")[-1].strip('"')
@@ -1551,6 +1571,153 @@ def consume_bus_ticket(folder, argv, max_age=30.0, now=None):
         except OSError:
             continue
     return None
+
+
+def is_task_record_path(pmap, task_id, path, role=None):
+    """Whether `path` is a valid top-level protocol record inside `<tasks>/<task_id>/` (issue 153).
+
+    Task folders hold only protocol records (`brief`, `brief-<n>`, `inner-<n>`, `report-<n>`,
+    `review-<n>`, `dropped.md`), managed by role permissions and never widened by `may_write`.
+    """
+    tasks_prefix = pmap.path("tasks").rstrip("/") + "/"
+    if not path.startswith(tasks_prefix):
+        return False
+    folder, _, name = path[len(tasks_prefix):].partition("/")
+    if not name or "/" in name:
+        return False
+    if task_id and folder != task_id:
+        return False
+    if role is None:
+        return bool(TASK_RECORD_FILES.fullmatch(name))
+    if role == "coordinator":
+        return name == "dropped.md"
+    if role == "reviewer":
+        return bool(REVIEW_TASK_FILES.fullmatch(name))
+    return bool(OWNER_TASK_FILES.fullmatch(name))
+
+
+def may_write_task_folder_problems(pmap, may_write):
+    """Entries in a brief's `may_write` list that target `<tasks>/` (issue 153)."""
+    if not isinstance(may_write, list):
+        return []
+    tasks_dir = pmap.path("tasks").rstrip("/")
+    probe_rec = tasks_dir + "/S0-T0/brief.md"
+    probe_sub = tasks_dir + "/S0-T0/sub/file.md"
+    bad = []
+    for entry in may_write:
+        if not isinstance(entry, str):
+            continue
+        clean = entry.strip().lstrip("./").rstrip("/")
+        if (clean == tasks_dir or clean.startswith(tasks_dir + "/")
+                or matches_any(probe_rec, [entry]) or matches_any(probe_sub, [entry])):
+            bad.append(entry)
+    return bad
+
+
+def latest_marker_for_folder(root, folder):
+    """The newest role marker whose recorded `folder` equals `folder`, or None (issue 152)."""
+    here = os.path.realpath(str(folder))
+    best = None
+    best_set = -1
+    mdir = marker_dir(root)
+    for path in sorted(mdir.glob("*.json")) if mdir.is_dir() else []:
+        if path.name == SHARED_MARKER:
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not data.get("role"):
+            continue
+        recorded = data.get("folder") or ""
+        if recorded and os.path.realpath(str(recorded)) == here:
+            stamp = int(data.get("set") or 0)
+            if stamp >= best_set:
+                best_set = stamp
+                best = data
+    return best
+
+
+def without_links(text):
+    return re.sub(r"https?://\S+", " ", text)
+
+
+def looks_like_a_path(word):
+    """Whether a slash-containing token looks like a filesystem path rather than prose alternatives."""
+    if word.endswith("/") or word.startswith((".", "~", "/")) or bool(re.search(r"\.[A-Za-z0-9]{1,5}$", word)):
+        return True
+    if word.count("/") >= 2:
+        parts = word.split("/")
+        if all(re.fullmatch(r"[A-Za-z]{2,}", seg) for seg in parts) and parts[0].lower() not in _PROJECT_ROOT_WORDS:
+            return False
+        return True
+    return False
+
+
+def repository_names(root, pmap):
+    """The names by which the project's repository is known on GitHub: `owner/name`, and the name."""
+    url = git(root, "remote", "get-url", pmap.remote, check=False)
+    match = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", url)
+    return [match.group(1) + "/" + match.group(2), match.group(2)] if match else []
+
+
+def screen_issue(root, pmap, text):
+    """Why an issue part may not be filed: a simple screen for project content, not a proof that there is none."""
+    problems = []
+    if "```" in text:
+        problems.append("it holds a fenced block, which looks like the content of a file")
+    if any(line.lstrip().startswith("|") and re.search(r"\|\s*-?\d", line) for line in text.split("\n")):
+        problems.append("it holds a table of numbers")
+    runs = sorted(set(re.findall(r"\br-\d{2,}\b", text)))
+    if runs:
+        problems.append("it names runs: %s" % ", ".join(runs))
+    if re.search(r"https?://", text):
+        problems.append("it holds a link")
+    for name in repository_names(root, pmap):
+        if re.search(r"(?<![A-Za-z0-9_-])" + re.escape(name) + r"(?![A-Za-z0-9_-])", text, re.I):
+            problems.append("it names the project's repository, %s: the project's label stands in for it" % name)
+            break
+    req_prefix = pmap.path("requests")
+    for word in sorted(set(_ISSUE_PATH.findall(without_links(text)))):
+        word = word.rstrip(".,;:)").lstrip("(")
+        if not looks_like_a_path(word) or word.startswith(TEAM_ISSUE_FILES):
+            continue
+        if re.fullmatch(re.escape(req_prefix) + r"/TR-\d+\.md", word):
+            continue
+        problems.append("it names %s, which is not one of the team's files" % word)
+    return problems
+
+
+def extract_screened_issue_body(root, pmap, request_id):
+    """Validate and return the screened `## Issue` body of a team request, or raise TeamError."""
+    if not re.fullmatch(r"TR-\d+", request_id or ""):
+        raise TeamError("%r is not the id of a request: TR-<number>" % request_id)
+    req_dir = pmap.path("requests")
+    path = Path(root) / req_dir / (request_id + ".md")
+    if not path.is_file():
+        raise TeamError("there is no request %s in %s" % (request_id, req_dir))
+    header, body = split_record(read_text(path))
+    allowed = ("drafted", "approved") if pmap.request_filing == "auto" else ("approved",)
+    if header.get("status") not in allowed:
+        raise TeamError("the request %s has the status %r. Only a request %s is filed, "
+                        "and only once" % (request_id, header.get("status"),
+                                           "that is drafted or approved" if pmap.request_filing == "auto"
+                                           else "the author has approved"))
+    if header.get("issue"):
+        raise TeamError("the request %s has already been filed, as issue %s. A request is filed once"
+                        % (request_id, header.get("issue")))
+    match = re.search(r"^## Issue\s*\n(.*?)(?=^## |\Z)", body, re.S | re.M)
+    if not match or not match.group(1).strip():
+        raise TeamError("the request %s has no part \"## Issue\"" % request_id)
+    issue = match.group(1).strip("\n")
+    if not issue.strip():
+        raise TeamError("the request %s has an empty \"## Issue\" part" % request_id)
+    problems = screen_issue(root, pmap, issue)
+    if problems:
+        raise TeamError("the issue part of %s is not printed, because it seems to hold content of the "
+                        "project:\n  - %s\nAn issue describes the problem only in terms of the team's own parts"
+                        % (request_id, "\n  - ".join(problems)))
+    return issue
 
 
 # ---------------------------------------------------------------------------

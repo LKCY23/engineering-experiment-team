@@ -101,10 +101,10 @@ Evidence:  project p1, team/requests/TR-3.md, commit 4f2c9e1
 协调者在默认的 `auto` 模式下直接提交已起草请求的议题部分，或在 `request_filing` 为 `manual` 时只提交已批准请求的议题部分：
 
 ```
-python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file -
+python3 .claude/team/check.py --request TR-3 --issue-body > .scratch/issue-body.md && test -s .scratch/issue-body.md && gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file .scratch/issue-body.md
 ```
 
-然后它把议题编号写入请求文件，把状态设为 `filed`，并记入日志。
+然后它用 `gh issue view` 确认新建议题的正文非空，把议题编号写入请求文件，把状态设为 `filed`，并记入日志。
 
 | 由什么落实 | 规则 |
 |---|---|

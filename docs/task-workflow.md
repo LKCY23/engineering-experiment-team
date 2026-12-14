@@ -233,7 +233,7 @@ A run must execute committed, reproducible code and configurations, nothing may 
 |---|---|
 | Multi-part work | One task has one hand-over. Work that needs staggered checkpoints splits into separate tasks |
 | The brief changes | The change arrives as `brief-2.md`, which says what it replaces. `brief.md` is never rewritten |
-| Blocked after three rounds | The pull request stays open as a draft. The Coordinator diagnoses the cause (Section 5.5 of the design) and either sends a changed brief or drops the task |
+| Blocked after three rounds | The pull request stays open as a draft. The Coordinator diagnoses the cause (Section 5.5 of the design), drops the task with `dropped.md`, and opens a new task citing it if the work continues |
 | Dropped | The pull request is closed without a merge. The Coordinator copies the task folder to the `records` branch with a note, `dropped.md`, so that the record still reaches the default branch |
 | A fault found after the merge | A new task that names the old one. The old folder is not edited |
 

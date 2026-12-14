@@ -59,10 +59,10 @@ A role finds a fault in a team file, or a lesson would help every project. The t
 Filing, once the request is `drafted` (default `request_filing: "auto"`) or `approved` (`request_filing: "manual"`):
 
 ```
-python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file -
+python3 .claude/team/check.py --request TR-3 --issue-body > .scratch/issue-body.md && test -s .scratch/issue-body.md && gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file .scratch/issue-body.md
 ```
 
-Take the repository from `team_repository` in the project map, the title from the request, and the label from its kind: `lesson`, `fault` or `improvement`. Then write the issue's number into the request, set its status to `filed`, and log it. This is the only thing you may do in the team repository: one issue for one approved request, once.
+Take the repository from `team_repository` in the project map, the title from the request, and the label from its kind: `lesson`, `fault` or `improvement`. Read the created issue back with `gh issue view <number> --repo <team_repository>` to confirm its body is non-empty, then write the issue's number into the request, set its status to `filed`, and log it. This is the only thing you may do in the team repository: one issue for one approved request, once.
 
 | Status | Meaning | Set |
 |---|---|---|

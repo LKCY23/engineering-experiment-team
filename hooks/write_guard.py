@@ -37,8 +37,8 @@ import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
 SCRATCH = ".scratch/"
-OWNER_FILES = re.compile(r"(brief(-\d+)?|inner-\d+|report-\d+)\.md")
-REVIEW_FILES = re.compile(r"review-\d+\.md")
+OWNER_FILES = teamlib.OWNER_TASK_FILES
+REVIEW_FILES = teamlib.REVIEW_TASK_FILES
 
 
 def target_of(hook_input):
@@ -87,7 +87,7 @@ def for_a_role(path, role, task_id, root, pmap):
         return  # a change of the plan that was decided; its pull request is reserved
     if teamlib.new_in_archive(pmap, path, root):
         return  # a superseded file is copied to the archive by whoever supersedes it, and never changed after
-    tasks = pmap.path("tasks") + "/"
+    tasks = pmap.path("tasks").rstrip("/") + "/"
     if path.startswith(tasks):
         folder, _, name = path[len(tasks):].partition("/")
         if role == "coordinator":
@@ -97,15 +97,17 @@ def for_a_role(path, role, task_id, root, pmap):
                               "Reviewer's session, and a report only from the owner's. The records of a dropped task are "
                               "brought to `records` as its branch has them, with `git checkout origin/<the task's branch> "
                               "-- <the task's folder>`" % path)
-            return  # the note of a dropped task is the Coordinator's
-        if task_id and folder == task_id and "/" not in name:
-            if role == "reviewer" and REVIEW_FILES.fullmatch(name):
-                return
-            if role != "reviewer" and OWNER_FILES.fullmatch(name):
-                return
+            if teamlib.is_task_record_path(pmap, None, path, role="coordinator"):
+                return  # the note of a dropped task is the Coordinator's
+            raise Refusal(
+                "%s: a task folder holds only protocol records (`brief`, `inner`, `report`, `review`, `dropped.md`); "
+                "project files and subfolders belong in project folders outside `%s`" % (path, tasks))
+        if task_id and teamlib.is_task_record_path(pmap, task_id, path, role=role):
+            return
         raise Refusal(
             "%s: in a task folder the owner writes the brief, the inner checks and the reports of its own task, "
-            "and the Reviewer writes the reviews of the task it reviews. You are the %s%s"
+            "and the Reviewer writes the reviews of the task it reviews (no other files or subfolders; project files "
+            "belong in project folders listed under `may_write`). You are the %s%s"
             % (path, role, ", on the task " + task_id if task_id else ", with no task set"))
     if task_id and task_id != "records" and role != "reviewer":
         brief = teamlib.Task.in_worktree(root, pmap, task_id).brief()
@@ -151,10 +153,13 @@ def decide(hook_input):
         if role is not None and not hook_input.get("agent_id"):
             there = teamlib.another_s_worktree(root, root, hook_input)
             if there:
-                raise Refusal("%s lies in %s, which is %s. A role edits project files only in its own worktree; reading there "
+                recorded_folder = (teamlib.read_marker(root, hook_input.get("session_id", "")) or {}).get("folder")
+                recorded_hint = (" (your session's recorded worktree is %s)" % recorded_folder) if recorded_folder else ""
+                raise Refusal("%s lies in %s, which is %s%s. A role edits project files only in its own worktree; reading there "
                               "is open. What has to change there goes to the Coordinator. Where it is your worktree, set your role in "
                               "it first: python3 .claude/team/role.py set <role> <task>"
-                              % (path, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree"))
+                              % (path, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree",
+                                 recorded_hint))
         if role is not None:  # a session outside the team is held only by the rules for everyone
             for_a_role(path, role, task_id, root, pmap)
 
