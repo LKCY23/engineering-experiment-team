@@ -726,19 +726,29 @@ def check_changed_files(project, report):
 
 
 def run_exists(project, run_id):
-    """Whether a run has its record: a file or folder named after it, or a line for one in `SHA256SUMS`.
+    """Whether a run has its record: a file or folder named after it, or a line in `SHA256SUMS` or `*.sha256`.
 
-    A project that keeps its run records outside git commits their checksums in their place.
+    A project that keeps its run records outside git commits their checksums in their place,
+    either in one shared `SHA256SUMS` or in one `<task>.sha256` file per runs task.
     """
     runs = folder_of(project, "runs")
     if runs is None or not runs.is_dir():
         return False
-    names = [path.name for path in runs.iterdir()]
-    sums = runs / "SHA256SUMS"
-    if sums.is_file():
+    names = [path.name for path in runs.iterdir() if path.name != "SHA256SUMS" and not path.name.endswith(".sha256")]
+    runs_prefix = project.pmap.path("runs").strip("/") + "/"
+    for sums in [runs / "SHA256SUMS"] + sorted(runs.glob("*.sha256")):
+        if not sums.is_file():
+            continue
         # A line names a run by the first part of its path: `run-001/metrics.json` is the run `run-001`.
-        listed = [line.split()[-1].lstrip("*") for line in read(sums).splitlines() if line.strip()]
-        names += [(path[2:] if path.startswith("./") else path).split("/", 1)[0] for path in listed]
+        for line in read(sums).splitlines():
+            if not line.strip():
+                continue
+            entry = line.split()[-1].lstrip("*")
+            if entry.startswith("./"):
+                entry = entry[2:]
+            if runs_prefix != "/" and entry.startswith(runs_prefix):
+                entry = entry[len(runs_prefix):]
+            names.append(entry.split("/", 1)[0])
     return any(name == run_id or name.startswith(run_id + ".") for name in names)
 
 

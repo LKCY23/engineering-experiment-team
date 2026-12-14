@@ -225,7 +225,7 @@ A run must execute committed, reproducible code and configurations, nothing may 
 | Prove | The report names `run_commit` and each run record names the commit and the code hash. `check.py --task` refuses merge if own commits or watched merged inputs changed after `run_commit`, and in the single runs review the Reviewer computes the hash again from the commit's files and compares |
 | The compute host | Its code does not change while a run from it is active: the project's sync tool refuses to send code meanwhile |
 | Seat belt | The command guard allows the commands that the project map lists under `launch` only in the Experimenter's task worktree whose checkout contains the default branch and has no uncommitted code or configurations (and zero unmerged config diff for held-out paths) |
-| Afterwards | The run data is pulled into the task worktree. What git tracks reaches the default branch through the single runs pull request; what git ignores is copied, with checksums, to the project's run paths in the main folder |
+| Afterwards | The run data is pulled into the task worktree. What git tracks reaches the default branch through the single runs pull request (including `SHA256SUMS` or per-task `<task>.sha256` checksum files); what git ignores is copied, with checksums, to the project's run paths in the main folder |
 
 ## 11. Other paths
 
