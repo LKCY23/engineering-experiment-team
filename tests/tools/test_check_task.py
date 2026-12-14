@@ -1001,3 +1001,38 @@ def test_authorlib_check_triad_prefers_terminal_and_active_over_cancelled():
     ])["tests"] == "failing"
 
 
+# --- issue 144: report pull-request link optional on single-push hand-over ---
+
+def test_1_report_without_pr_url_passes_and_mismatched_url_emits_note(project):
+    tree = handed_over(project)
+    report_path = "team/tasks/S1-T2/report-1.md"
+    raw = project.read(report_path, tree)
+    # Remove the PR URL from the report's first line (single-push hand-over before gh pr create).
+    without_url = re.sub(r"^(S1-T2 · handed over) · https://\S+$", r"\1", raw, count=1, flags=re.M)
+    assert "https://" not in without_url
+    project.write(report_path, without_url, tree)
+    project.commit("S1-T2: report without pre-existing PR URL", tree)
+    body = body_of(project, tree)
+    project.fake_gh({"pr view": json.dumps({
+        "title": TITLE,
+        "body": body,
+        "url": "https://github.com/owner/project/pull/7",
+    })})
+    code, output, _ = task_check(project, tree)
+    assert code == 0 and "10 of 10 passed" in output and "note: check 1:" not in output, output
+
+    # If an older or guessed URL differs from the branch's actual PR URL, check 1 still passes and emits a note.
+    wrong_url = without_url.replace("S1-T2 · handed over", "S1-T2 · handed over · https://github.com/owner/project/pull/99", 1)
+    project.write(report_path, wrong_url, tree)
+    project.commit("S1-T2: report with guessed PR URL", tree)
+    project.fake_gh({"pr view": json.dumps({
+        "title": TITLE,
+        "body": body_of(project, tree),
+        "url": "https://github.com/owner/project/pull/7",
+    })})
+    code, output, _ = task_check(project, tree)
+    assert code == 0 and "10 of 10 passed" in output, output
+    assert "note: check 1: report-1.md names https://github.com/owner/project/pull/99" in output
+    assert "https://github.com/owner/project/pull/7 (resolved from the branch)" in output
+
+

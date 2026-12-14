@@ -71,7 +71,7 @@ def test_the_report_holds_the_facts_the_design_lists_and_nothing_to_argue_with()
     for label in _skills.labels(design):
         if label != "First line":
             assert label in _skills.labels(body), label
-    assert re.match(r"\nS1-T3 · handed over · https://", body)
+    assert re.match(r"\nS1-T3 · handed over(?: · https://|\n)", body)
     assert "Models" in _skills.labels(body), "the models design asks every report to name model and effort"
     assert re.search(r"^Review 1:$", body, re.M), "from round 2 on, the last review's findings are answered"
     for answer in ("fixed in", "disputed:", "answer:"):

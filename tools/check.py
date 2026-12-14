@@ -1077,14 +1077,15 @@ _FAIL_CONCLUSIONS = ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUI
 
 
 def pull_request(project, branch):
-    """The title, body, head commit and checks of the pull request of a branch: from CI's event or from GitHub."""
+    """The title, body, url, head commit and checks of the pull request of a branch: from CI's event or from GitHub."""
     event = os.environ.get("GITHUB_EVENT_PATH")
     if event and os.path.isfile(event):
         data = json.loads(read(event)).get("pull_request")
         if data:
-            return {"title": data.get("title") or "", "body": data.get("body") or ""}
+            return {"title": data.get("title") or "", "body": data.get("body") or "",
+                    "url": data.get("html_url") or data.get("url") or ""}
     try:
-        done = subprocess.run(["gh", "pr", "view", branch, "--json", "title,body,headRefOid,statusCheckRollup"],
+        done = subprocess.run(["gh", "pr", "view", branch, "--json", "title,body,url,headRefOid,statusCheckRollup"],
                               cwd=str(project.root), capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise teamlib.TeamError("GitHub could not be asked: %s" % error)
@@ -1092,7 +1093,7 @@ def pull_request(project, branch):
         raise teamlib.TeamError("GitHub could not be asked: gh pr view %s: %s"
                                 % (branch, done.stderr.strip() or "exit code %d" % done.returncode))
     data = json.loads(done.stdout)
-    out = {"title": data.get("title") or "", "body": data.get("body") or ""}
+    out = {"title": data.get("title") or "", "body": data.get("body") or "", "url": data.get("url") or ""}
     if "headRefOid" in data:
         out["headRefOid"] = data.get("headRefOid") or ""
     if "statusCheckRollup" in data:
@@ -1288,6 +1289,13 @@ def task_checks(project, task_id, github=True):
             request = pull_request(project, branch)
             if not request["title"].startswith(task_id + ": "):
                 report.fail(1, "the pull request's title is %r, and it must begin with \"%s: \"" % (request["title"], task_id))
+            elif request.get("url") and this.rounds("report"):
+                latest_rep = this.rounds("report")[-1]
+                first = teamlib.first_line(this.record("report-%d.md" % latest_rep)[1])
+                parts = [seg.strip() for seg in first.split(" · ")]
+                if len(parts) >= 3 and parts[2] and parts[2] != request["url"]:
+                    report.note("check 1: report-%d.md names %s on its first line, whereas this branch's pull request "
+                                "is %s (resolved from the branch)" % (latest_rep, parts[2], request["url"]))
         except teamlib.TeamError as error:
             report.fail(1, str(error))
     for name in changed_outside(project, this):

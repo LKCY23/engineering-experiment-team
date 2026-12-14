@@ -62,7 +62,7 @@ A role's session may still start workers for wide reading or for parallel pieces
 The owner's report is concise and carries no explanation and no argument for the work.
 
 ```
-First line:  task · state · link of the pull request
+First line:  task · state (pull-request link optional)
 Done when:   each command as run, with exit status and key lines
 Changed:     the folders touched
 Decisions:   the log-entry numbers received

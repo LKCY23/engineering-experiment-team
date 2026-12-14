@@ -7,6 +7,7 @@ Every change to the team's files has an entry here, newest first. A release turn
 Provenance, hand-over, input-tracking, and CI runner fixes:
 
 - **Per-task run checksum manifests in Project Check 6 (issue 142 / TR-14; `tools/check.py`, `skills/team-protocol/reference/records.md`, `docs/task-workflow{,_ZH}.md`):** Extended `run_exists()` to scan `runs/*.sha256` alongside `runs/SHA256SUMS` (while excluding checksum manifest filenames themselves from direct run-id matches), so stage notes need not copy run checksum lines from per-task `runs/<task>.sha256` manifests into a shared `runs/SHA256SUMS`.
+- **Optional pull-request URL on a report's first line (issue 144 / TR-16; `skills/team-protocol/reference/{handover,pull-requests}.md`, `tools/check.py`, `docs/DESIGN{,_ZH}.md`, `docs/checking-protocol{,_ZH}.md`, `docs/task-workflow{,_ZH}.md`):** Made the pull-request URL on `report-<n>.md`'s first line optional (`<id> · handed over`), since a single push at hand-over commits the report before `gh pr create` opens the pull request and `check.py --task` resolves the pull request directly from the branch (emitting a non-blocking note if a written URL differs from the branch's pull request).
 
 ## 0.23.4, 14 Dec 2026
 
