@@ -213,7 +213,7 @@ Hand over:  at the end; one task has one hand-over: a pull request, and report-1
 **Report**, written by the owner. It holds facts only, with no explanation:
 
 ```
-First line:  task · state · link of the pull request
+First line:  task · state (pull-request link optional)
 Done when:   each command as run, with exit status and key lines
 Changed:     the folders touched
 Decisions:   the entry numbers received
