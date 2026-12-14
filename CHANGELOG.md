@@ -2,6 +2,12 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.24.0, not yet released
+
+Provenance, hand-over, input-tracking, and CI runner fixes:
+
+- **Per-task run checksum manifests in Project Check 6 (issue 142 / TR-14; `tools/check.py`, `skills/team-protocol/reference/records.md`, `docs/task-workflow{,_ZH}.md`):** Extended `run_exists()` to scan `runs/*.sha256` alongside `runs/SHA256SUMS` (while excluding checksum manifest filenames themselves from direct run-id matches), so stage notes need not copy run checksum lines from per-task `runs/<task>.sha256` manifests into a shared `runs/SHA256SUMS`.
+
 ## 0.23.4, 14 Dec 2026
 
 Guard, task-folder, and issue-filing fault fixes (issues 126, 134, 151, 152, 153; duplicates 148, 149; issue 154 filing-pipeline hardening):

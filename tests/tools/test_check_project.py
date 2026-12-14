@@ -499,6 +499,25 @@ def test_6_a_file_inside_a_run_s_folder_is_no_run(sound):
     only(output, 6)
 
 
+@pytest.mark.parametrize("line, run_id, named", [
+    ("S6-T14_safe-rl_0.json", "S6-T14_safe-rl_0", True),
+    ("r-0008/metrics.json", "r-0008", True),
+    ("./r-0008/metrics.json", "r-0008", True),
+    ("runs/r-0008/metrics.json", "r-0008", True),
+    ("S6-T14_safe-rl_0.json", "S6-T14", False),
+    ("r-0080/metrics.json", "r-0008", False),
+])
+def test_6_a_run_listed_in_a_per_task_sha256_file(sound, line, run_id, named):
+    """Issue 142 (TR-14): per-task `runs/<task>.sha256` satisfies check 6 without copying lines into `runs/SHA256SUMS`,
+    and the manifest filename `S6-T14.sha256` itself does not impersonate a run named `S6-T14`."""
+    data = json.loads(_sound.PROVENANCE)
+    data["runs"].append(run_id)
+    sound.write("results/stage-1/tables/success.csv.provenance.json", json.dumps(data))
+    sound.write("runs/S6-T14.sha256", "%s  %s\n" % ("b" * 64, line))
+    code, output, _ = check(sound)
+    assert (code == 0) is named, output
+
+
 def test_6_a_script_that_does_not_exist(sound):
     (sound.root / "results/stage-1/analysis/table_success.py").unlink()
     _, output, _ = check(sound)
