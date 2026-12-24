@@ -4,6 +4,7 @@ import sys
 
 import pytest
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -52,7 +53,7 @@ def subagent_start(project, agent_type, cwd=None):
 
 @pytest.mark.parametrize("source", ["compact", "resume"])
 def test_a_session_gets_the_lessons_of_its_role_and_those_for_every_role(learned, source):
-    teamlib.write_marker(learned.root, "session-1", "reviewer", "S1-T3")
+    fixtures.hold(learned.root, "session-1", "reviewer", "S1-T3")
     done = session_start(learned, source=source)
     assert done.returncode == 0, done.stderr
     assert "You work in this session as the reviewer, on the task S1-T3" in done.stdout
@@ -63,7 +64,7 @@ def test_a_session_gets_the_lessons_of_its_role_and_those_for_every_role(learned
 
 
 def test_the_printed_lessons_are_whole_entries_with_every_field(learned):
-    teamlib.write_marker(learned.root, "session-1", "developer", "S1-T3")
+    fixtures.hold(learned.root, "session-1", "developer", "S1-T3")
     printed = session_start(learned).stdout
     entry = lesson("developer", 1, do="read the specification first")
     assert entry in printed
@@ -80,32 +81,32 @@ def test_a_session_without_a_role_is_told_so_and_gets_no_lessons(learned):
 def test_the_lessons_come_from_the_default_branch_not_from_the_sessions_worktree(learned):
     tree = learned.worktree("old", "s1/t3-work", start="origin/main~1")
     assert "L-reviewer-3" not in learned.read("team/lessons/reviewer.md", tree), "this worktree was cut earlier"
-    teamlib.write_marker(tree, "session-1", "reviewer", "S1-T3")
+    fixtures.hold(tree, "session-1", "reviewer", "S1-T3")
     assert "L-reviewer-3" in session_start(learned, cwd=tree).stdout
 
 
 def test_a_lesson_that_is_only_in_a_worktree_is_not_yet_in_effect(learned):
     text = learned.read("team/lessons/reviewer.md").replace("## In effect\n", "## In effect\n\n" + lesson("reviewer", 9, do="not merged yet") + "\n")
     learned.write("team/lessons/reviewer.md", text)
-    teamlib.write_marker(learned.root, "session-1", "reviewer", "S1-T3")
+    fixtures.hold(learned.root, "session-1", "reviewer", "S1-T3")
     assert "L-reviewer-9" not in session_start(learned).stdout
 
 
 def test_with_learning_off_nothing_is_printed_but_the_role(learned):
     learned.set_map(learning="off")
-    teamlib.write_marker(learned.root, "session-1", "reviewer", "S1-T3")
+    fixtures.hold(learned.root, "session-1", "reviewer", "S1-T3")
     done = session_start(learned)
     assert "as the reviewer" in done.stdout and "L-" not in done.stdout
 
 
 def test_a_role_without_lessons_gets_only_its_role_and_those_for_every_role(learned):
-    teamlib.write_marker(learned.root, "session-1", "analyst", "S1-T3")
+    fixtures.hold(learned.root, "session-1", "analyst", "S1-T3")
     printed = session_start(learned).stdout
     assert "as the analyst" in printed and "L-all-1" in printed and "L-reviewer" not in printed
 
 
 def test_the_coordinator_is_told_its_role_without_a_task(learned):
-    teamlib.write_marker(learned.root, "session-1", "coordinator", "records")
+    fixtures.hold(learned.root, "session-1", "coordinator", "records")
     printed = session_start(learned).stdout
     assert "as the coordinator." in printed and "records" not in printed.split("\n")[0]
 
@@ -148,7 +149,7 @@ def test_whatever_goes_wrong_the_hook_prints_nothing_and_ends_with_zero(learned,
 
 
 def test_the_deployed_copy_works_from_where_deployment_puts_it(learned):
-    teamlib.write_marker(learned.root, "session-1", "reviewer", "S1-T3")
+    fixtures.hold(learned.root, "session-1", "reviewer", "S1-T3")
     payload = {"hook_event_name": "SessionStart", "source": "compact", "session_id": "session-1"}
     assert "L-reviewer-3" in learned.hook("lessons.py", payload, deployed=True).stdout
 
@@ -174,7 +175,7 @@ def test_check_py_refuses_a_role_that_is_not_one(learned):
 
 
 def test_role_py_and_the_hook_print_the_same_lessons(learned):
-    teamlib.write_marker(learned.root, "session-1", "reviewer", "S1-T3")
+    fixtures.hold(learned.root, "session-1", "reviewer", "S1-T3")
     from_tool = learned.tool("check.py", "--lessons", "reviewer").stdout
     assert from_tool.strip() in session_start(learned).stdout
     assert from_tool.strip() in learned.tool("role.py", "set", "reviewer", "S1-T3").stdout

@@ -488,10 +488,10 @@ def test_release_cli_host_retires_slots_and_start_cli_host_heals_missing_worktre
         sid1 = s1["coordinator"]["session_id"]
         assert wt1.is_dir()
 
-        # 1. `stop_cli_host` (`release_cli_host`) retires all active slots so next `cli-start` starts fresh
+        # 1. `stop_cli_host` (`release_cli_host`) releases all active slots so next `cli-start` starts fresh
         runtime.stop_cli_host("p1", project.root)
         snap_after_stop = runtime.bus.status_snapshot(project.root)
-        assert all(slot["status"] == "retired" for slot in snap_after_stop["slots"])
+        assert all(slot["status"] == "released" for slot in snap_after_stop["slots"])
 
         # 2. Even if someone manually removes `.claude/worktrees/coordinator-records` while active,
         # `start_cli_host` retires the missing-worktree slot and recreates the worktree cleanly

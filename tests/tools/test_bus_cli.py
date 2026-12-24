@@ -10,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT))
@@ -80,7 +81,6 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
     project.commit("add S1-T1")
     project.git("push", "-q", "origin", "main")
     coord_wt = project.worktree("records", "records")
-    teamlib.write_marker(coord_wt, "session-coord", "coordinator", "records")
 
     # Add project to status server and start loopback server with FakeSDKClient
     projects = web.Projects(status_home)
@@ -107,7 +107,7 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
 
     try:
         runtime.bus.acquire_cli_host(project.root, port=port, pid=os.getpid())
-        runtime.bus.register_slot(project.root, "coordinator", "coordinator", "session-coord", "records", str(coord_wt))
+        fixtures.hold(coord_wt, "session-coord", "coordinator", "records")
 
         # 1. Calling tools/bus.py directly without command_guard ticket is refused (exit 2)
         unstaged = subprocess.run(

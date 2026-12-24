@@ -254,6 +254,34 @@ def clear_reserved(root, classes=None):
     return updated
 
 
+def release_words(words):
+    """What the words after `/team-mode release` name: ("all", None) or (role, task). ValueError where they name nothing."""
+    parts = [teamlib.bare(word) for word in words.split()]
+    if parts == ["all"]:
+        return "all", None
+    if parts == ["coordinator"]:
+        return "coordinator", "records"
+    if len(parts) == 2 and parts[0] in teamlib.ROLES and TASK_ID.fullmatch(parts[1]):
+        return parts[0], parts[1]
+    raise ValueError("`/team-mode release` takes `coordinator`, a role and its task such as `developer S1-T3`, or `all`")
+
+
+def release_slots(root, words):
+    """The author frees a role, or every role, whoever holds it. Returns lines for the author."""
+    import slots  # here and not above: CI runs this file without it
+    role, task = release_words(words)
+    if role != "all":
+        freed = slots.release(root, role, task, "the author freed it")
+        return ["Freed: %s%s. The session %s changes nothing for the team any more, and a fresh session can set the role."
+                % ("the " + role, "" if role == "coordinator" else " on " + task, str(freed.get("session_id"))[:8])]
+    freed, kept = slots.reset(root, "the author freed every role")
+    if kept is not None:
+        return ["The record of who holds which role could not be read. It is kept as %s, and a new one is begun." % kept.name,
+                "Every session of the team is to be started fresh: none that set its role before now is let in again."]
+    return ["Freed: %s. These sessions change nothing for the team any more, and fresh ones can set the roles."
+            % (", ".join("%s on %s" % (one.get("role"), one.get("task")) for one in freed) or "nothing, since no role was held")]
+
+
 def stage_pending(root, kind, session, payload):
     """Hold a validated role.py command until role.py itself runs (two-phase commit against host refusals)."""
     _write(root, "pending-%s.json" % kind, {"session": session, "payload": payload, "t": time.time()})

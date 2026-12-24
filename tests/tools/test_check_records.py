@@ -5,6 +5,7 @@ import sys
 
 import pytest
 
+import fixtures
 import spec
 from _sound import check, failed
 from test_check_task import handed_over
@@ -58,7 +59,7 @@ def commands(output):
 
 def run(project, output):
     """Run the printed commands, each one first through the command guard, as the Coordinator."""
-    teamlib.write_marker(project.tree, "session-C", "coordinator", "records")
+    fixtures.hold(project.tree, "session-C", "coordinator", "records")
     for command in commands(output):
         done = project.hook("command_guard.py", {"tool_name": "Bash", "session_id": "session-C",
                                                  "tool_input": {"command": command}}, cwd=project.tree)
@@ -239,7 +240,7 @@ def test_no_role_pushes_while_a_merge_is_unfinished(records):
     tree = half_merged(records)
     push = {"tool_name": "Bash", "session_id": "session-C", "tool_input": {"command": "git push origin records"}}
     assert records.hook("command_guard.py", push, cwd=tree).returncode == 0, "a session outside the team is left alone"
-    teamlib.write_marker(tree, "session-C", "coordinator", "records")
+    fixtures.hold(tree, "session-C", "coordinator", "records")
     done = records.hook("command_guard.py", push, cwd=tree)
     assert done.returncode == 2 and "a merge is unfinished" in done.stderr
     records.git("merge", "--abort", cwd=tree)

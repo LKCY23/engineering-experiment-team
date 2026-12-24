@@ -101,7 +101,21 @@
 - 启动 `cli` 模式前会检查 `team-status/events.jsonl`，若存在处于 `working` 或 `waiting` 的 `desktop` 会话则拒绝启动；待全部 `desktop` 会话处于 `idle` 或 `ended` 时，跨阶段切入 `cli` 模式即可干净接续（或显式传入 `--switch-host`）。
 - 当 `host_mode` 为 `cli` 且守护进程在线时，`hooks/session_guard.py` 与 `hooks/command_guard.py` 会拦截未注册的旧 Desktop 会话调用桌面专属跨会话工具，避免双端撞车。
 
-### 3.2 逻辑寻址注册表（`<git-common-dir>/team-bus/registry.json`）
+### 3.2 槽位：谁持有哪个角色（`<git-common-dir>/team-bus/registry.json`）
+
+在两种宿主上，一个任务的一个角色同一时刻只由一个会话持有。角色标记是会话自称的身份，槽位是团队认可的身份；只有两者一致时，守卫才允许角色会话编辑、提交、推送、发消息、启动写入型 worker 或交付（`tools/slots.py`、`slots.standing`）。
+
+| 要点 | 规则 |
+|---|---|
+| 谁来写 | 状态服务器，以及每个会话的命令守卫（在看到 `role.py set` 时）。Desktop 会话无需服务器即可占用槽位。每次改动都在操作系统锁（`registry.lock`）内进行；读取不加锁，因为文件是整体替换的 |
+| 状态 | `starting`、`active`、`released`（0.25.0 之前的版本写作 `retired`） |
+| 启动会话 | 服务器先预留槽位，放开锁，启动会话，然后确认。启动会话期间绝不持锁：新会话自己的钩子要取这把锁。启动失败则槽位空出 |
+| 轮换 | 先释放旧会话，再启动新会话，因此无论中途哪里失败，都不会有两个会话持有同一槽位 |
+| 已释放的会话 | 可以读取并说明它所知道的。它不再以任何角色持有槽位：新工作使用全新会话 |
+| 已结束的会话 | 仍持有槽位，因为它可能被重新打开。在同一工作树中继续的会话（例如 `/clear` 或应用重启之后）用 `role.py set` 接管槽位，已结束的会话随即被释放 |
+| 手动空出角色 | 协调者：`role.py release <role> <task> "why"` 或 `bus.py retire`。协调者自己的角色只能由作者空出：`/team-mode release coordinator` |
+| 更换宿主 | 从 Desktop 执行 `cli-start`，以及执行 `cli-stop`，都会释放所有槽位 |
+| 无法读取的注册表 | 不等于空注册表。团队会话不再为团队做任何事，团队之外的会话不受限制，也没有任何程序覆盖它。`/team-mode release all` 把它另存并新建一份，在此之前设置过角色的会话都不再被接纳 |
 
 角色之间按逻辑角色、槽位或任务号寻址，不再传递 Desktop 私有的 `local_<id>` 标识：
 
@@ -115,6 +129,7 @@
       "task": "records",
       "worktree": "/path/to/project/.claude/worktrees/coordinator-records",
       "title": "coordinator · records",
+      "host": "cli",
       "status": "active",
       "turns": 14,
       "created_at": 1796742010.0
@@ -128,8 +143,12 @@
       "title": "developer · S1-T2",
       "status": "active",
       "turns": 3,
+      "host": "cli",
       "created_at": 1796742100.0
     }
+  },
+  "released": {
+    "5b0c...": {"slot": "developer", "role": "developer", "task": "S1-T2", "at": 1796742090.0, "reason": "rotated: compaction"}
   }
 }
 ```

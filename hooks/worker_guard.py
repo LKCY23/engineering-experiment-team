@@ -33,6 +33,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         sys.path.insert(0, os.path.abspath(_folder))
         break
 
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -50,6 +51,9 @@ def decide(hook_input):
     if why:
         raise Refusal("this would start " + why)
     if role and tool_input.get("isolation") == "worktree":
+        problem = slots.standing(root, hook_input.get("session_id", ""))
+        if problem:
+            raise Refusal(problem)
         a_writing_worker(root, hook_input, role, task)
 
 

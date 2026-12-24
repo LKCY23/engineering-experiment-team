@@ -31,6 +31,26 @@ def run(args, cwd, check=True, input=None, env=None):
     return done
 
 
+def hold(folder, session, role, task):
+    """Make a session what a role's session is after `role.py set`: it has the marker, and it holds the slot.
+
+    A test that begins in the middle of the work uses this. Whoever held the slot before is released, as after a rotation.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import slots
+    import teamlib
+    with slots.change(folder) as registry:
+        registry["released"].pop(session, None)
+        other, mine = slots.holder(registry, role, task), slots.of_session(registry, session)
+        if other is not None and other is not mine:
+            slots.let_go(registry, other, "a test put another session there")
+        if mine is None:
+            name = slots.free_name(registry, role)
+            mine = registry["slots"][name] = {"slot": name, "status": slots.ACTIVE, "host": "desktop", "created_at": 1.0, "turns": 0}
+        mine.update(session_id=session, role=role, task=task, worktree=str(folder))
+    teamlib.write_marker(folder, session, role, task)
+
+
 BRIEF = """---
 type: brief
 id: {id}
@@ -206,7 +226,7 @@ class Project:
 
     def copy_deployed_files(self, cwd=None):
         """The team's files, as a deployment puts them into a project, with the lock."""
-        for name in ("authorlib.py", "bus.py", "installed.py", "check.py", "role.py", "teamlib.py"):
+        for name in ("authorlib.py", "bus.py", "installed.py", "check.py", "role.py", "slots.py", "teamlib.py"):
             if (ROOT / "tools" / name).exists():
                 self.write(".claude/team/" + name, (ROOT / "tools" / name).read_text(encoding="utf-8"), cwd)
         self.write(".claude/team/VERSION", (ROOT / "VERSION").read_text(encoding="utf-8"), cwd)

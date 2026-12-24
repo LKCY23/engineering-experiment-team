@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
 from . import actions, build, events as live_events, native_sessions  # noqa: E402
@@ -867,7 +868,13 @@ class SDKRuntime:
         wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree, slot_name=slot_name)
         session_id = str(uuid.uuid4())
         task_name = "records" if role_name == "coordinator" else (task or "records")
-        teamlib.write_marker(wt, session_id, role_name, task_name, by="server")
+        teamlib.write_marker(wt, session_id, role_name, task_name, by="server", slot=slot_name)
+        if slot_name is None:  # started from the page, and not by the bus, which reserved a slot before this
+            try:
+                slots.claim(wt, session_id, role_name, task_name, wt)
+            except slots.SlotError as error:
+                teamlib.drop_marker(wt, session_id)
+                raise ValueError(str(error)) from error
 
         session_title = str(title or ("%s · %s" % (slot_name or role_name, task_name)))
         status_dir = build.status_folder(root)
@@ -1122,6 +1129,9 @@ class SDKRuntime:
         caller_role = ticket.get("role") or ""
         caller_session = ticket.get("session") or ""
         caller_task = ticket.get("task") or ""
+        held = slots.of_session(self.bus.registry(main), caller_session)
+        if held is None or held.get("role") != caller_role:
+            raise BusAuthError("this session does not hold the slot of the %s, so it sends nothing for it" % (caller_role or "role"))
         self._ensure_bus_watchdog(project, main)
 
         if sub == "status":

@@ -62,7 +62,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(teamlib, "map_for", lambda root, hook_input: Map())
     monkeypatch.setattr(teamlib, "check_kind", lambda root, hook_input: None)
     monkeypatch.setattr(teamlib, "role_of", lambda root, hook_input: ("developer", "S1-T1"))
-    monkeypatch.setattr(teamlib, "marker_problem", lambda root, session: None)
+    monkeypatch.setattr(guard.slots, "standing", lambda root, session: None)
     judge, guard.refused = guard.check_another_s_part, []
 
     def judged(call, words):

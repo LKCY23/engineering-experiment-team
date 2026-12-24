@@ -7,6 +7,7 @@ import sys
 import pytest
 
 import fixtures
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -21,7 +22,7 @@ def bash(project, command, session="session-1", cwd=None, **fields):
 
 
 def as_role(project, role, task, session="session-1", folder=None):
-    teamlib.write_marker(folder or project.root, session, role, task)
+    fixtures.hold(folder or project.root, session, role, task)
 
 
 def allowed(done):

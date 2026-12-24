@@ -114,6 +114,12 @@ def main():
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
     if root is None:
         return  # not a project of the team
+    if hook_input.get("hook_event_name") == "SessionEnd" and not hook_input.get("agent_id"):
+        try:
+            import slots
+            slots.note_end(root, str(hook_input.get("session_id") or ""))
+        except Exception:  # noqa: BLE001, S110 - the slot is then freed by hand, and the event is recorded all the same
+            pass
     folder = teamlib.common_dir(root) / FOLDER
     if not folder.is_dir():
         return  # the author has not turned the status tool on for this project

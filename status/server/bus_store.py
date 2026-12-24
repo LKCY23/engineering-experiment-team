@@ -1,6 +1,7 @@
 """Persistent dual-host lock, logical slot registry, mailbox state machine, and anti-stall watchdog (docs/session-bus.md)."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -12,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
 from . import build, events as live_events  # noqa: E402
@@ -58,16 +60,6 @@ class BusCapError(BusError):
 
 class BusCircuitOpenError(BusError):
     status_code = 429
-
-
-def _empty_registry():
-    return {
-        "slots": {},
-        "spawn_history": [],
-        "crash_streaks": {},
-        "circuit_open": None,
-        "stale_alerts": {},
-    }
 
 
 def _empty_mailbox():
@@ -119,17 +111,30 @@ class BusStore:
         with open(folder / "mailbox.jsonl", "a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
+    @contextlib.contextmanager
+    def _held(self, root):
+        """Hold the bus against this process's threads and against the hooks of every session, which write the same
+        registry. Never while a session starts: its own hook waits for this lock."""
+        with self._lock:
+            try:
+                with slots.locked(root):
+                    yield
+            except slots.SlotError as error:
+                raise BusConflictError(str(error)) from error
+
     def _load_registry(self, root):
-        reg = self._read_json(root, "registry.json", _empty_registry)
-        reg.setdefault("slots", {})
-        reg.setdefault("spawn_history", [])
-        reg.setdefault("crash_streaks", {})
-        reg.setdefault("circuit_open", None)
-        reg.setdefault("stale_alerts", {})
-        return reg
+        try:
+            return slots.load(root)
+        except slots.Damaged as error:
+            raise BusConflictError(str(error)) from error
+
+    def registry(self, root):
+        """The registry as it is now, for reading alone."""
+        with self._lock:
+            return self._load_registry(root)
 
     def _save_registry(self, root, reg):
-        self._write_json(root, "registry.json", reg)
+        slots.save(root, reg)
 
     def _load_mailbox(self, root):
         box = self._read_json(root, "mailbox.json", _empty_mailbox)
@@ -188,9 +193,10 @@ class BusStore:
             raise BusError("max_per_role must be at least 1")
 
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
-            known_cli_ids = {s.get("session_id") for s in reg["slots"].values() if s.get("session_id")}
+            known_cli_ids = {s.get("session_id") for s in reg["slots"].values()
+                             if s.get("session_id") and s.get("host") != "desktop"}
             status_dir = build.status_folder(main)
             if not switch_host and status_dir.is_dir():
                 active_events = live_events.sessions(live_events.read_events(status_dir), ts)
@@ -222,6 +228,10 @@ class BusStore:
             }
             if anthropic_base_url:
                 host_data["anthropic_base_url"] = str(anthropic_base_url).strip()
+            if teamlib.bus_host_mode(main) != "cli":
+                for rec in slots.live(reg, ts):
+                    slots.let_go(reg, rec, "the project went over to the command line", ts)
+                self._save_registry(main, reg)
             self._write_json(main, "host.json", host_data)
             coord_rec = reg["slots"].get("coordinator")
             if coord_pane_id and coord_rec and coord_rec.get("status") == "active":
@@ -235,39 +245,31 @@ class BusStore:
     def release_cli_host(self, root, now=None):
         ts = float(time.time() if now is None else now)
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             data = self.get_host(main)
+            was_cli = teamlib.bus_host_mode(main) == "cli"
             data.update({"host_mode": "desktop", "active": False, "stopped_at": round(ts, 3)})
             self._write_json(main, "host.json", data)
-            reg = self._load_registry(main)
-            changed = False
-            for rec in reg["slots"].values():
-                if rec.get("status") == "active":
-                    rec["status"] = "retired"
-                    rec["retired_at"] = round(ts, 3)
-                    rec["retire_reason"] = "cli-stop"
-                    rec["updated_at"] = round(ts, 3)
-                    changed = True
-            if changed:
-                self._save_registry(main, reg)
+            try:
+                if was_cli:  # stopped twice, it takes nothing from the sessions of the app
+                    slots.release_all(main, "cli-stop", ts)
+            except slots.Damaged:
+                pass  # nobody holds anything by a registry that cannot be read, and only the author resets it
             return data
 
     def retire_missing_worktrees(self, root, now=None):
-        """Retire any active registry slot whose linked worktree directory no longer exists on disk."""
+        """Release any active registry slot whose linked worktree directory no longer exists on disk."""
         ts = float(time.time() if now is None else now)
         main = teamlib.main_folder(root).resolve()
         retired = []
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
             for sname, rec in reg["slots"].items():
                 if rec.get("status") != "active":
                     continue
                 wt = str(rec.get("worktree") or "").strip()
                 if not wt or not Path(wt).is_dir():
-                    rec["status"] = "retired"
-                    rec["retired_at"] = round(ts, 3)
-                    rec["retire_reason"] = "worktree-missing"
-                    rec["updated_at"] = round(ts, 3)
+                    slots.let_go(reg, rec, "worktree-missing", ts)
                     retired.append(sname)
             if retired:
                 self._save_registry(main, reg)
@@ -276,7 +278,7 @@ class BusStore:
     def reset_circuit(self, root, now=None):
         ts = float(time.time() if now is None else now)
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
             reg["circuit_open"] = None
             reg["crash_streaks"] = {}
@@ -298,10 +300,11 @@ class BusStore:
         if not SLOT_NAME_RE.fullmatch(sname):
             raise BusError("invalid slot name %r" % sname)
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
             rec = {
                 "slot": sname,
+                "host": teamlib.bus_host_mode(main),
                 "role": role_name,
                 "session_id": str(session_id),
                 "task": str(task or ("records" if role_name == "coordinator" else "")),
@@ -325,7 +328,7 @@ class BusStore:
             return None
         ts = float(time.time() if now is None else now)
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
             rec = reg["slots"].get(sname)
             if not rec:
@@ -344,21 +347,21 @@ class BusStore:
         main = teamlib.main_folder(root).resolve()
         with self._lock:
             reg = self._load_registry(main)
-            slots = reg["slots"]
+            known = reg["slots"]
             eff_task = str(task or "").strip() or (
                 str(caller_task).strip() if caller_task and str(caller_task).strip() != "records" else ""
             )
 
             # 1. Explicit non-role slot name (e.g. `developer-2`, `reviewer-2`)
             if target not in teamlib.ROLES:
-                exact = slots.get(target)
+                exact = known.get(target)
                 if exact and exact.get("status") == "active":
                     return dict(exact)
                 raise BusRoutingError("no active slot named %r" % target)
 
             # 2. Role target (`coordinator`, `developer`, `reviewer`, ...)
             active_for_role = [
-                dict(s) for s in slots.values()
+                dict(s) for s in known.values()
                 if s.get("status") == "active" and s.get("role") == target
             ]
             if not active_for_role:
@@ -374,7 +377,7 @@ class BusStore:
                     raise BusRoutingError("ambiguous target role %r for task %s (%s); pass explicit --to <slot>" % (target, eff_task, names))
             if len(active_for_role) == 1:
                 return active_for_role[0]
-            primary = slots.get(target)
+            primary = known.get(target)
             if primary and primary.get("status") == "active" and not eff_task:
                 return dict(primary)
             names = ", ".join(sorted(s["slot"] for s in active_for_role))
@@ -385,7 +388,10 @@ class BusStore:
     def slot_titles(self, root):
         """Read-only `{session_id: title}` map from `registry.json` for visualization normalization."""
         with self._lock:
-            reg = self._load_registry(root)
+            try:
+                reg = self._load_registry(root)
+            except BusConflictError:
+                return {}  # a title is no reason to show nothing
             found = {}
             for slot in reg["slots"].values():
                 sid = slot.get("session_id")
@@ -419,6 +425,18 @@ class BusStore:
                 % (len(recent), SPAWN_RATE_WINDOW_S, SPAWN_RATE_LIMIT)
             )
 
+    def _start_reserved(self, main, sname, token, start_fn, role_name, task_name, title, ts):
+        """Start the session that a slot is reserved for, with no lock held, and confirm it. A start that fails frees the slot."""
+        try:
+            started = start_fn(role_name, task_name, title=title, slot_name=sname)
+            return slots.confirm(main, sname, token, str(started["session_id"]), str(started["worktree"]), ts)
+        except slots.SlotError as error:
+            slots.abandon(main, sname, token, "start-failed", ts)
+            raise BusConflictError(str(error)) from error
+        except BaseException:
+            slots.abandon(main, sname, token, "start-failed", ts)
+            raise
+
     def spawn_slot(
         self,
         root,
@@ -447,7 +465,7 @@ class BusStore:
             raise BusError("`spawn` for role %r requires `--task <task_id>`" % role_name)
 
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             host = self.get_host(main)
             max_active = int(host.get("max_active_sessions") or DEFAULT_MAX_ACTIVE_SESSIONS)
             max_per_role = int(host.get("max_per_role") or DEFAULT_MAX_PER_ROLE)
@@ -455,10 +473,10 @@ class BusStore:
             self._check_circuit_and_rate(main, reg, ts)
 
             existing = reg["slots"].get(sname)
-            if existing and existing.get("status") == "active":
+            if existing and slots.is_live(existing, ts):
                 raise BusConflictError("slot %r is already active; use `rotate` to replace it or pick a secondary --slot" % sname)
 
-            active_slots = [s for s in reg["slots"].values() if s.get("status") == "active"]
+            active_slots = slots.live(reg, ts)
             if len(active_slots) >= max_active:
                 raise BusCapError(
                     "max_active_sessions reached (%d/%d); retire an idle slot before spawning another"
@@ -476,26 +494,14 @@ class BusStore:
                 )
 
             title = "%s · %s" % (sname, task_name)
-            started = start_fn(role_name, task_name, title=title, slot_name=sname)
-            sid = str(started["session_id"])
-            wt = str(started["worktree"])
-
-            rec = {
-                "slot": sname,
-                "role": role_name,
-                "session_id": sid,
-                "task": task_name,
-                "worktree": wt,
-                "title": title,
-                "status": "active",
-                "turns": 0,
-                "created_at": round(ts, 3),
-                "updated_at": round(ts, 3),
-            }
-            reg["slots"][sname] = rec
+            token = slots.reserve(reg, sname, role_name, task_name, ts, title=title)
             reg["spawn_history"].append(round(ts, 3))
             reg["crash_streaks"].pop(sname, None)
             self._save_registry(main, reg)
+
+        rec = self._start_reserved(main, sname, token, start_fn, role_name, task_name, title, ts)
+        sid, wt = rec["session_id"], rec["worktree"]
+        with self._held(main):
             authorlib.typed(
                 main, str(caller_session or "coordinator"),
                 "bus spawn %s --slot %s --task %s" % (role_name, sname, task_name),
@@ -541,48 +547,38 @@ class BusStore:
             raise BusError("`rotate` requires `--reason <compaction|failed|stale>`")
 
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
             self._check_circuit_and_rate(main, reg, ts)
             old = reg["slots"].get(sname)
             if not old or old.get("status") != "active":
                 raise BusRoutingError("no active slot named %r to rotate" % sname)
             role_name = old["role"]
-            old_sid = old["session_id"]
+            old_sid = str(old["session_id"])
             task_name = "records" if role_name == "coordinator" else (str(task or "").strip() or old.get("task") or "")
             if role_name != "coordinator" and not task_name:
                 raise BusError("`rotate` requires `--task <task_id>`")
+            other = slots.holder(reg, role_name, task_name, ts)
+            if other is not None and other is not old:
+                raise BusConflictError("role %s already has an active slot assigned to task %s" % (role_name, task_name))
 
-            if close_fn is not None:
-                try:
-                    close_fn(old_sid)
-                except Exception:  # noqa: BLE001
-                    pass
-
+            # The old session is out before the new one is there: whatever fails from here on, never two hold the slot.
+            slots.let_go(reg, old, "rotated: " + reason_text, ts)
             title = "%s · %s" % (sname, task_name)
-            started = start_fn(role_name, task_name, title=title, slot_name=sname)
-            new_sid = str(started["session_id"])
-            new_wt = str(started["worktree"])
-
-            rec = {
-                "slot": sname,
-                "role": role_name,
-                "session_id": new_sid,
-                "previous_session_id": old_sid,
-                "task": task_name,
-                "worktree": new_wt,
-                "title": title,
-                "status": "active",
-                "turns": 0,
-                "rotated_reason": reason_text,
-                "created_at": round(ts, 3),
-                "updated_at": round(ts, 3),
-            }
-            reg["slots"][sname] = rec
+            token = slots.reserve(reg, sname, role_name, task_name, ts, title=title,
+                                  previous_session_id=old_sid, rotated_reason=reason_text)
             reg["spawn_history"].append(round(ts, 3))
             reg["crash_streaks"].pop(sname, None)
             self._save_registry(main, reg)
 
+        if close_fn is not None:
+            try:
+                close_fn(old_sid)
+            except Exception:  # noqa: BLE001
+                pass
+        rec = self._start_reserved(main, sname, token, start_fn, role_name, task_name, title, ts)
+        new_sid = rec["session_id"]
+        with self._held(main):
             # Rebind queued / retry_wait messages for this slot to the new session_id
             box = self._load_mailbox(main)
             rebound = 0
@@ -640,7 +636,7 @@ class BusStore:
             raise BusAuthError("the Coordinator slot cannot be retired by an agent call")
 
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
             rec = reg["slots"].get(sname)
             if not rec or rec.get("status") != "active":
@@ -648,11 +644,7 @@ class BusStore:
             if rec.get("role") == "coordinator" and not via_author:
                 raise BusAuthError("the Coordinator slot cannot be retired by an agent call")
             sid = rec["session_id"]
-            rec["status"] = "retired"
-            rec["retired_at"] = round(ts, 3)
-            rec["retire_reason"] = reason_text
-            rec["updated_at"] = round(ts, 3)
-            reg["slots"][sname] = rec
+            slots.let_go(reg, rec, reason_text, ts)
             self._save_registry(main, reg)
             authorlib.typed(
                 main, str(caller_session or "coordinator"),
@@ -677,7 +669,7 @@ class BusStore:
         if not body:
             raise BusError("signal `--message` cannot be empty")
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             target = self.resolve_target(main, to, task=task, caller_task=caller_task)
             box = self._load_mailbox(main)
             msg = {
@@ -705,7 +697,7 @@ class BusStore:
         ts = float(time.time() if now is None else now)
         main = teamlib.main_folder(root).resolve()
         claimed = []
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
             box = self._load_mailbox(main)
             delivering_sessions = {
@@ -740,7 +732,7 @@ class BusStore:
     def complete_delivery(self, root, msg_id, ok=True, error=None, now=None):
         ts = float(time.time() if now is None else now)
         main = teamlib.main_folder(root).resolve()
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
             box = self._load_mailbox(main)
             target_msg = None
@@ -834,7 +826,7 @@ class BusStore:
         stale_notified = []
 
         # 1. Stale slot detection (`working` with no heartbeat for > STALE_AFTER)
-        with self._lock:
+        with self._held(main):
             reg = self._load_registry(main)
             coord = reg["slots"].get("coordinator")
             status_dir = build.status_folder(main)
@@ -899,7 +891,15 @@ class BusStore:
         """Return `/status.json`-compatible `waiting` items for open circuit breaker or unescalated dead letters."""
         found = []
         with self._lock:
-            reg = self._load_registry(root)
+            try:
+                reg = self._load_registry(root)
+            except BusConflictError as error:
+                reg = {}
+                found.append({
+                    "id": "bus-registry-damaged", "kind": "decide", "title": str(error), "where": "Signaling bus (team-bus)",
+                    "occasion": None, "asks": None, "session": None, "at": None, "pr": None, "url": None, "task": None,
+                    "role": "coordinator",
+                })
             breaker = reg.get("circuit_open")
             if isinstance(breaker, dict):
                 found.append({
@@ -945,7 +945,7 @@ class BusStore:
             host = self.get_host(main)
             reg = self._load_registry(main)
             box = self._load_mailbox(main)
-            slots = []
+            shown = []
             for sname in sorted(reg["slots"]):
                 item = dict(reg["slots"][sname])
                 item["needs_rotation"] = (
@@ -959,7 +959,7 @@ class BusStore:
                     1 for m in box["messages"]
                     if m.get("to_slot") == sname and m.get("state") == "delivering"
                 )
-                slots.append(item)
+                shown.append(item)
             pending = [
                 {
                     "id": m["id"], "from_slot": m["from_slot"], "to_slot": m["to_slot"],
@@ -981,7 +981,7 @@ class BusStore:
                 "host_mode": teamlib.bus_host_mode(main),
                 "host": host,
                 "circuit_open": reg.get("circuit_open"),
-                "slots": slots,
+                "slots": shown,
                 "pending_messages": pending,
                 "dead_letters": dead_letters[-20:],
                 "at": round(ts, 3),

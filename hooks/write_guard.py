@@ -33,6 +33,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
 
 import re  # noqa: E402
 
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -148,7 +149,7 @@ def decide(hook_input):
         for_everyone(path, pmap)
         teamlib.check_kind(root, hook_input)
         role, task_id = teamlib.role_of(root, hook_input)
-        problem = teamlib.marker_problem(root, hook_input.get("session_id", ""))
+        problem = slots.standing(root, hook_input.get("session_id", ""))
         if problem:
             raise Refusal("%s is not edited: %s" % (path, problem))
         if role is not None:

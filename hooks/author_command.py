@@ -37,6 +37,7 @@ import time  # noqa: E402
 
 import authorlib  # noqa: E402
 import installed  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -176,6 +177,11 @@ def team_mode(typed):
             return ["Standing reserved merge permission in manual mode: %s (excluding `records` plan changes, R1, R4, and sealed paths)."
                     % ", ".join(updated), "The mode: %s." % authorlib.mode(typed.root).line()], False
         return ["Standing reserved merge permission in manual mode is cleared.", "The mode: %s." % authorlib.mode(typed.root).line()], False
+    if first == "release":
+        try:
+            return authorlib.release_slots(typed.root, rest), False
+        except (ValueError, slots.SlotError) as error:
+            raise Refusal("%s. Nothing was changed" % error)
     if first == "manual" and not rest:
         if old.get("mode") != "autopilot":
             may_sleep(old.get("awake"))  # a record that is not read any more may still keep the computer awake
@@ -205,7 +211,7 @@ def team_mode(typed):
              "by one (`reference/autopilot.md` of the skill `team-coordinate`)."] if typed.role == "coordinator" else []), True
     if first != "autopilot":
         raise Refusal("`/team-mode` takes nothing, `manual`, or `autopilot` with an end or a limit in your words after it, "
-                      "or `allow-reserved <class...>` / `clear-reserved`. Nothing was changed")
+                      "or `allow-reserved <class...>` / `clear-reserved`, or `release <coordinator | role task | all>`. Nothing was changed")
     if typed.pmap.default_ref() is None:
         raise Refusal("the project has no default branch to read. Nothing was changed")
     try:

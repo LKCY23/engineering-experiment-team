@@ -3,6 +3,7 @@ import sys
 
 import pytest
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -19,7 +20,7 @@ def start(project, kind, tool="Agent", session="session-1", **fields):
 
 
 def as_role(project, role, task, session="session-1"):
-    teamlib.write_marker(project.root, session, role, task)
+    fixtures.hold(project.root, session, role, task)
 
 
 def allowed(done):

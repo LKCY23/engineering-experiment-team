@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT))
@@ -34,7 +35,7 @@ def _setup_bridge_server(project, tmp_path, monkeypatch):
 def test_bridge_exits_silently_when_off_in_autopilot_no_server_or_plain_recap(project, tmp_path, monkeypatch):
     status_home = tmp_path / "status_home"
     monkeypatch.setenv(web.HOME, str(status_home))
-    teamlib.write_marker(project.root, "s1", "developer", "S1-T2")
+    fixtures.hold(project.root, "s1", "developer", "S1-T2")
 
     # 1. Status tool off (no team-status dir) -> immediate exit 0
     done = project.hook("status_bridge.py", {"hook_event_name": "PermissionRequest", "session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "ls"}})
@@ -67,7 +68,7 @@ def test_bridge_exits_silently_when_off_in_autopilot_no_server_or_plain_recap(pr
 
 
 def test_bridge_forwards_permission_ask_user_question_and_wrap_up_end_to_end(project, tmp_path, monkeypatch):
-    teamlib.write_marker(project.root, "s1", "developer", "S1-T2")
+    fixtures.hold(project.root, "s1", "developer", "S1-T2")
     server, broker, _ = _setup_bridge_server(project, tmp_path, monkeypatch)
     try:
         def resolve_next(decision, answers=None, message=""):

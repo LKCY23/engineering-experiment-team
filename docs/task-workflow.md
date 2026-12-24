@@ -52,6 +52,7 @@ Each session says who it is with one command when it takes up a task: `python3 .
 | A session that set no role | Has none, wherever it works. It is the author's own session, or a session outside the team |
 | A subagent | Has the role and the task of the session that started it, whatever kind it was started as. One of another role's kind is refused: the worker guard refuses its start, and the other guards every write and every command of it |
 | A new task | `role.py set` again; the new role and task replace the old |
+| One holder | One session at a time holds a role on a task (`docs/session-bus.md`, Section 3.2). `role.py set` is refused where another session holds it; the refusal names who frees it. A session that was released may read, and changes nothing for the team any more |
 | A forked session | Is a new session, and has no role until it sets one |
 
 ## 4. The baton

@@ -1240,10 +1240,11 @@ def historical_texts_digest(folder, version, role):
     return ""
 
 
-def write_marker(folder, session_id, role, task, by="hook"):
+def write_marker(folder, session_id, role, task, by="hook", slot=None):
     """Record what a session says it is. `by` tells who wrote it: a hook, which ran inside that session, or the status
     server, which writes the marker before the session exists. Such a marker counts once a hook of the session has seen
-    it (`stamp_marker`): until then nothing shows that the team's hooks are there at all."""
+    it (`stamp_marker`): until then nothing shows that the team's hooks are there at all. `slot` names the slot that the
+    server reserved for it (tools/slots.py)."""
     path = _marker_path(folder, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     known = read_marker(folder, session_id) or {}
@@ -1253,8 +1254,15 @@ def write_marker(folder, session_id, role, task, by="hook"):
     data = {"session": session_id, "role": role, "task": task, "folder": str(folder), "set": int(time.time()),
             "team": known.get("team") if known else team_version(folder),
             "texts": texts, "by": by, "seen": int(time.time()) if by == "hook" else known.get("seen")}
+    if slot or known.get("slot"):
+        data["slot"] = slot or known["slot"]
     write_whole(path, json.dumps(data))
     return data
+
+
+def drop_marker(folder, session_id):
+    """Take a marker back that the server wrote for a session it then did not start."""
+    _marker_path(folder, session_id).unlink(missing_ok=True)
 
 
 def marker_state(folder, session_id):

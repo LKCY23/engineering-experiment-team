@@ -29,6 +29,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         sys.path.insert(0, os.path.abspath(_folder))
         break
 
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -65,7 +66,7 @@ def decide(hook_input):
         raise Refusal("%s is a Desktop session tool and is disabled while this project runs in `cli` host mode. "
                       "Use `python3 .claude/team/bus.py` instead" % tool)
     if tool in DESKTOP_SESSION_TOOLS:
-        problem = teamlib.marker_problem(root, hook_input.get("session_id", ""))
+        problem = slots.standing(root, hook_input.get("session_id", ""))
         if problem:
             raise Refusal(problem)
     if tool.startswith(OUTSIDE) and not tool.endswith(("read_terminal", "list_terminal_tabs")):

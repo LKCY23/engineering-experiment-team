@@ -101,7 +101,21 @@ Each deployed project holds at most one active host mode at a time to prevent si
 - Entering `cli` mode checks `team-status/events.jsonl` and refuses to start if any `desktop` session is currently `working` or `waiting`; once all `desktop` sessions are `idle` or `ended`, switching stages into `cli` mode succeeds cleanly (or explicitly with `--switch-host`).
 - While `host_mode` is `cli` and the daemon is alive, `hooks/session_guard.py` and `hooks/command_guard.py` warn or refuse Desktop-only cross-session tools from unregistered Desktop sessions so the two hosts never collide.
 
-### 3.2 Logical addressing registry (`<git-common-dir>/team-bus/registry.json`)
+### 3.2 The slots: who holds which role (`<git-common-dir>/team-bus/registry.json`)
+
+One session at a time holds a role on a task, on both hosts. A role marker is what a session says it is; a slot is what the team lets it be, and the guards let a role's session edit, commit, push, send, start a writing worker or deliver only where both say the same (`tools/slots.py`, `slots.standing`).
+
+| Point | Rule |
+|---|---|
+| Who writes it | The status server, and the command guard of every session as it sees `role.py set`. A Desktop session claims its slot with no server running. Every change is made under a lock of the operating system (`registry.lock`); reading takes none, since the file is replaced whole |
+| States | `starting`, `active`, `released` (`retired` in releases before 0.25.0) |
+| Starting a session | The server reserves the slot, lets go of the lock, starts the session, and then confirms it. The lock is never held while a session starts: the new session's own hook takes it. A start that fails leaves the slot free |
+| Rotation | The old session is released before the new one is started, so two never hold one slot, whatever fails between |
+| A released session | May read and say what it knows. It never holds a slot again, under any role: new work takes a fresh session |
+| A session that ended | Still holds its slot, since it may be opened again. A session that goes on in the same worktree, as after `/clear` or a restart of the app, takes the slot over with `role.py set`, and the ended one is released |
+| Freeing a role by hand | The Coordinator: `role.py release <role> <task> "why"`, or `bus.py retire`. The Coordinator's own role: the author alone, with `/team-mode release coordinator` |
+| A change of the host | `cli-start` from the Desktop, and `cli-stop`, release every slot |
+| A registry that cannot be read | Is not an empty one. The team's sessions do nothing for the team, sessions outside it are not held, and nothing writes over it. `/team-mode release all` keeps it aside and begins a new one, and no session whose role was set before that is let in again |
 
 Agents address peers by logical role, slot, or task rather than raw Desktop `local_<id>` identifiers:
 
@@ -115,6 +129,7 @@ Agents address peers by logical role, slot, or task rather than raw Desktop `loc
       "task": "records",
       "worktree": "/path/to/project/.claude/worktrees/coordinator-records",
       "title": "coordinator · records",
+      "host": "cli",
       "status": "active",
       "turns": 14,
       "created_at": 1796742010.0
@@ -128,8 +143,12 @@ Agents address peers by logical role, slot, or task rather than raw Desktop `loc
       "title": "developer · S1-T2",
       "status": "active",
       "turns": 3,
+      "host": "cli",
       "created_at": 1796742100.0
     }
+  },
+  "released": {
+    "5b0c...": {"slot": "developer", "role": "developer", "task": "S1-T2", "at": 1796742090.0, "reason": "rotated: compaction"}
   }
 }
 ```

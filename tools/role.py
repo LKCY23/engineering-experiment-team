@@ -2,6 +2,7 @@
 """Says which role a session works as, and keeps what only a session of one role may say.
 
     role.py set <role> <task id>                           the session's role
+    role.py release <role> <task id> "<why>"               a role that its session gave up: the Coordinator frees it
     role.py decided <rule> <entry> "<sentence>"            what the Coordinator decides in autopilot
     role.py mode-reading [--end ..] [--stage ..] [--bar ..] [--off ..] [--watch ..]
                                                            the author's words on autopilot, read by the Coordinator
@@ -31,6 +32,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
 FRESH_SECONDS = 120
@@ -57,6 +59,22 @@ def recorded(arguments):
             sys.stderr.write(NOT_RECORDED)
             return 2
         print("Recorded for the author's review: %s, %s (%s)" % (arguments[2], arguments[1], authorlib.RULES[arguments[1]]))
+        return 0
+    if arguments[0] == "release":
+        pending = authorlib.read_pending(root, "release", FRESH_SECONDS)
+        payload = (pending or {}).get("payload") or {}
+        if len(arguments) != 4 or (payload.get("role"), payload.get("task"), payload.get("why")) != (
+                teamlib.bare(arguments[1]), arguments[2], arguments[3]):
+            sys.stderr.write(NOT_RECORDED)
+            return 2
+        authorlib.clear_pending(root, "release")
+        try:
+            freed = slots.release(root, payload["role"], payload["task"], payload["why"], held_by=payload.get("holder"))
+        except slots.SlotError as error:
+            sys.stderr.write("Nothing was freed: %s\n" % error)
+            return 2
+        print("Freed: the %s on %s. The session %s changes nothing for the team any more, and a fresh session can set the role"
+              % (payload["role"], payload["task"], str(freed.get("session_id"))[:8]))
         return 0
     if arguments[0] == "mode-reading":
         pending = authorlib.read_pending(root, "mode-reading", FRESH_SECONDS)
@@ -89,7 +107,7 @@ def recorded(arguments):
 
 
 def main(arguments):
-    if arguments[:1] and arguments[0] in ("decided", "mode-reading", "approval-reading"):
+    if arguments[:1] and arguments[0] in ("release", "decided", "mode-reading", "approval-reading"):
         return recorded(arguments)
     if len(arguments) != 3 or arguments[0] != "set":
         sys.stderr.write("usage: role.py set <role> <task id>\n")

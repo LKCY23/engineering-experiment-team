@@ -113,6 +113,7 @@ A frozen item is never edited in place: a change is a new version, and every run
 | `/team-mode manual` | Takes back at once. Shows what was merged, what was decided, what the record holds as typed in between, what waits. GitHub gets 20 seconds: where it cannot be reached, the report says so and names the merges this computer last saw. Typed again, it shows the same report |
 | `/team-mode allow-reserved <class...>` | Grants standing manual-mode permission for the Coordinator to merge reserved pull requests whose classes all lie in the allowed set (`R2`, `R3`, `R5`, `R6`; never `R1`, `R4`, sealed paths, `autopilot.wait`, or `records` edits to the plan). Stored in `mode.json` (`allowed_reserved`) and preserved across `manual` and `autopilot` switches |
 | `/team-mode clear-reserved [<class...>]` | Revokes the named standing manual-mode classes, or clears all of them when none are named |
+| `/team-mode release <coordinator \| role task \| all>` | Frees a role whose session is gone, so that a fresh session can set it (`docs/session-bus.md`, Section 3.2). The mode stays as it is |
 | Anything else after the command | Refused, and nothing changes. The words of the releases before 0.15.0, `away` and `here`, are refused as well |
 
 Typed in the Coordinator's session, `autopilot` also lets that session go on in the same turn: it reads the board, starts the role sessions that the remaining stages of the plan need, and sets its hourly check (Section 8). Typed elsewhere, the mode holds at once, and the answer says which sessions are missing.
@@ -229,7 +230,7 @@ Evidence:   ...
 | Command | Typed where | What the hook does | What the session does |
 |---|---|---|---|
 | `/team-coordinate` | A session of the project | Nothing | Becomes the Coordinator, as today |
-| `/team-mode [autopilot [your words] \| manual \| allow-reserved <class...> \| clear-reserved [<class...>]]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
+| `/team-mode [autopilot [your words] \| manual \| allow-reserved <class...> \| clear-reserved [<class...>] \| release <...>]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
 | `/team-approve [PR 14 ... \| G-4 ... \| all \| your words]` | Any session of the project | Below | Shows the answer |
 | `/team-worker-parallel [N]` | Any session of the project | Records the number; it holds from the next start of a writing worker | Shows the answer |
 | `/team-dashboard [local \| lan \| public \| stop \| forget] [--public-origin https://...] [--allow-lan-writes]` | Any session, in or outside a project | Connects this project, syncs installed `.venv`, starts or stops the control-plane server, gives the addresses; dashboard mutations log `"via": "dashboard"` in `commands.jsonl` | Shows them |

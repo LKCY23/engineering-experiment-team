@@ -7,6 +7,7 @@ import time
 
 import pytest
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -52,7 +53,7 @@ def refused(done, *words):
 
 
 def role(project, name, task="S1-T3", session=None):
-    teamlib.write_marker(project.root, session or "session-" + name, name, task)
+    fixtures.hold(project.root, session or "session-" + name, name, task)
     return session or "session-" + name
 
 
@@ -244,7 +245,7 @@ def test_role_py_prints_the_reading_for_the_author(team):
 
 
 def test_a_task_behind_the_end_is_not_taken_up(team):
-    team.add_task("S1-T3")
+    team.add_task("S1-T5")
     team.add_task("S4-T1")
     team.commit("tasks")
     team.git("push", "-q", "origin", "HEAD:main")
@@ -255,7 +256,7 @@ def test_a_task_behind_the_end_is_not_taken_up(team):
         return team.hook("command_guard.py", {"tool_name": "Bash", "session_id": "session-new", "tool_input": {
             "command": "python3 .claude/team/role.py set developer " + task}}, cwd=tree)
     assert refused(take("S4-T1"), "ends with stage 3")
-    assert take("S1-T3").returncode == 0
+    assert take("S1-T5").returncode == 0
     said(typed(team, "team-mode", "manual"))
     assert take("S4-T1").returncode == 0
 

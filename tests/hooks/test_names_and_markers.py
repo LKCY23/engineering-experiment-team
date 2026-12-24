@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT))
@@ -65,7 +66,7 @@ def test_a_line_that_begins_with_a_command_is_found_by_either_name(text, is_one)
 
 @pytest.mark.parametrize("kind", ["reviewer", "coordinator", "developer"])
 def test_a_worker_is_judged_by_its_kind_under_both_names(project, kind):
-    teamlib.write_marker(project.root, "session-1", "developer", "S1-T3")
+    fixtures.hold(project.root, "session-1", "developer", "S1-T3")
 
     def start(name):
         return project.hook("worker_guard.py", {"tool_name": "Agent", "tool_input": {"subagent_type": name, "prompt": "x"}})
@@ -83,7 +84,7 @@ def test_a_worker_of_the_plugin_gets_its_lessons_and_its_record(listed):
         "## In effect\n", "## In effect\n\n" + entry))
     listed.commit("a lesson")
     listed.git("push", "-q", "origin", "main")
-    teamlib.write_marker(listed.own, "session-1", "developer", "S1-T3")
+    fixtures.hold(listed.own, "session-1", "developer", "S1-T3")
     told = []
     for number, name in enumerate(("developer", "eet:developer")):
         fields = {"hook_event_name": "SubagentStart", "agent_id": "agent-%d" % number, "agent_type": name}
@@ -110,7 +111,7 @@ def test_no_session_types_a_command_by_either_name(project, name):
     from status.server.bus_store import BusStore
     BusStore().acquire_cli_host(project.root)
     tree = project.worktree("dev", "s1/t3-work")
-    teamlib.write_marker(tree, "session-1", "developer", "S1-T3")
+    fixtures.hold(tree, "session-1", "developer", "S1-T3")
     done = bash(project, "python3 .claude/team/bus.py send --to reviewer --message '%s'" % name, cwd=tree)
     assert done.returncode == 2 and "only a person types team commands" in done.stderr
 
@@ -149,6 +150,13 @@ def test_the_bus_reads_a_role_under_both_names():
 
 def marker_file(project, session="session-1"):
     return teamlib.marker_dir(project.root) / (session + ".json")
+
+
+def written_by_the_server(project):
+    """What the status server leaves before a session begins: the slot, and a marker that no hook has seen."""
+    fixtures.hold(project.own, "session-1", "developer", "S1-T3")
+    marker_file(project).unlink()
+    teamlib.write_marker(project.own, "session-1", "developer", "S1-T3", by="server")
 
 
 def test_an_interrupted_write_keeps_the_marker_that_was_there(project, monkeypatch):
@@ -199,7 +207,7 @@ def test_a_session_without_a_marker_is_the_author_s_own_as_before(listed):
 
 
 def test_a_marker_of_the_server_counts_only_once_a_hook_of_the_session_saw_it(listed):
-    teamlib.write_marker(listed.own, "session-1", "developer", "S1-T3", by="server")
+    written_by_the_server(listed)
     confirm = listed.tool("role.py", "set", "developer", "S1-T3", cwd=listed.own)
     assert confirm.returncode == 2 and "hooks are not active" in confirm.stderr, "no hook ran, so the role is not confirmed"
     said = "have not seen the start of this session"
@@ -214,14 +222,14 @@ def test_a_marker_of_the_server_counts_only_once_a_hook_of_the_session_saw_it(li
 
 
 def test_role_set_through_the_guard_is_itself_the_evidence(listed):
-    teamlib.write_marker(listed.own, "session-1", "developer", "S1-T3", by="server")
+    written_by_the_server(listed)
     assert bash(listed, "python3 .claude/team/role.py set developer S1-T3", cwd=listed.own).returncode == 0
     assert listed.tool("role.py", "set", "developer", "S1-T3", cwd=listed.own).returncode == 0
     assert edit(listed, "src/model.py", cwd=listed.own).returncode == 0
 
 
 def test_a_marker_of_an_older_release_counts_as_before(listed):
-    teamlib.write_marker(listed.own, "session-1", "developer", "S1-T3")
+    fixtures.hold(listed.own, "session-1", "developer", "S1-T3")
     data = json.loads(marker_file(listed).read_text())
     del data["by"], data["seen"]
     marker_file(listed).write_text(json.dumps(data))

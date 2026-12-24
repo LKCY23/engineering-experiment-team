@@ -4,6 +4,7 @@ import sys
 
 import pytest
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -19,7 +20,7 @@ def edit(project, path, tool="Edit", cwd=None, **fields):
 
 
 def as_role(project, role, task, session="session-1", cwd=None):
-    teamlib.write_marker(cwd or project.root, session, role, task)
+    fixtures.hold(cwd or project.root, session, role, task)
 
 
 @pytest.fixture
@@ -63,7 +64,7 @@ def test_the_refusal_of_a_deployed_file_says_where_a_change_goes(project):
 
 
 def test_nobody_edits_a_role_marker(project):
-    teamlib.write_marker(project.root, "session-9", "developer", "S1-T3")
+    fixtures.hold(project.root, "session-9", "developer", "S1-T3")
     assert refused(edit(project, ".git/team-roles/session-9.json"), "role marker", "role.py set")
     tree = project.worktree("dev", "s1/t3-x")
     payload = {"tool_name": "Write", "tool_input": {"file_path": str(project.root / ".git/team-roles/session-9.json")}}

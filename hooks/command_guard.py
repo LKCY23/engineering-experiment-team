@@ -36,6 +36,7 @@ import subprocess  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -165,7 +166,7 @@ class Call:
         self.pmap = pmap
         self.folder = folder
         self.session = hook_input.get("session_id", "")
-        self.problem = teamlib.marker_problem(root, self.session)  # why this session does nothing for the team now
+        self.problem = slots.standing(root, self.session)  # why this session does nothing for the team now
         try:
             self.role, self.task = teamlib.role_of(root, hook_input)
         except Refusal:
@@ -233,7 +234,39 @@ def check_role_set(call, arguments):
     if barred:
         raise Refusal("the task %s is not taken up now: %s" % (task, barred))
     here = call.project  # of this moment: a later `cd` in the same call does not move it
-    call.actions.append(lambda: teamlib.write_marker(here, call.session, role, task))
+    known = {"set_at": marker.get("set"), "slot": marker.get("slot")} if marker else {}
+    try:
+        slots.check_claim(here, call.session, role, task, here, **known)
+    except slots.SlotError as why:
+        raise Refusal("no role is set: %s" % why)
+
+    def take():
+        try:
+            slots.claim(here, call.session, role, task, here, **known)
+        except slots.SlotError as why:  # another session was faster by a moment
+            raise Refusal("no role is set: %s" % why)
+        teamlib.write_marker(here, call.session, role, task)
+    call.actions.append(take)
+
+
+def check_release(call, arguments):
+    """The Coordinator frees a role whose session is gone or stopped, so that another session can take the work over."""
+    if call.role != "coordinator" or call.input.get("agent_id"):
+        raise Refusal("only the Coordinator's session frees a role" + missing_role_note(call))
+    if len(arguments) != 3 or len(arguments[2].split()) < 2:
+        raise Refusal("`role.py release` takes the role, the task and in quotes why: role.py release developer S1-T3 \"its session "
+                      "was closed\"")
+    role, task, why = teamlib.bare(arguments[0]), arguments[1], arguments[2]
+    if role == "coordinator":
+        raise Refusal("only the author frees the Coordinator's role, by typing `/team-mode release coordinator`")
+    try:
+        held = slots.holder(slots.load(call.root), role, task)
+    except slots.SlotError as problem:
+        raise Refusal(str(problem))
+    if held is None:
+        raise Refusal("nobody holds the %s on %s now" % (role, task))
+    call.actions.append(lambda: authorlib.stage_pending(
+        call.root, "release", call.session, {"role": role, "task": task, "why": why, "holder": held.get("session_id")}))
 
 
 # ---------------------------------------------------------------------------
@@ -1566,7 +1599,7 @@ def check(call, words, assignments):
     if arguments is not None:
         check_role_set(call, arguments)
         return
-    for subcommand, judge in (("decided", check_decided), ("mode-reading", check_mode_reading),
+    for subcommand, judge in (("release", check_release), ("decided", check_decided), ("mode-reading", check_mode_reading),
                               ("approval-reading", check_approval_reading)):
         arguments = role_arguments(words, subcommand)
         if arguments is not None:

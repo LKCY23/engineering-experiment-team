@@ -32,6 +32,7 @@ import re  # noqa: E402
 import subprocess  # noqa: E402
 
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
 
@@ -120,7 +121,9 @@ def main():
     event = hook_input.get("hook_event_name") or "UserPromptSubmit"
     session = hook_input.get("session_id", "")
     teamlib.stamp_marker(root, session)
-    problem = teamlib.marker_problem(root, session)
+    problem = slots.standing(root, session)
+    if problem is None:
+        slots.note_return(root, session)
     if problem:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": HEAD + problem}}, ensure_ascii=False))
         return

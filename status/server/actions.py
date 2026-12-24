@@ -89,6 +89,15 @@ def execute_slash_command(root, line, session="", status=None, run=subprocess.ru
             if status is not None:
                 status.invalidate(root)
             return {"command": line, "text": "Standing manual allow-reserved: %s." % (", ".join(updated) or "none")}
+        if first == "release":
+            try:
+                lines = authorlib.release_slots(root, tail)
+            except teamlib.TeamError as error:
+                raise ValueError(str(error)) from error
+            authorlib.typed(root, session, line, lines[0][:300], via="dashboard")
+            if status is not None:
+                status.invalidate(root)
+            return {"command": line, "text": " ".join(lines)}
         if first in ("manual", "autopilot"):
             res = set_mode(root, first, end_words=tail, status=status, session=session, run=run)
             return {"command": line, "result": res, "text": "The mode is now %s." % authorlib.mode(root).line()}
