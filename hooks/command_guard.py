@@ -619,73 +619,6 @@ def ask_gh(call, *arguments):
     return done.stdout
 
 
-def check_delegations(call, number, reserved):
-    """A pull request that changes the delegations file: the author's, where it does more than propose, withdraw, or
-    put in force what the author approved."""
-    path = reserved.path("delegations")
-    head = ask_gh(call, "pr", "view", *(number + ["--json", "headRefOid", "--jq", ".headRefOid"])).strip()
-    after = ask_gh(call, "api", "repos/{owner}/{repo}/contents/%s?ref=%s" % (path, head),
-                   "-H", "Accept: application/vnd.github.raw+json")
-    before = teamlib.show(call.root, call.pmap.default_ref(), path) or ""
-    found = teamlib.delegation_edits(before, after, lambda text: authorlib.approved(call.root, text))
-    if found:
-        raise Refusal("this pull request is reserved: in the delegations file, %s. The author merges it. Put it on the "
-                      "author's list: /team-approve G-<number> approves an entry" % "; ".join(found[:6]))
-
-
-def check_open_in_autopilot(call, words, number, files, reserved, touched):
-    """Rule A3 (autopilot) or standing allow-reserved (manual): the Coordinator merges a reserved pull request.
-    What waits is what touches a hard limit (R1, R4, sealed), what the project map keeps waiting, and in manual mode
-    a `records` pull request that changes the research plan. The commit is named and the merge is recorded."""
-    kept = authorlib.autopilot_of(reserved).get("wait", [])
-    closed = [name for name in files if teamlib.matches_any(name, reserved.sealed) or reserved.reserved_classes(name)
-              and (set(authorlib.NEVER_AUTOPILOT) & set(reserved.reserved_classes(name)) or teamlib.matches_any(name, kept))]
-    why = "it changes %s" % "; ".join(touched[:8])
-    current = authorlib.mode(call.root)
-    why_not = current.rule("A3", reserved)
-    classes = {group for name in files for group in reserved.reserved_classes(name)}
-    manual_standing = not current.autopilot and bool(current.allowed_reserved) and classes <= set(current.allowed_reserved)
-    if closed or (why_not and not manual_standing):
-        raise Refusal("this pull request is reserved: %s. The author merges it%s. Put it on the author's "
-                      "list with its classes and the log entries it rests on"
-                      % (why, " in every mode, because of %s" % ", ".join(sorted(closed)[:4]) if closed else ": " + why_not))
-    commit = option_value(words, "--match-head-commit")
-    pull = json.loads(ask_gh(call, "pr", "view", *(number + ["--json", "number,title,headRefOid,headRefName"])))
-    if manual_standing and pull.get("headRefName") == "records" and any(teamlib.is_the_plan(reserved, name) for name in files):
-        raise Refusal("this pull request is reserved: %s. In manual mode a `records` pull request that changes the "
-                      "research plan waits for the author" % why)
-    head = pull.get("headRefOid", "")
-    if not commit or commit != head:
-        raise Refusal("this pull request is reserved: %s. You merge it at exactly the commit that "
-                      "the review passed: add --match-head-commit %s" % (why, head))
-    note = " (manual allow-reserved)" if manual_standing else ""
-    call.actions.append(lambda: authorlib.decided(
-        call.root, "A3", "PR %s" % pull.get("number"),
-        "\"%s\" at %s%s; it changes %s" % (pull.get("title"), head[:7], note, "; ".join(touched[:4])), call.session))
-
-
-def check_standing_lessons(call, number, files, reserved):
-    """A pull request that touches author-owned `standing` entries in a lessons file waits for the author's merge."""
-    try:
-        lessons_dir = reserved.path("lessons")
-    except teamlib.TeamError:
-        return
-    touched = [name for name in files if name.startswith(lessons_dir + "/") and name.endswith(".md")]
-    if not touched:
-        return
-    head = ask_gh(call, "pr", "view", *(number + ["--json", "headRefOid", "--jq", ".headRefOid"])).strip()
-    problems = []
-    for path in touched:
-        after = ask_gh(call, "api", "repos/{owner}/{repo}/contents/%s?ref=%s" % (path, head),
-                       "-H", "Accept: application/vnd.github.raw+json")
-        before = teamlib.show(call.root, call.pmap.default_ref(), path) or ""
-        for item in teamlib.standing_lesson_edits(before, after):
-            problems.append("%s: %s" % (path, item))
-    if problems:
-        raise Refusal("this pull request is reserved: %s. Standing lessons are the author's rules, so the author "
-                      "merges it in every mode. Put it on the author's list" % "; ".join(problems[:4]))
-
-
 _FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -772,33 +705,43 @@ def pr_changed_files(call, pr_args):
     return local_files
 
 
-def check_merge(call, words):
-    refusal = ("No role merges a pull request. The one exception: the Coordinator switches on auto-merge with "
-               "`gh pr merge <number> --auto --squash`, for a pull request that touches no reserved path, and in "
-               "autopilot for a reserved one as well")
-    if call.role != "coordinator":
-        raise Refusal(refusal + missing_role_note(call))
-    if "--auto" not in words or "--squash" not in words:
-        raise Refusal(refusal)
-    if any(word in words for word in ("--admin", "--merge", "--rebase", "--disable-auto")):
-        raise Refusal(refusal)
-    commit = option_value(words, "--match-head-commit")
-    named = [word for word in words[3:] if not word.startswith("-") and word != commit]
-    files = pr_changed_files(call, named[:1])
-    reserved = teamlib.ProjectMap.at(call.root, call.pmap.default_ref())
-    touched = sorted({name + " (" + ", ".join(classes) + ")" for name in files
-                      for classes in [reserved.reserved_classes(name)] if classes})
-    if touched:
-        check_open_in_autopilot(call, words, named[:1], files, reserved, touched)
-    if reserved.data.get("paths", {}).get("delegations") in files:
-        check_delegations(call, named[:1], reserved)
-    check_standing_lessons(call, named[:1], files, reserved)
-    notes = [name for name in files if teamlib.is_stage_note(reserved, name)]
-    if notes:
-        head = ask_gh(call, "pr", "view", *(named[:1] + ["--json", "headRefName", "--jq", ".headRefName"])).strip()
-        if head == "records":
-            raise Refusal("this pull request is reserved: it sets a stage note to accepted (%s), and the author's "
-                          "merge is the acceptance. Put it on the author's list" % ", ".join(notes[:3]))
+def check_merge(call):
+    """Nobody merges with `gh` in a session of the project: what a merge rests on is checked by the delivery alone."""
+    raise Refusal("No role merges a pull request with `gh`, and no session does. The Coordinator delivers one of the team's, as a call "
+                  "of its own: `python3 .claude/team/deliver.py <number> --head <commit>`. It checks the review, GitHub's checks and "
+                  "what is reserved, merges at exactly that commit, and compares what landed. The author approves with "
+                  "`/team-approve PR <number>`, or merges on GitHub" + (missing_role_note(call) if call.role != "coordinator" else ""))
+
+
+# ---------------------------------------------------------------------------
+# deliver.py: the session that calls is known here, and gets one ticket for one pull request at one commit
+
+_DELIVER = re.compile(r"python3 \.claude/team/deliver\.py (?:(?P<audit>--audit)|(?P<number>[1-9]\d*) --head (?P<head>[0-9a-f]{40}))")
+
+
+def names_deliver(words):
+    return any(os.path.basename(word) == "deliver.py" for word in words) and os.path.basename(words[0]) not in _READERS
+
+
+def check_deliver(call):
+    """The command stands alone and as it is written: what a shell puts in place of a variable is not what was read here."""
+    command = ((call.input.get("tool_input") or {}).get("command") or "").strip()
+    match = _DELIVER.fullmatch(command)
+    if not match:
+        raise Refusal("a delivery is a call of its own, with nothing before or behind it, no variable, and the whole commit of 40 "
+                      "characters: python3 .claude/team/deliver.py <number> --head <commit>, from the top folder of your worktree")
+    if call.role != "coordinator" or call.input.get("agent_id"):
+        raise Refusal("only the Coordinator's session delivers a pull request, and no worker of it" + missing_role_note(call))
+    if match.group("audit"):
+        return
+    import delivery  # here and not above: it reads the whole check tool, and few commands need it
+
+    def stage():
+        try:
+            delivery.stage_ticket(call.root, call.session, int(match.group("number")), match.group("head"))
+        except teamlib.TeamError as why:
+            raise Refusal(str(why))
+    call.actions.append(stage)
 
 
 def check_accept_note(call):
@@ -822,7 +765,7 @@ def check_gh(call, words):
     if group == "auth" and (action != "status" or any(word in ("-t", "--show-token") for word in words)):
         raise Refusal("`gh auth` changes how this machine signs in to GitHub. Only the author does that")
     if group == "pr" and action == "merge":
-        check_merge(call, words)
+        check_merge(call)
     if group in ("pr", "issue") and action == "edit":
         removed = option_value(words, "--remove-label") or ""
         if "needs-author" in removed.split(","):
@@ -1610,6 +1553,10 @@ def check(call, words, assignments):
     if arguments is not None:
         check_standing(call)
         check_bus(call, arguments)
+        return
+    if names_deliver(words):
+        check_standing(call)
+        check_deliver(call)
         return
     if any(os.path.basename(word) == "check.py" for word in words) and \
             any(word == "--accept-note" or word.startswith("--accept-note=") for word in words):

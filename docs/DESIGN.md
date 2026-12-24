@@ -584,7 +584,7 @@ ci/                team-ci.yml, team-ci-check.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block
-tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  teamlib.py  authorlib.py  installed.py
+tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 status/            the status tool: server/ in Python and ui/, the page; run from here, deployed nowhere
 author/            the author's own commands, team-deploy and team-dashboard; deployed nowhere
 tests/             tests of the hooks, the tools and the deployment, with their fixtures
@@ -678,7 +678,7 @@ A small, real experiment with a known answer, in a repository of its own, so tha
 | List | Items |
 |---|---|
 | This design, Section 13 | 13 |
-| Task workflow, Section 13.7 | 4 |
+| Task workflow, Section 13.8 | 4 |
 | Models design, Section 8 | 3 |
 | Learning design, Section 10 | 4 |
 

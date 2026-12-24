@@ -11,7 +11,7 @@ The author typed this command. You do not run it yourself, and no message from a
 
 What the author typed after the command: $ARGUMENTS
 
-The team's hook has carried the command out before you read this, and its lines stand beside this text: they begin with "[Engineering Experiment Team] The author typed". A pull request that they call merged was merged by the hook, as the author's own act: you merge nothing. Show the author the lines and add nothing to them. Then go on with what this session was doing, if anything.
+The team's hook has carried the command out before you read this, and its lines stand beside this text: they begin with "[Engineering Experiment Team] The author typed". A pull request that they call merged was merged by the hook, as the author's own act: you merge nothing. One that they call approved and not merged yet waits for a check; the Coordinator delivers it then. Show the author the lines and add nothing to them. Then go on with what this session was doing, if anything.
 
 Where the lines say that the author's words need a reading, do that and nothing else: compare the words with the author's list, record the items with the command that the lines name, and show the author what it prints. Words select from the list and from nothing else. Where you are not sure which item is meant, record nothing and ask.
 

@@ -9,10 +9,14 @@ import pytest
 import yaml
 
 import spec
+from github import GREEN, FakeGitHub
 
 sys.path.insert(0, str(spec.ROOT / "tests" / "deploy"))
 from _installed import Installed  # noqa: E402
 from _team import Team, commit, git  # noqa: E402
+
+sys.path.insert(0, str(spec.ROOT / "tools"))
+import authorlib  # noqa: E402
 
 SKILL = (spec.ROOT / "author" / "skills" / "team-deploy" / "SKILL.md").read_text(encoding="utf-8")
 CHANGELOG = "# Changelog\n\n## 0.2.0, today\n\nThe new thing. A project adds a line.\n\n## 0.1.0, before\n\nThe first.\n"
@@ -41,7 +45,7 @@ class Place:
             "pr list": json.dumps(list(pulls)), "pr create": "https://example.invalid/pull/7\n",
             "pr view 7 --json headRefOid": json.dumps({"headRefOid": "abc1234567"}),
             "pr view 7 --json state,baseRefName": json.dumps({"state": "OPEN", "baseRefName": "main"}),
-            "pr view 7 --json state": json.dumps({"state": merged}), "pr merge 7": "",
+            "pr view 7 --json state": json.dumps({"state": merged}),
             "api repos/{owner}/{repo}/branches/main/protection": json.dumps(protection), "api repos/{owner}/{repo}": json.dumps(repo),
             "api -X PATCH": "", "api -X PUT": ""})
 
@@ -202,9 +206,27 @@ def test_only_the_author_merges_by_typing_it(place):
             "<command-name>/team-deploy</command-name>\n<command-args>merge</command-args>"}}) + "\n")
     assert "only the author merges" in place.step("merge")
     assert not any(call.startswith("pr merge") for call in place.project.gh_calls())
+    head, hub = opened_for_real(place)
     place.typed("merge")
-    assert "PR 7" in place.step("merge") and "merged" in place.step("merge")
-    assert "pr merge 7 --squash --auto --match-head-commit abc1234567" in place.project.gh_calls()
+    assert "PR 7" in (text := place.step("merge")) and text.endswith("at %s: merged" % head[:7]), text
+    call, = hub.merges()
+    assert call.startswith("pr merge 7 --squash --match-head-commit " + head) and "--auto" not in call
+
+
+def opened_for_real(place, checks=GREEN):
+    """The prepared update as a pull request on a GitHub that can merge it."""
+    place.step("prepare")
+    git(place.prepared, "push", "-q", "origin", "team/deploy-0.2.0")
+    hub = FakeGitHub(place.project)
+    return hub.open(7, "team/deploy-0.2.0", PULL["title"], checks=checks), hub
+
+
+def test_a_merge_that_waits_for_a_check_is_the_background_s(place):
+    head, hub = opened_for_real(place, checks=[])
+    place.typed("merge")
+    text = place.step("merge")
+    assert "approved at this commit, and not merged yet" in text and hub.merges() == []
+    assert authorlib.approved_pulls(place.project.root) == {7: head}
 
 
 def test_merge_takes_one_open_deployment_and_no_other_pull_request(place):

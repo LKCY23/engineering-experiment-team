@@ -48,6 +48,12 @@ def to_enter(root, pmap):
     return found
 
 
+def to_deliver(root):
+    """What the author approved and this computer has not seen merged: the Coordinator delivers it."""
+    return ["PR %d is approved by the author at %s: once its checks have passed, `python3 .claude/team/deliver.py %d --head %s`"
+            % (number, head[:7], number, head) for number, head in sorted(authorlib.approved_pulls(root).items())]
+
+
 HEAD = "[Engineering Experiment Team] "
 INSIDE = re.compile(r"(?<![\w/`~.-])/((?:eet:)?team-(?:mode|approve|update|worker-parallel|dashboard|deploy|coordinate))\b")
 
@@ -181,6 +187,7 @@ def role_lines(root, hook_input, role, pmap):
                      "switch back to your worktree before editing or committing." % (role, recorded_folder))
     if role == "coordinator":
         lines += ["To enter: " + line for line in to_enter(root, pmap)]
+        lines += ["To deliver: " + line for line in to_deliver(root)]
     return lines
 
 

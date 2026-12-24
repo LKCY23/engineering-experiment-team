@@ -1,8 +1,9 @@
 """Waits for the author's merge of a deployment pull request, then brings the project's main folder up to date and
 connects the project to the status page. Part of the author's command `team-deploy` (docs/deployment.md, Section 9).
 
-It runs in the background from the moment the pull request is open. It merges nothing, changes no branch, and where
-the main folder is not simply behind it changes nothing there and says why.
+It runs in the background from the moment the pull request is open. It merges on its own in one case: where the author has
+approved the pull request at the commit it has, by typing the command that merges it, and its checks have passed since. It
+changes no branch, and where the main folder is not simply behind it changes nothing there and says why.
 """
 from __future__ import annotations
 
@@ -32,11 +33,29 @@ def main_folder(project):
 def pull_request(folder, number):
     """The pull request's state and base as GitHub has them; None where GitHub did not answer."""
     try:
-        done = subprocess.run(["gh", "pr", "view", str(number), "--json", "state,baseRefName"],
+        done = subprocess.run(["gh", "pr", "view", str(number), "--json", "state,baseRefName,headRefOid"],
                               cwd=str(folder), capture_output=True, text=True, timeout=60)
         return json.loads(done.stdout) if done.returncode == 0 else None
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
+
+
+def deliver(folder, number, head):
+    """Deliver what the author approved at this commit: whether there is nothing left to try at it."""
+    sys.path.insert(0, str(TEAM / "tools"))
+    import authorlib
+    import delivery
+    import teamlib
+    if not authorlib.approved_pull(folder, number, head):
+        return False
+    try:
+        said, outcome = delivery.deliver_for_the_author(folder, number, head)
+    except teamlib.TeamError as why:
+        print("Pull request %d was not merged, and the approval is taken back: %s" % (number, why))
+        return True
+    if outcome is not None:
+        print("Pull request %d at %s: %s." % (number, head[:7], said))
+    return outcome is not None
 
 
 def wait(folder, number, seconds, every):
@@ -44,6 +63,8 @@ def wait(folder, number, seconds, every):
     end = time.monotonic() + seconds
     while True:
         pull = pull_request(folder, number)
+        if pull and pull.get("state") == "OPEN" and deliver(folder, number, pull.get("headRefOid") or ""):
+            pull = pull_request(folder, number)
         if pull and pull.get("state") in ("MERGED", "CLOSED"):
             return pull
         if time.monotonic() >= end:

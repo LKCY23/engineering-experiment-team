@@ -41,8 +41,6 @@ import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
-CHECKS = ("tests", "team-check", "review-gate")
-
 
 class Typed:
     """One command: what was typed, in which session, and what the project is."""
@@ -267,26 +265,45 @@ def pull_request(typed, number):
     names = [item.get("path", "") for item in data.get("files") or []]
     reserved = teamlib.ProjectMap.at(typed.root, typed.pmap.default_ref())
     classes = sorted({group for name in names for group in reserved.reserved_classes(name)})
-    results = {}
-    for check in data.get("statusCheckRollup") or []:
-        results[check.get("name") or check.get("context")] = (check.get("conclusion") or check.get("state") or "").upper()
-    green = all(results.get(name) == "SUCCESS" for name in ("tests", "team-check")) \
-        and results.get("review-gate", "SUCCESS") == "SUCCESS"
+    results = authorlib.check_states(data.get("statusCheckRollup") or [])
+    green = all(results.get(name) == "SUCCESS" for name in reserved.delivery_checks)
     return data, names, classes, green
 
 
+def accept_as_it_landed(typed, number):
+    """The author's word for a task that was merged past the team: from now on other work may rest on it."""
+    import delivery
+    try:
+        entry = delivery.accept(typed.root, number)
+        if entry is None:
+            delivery.audit(typed.root)
+            entry = delivery.accept(typed.root, number)
+    except teamlib.TeamError as why:
+        raise Refusal("PR %d is merged, and what landed could not be looked at: %s. Nothing was changed" % (number, why))
+    if entry is None:
+        return "PR %d is merged already, and nothing about it waits for the author" % number
+    return "%s, merged as PR %d at %s, is accepted as it landed (%s). The Coordinator logs this with the reason, and tasks that rest " \
+           "on it may go on" % (entry["task"], number, entry["commit"][:7], entry["problem"])
+
+
 def merge(typed, number):
-    data, names, classes, green = pull_request(typed, number)
+    """The author's word is for this pull request at the commit it has now. It is delivered at once where that is possible, and
+    otherwise once its checks have passed, by the Coordinator; a further commit ends it."""
+    import delivery
+    data, names, classes, _ = pull_request(typed, number)
+    if data.get("state") == "MERGED":
+        return accept_as_it_landed(typed, number)
     if data.get("state") != "OPEN" or data.get("isDraft"):
         return "PR %d is %s: not merged" % (number, "a draft" if data.get("isDraft") else data.get("state", "?").lower())
     commit = data.get("headRefOid", "")
-    gh(typed, "pr", "merge", str(number), "--squash", "--auto", "--match-head-commit", commit)
-    state = json.loads(gh(typed, "pr", "view", str(number), "--json", "state")).get("state")
-    return "PR %d \"%s\" at %s (%s; %s): %s" % (
+    what = "PR %d \"%s\" at %s (%s; %s): " % (
         number, data.get("title"), commit[:7], ", ".join(classes) or "no reserved path",
-        ", ".join(names[:4]) + (" and %d more" % (len(names) - 4) if len(names) > 4 else ""),
-        "merged" if state == "MERGED" else "approved; GitHub merges it once its checks are green" + (
-            "" if green else ", and a check is not green yet"))
+        ", ".join(names[:4]) + (" and %d more" % (len(names) - 4) if len(names) > 4 else ""))
+    try:
+        said, _ = delivery.deliver_for_the_author(typed.root, number, commit, session=typed.session)
+    except teamlib.TeamError as why:
+        return what + "NOT merged: %s" % why
+    return what + said
 
 
 def delegation_text(typed, number):

@@ -6,8 +6,8 @@
 It runs from the installed copy of the release that it updates to (tools/installed.py), so the newest release's own rules
 do the work, whatever the project holds. It is started by the hook of the project that the author typed the command in,
 and is not copied into a project. Order: what would change; a worktree on a branch of its own, beside the project's
-folder; `deploy.py update`; the checks; commit, push, pull request; the merge at exactly that commit once GitHub's checks
-are green; then, in the background, the main folder. It stops before the pull request where a check fails, where the map
+folder; `deploy.py update`; the checks; commit, push, pull request; the delivery at exactly that commit once GitHub's checks
+have passed; then, in the background, the main folder. It stops before the pull request where a check fails, where the map
 needs the author, or where the release changes a record format.
 
 Exit codes: 0 done, or nothing to do; 3 it needs the author; 2 it could not be done. Nothing reaches the project on 2 and 3.
@@ -25,6 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TEAM = HERE.parent
 DEPLOY = HERE / "deploy.py"
+sys.path.insert(0, str(HERE))
 AFTER = TEAM / "author" / "skills" / "team-deploy" / "after_merge.py"
 NEEDS_THE_AUTHOR, NOT_DONE = 3, 2
 
@@ -147,13 +148,21 @@ def pull_request(project, place, branch, tag, notes, proved):
 
 
 def merge(project, place, pull):
-    """Merge exactly this commit, now or once the checks are green: what came of it."""
-    commit = git(place, "rev-parse", "HEAD")
-    done = run("gh", "pr", "merge", pull, "--squash", "--auto", "--match-head-commit", commit, cwd=project.main, check=False)
-    if done.returncode != 0:
-        return False, "it could not be merged: " + (done.stderr or done.stdout).strip()[-300:]
-    state = json.loads(project.gh("pr", "view", str(pull), "--json", "state"))["state"]
-    return True, "merged" if state == "MERGED" else "GitHub merges it once its checks are green"
+    """Deliver exactly this commit, which the author's command stands behind: now, or by the wait that follows (`follow`)."""
+    import delivery
+    import teamlib
+    try:
+        said, _ = delivery.deliver_for_the_author(project.main, pull, git(place, "rev-parse", "HEAD"))
+    except teamlib.TeamError as why:
+        return False, "it could not be merged: %s" % str(why)[-600:]
+    return True, said
+
+
+def required_checks(project):
+    """What a delivery waits for: the names that the project's map on the default branch gives."""
+    import teamlib
+    raw = git(project.main, "show", project.ref + ":team/project.json", check=False)
+    return teamlib.ProjectMap(json.loads(raw) if raw else {}, project.main).delivery_checks
 
 
 def follow(project, place, branch, pull):
@@ -161,7 +170,7 @@ def follow(project, place, branch, pull):
     place.parent.mkdir(parents=True, exist_ok=True)
     with open(place.parent / (place.name + ".log"), "a", encoding="utf-8") as log:
         subprocess.Popen([sys.executable, "-u", str(AFTER), str(project.main), str(pull), "--remote", project.remote, "--wait",
-                          os.environ.get("TEAM_DEPLOY_WAIT", "86400"), "--take-away", str(place), "--branch", branch],
+                          os.environ.get("TEAM_DEPLOY_WAIT", "86400"), "--every", os.environ.get("TEAM_DEPLOY_EVERY", "30"), "--take-away", str(place), "--branch", branch],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, cwd=str(TEAM))
 
 
@@ -204,9 +213,10 @@ def main(argv=None):
         except ValueError:
             prot = {}
         contexts = (prot.get("required_status_checks") or {}).get("contexts")
-        if isinstance(contexts, list) and "review-gate" not in contexts:
-            lines.append("Branch protection on %s does not yet require `review-gate`: type `/team-deploy settings` to add it."
-                         % project.base)
+        missing = [name for name in required_checks(project) if name not in contexts] if isinstance(contexts, list) else []
+        if missing:
+            lines.append("Branch protection on %s does not yet require %s: type `/team-deploy settings` to add it."
+                         % (project.base, ", ".join("`%s`" % name for name in missing)))
         lines.append("What it brings is written in the pull request.")
         print("\n".join(lines))
         return 0 if merged or args.no_merge else NEEDS_THE_AUTHOR

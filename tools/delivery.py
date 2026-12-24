@@ -223,11 +223,16 @@ def judge_checks(pull, names):
 
 def judge_task(place, task_id):
     """The review, and the checks of the task: on the pull request's own state, by the tool of the installed team."""
-    project = check.Project(place.place)
-    gate = check.merge_gate(project, task_id)
-    if not gate.ok():
-        raise Refused("the review does not cover it: " + _first_failures(gate))
-    checked = check.task_checks(project, task_id)
+    try:
+        project = check.Project(place.place)
+        gate = check.merge_gate(project, task_id)
+        if not gate.ok():
+            raise Refused("the review does not cover it: " + _first_failures(gate))
+        checked = check.task_checks(project, task_id)
+    except Refused:
+        raise
+    except teamlib.TeamError as why:
+        raise Refused("the records of %s cannot be checked: %s" % (task_id, why)) from why
     checked.failures[10] = []  # GitHub's checks are judged by `judge_checks`, which tells failed from unfinished
     if not checked.ok():
         raise Refused("a check of the task fails: " + _first_failures(checked))
@@ -481,6 +486,24 @@ def settle(root, place, pull, session=""):
     return Outcome(pull, kind, task, pull.landed, problem)
 
 
+def deliver_for_the_author(root, number, head, session="", run=subprocess.run):
+    """(what came of it, the outcome or None where it waits): the author's word, kept before anything else is done.
+
+    Where only an unfinished check stands against it, or GitHub cannot be reached, the word stays, and the Coordinator, or the
+    wait after an update of the team, delivers with it. Where the pull request itself is refused, it is taken back.
+    """
+    authorlib.approve_pull(root, number, head)
+    try:
+        outcome = deliver(root, number, head, by="author", session=session, run=run)
+    except teamlib.TeamError as why:
+        if isinstance(why, Refused) and not isinstance(why, Pending):
+            authorlib.drop_pull(root, number)
+            raise
+        return ("approved at this commit, and not merged yet: %s. It is delivered once every check has passed; a further commit ends "
+                "the approval" % why), None
+    return ("merged" if outcome.certified else "merged, and UNCERTIFIED: " + outcome.problem), outcome
+
+
 # ---------------------------------------------------------------------------
 # what landed: certified, or not
 
@@ -546,7 +569,7 @@ def accept(root, number):
     """The author takes a merged task as it landed. Bound to its commit. Returns the entry, or None where there is none."""
     data = landed(root)
     for commit, entry in data["commits"].items():
-        if entry.get("pr") == number and entry.get("kind") == "task" and entry.get("problem"):
+        if entry.get("pr") == number and entry.get("kind") == "task" and entry.get("problem") and commit not in (data.get("accepted") or {}):
             data.setdefault("accepted", {})[commit] = {"pr": number, "t": int(time.time())}
             authorlib._write(root, LANDED, data)
             return dict(entry, commit=commit)

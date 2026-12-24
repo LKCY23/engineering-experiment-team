@@ -17,7 +17,7 @@ There are three kinds. Each has its own title and its own body.
 | The body is produced, not typed | `python3 .claude/team/check.py --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
 | `team-check` before the pass | GitHub's `team-check` job stays green on a sound pre-review pull request while the required commit status `review-gate` stays pending until a review passes. Before every hand-over push, run `python3 .claude/team/check.py --task <id>`: all ten checks pass (including protocol checks and the pull request's `tests` status). The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
-| Merge | A squash merge. GitHub merges a pull request that touches no reserved path once its checks pass; the author merges a reserved one, or the Coordinator in autopilot. No role merges, except that the Coordinator switches on auto-merge |
+| Merge | A squash merge, at the commit of the review. The Coordinator delivers a pull request that touches no reserved path once its checks have passed; the author approves a reserved one, or the Coordinator delivers it in autopilot. No role merges with `gh` |
 
 The commands below name the remote and the branch, so that each can be run as it stands.
 

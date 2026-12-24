@@ -177,7 +177,7 @@ The way a guard refuses, and the fields of the role files and the skills, are co
 |---|---|
 | Claude Code behaves differently from its documentation | `docs/dependencies.md` marks what is not confirmed, P4-4 tries each item, and each item has a fallback in its design |
 | The text of the roles and skills is too long to be followed | P1-3 to P1-6 keep each `SKILL.md` and each role file short, and move detail into reference files. The trial shows whether the roles follow them |
-| A feature of GitHub is missing on the author's plan | Listed in Section 13.7 of the task workflow, and confirmed at P4-2 |
+| A feature of GitHub is missing on the author's plan | Listed in Section 13.8 of the task workflow, and confirmed at P4-2 |
 | The hooks slow every tool call | Each hook is one short script. Phase 2 measures the time of one call |
 | A defect in a guard blocks the author's own sessions | A session without a role is held only by the rules that apply to everyone. Trial cases cover a session with no role |
 | A session starts the hooks with a Python older than 3.12 | Each deployed script checks the version first and names the Python it found. The trial confirms which `python3` a session of the desktop app finds |

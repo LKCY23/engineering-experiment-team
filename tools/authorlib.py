@@ -699,15 +699,17 @@ def merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboar
     reserved = detail["reserved_classes"]
     if reserved and not confirm_reserved:
         raise ValueError("confirm_reserved_required: PR %d touches reserved classes (%s)" % (number, ", ".join(reserved)))
-    _gh(root, "pr", "merge", str(number), "--squash", "--auto", "--match-head-commit", expected_oid, run=run)
-    new_state = json.loads(_gh(root, "pr", "view", str(number), "--json", "state", run=run)).get("state", "OPEN")
-    summary = "PR %d at %s (%s): %s" % (
-        number, expected_oid[:7], ", ".join(reserved) or "no reserved path",
-        "merged" if new_state == "MERGED" else "approved for auto-merge",
-    )
+    import delivery  # here and not above: CI runs this file without it
+    try:
+        said, outcome = delivery.deliver_for_the_author(root, number, expected_oid, session=session, run=run)
+    except teamlib.TeamError as error:
+        typed(root, session, "merge PR %d @ %s" % (number, expected_oid[:7]), "refused: " + str(error)[:300], via=actor)
+        raise ValueError("not_delivered: PR %d was not merged: %s" % (number, error)) from error
+    new_state = "MERGED" if outcome is not None else "OPEN"
+    summary = "PR %d at %s (%s): %s" % (number, expected_oid[:7], ", ".join(reserved) or "no reserved path", said)
     typed(root, session, "merge PR %d @ %s" % (number, expected_oid[:7]), summary, via=actor)
     return {"number": number, "head_oid": expected_oid, "state": new_state, "merged": new_state == "MERGED",
-            "reserved_classes": reserved, "summary": summary}
+            "certified": outcome.certified if outcome is not None else None, "reserved_classes": reserved, "summary": summary}
 
 
 def comment_pr(root, number, body="", close=False, actor="dashboard", session="", run=subprocess.run):

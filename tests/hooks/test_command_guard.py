@@ -5,6 +5,7 @@ modes. Each row has its trial cases here, and so have the launch rule of Section
 the baton of Section 4 and the team repository of the maintenance design, Section 3.5.
 """
 import json
+import os
 import sys
 
 import pytest
@@ -160,121 +161,74 @@ def test_nobody_removes_the_label_of_a_reserved_pull_request(project, command):
     assert refused(bash(project, command), "needs-author")
 
 
-# --- gh pr merge ---
+# --- gh pr merge, and the delivery that stands in its place ---
 
-def merge_setup(project, files):
-    project.fake_gh({"pr view": "\n".join(files) + "\n"})
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+DELIVER = "python3 .claude/team/deliver.py 12 --head " + COMMIT
+
+
+@pytest.mark.parametrize("command", ["gh pr merge 12", "gh pr merge 12 --squash", "gh pr merge 12 --auto --squash",
+                                     "gh pr merge 12 --squash --match-head-commit " + COMMIT, "gh pr merge 12 --admin --squash",
+                                     "cd src && gh pr merge 12 --auto --rebase", "gh pr merge --disable-auto 12"])
+@pytest.mark.parametrize("role", [None, "coordinator", "developer", "reviewer"])
+def test_nobody_merges_with_gh(project, role, command):
+    project.fake_gh({})
+    if role:
+        as_role(project, role, "records" if role == "coordinator" else "S1-T3")
+    assert refused(bash(project, command), "No role merges a pull request with `gh`", "deliver.py <number> --head <commit>",
+                   "/team-approve PR <number>")
+    assert project.gh_calls() == [], "nothing is asked"
+
+
+def tickets(project):
+    folder = teamlib.bus_folder(project.root) / "deliveries"
+    return [json.loads(path.read_text()) for path in folder.glob("*.json")] if folder.is_dir() else []
+
+
+def test_the_coordinator_s_delivery_gets_one_ticket_for_what_it_names(project):
     as_role(project, "coordinator", "records", session="session-C")
+    assert allowed(bash(project, DELIVER, session="session-C"))
+    ticket, = tickets(project)
+    assert (ticket["session"], ticket["slot"], ticket["pr"], ticket["head"]) == ("session-C", "coordinator", 12, COMMIT)
+    assert ticket["project"] == str(teamlib.common_dir(project.root).resolve()) and ticket["at"] > 0
+    assert allowed(bash(project, "python3 .claude/team/deliver.py --audit", session="session-C"))
+    assert len(tickets(project)) == 1, "the audit merges nothing and needs none"
 
 
-def test_the_coordinator_switches_on_auto_merge_for_a_pull_request_that_touches_no_reserved_path(project):
-    merge_setup(project, ["src/model.py", "tests/test_model.py", "team/tasks/S1-T3/review-1.md"])
-    assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C"))
-    assert project.gh_calls() == ["pr view 12 --json files --jq .files[].path"]
-
-
-@pytest.mark.parametrize("files, classes", [
-    ([".claude/agents/developer.md"], "R1"), (["src/model.py", "team/models.json"], "R1"),
-    (["plan/research-plan.md"], "R2"), (["data/train/day1.csv"], "R5"), (["CLAUDE.md"], "R1"),
-    ([".github/workflows/ci.yml"], "R1"), (["team/models.json"], "R1"),
+@pytest.mark.parametrize("command", [
+    DELIVER[:-1], DELIVER.replace(COMMIT, "0123456"), DELIVER.replace(COMMIT, "$HEAD"), DELIVER.replace(COMMIT, "$(git rev-parse HEAD)"),
+    DELIVER.replace("12", "$N"), DELIVER.replace("12", "012"), DELIVER.replace("12", "12 13"), DELIVER + " && echo done", "true; " + DELIVER,
+    DELIVER + " | tail -3", DELIVER + " 2>&1", DELIVER + " &", "cd src && " + DELIVER, "HEAD=x " + DELIVER, DELIVER + "\n" + DELIVER,
+    "bash -c '%s'" % DELIVER, "python3 /tmp/deliver.py 12 --head " + COMMIT, "python " + DELIVER[8:], DELIVER.upper().replace("PYTHON3", "python3"),
+    "python3 .claude/team/deliver.py", "python3 .claude/team/deliver.py --audit --head " + COMMIT, "./.claude/team/deliver.py 12 --head " + COMMIT,
 ])
-def test_a_reserved_pull_request_is_never_merged_by_a_role(project, files, classes):
-    merge_setup(project, files)
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
-                   "reserved", classes, "The author merges it")
-
-
-DELEGATIONS = """# Delegations
-
-Only the author gives one.
-
-```
-## G-9 · an example in a fence
-Status: in force
-```
-
-## Entries
-"""
-
-
-def delegation(number, status, bounds="the same code", title="Repeating a failed run"):
-    return "\n## G-%d · %s\nKind of decision: repeating a run\nBounds: %s\nStatus: %s\n" % (number, title, bounds, status)
-
-
-def delegations_pull_request(project, before, after):
-    project.write("team/delegations.md", before)
-    project.commit("the delegations file")
-    project.git("push", "-q", "origin", "HEAD:main")
-    project.git("fetch", "-q", "origin")
-    merge_setup(project, ["team/delegations.md", "team/board.md"])
-    project.fake_gh({"pr view 12 --json headRefOid": "abc123\n", "pr view": "team/delegations.md\nteam/board.md\n",
-                     "api repos/{owner}/{repo}/contents/team/delegations.md?ref=abc123": after})
-
-
-@pytest.mark.parametrize("before, after", [
-    (DELEGATIONS, DELEGATIONS + delegation(1, "proposed")),
-    (DELEGATIONS + delegation(1, "proposed"), DELEGATIONS + delegation(1, "proposed", "another bound")),
-    (DELEGATIONS + delegation(1, "proposed"), DELEGATIONS + delegation(1, "withdrawn on 2026-12-01")),
-    (DELEGATIONS + delegation(1, "proposed"), DELEGATIONS),
-    (DELEGATIONS + delegation(1, "in force"), DELEGATIONS + delegation(1, "withdrawn on 2026-12-01")),
-    (DELEGATIONS + delegation(1, "in force"), DELEGATIONS + delegation(1, "in force") + delegation(2, "proposed")),
-])
-def test_a_records_pull_request_that_proposes_or_withdraws_a_delegation_merges_itself(project, before, after):
-    """The map of the project still lists the file under R1: what is changed in the file decides."""
-    delegations_pull_request(project, before, after)
-    assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C"))
-
-
-@pytest.mark.parametrize("before, after, why", [
-    (DELEGATIONS, DELEGATIONS + delegation(1, "in force"), "G-1 is put in force"),
-    (DELEGATIONS + delegation(1, "proposed"), DELEGATIONS + delegation(1, "in force"), "G-1 is put in force"),
-    (DELEGATIONS + delegation(1, "withdrawn on 2026-12-01"), DELEGATIONS + delegation(1, "in force"), "G-1 is put in force"),
-    (DELEGATIONS + delegation(1, "withdrawn on 2026-12-01"), DELEGATIONS + delegation(1, "proposed"), "back to proposed"),
-    (DELEGATIONS + delegation(1, "in force"), DELEGATIONS + delegation(1, "in force", "any code"), "more than its status"),
-    (DELEGATIONS + delegation(1, "in force"), DELEGATIONS, "G-1, which was approved, is gone"),
-    (DELEGATIONS, DELEGATIONS + delegation(1, "valid"), 'G-1 has the status "valid"'),
-    (DELEGATIONS, DELEGATIONS.replace("Only the author gives one.", "The Coordinator gives them."), "the text around the entries"),
-])
-def test_a_records_pull_request_that_gives_or_changes_a_delegation_is_the_author_s(project, before, after, why):
-    delegations_pull_request(project, before, after)
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "reserved", why, "The author merges it")
-
-
-def test_the_delegations_file_is_judged_at_the_commit_that_is_merged_or_not_at_all(project):
-    delegations_pull_request(project, DELEGATIONS, DELEGATIONS + delegation(1, "proposed"))
-    project.fake_gh({"pr view 12 --json headRefOid": "abc123\n", "pr view": "team/delegations.md\n"})
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "could not ask GitHub")
-
-
-def test_in_machine_mode_the_delegations_file_stays_with_the_classes_of_the_map(project):
-    merge_setup(project, ["team/delegations.md"])
-    project.set_map(github_identity="machine", reserved={"R1": ["team/delegations.md"]})
-    project.commit("machine mode")
-    project.git("push", "-q", "origin", "HEAD:main")
-    project.git("fetch", "-q", "origin")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "reserved", "R1")
-
-
-def test_the_reserved_paths_are_read_from_the_default_branch_not_from_the_pull_request(project):
-    merge_setup(project, ["plan/research-plan.md"])
-    project.set_map(reserved={"R1": [], "R2": [], "R3": [], "R4": [], "R5": [], "R6": []})
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "R2")
-
-
-def test_a_records_pull_request_that_accepts_a_stage_note_is_reserved(project):
-    """Issue 55: the author's merge of that pull request is the acceptance of the note."""
-    project.fake_gh({"pr view 12 --json headRefName": "records\n",
-                     "pr view": "plan/decision-log.md\nresults/stage-1/NOTE.md\n"})
+def test_a_delivery_stands_alone_and_is_written_out(project, command):
     as_role(project, "coordinator", "records", session="session-C")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
-                   "reserved", "sets a stage note to accepted", "results/stage-1/NOTE.md", "the author's merge is the acceptance")
+    done = bash(project, command, session="session-C")
+    if "DELIVER.PY" in command:
+        assert tickets(project) == []  # no command of the team at all
+        return
+    assert refused(done, "a delivery is a call of its own") and tickets(project) == []
 
 
-def test_a_task_s_pull_request_that_changes_its_note_is_merged_as_before(project):
-    project.fake_gh({"pr view 12 --json headRefName": "s1/t4-results\n",
-                     "pr view": "results/stage-1/NOTE.md\nresults/stage-1/tables/a.csv\n"})
+@pytest.mark.parametrize("role", [None, "developer", "reviewer"])
+def test_only_the_coordinator_delivers(project, role):
+    if role:
+        as_role(project, role, "S1-T3")
+    assert refused(bash(project, DELIVER), "only the Coordinator's session delivers") and tickets(project) == []
+
+
+def test_no_worker_and_no_released_coordinator_delivers(project):
     as_role(project, "coordinator", "records", session="session-C")
-    assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C"))
+    assert refused(bash(project, DELIVER, session="session-C", agent_id="a1", agent_type="coordinator"), "no worker of it")
+    as_role(project, "coordinator", "records", session="session-N")
+    assert refused(bash(project, DELIVER, session="session-C"), "was released as the Coordinator")
+    assert tickets(project) == []
+
+
+def test_reading_the_command_is_no_delivery(project):
+    for command in ("cat .claude/team/deliver.py", "grep -n def .claude/team/deliver.py", "git log -- .claude/team/deliver.py"):
+        assert allowed(bash(project, command))
 
 
 ACCEPT = "python3 .claude/team/check.py --accept-note stage-1"
@@ -288,29 +242,6 @@ def test_only_the_coordinator_sets_a_stage_note_to_accepted(project):
     for command in (ACCEPT, ACCEPT.replace("--accept-note ", "--accept-note="), "cd x && " + ACCEPT):
         assert refused(bash(project, command, session="session-A"), "only the Coordinator sets a stage note to accepted")
     assert refused(bash(project, ACCEPT, session="a-session-with-no-role"), "only the Coordinator")
-
-
-@pytest.mark.parametrize("command", ["gh pr merge 12", "gh pr merge 12 --squash", "gh pr merge 12 --auto",
-                                     "gh pr merge 12 --auto --squash --admin", "gh pr merge 12 --auto --merge --squash",
-                                     "gh pr merge 12 --auto --rebase"])
-def test_the_coordinator_merges_in_no_other_way(project, command):
-    merge_setup(project, ["src/model.py"])
-    assert refused(bash(project, command, session="session-C"), "No role merges a pull request")
-
-
-@pytest.mark.parametrize("role", [None, "developer", "reviewer", "experimenter"])
-def test_nobody_but_the_coordinator_touches_a_merge(project, role):
-    project.fake_gh({"pr view": "src/model.py\n"})
-    if role:
-        as_role(project, role, "S1-T3")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash"), "No role merges a pull request")
-    assert project.gh_calls() == []
-
-
-def test_when_github_cannot_be_asked_the_merge_is_refused(project):
-    project.fake_gh({"pr view": [1, ""]})
-    as_role(project, "coordinator", "records")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash"), "could not ask GitHub")
 
 
 # --- the team repository ---
@@ -829,35 +760,38 @@ def test_a_call_that_asks_for_no_sandbox_is_like_any_other(project):
 
 def test_a_worker_of_the_coordinator_s_kind_in_another_role_s_session_merges_nothing(project):
     """Issue 62: until 0.6.0 the guards took a worker's role from its kind, which its caller names."""
-    merge_setup(project, ["src/model.py"])
+    project.fake_gh({})
+    as_role(project, "coordinator", "records", session="session-C")
     as_role(project, "developer", "S1-T3", session="session-D")
     worker = {"agent_id": "agent-1", "agent_type": "coordinator"}
     said = "a worker of the kind `coordinator` in the session of the developer"
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-D", **worker), said)
+    assert refused(bash(project, DELIVER, session="session-D", **worker), said)
     assert refused(bash(project, ACCEPT, session="session-D", **worker), said)
     assert refused(bash(project, "git status", session="session-D", **worker), said), "it runs no command at all"
     assert project.gh_calls() == []
 
 
 def test_a_worker_of_a_role_s_kind_gains_nothing_in_a_session_with_no_role(project):
-    merge_setup(project, ["src/model.py"])
+    project.fake_gh({})
+    as_role(project, "coordinator", "records", session="session-C")
     worker = {"agent_id": "agent-1", "agent_type": "coordinator"}
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-X", **worker),
+    assert refused(bash(project, DELIVER, session="session-X", **worker),
                    "a session that has set no role")
 
 
 def test_the_kind_of_a_session_itself_gives_it_no_role(project):
     """`claude --agent coordinator` names a kind for the session; the role is still set with `role.py set`."""
-    merge_setup(project, ["src/model.py"])
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-X", agent_type="coordinator"),
-                   "No role merges a pull request")
+    project.fake_gh({})
+    as_role(project, "coordinator", "records", session="session-C")
+    assert refused(bash(project, DELIVER, session="session-X", agent_type="coordinator"),
+                   "only the Coordinator's session delivers")
 
 
 def test_a_worker_of_its_session_s_kind_and_a_built_in_one_act_as_the_session(project):
-    merge_setup(project, ["src/model.py"])
+    project.fake_gh({})
+    as_role(project, "coordinator", "records", session="session-C")
     for kind in ("coordinator", "general-purpose", "Explore"):
-        assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C",
-                            agent_id="agent-1", agent_type=kind))
+        assert allowed(bash(project, ACCEPT, session="session-C", agent_id="agent-1", agent_type=kind))
 
 
 # --- the branch `records` is the Coordinator's ---
@@ -893,6 +827,22 @@ def _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""), head_check=N
     })
 
 
+def files_of(project):
+    """The files of pull request 12 as the guard lists them, for the reading of an approval in free words."""
+    import importlib.util
+    import types
+    where = importlib.util.spec_from_file_location("command_guard", spec.ROOT / "hooks/command_guard.py")
+    guard = importlib.util.module_from_spec(where)
+    where.loader.exec_module(guard)
+    call = types.SimpleNamespace(root=project.root, folder=str(project.root), pmap=teamlib.ProjectMap.load(project.root))
+    path = os.environ["PATH"]
+    os.environ["PATH"] = str(project.bin) + os.pathsep + path
+    try:
+        return guard.pr_changed_files(call, ["12"])
+    finally:
+        os.environ["PATH"] = path
+
+
 def test_large_pr_with_null_files_and_only_normal_paths_is_allowed_via_git_fallback(project):
     def add_many(tree):
         for i in range(105):
@@ -901,8 +851,7 @@ def test_large_pr_with_null_files_and_only_normal_paths_is_allowed_via_git_fallb
 
     base_oid, head_oid = _make_pr_branch(project, "s1/t9-normal", add_many)
     _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""))
-    as_role(project, "coordinator", "records", session="session-C")
-    assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C"))
+    assert len(files_of(project)) == 105
 
 
 def test_large_pr_with_empty_files_containing_reserved_path_is_refused(project):
@@ -913,8 +862,7 @@ def test_large_pr_with_empty_files_containing_reserved_path_is_refused(project):
 
     base_oid, head_oid = _make_pr_branch(project, "s1/t9-reserved", add_reserved)
     _fallback_gh(project, base_oid, head_oid, files_answer=(0, ""))
-    as_role(project, "coordinator", "records", session="session-C")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"), "reserved", "R1")
+    assert "team/models.json" in files_of(project)
 
 
 def test_git_fallback_catches_reserved_path_moved_out_to_normal_folder(project):
@@ -924,9 +872,7 @@ def test_git_fallback_catches_reserved_path_moved_out_to_normal_folder(project):
 
     base_oid, head_oid = _make_pr_branch(project, "s1/t9-move-out", move_out)
     _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""))
-    as_role(project, "coordinator", "records", session="session-C")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
-                   "reserved", "plan/research-plan.md", "R2")
+    assert "plan/research-plan.md" in files_of(project)
 
 
 def test_git_fallback_catches_normal_path_moved_into_reserved_folder(project):
@@ -937,9 +883,7 @@ def test_git_fallback_catches_normal_path_moved_into_reserved_folder(project):
 
     base_oid, head_oid = _make_pr_branch(project, "s1/t9-move-in", move_in)
     _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""))
-    as_role(project, "coordinator", "records", session="session-C")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
-                   "reserved", "data/train/model.py", "R5")
+    assert "data/train/model.py" in files_of(project)
 
 
 def test_git_fallback_triggers_when_github_truncates_files_at_100_and_catches_101st_reserved(project):
@@ -952,18 +896,15 @@ def test_git_fallback_triggers_when_github_truncates_files_at_100_and_catches_10
     base_oid, head_oid = _make_pr_branch(project, "s1/t9-trunc", add_101)
     truncated = "\n".join("runs/batch/item_%03d.txt" % i for i in range(100)) + "\n"
     _fallback_gh(project, base_oid, head_oid, files_answer=(0, truncated))
-    as_role(project, "coordinator", "records", session="session-C")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
-                   "reserved", "team/models.json", "R1")
+    assert "team/models.json" in files_of(project)
 
 
 def test_git_fallback_fails_closed_when_commit_is_unreachable_or_merge_base_missing(project):
     base_oid = project.git("rev-parse", "main")
     bogus_head = "f" * 40
     _fallback_gh(project, base_oid, bogus_head, files_answer=(1, ""))
-    as_role(project, "coordinator", "records", session="session-C")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
-                   "could not load the pull request's commits")
+    with pytest.raises(teamlib.Refusal, match="could not load the pull request's commits"):
+        files_of(project)
     # Unrelated orphan history -> commits exist locally, merge-base fails.
     orphan = project.worktree("orphan", "s1/t9-orphan")
     project.git("checkout", "--orphan", "s1/t9-orphan-root", cwd=orphan)
@@ -971,8 +912,8 @@ def test_git_fallback_fails_closed_when_commit_is_unreachable_or_merge_base_miss
     project.write("runs/alone.txt", "orphan\n", orphan)
     orphan_head = project.commit("orphan commit", orphan)
     _fallback_gh(project, base_oid, orphan_head, files_answer=(1, ""))
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
-                   "could not compute the merge-base")
+    with pytest.raises(teamlib.Refusal, match="could not compute the merge-base"):
+        files_of(project)
 
 
 def test_git_fallback_fails_closed_when_pr_head_changes_during_verification(project):
@@ -983,9 +924,8 @@ def test_git_fallback_fails_closed_when_pr_head_changes_during_verification(proj
     base_oid, head_oid = _make_pr_branch(project, "s1/t9-drift", add_ok)
     other_head = "a" * 40
     _fallback_gh(project, base_oid, head_oid, files_answer=(1, ""), head_check=other_head)
-    as_role(project, "coordinator", "records", session="session-C")
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
-                   "head commit changed during verification")
+    with pytest.raises(teamlib.Refusal, match="head commit changed during verification"):
+        files_of(project)
 
 
 # --- issue 152: role persistence across cwd & explicit missing-role diagnostics ---
@@ -1020,8 +960,8 @@ def test_missing_role_refusals_explicitly_report_no_role_recorded(project):
     )
     # Session with no role in main folder -> reports main folder cwd and role.py set.
     assert refused(
-        bash(project, "gh pr merge 12 --auto --squash", session="session-lost", cwd=project.root),
-        "No role merges a pull request", "this session has no role recorded", "main folder", "role.py set",
+        bash(project, DELIVER, session="session-lost", cwd=project.root),
+        "only the Coordinator's session delivers", "this session has no role recorded", "main folder", "role.py set",
     )
     assert refused(
         bash(project, ACCEPT, session="session-lost", cwd=project.root),

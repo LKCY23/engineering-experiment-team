@@ -213,7 +213,7 @@ flowchart LR
 将 `hooks/author_command.py` 核心逻辑下沉到纯标准库的 `tools/authorlib.py`，使斜杠命令与 `status/server/actions.py` 共用同一实现与审计记录：
 
 - `inspect_pr(root, number)` 与 `diff_pr(root, number, max_bytes=131072)`：返回 PR 元数据、改动文件、保留路径类别（`R1` 至 `R6`）、CI 三项检查状态（`tests`、`team-check`、`review-gate`）、正文及限长 `gh pr diff`。
-- `merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboard")`：校验 PR 为 `OPEN` 且非草稿、校验 `headRefOid == expected_oid`、涉及 `R1` 或 `R4` 且 `confirm_reserved` 未置 `True` 时拒绝、执行 `gh pr merge <n> --squash --auto --match-head-commit <expected_oid>`、记入 `<git-dir>/team-author/commands.jsonl`（带 `"via": "dashboard"`），并清除 `Status._pulls[root]`。
+- `merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboard")`：校验 PR 为 `OPEN` 且非草稿、校验 `headRefOid == expected_oid`、涉及 `R1` 或 `R4` 且 `confirm_reserved` 未置 `True` 时拒绝、以作者的决定通过 `delivery.deliver_for_the_author` 交付（任务流程第 13.7 节；检查未完成时保留批准）、记入 `<git-dir>/team-author/commands.jsonl`（带 `"via": "dashboard"`），并清除 `Status._pulls[root]`。
 - `comment_pr`、`approve_delegation_item`、`switch_mode`（切回 `manual` 返回期间决策报告）与 `change_worker_limit` 遵循相同的审计与清缓存契约。
 
 ### 5.3 HTTP 接口契约

@@ -242,11 +242,11 @@ Evidence:   ...
 | Form | Effect |
 |---|---|
 | Nothing | Shows the author's list |
-| `PR 14`, or several: `PR 14 PR 15` | The hook reads it from GitHub and shows title, files and classes. It then merges it itself: squash, auto-merge, exactly this commit. A push after it voids the approval. The merge is the author's, so no guard is opened for a role |
+| `PR 14`, or several: `PR 14 PR 15` | The hook reads it from GitHub and shows title, files and classes. It then delivers it itself, at exactly this commit (task workflow, Section 13.7). Where a check has not finished, the approval is kept, and the Coordinator delivers it once every check has passed. A push after it ends the approval. A task that was merged past the delivery is accepted as it landed |
 | `G-1`, or several | Records the approval of exactly this text |
 | Your words, for example `the new package and all the delegations` | The session shows what it read, item by item: "PR 14 at commit 3fa2c1 (env/), G-1, G-2, G-3". The hook keeps that reading. `/team-approve yes` approves exactly it, and anything else typed drops it |
 | `yes` | Approves the reading that was shown last, and only within the hour and in the same session |
-| `all` | Every pull request on the list that has the Reviewer's pass and green checks. Never one that changes the team's rules (R1): that is approved by its number |
+| `all` | Every pull request on the list whose checks have passed; a task needs the Reviewer's pass as always. Never one that changes the team's rules (R1): that is approved by its number |
 
 Words select from the author's list and nothing else. They never reach a pull request that changes the team's rules (R1), and never N1 to N4. A condition is no approval: with `PR 14, but only if it has a test` nothing is merged, and the task goes back to its owner with the condition.
 

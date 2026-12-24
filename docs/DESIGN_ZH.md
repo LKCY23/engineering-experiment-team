@@ -584,7 +584,7 @@ ci/                team-ci.yml, team-ci-check.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
                    CLAUDE.block.md  CODEOWNERS.block
-tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  teamlib.py  authorlib.py  installed.py
+tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 status/            状态工具：Python 写的 server/ 和页面 ui/；从这里运行，不部署到任何地方
 author/            作者自己的命令，team-deploy 和 team-dashboard；不部署到任何地方
 tests/             钩子、工具和部署的测试，以及它们的测试样例
@@ -678,7 +678,7 @@ VERSION  CHANGELOG.md  README.md
 | 清单 | 事项数 |
 |---|---|
 | 本设计第 13 节 | 13 |
-| 任务流程第 13.7 节 | 4 |
+| 任务流程第 13.8 节 | 4 |
 | 模型设计第 8 节 | 3 |
 | 学习设计第 10 节 | 4 |
 

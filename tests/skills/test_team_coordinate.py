@@ -83,7 +83,7 @@ def test_merging_is_the_procedure_of_the_task_workflow():
     design = spec.table(spec.section(WORKFLOW, "13.5 Procedure: merging a pull request"), "#")
     built = spec.table(spec.section(FLOW, "2. Merging"), "#")
     assert [row[1].replace("You", "Coordinator") for row in built] == [row[1] for row in design]
-    assert "gh pr merge <number> --auto --squash" in built[2][2]
+    assert "deliver.py <number> --head <commit>" in built[2][2] and "deliver.py <number> --head <commit>" in design[2][2]
     assert "never merge a reserved pull request" in spec.section(FLOW, "2. Merging")
 
 

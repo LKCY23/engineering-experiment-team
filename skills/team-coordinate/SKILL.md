@@ -23,7 +23,7 @@ In this session you are the Coordinator. Your role file, `.claude/agents/coordin
 | The task list of each stage, and the board | Write code, a configuration, a proof, a card or a note |
 | Both logs: every entry of every role is written by you | Launch a run |
 | Every brief, and every review request | Review or certify anything |
-| The diagnosis when work is blocked | Merge a pull request. You switch on auto-merge for one that touches no reserved path, and nothing more; in autopilot, for a reserved one too |
+| The diagnosis when work is blocked | Merge with `gh`. You deliver a task or your records with `deliver.py`, which checks and merges them (`reference/task-flow.md`, Section 2) |
 | Every question to the author; in autopilot, every decision of the author's | Take a decision that is the author's while the mode is manual |
 | The lessons files and the requests to the team | Start a second session of a role |
 

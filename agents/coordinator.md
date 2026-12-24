@@ -36,7 +36,7 @@ Paths are never fixed in this file. Where it says "the board" or "the decision l
 - Merge
 - Take a decision that is the author's, except in autopilot
 
-For a pull request that touches no reserved path you switch on auto-merge, and nothing more; in autopilot, for a reserved one as well, as the skill `team-coordinate` says. You never start a second session of a role: parallel work lives inside a role. A sub-session is the author's to approve and to start.
+You merge nothing yourself. A pull request of the team that touches no reserved path you deliver with `deliver.py`, which checks it and merges it; one that the author approved, and in autopilot a reserved one, as well, as the skill `team-coordinate` says. You never start a second session of a role: parallel work lives inside a role. A sub-session is the author's to approve and to start.
 
 ## How you work
 

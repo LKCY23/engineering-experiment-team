@@ -71,6 +71,17 @@ if args[:2] == ["pr", "view"]:
         print(shown.get(jq.lstrip(".")) or "")
     else:
         print(json.dumps({name: shown.get(name) for name in fields}))
+elif args[:2] == ["pr", "create"]:
+    number = max([int(n) for n in data["pulls"]] + [6]) + 1
+    data["pulls"][str(number)] = dict(data["new"], number=number, title=value("--title"), headRefName=value("--head"),
+                                      baseRefName=value("--base") or "main", body=value("--body") or "",
+                                      url="https://example.invalid/pull/%%d" %% number)
+    json.dump(data, open(STATE, "w"))
+    print("https://example.invalid/pull/%%d" %% number)
+elif args[:2] == ["pr", "list"]:
+    found = [dict(pull, headRefOid=head_of(pull)) for pull in data["pulls"].values()
+             if value("--head") in (None, pull["headRefName"]) and (value("--state") or "open").upper() in ("ALL", pull["state"])]
+    print(json.dumps([{name: pull.get(name) for name in value("--json").split(",")} for pull in found]))
 elif args[:2] == ["pr", "merge"]:
     pull = find(args[2])
     head = head_of(pull)
@@ -97,12 +108,23 @@ class FakeGitHub:
     def __init__(self, project):
         self.project = project
         self.state = project.base / "github.json"
-        self._write({"pulls": {}, "answers": {}})
+        self._write({"pulls": {}, "answers": {}, "new": self._new()})
         project.bin.mkdir(exist_ok=True)
         script = project.bin / "gh"
         script.write_text(SCRIPT % {"python": sys.executable, "base": str(project.base),
                                     "check": str(fixtures.ROOT / "tools" / "check.py")}, encoding="utf-8")
         script.chmod(0o755)
+
+    @staticmethod
+    def _new(**fields):
+        return dict({"state": "OPEN", "isDraft": False, "baseRefName": "main", "statusCheckRollup": GREEN, "body": "", "mergeCommit": None,
+                     "body_from": None, "task": None, "comments": []}, **fields)
+
+    def opens(self, **fields):
+        """What GitHub shows of a pull request that a tool opens with `gh pr create`."""
+        data = self._read()
+        data["new"].update(fields)
+        self._write(data)
 
     def _write(self, data):
         self.state.write_text(json.dumps(data), encoding="utf-8")
@@ -111,18 +133,17 @@ class FakeGitHub:
         return json.loads(self.state.read_text(encoding="utf-8"))
 
     def answer(self, **answers):
-        """Fixed answers for other commands, by the words they begin with (`_` for a blank)."""
+        """Fixed answers for other commands, by the words they begin with; [exit code, text] for one that fails."""
         data = self._read()
-        data["answers"].update({words.replace("_", " "): answer for words, answer in answers.items()})
+        data["answers"].update(answers)
         self._write(data)
 
     def open(self, number, branch, title, tree=None, task=None, checks=None, draft=False, **more):
         """A pull request of a branch that is on the remote. A task's body is what the check tool prints in `tree`."""
         data = self._read()
-        data["pulls"][str(number)] = dict({"number": number, "title": title, "state": "OPEN", "isDraft": draft, "headRefName": branch,
-                                           "baseRefName": "main", "statusCheckRollup": GREEN if checks is None else checks, "body": "",
-                                           "mergeCommit": None, "url": "https://github.com/owner/project/pull/%d" % number,
-                                           "body_from": str(tree) if task else None, "task": task, "comments": []}, **more)
+        data["pulls"][str(number)] = self._new(**dict({
+            "number": number, "title": title, "isDraft": draft, "headRefName": branch, "statusCheckRollup": GREEN if checks is None else checks,
+            "url": "https://github.com/owner/project/pull/%d" % number, "body_from": str(tree) if task else None, "task": task}, **more))
         self._write(data)
         return self.head(number)
 
@@ -148,3 +169,27 @@ class FakeGitHub:
 
     def merges(self):
         return [call for call in self.project.gh_calls() if call.startswith("pr merge")]
+
+
+def rules_on(project, files, branch="s1/t4-work", title="A package", number=14):
+    """What the rules on reserved paths say to the Coordinator of a pull request with these files: the sentence of rule A3 or
+    None; raises `delivery.Refused` where the author is asked. A file is a text, or None for one that is taken away."""
+    sys.path.insert(0, str(fixtures.ROOT / "tools"))
+    import delivery
+    import teamlib
+    tree = project.base / ("proposal-%d" % len(list(project.base.glob("proposal-*"))))
+    project.git("fetch", "-q", "origin")
+    project.git("worktree", "add", "-q", "--detach", tree, "origin/main")
+    for path, text in files.items():
+        if text is None:
+            project.git("rm", "-q", path, cwd=tree)
+        else:
+            project.write(path, text, tree)
+    head = project.commit(title, tree)
+    project.git("push", "-q", "-f", "origin", "HEAD:refs/pull/%d/head" % number, cwd=tree)
+    project.git("worktree", "remove", "--force", tree)
+    pull = delivery.Pull({"number": number, "title": title, "state": "OPEN", "headRefOid": head, "headRefName": branch, "baseRefName": "main"})
+    with delivery.scratch(project.root, teamlib.ProjectMap.load(project.root)) as place:
+        tip = place.default_tip()
+        place.check_out(pull)
+        return delivery.judge_rules(project.root, place, pull, place.changed(place.fork(tip, head), head))

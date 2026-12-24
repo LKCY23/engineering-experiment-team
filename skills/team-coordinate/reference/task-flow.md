@@ -22,11 +22,15 @@
 |---|---|---|
 | 1 | Reviewer | Commits the review with the verdict "pass", and pushes it |
 | 2 | GitHub | Runs CI on that commit. If the pull request touches a reserved path, CI gives it the label `needs-author` and names the paths and their classes |
-| 3 | You | Not reserved: run `gh pr merge <number> --auto --squash`. Reserved: put the pull request on the author's list, with its classes and the log entries it rests on, and tell the author. This is gate 2. In manual mode where the author has opened its class with `/team-mode allow-reserved` (except `records` edits to the plan), or in autopilot by rule A3 of `reference/autopilot.md`, merge it yourself at the reviewed commit |
-| 4 | GitHub, or the author | Not reserved: GitHub merges when the checks pass. If a check fails, nothing is merged, and you send the task back to its owner. Reserved: the author merges, with `/team-approve PR <number>` or on GitHub |
-| 5 | You | Confirm the merge, and start the closing of `reference/closing-worktrees.md` of the skill `team-protocol` |
+| 3 | You | Wait until GitHub's checks have passed (`gh pr checks <number> --watch`). Not reserved: run `python3 .claude/team/deliver.py <number> --head <commit>`, as a call of its own, with the whole commit that the pull request is at. Reserved: put the pull request on the author's list, with its classes and the log entries it rests on, and tell the author. This is gate 2. In manual mode where the author has opened its class with `/team-mode allow-reserved` (except `records` edits to the plan), or in autopilot by rule A3 of `reference/autopilot.md`, deliver it yourself |
+| 4 | The delivery, or the author | Checks the review, GitHub's checks, what is reserved, and whether the default branch changed what this work changes or rests on. It merges at exactly that commit, and compares what landed. What it refuses goes back to its owner with its words, or on the author's list; exit code 3 means that a check has not finished. Reserved: the author approves with `/team-approve PR <number>`, which merges at once, or leaves the merge to you where a check still runs: your mode line then says "To deliver" |
+| 5 | You | Read what the delivery says. UNCERTIFIED goes on the author's list. Then start the closing of `reference/closing-worktrees.md` of the skill `team-protocol` |
 
-The map decides what is reserved, and the guard reads it. A pull request that the guard lets you merge is merged: you hold none back because of its subject. Where you think the map lacks a path, that goes on the author's list, and the pull request merges.
+The map decides what is reserved, and the delivery reads it. A pull request that the delivery lets you merge is merged: you hold none back because of its subject. Where you think the map lacks a path, that goes on the author's list, and the pull request merges.
+
+Where the default branch changed a file of the pull request, or one that its brief names under `inputs`, the review does not stand: the owner merges the default branch in and hands over again, and the Reviewer looks at what changed. Any other movement of the default branch leaves the review as it is.
+
+You deliver tasks and your own records, and nothing else: a pull request of anybody else is the author's to merge, and the project's own checks judge it. A task that was merged past the delivery is uncertified. `python3 .claude/team/deliver.py --audit` finds such tasks: run it as you begin a stage and as you close one. Work that names an uncertified task as an input waits until the author accepts it with `/team-approve PR <number>`; log that decision.
 
 The author's list is the section `For the author` of the board: a row for each reserved pull request, each open decision and each step that is the author's, with what it blocks and how the author settles it. A blocked task always has a row. A message to the author names the rows that are new, and does not repeat the list.
 
