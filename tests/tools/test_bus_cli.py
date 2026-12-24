@@ -139,6 +139,13 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
         assert rev_role["role"] == "reviewer" and rev_role["title"] == "reviewer · S1-T1"
 
         # 5. Reviewer sends signal back to Coordinator
+        # The server wrote this marker before the session began: a hook of the session has to see it first.
+        unseen = project.hook("command_guard.py", {"tool_name": "Bash", "session_id": rev_slot["session_id"], "tool_input": {
+            "command": "python3 .claude/team/bus.py send --to coordinator --message hi"}}, cwd=Path(rev_slot["worktree"]))
+        assert unseen.returncode == 2 and "have not seen the start of this session" in unseen.stderr
+        begun = project.hook("mode_line.py", {"hook_event_name": "SessionStart", "source": "startup", "session_id": rev_slot["session_id"]},
+                             cwd=Path(rev_slot["worktree"]))
+        assert begun.returncode == 0, begun.stderr
         r_send = _run_bus_with_guard(
             project, Path(rev_slot["worktree"]), rev_slot["session_id"],
             ["send", "--to", "coordinator", "--message", "S1-T1 contract check ready"],

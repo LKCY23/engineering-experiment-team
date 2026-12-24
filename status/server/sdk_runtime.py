@@ -24,8 +24,6 @@ import teamlib  # noqa: E402
 from . import actions, build, events as live_events, native_sessions  # noqa: E402
 from .bus_store import BusAuthError, BusError, BusStore  # noqa: E402
 
-_BUS_COMMAND_INJECTION = re.compile(r"(?m)^[\s>*`\"'-]*/team-[a-z]")
-
 try:
     import claude_agent_sdk  # type: ignore[import-not-found]
 except ImportError:
@@ -364,7 +362,11 @@ def parse_bus_argv(argv):
         raise BusError("invalid bus.py arguments") from exc
     if extra or not ns.subcommand:
         raise BusError("invalid bus.py arguments: %s" % (" ".join(extra) if extra else "missing subcommand"))
-    return vars(ns)
+    parsed = vars(ns)
+    for name in ("role", "to"):
+        if parsed.get(name):
+            parsed[name] = teamlib.bare(parsed[name])
+    return parsed
 
 
 class SDKRuntime:
@@ -603,7 +605,7 @@ class SDKRuntime:
         slot = self._get_or_create_slot(project, root, session_id)
 
         # Direct slash-command bypass
-        if body.startswith("/team-"):
+        if teamlib.bare(body).startswith("/team-"):
             res = actions.execute_slash_command(root, body, session=session_id, status=status)
             with self._lock:
                 slot.append_event("user", text=body, operation_id=op_id)
@@ -849,7 +851,7 @@ class SDKRuntime:
         driver="headless",
     ):
         """Start a new native role session in a verified linked worktree and record its role marker."""
-        role_name = str(role or "").strip().lower()
+        role_name = teamlib.bare(str(role or "").strip().lower())
         if role_name not in teamlib.ROLES:
             raise ValueError("unknown role %r; expected one of %s" % (role, ", ".join(teamlib.ROLES)))
         op_id = str(operation_id or ("start-" + secrets.token_hex(6)))
@@ -865,7 +867,7 @@ class SDKRuntime:
         wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree, slot_name=slot_name)
         session_id = str(uuid.uuid4())
         task_name = "records" if role_name == "coordinator" else (task or "records")
-        teamlib.write_marker(wt, session_id, role_name, task_name)
+        teamlib.write_marker(wt, session_id, role_name, task_name, by="server")
 
         session_title = str(title or ("%s · %s" % (slot_name or role_name, task_name)))
         status_dir = build.status_folder(root)
@@ -1113,7 +1115,7 @@ class SDKRuntime:
         main = teamlib.main_folder(root).resolve()
         if not self.bus.is_cli_active(main):
             raise BusError("this project is not in `cli` host mode; acquire CLI host mode before using bus.py")
-        if any(_BUS_COMMAND_INJECTION.search(str(arg)) for arg in (argv or ())):
+        if any(teamlib.begins_with_a_command(arg) for arg in (argv or ())):
             raise BusAuthError("a bus message holds a line beginning with `/team-`, and only a person types team commands")
         parsed = parse_bus_argv(argv)
         sub = parsed["subcommand"]

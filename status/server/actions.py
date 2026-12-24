@@ -66,9 +66,9 @@ def set_worker_limit(root, limit, status=None, session=""):
 def execute_slash_command(root, line, session="", status=None, run=subprocess.run):
     """Execute a `/team-*` slash line typed in the dashboard composer directly via `authorlib` (bypassing the model)."""
     parts = line.strip().split()
-    if not parts or not parts[0].startswith("/team-"):
+    if not parts or not teamlib.bare(parts[0]).startswith("/team-"):
         raise ValueError("not a /team-* slash command")
-    cmd = parts[0][1:]
+    cmd = teamlib.bare(parts[0])[1:]
     rest = " ".join(parts[1:]).strip()
 
     if cmd == "team-mode":

@@ -94,7 +94,7 @@ def main(arguments):
     if len(arguments) != 3 or arguments[0] != "set":
         sys.stderr.write("usage: role.py set <role> <task id>\n")
         return 1
-    _, role, task = arguments
+    role, task = teamlib.bare(arguments[1]), arguments[2]
     if role not in teamlib.ROLES:
         sys.stderr.write("%r is not a role of the team. The roles are: %s\n" % (role, ", ".join(teamlib.ROLES)))
         return 1

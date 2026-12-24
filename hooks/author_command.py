@@ -47,13 +47,15 @@ class Typed:
     """One command: what was typed, in which session, and what the project is."""
 
     def __init__(self, hook_input, root):
-        self.name = hook_input.get("command_name") or ""
+        self.name = teamlib.bare(hook_input.get("command_name"))
         self.words = " ".join((hook_input.get("command_args") or "").split())
         self.session = hook_input.get("session_id", "")
         self.permission_mode = hook_input.get("permission_mode") or ""
         self.root = root
         self.pmap = teamlib.ProjectMap.load(root)
-        self.role, self.task = teamlib.role_of(root, hook_input)
+        # The author's own command runs in every session, also where the session's marker cannot be read.
+        marker = teamlib.read_marker(root, self.session) or {}
+        self.role, self.task = marker.get("role"), marker.get("task")
 
     @property
     def line(self):
@@ -528,7 +530,7 @@ COMMANDS = {"team-mode": team_mode, "team-approve": team_approve, "team-worker-p
 def decide(hook_input):
     if hook_input.get("hook_event_name") != "UserPromptExpansion" or hook_input.get("expansion_type") != "slash_command":
         return
-    act = COMMANDS.get(hook_input.get("command_name") or "")
+    act = COMMANDS.get(teamlib.bare(hook_input.get("command_name")))
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
     if act is None or root is None:
         return

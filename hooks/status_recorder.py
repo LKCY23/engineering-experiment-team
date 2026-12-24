@@ -65,6 +65,7 @@ def first_line(text, limit=200):
 
 def record(hook_input, folder):
     """Write one event of a session into the status folder of its project."""
+    import teamlib
     event = hook_input.get("hook_event_name")
     session = str(hook_input.get("session_id") or "")
     if event not in KEPT or not session:
@@ -72,7 +73,7 @@ def record(hook_input, folder):
     line = {"at": round(time.time(), 3), "event": event, "session": session, "cwd": hook_input.get("cwd")}
     if hook_input.get("agent_id"):
         line["agent"] = hook_input["agent_id"]
-        line["agent_type"] = hook_input.get("agent_type") or ""
+        line["agent_type"] = teamlib.bare(hook_input.get("agent_type"))
     for key in KEPT[event]:
         if hook_input.get(key) not in (None, ""):
             line[key] = str(hook_input[key])[:300]

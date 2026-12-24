@@ -80,7 +80,7 @@ def at_start(hook_input, root, marker):
     if record is None:
         session_folder = marker.get("folder") or str(root)
         own = os.path.realpath(str(root)) != os.path.realpath(session_folder)
-        record = {"agent": agent, "kind": hook_input.get("agent_type"), "session": hook_input.get("session_id"),
+        record = {"agent": agent, "kind": teamlib.bare(hook_input.get("agent_type")), "session": hook_input.get("session_id"),
                   "role": marker.get("role"), "task": marker.get("task"), "folder": session_folder,
                   "worktree": str(root) if own else None, "branch": None, "from": None, "runs": 0}
         if own:

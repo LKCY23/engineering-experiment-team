@@ -148,6 +148,9 @@ def decide(hook_input):
         for_everyone(path, pmap)
         teamlib.check_kind(root, hook_input)
         role, task_id = teamlib.role_of(root, hook_input)
+        problem = teamlib.marker_problem(root, hook_input.get("session_id", ""))
+        if problem:
+            raise Refusal("%s is not edited: %s" % (path, problem))
         if role is not None:
             for_a_worker(path, root, hook_input)
         if role is not None and not hook_input.get("agent_id"):

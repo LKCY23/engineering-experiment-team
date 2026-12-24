@@ -38,7 +38,7 @@ NO_ROLE = ("[Engineering Experiment Team] This session has set no team role. Tha
 
 
 def for_a_worker(hook_input, root, pmap):
-    role = hook_input.get("agent_type")
+    role = teamlib.bare(hook_input.get("agent_type"))
     if role not in teamlib.ROLES:
         return
     text = teamlib.lessons_in_effect(root, pmap, role)

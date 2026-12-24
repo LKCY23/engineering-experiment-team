@@ -359,14 +359,14 @@ def what_was_typed(hook_input):
     try:
         with open(hook_input.get("transcript_path") or "", encoding="utf-8", errors="replace") as handle:
             for line in handle:
-                if "<command-name>/team-deploy</command-name>" not in line:
+                if not re.search(r"<command-name>/(?:eet:)?team-deploy</command-name>", line):
                     continue
                 entry = json.loads(line)
                 content = (entry.get("message") or {}).get("content")
                 if isinstance(content, list):
                     content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
                 if entry.get("type") == "user" and not entry.get("isMeta") and isinstance(content, str) \
-                        and content.lstrip().startswith("<command-message>team-deploy</command-message>"):
+                        and re.match(r"\s*<command-message>(?:eet:)?team-deploy</command-message>", content):
                     match = re.search(r"<command-args>(.*?)</command-args>", content, re.S)
                     found = match.group(1) if match else ""
     except (OSError, ValueError):

@@ -164,8 +164,12 @@ class Call:
         self.root = root
         self.pmap = pmap
         self.folder = folder
-        self.role, self.task = teamlib.role_of(root, hook_input)
         self.session = hook_input.get("session_id", "")
+        self.problem = teamlib.marker_problem(root, self.session)  # why this session does nothing for the team now
+        try:
+            self.role, self.task = teamlib.role_of(root, hook_input)
+        except Refusal:
+            self.role = self.task = None  # a damaged marker, which is the problem: reading goes on all the same
         self.actions = []
         self.line = []
         self.sure = True        # whether `folder` is where the next command acts, as far as the text tells
@@ -192,7 +196,7 @@ def role_set_arguments(words):
 def check_role_set(call, arguments):
     if len(arguments) != 2:
         raise Refusal("`role.py set` takes a role and a task id: role.py set <role> <task id>")
-    role, task = arguments
+    role, task = teamlib.bare(arguments[0]), arguments[1]
     if role not in teamlib.ROLES:
         raise Refusal("%r is not a role of the team. The roles are: %s" % (role, ", ".join(teamlib.ROLES)))
     if call.input.get("agent_id"):
@@ -206,7 +210,9 @@ def check_role_set(call, arguments):
     unlike = teamlib.unlike_the_main_folder(call.project)
     if unlike:
         raise Refusal("no role is set: " + unlike)
-    marker = teamlib.read_marker(call.root, call.session)
+    state, marker = teamlib.marker_state(call.root, call.session)
+    if state == "damaged":
+        raise Refusal(teamlib.DAMAGED)
     if marker and marker.get("role") != role:
         raise Refusal("this session is the %s. One session holds one role; a second role needs its own session"
                       % marker.get("role"))
@@ -346,8 +352,6 @@ def check_approval_reading(call, arguments):
 # ---------------------------------------------------------------------------
 # bus.py: caller identity and role permissions verified here before loopback dispatch
 
-_BUS_COMMAND_INJECTION = re.compile(r"(?m)^[\s>*`\"'-]*/team-[a-z]")
-
 
 def bus_arguments(words):
     """The words after `bus.py`, or None if the command does not invoke `bus.py`."""
@@ -367,7 +371,7 @@ def check_bus(call, arguments):
         raise Refusal("this is the project's main folder, and role sessions run `bus.py` only from linked worktrees")
     if teamlib.bus_host_mode(call.root) != "cli":
         raise Refusal("this project is not in `cli` host mode; cross-session `bus.py` commands run only when `cli` mode is active")
-    if any(_BUS_COMMAND_INJECTION.search(arg) for arg in arguments):
+    if any(teamlib.begins_with_a_command(arg) for arg in arguments):
         raise Refusal("a bus message holds a line beginning with `/team-`, and only a person types team commands")
     sub = arguments[0] if arguments else ""
     if sub in ("-h", "--help") or (
@@ -381,7 +385,7 @@ def check_bus(call, arguments):
         if call.role != "coordinator":
             raise Refusal("only the Coordinator session may run `bus.py %s`" % sub)
         if sub == "spawn":
-            role = option_value(arguments[1:], "--role")
+            role = teamlib.bare(option_value(arguments[1:], "--role"))
             task = option_value(arguments[1:], "--task")
             if role not in teamlib.ROLES:
                 raise Refusal("%r is not a role of the team. The roles are: %s" % (role, ", ".join(teamlib.ROLES)))
@@ -469,7 +473,7 @@ def check_names(words):
 
 
 def check_for_everyone(call, words, assignments):
-    if words and os.path.basename(words[0]) == "claude" and any(re.match(r"\s*/team-", word) for word in words[1:]):
+    if words and os.path.basename(words[0]) == "claude" and any(teamlib.bare(word.strip()).startswith("/team-") for word in words[1:]):
         raise Refusal("a command of the team is typed by a person, in a session, and by no program")
     for name, _ in assignments:
         if _MODEL_VARIABLE.fullmatch(name):
@@ -1536,6 +1540,23 @@ def check_compute_line(call, raw_command):
 # ---------------------------------------------------------------------------
 
 
+_GH_READS = ("view", "list", "status", "diff", "checks", "download", "watch", "get", "check")
+
+
+def only_reads_github(words):
+    """Whether a `gh` command changes nothing on GitHub, as far as its words tell."""
+    if words[1:2] == ["api"]:
+        return not any(word in ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--input")
+                       or word.startswith(("--method=", "--field=", "--raw-field=", "--input=")) for word in words)
+    return len(words) < 3 or words[1] in ("auth", "search", "help") or words[2] in _GH_READS
+
+
+def check_standing(call):
+    """A session whose own state does not carry it changes nothing for the team: it may read, and no more."""
+    if call.problem:
+        raise Refusal(call.problem)
+
+
 def check(call, words, assignments):
     check_for_everyone(call, words, assignments)  # every word, a redirection's target included
     words = without_redirections(words)
@@ -1549,22 +1570,29 @@ def check(call, words, assignments):
                               ("approval-reading", check_approval_reading)):
         arguments = role_arguments(words, subcommand)
         if arguments is not None:
+            check_standing(call)
             judge(call, arguments)
             return
     arguments = bus_arguments(words)
     if arguments is not None:
+        check_standing(call)
         check_bus(call, arguments)
         return
     if any(os.path.basename(word) == "check.py" for word in words) and \
             any(word == "--accept-note" or word.startswith("--accept-note=") for word in words):
+        check_standing(call)
         check_accept_note(call)
     if call.role and call.input.get("agent_id") and any(os.path.basename(word) == "check.py" for word in words):
         check_a_kept_report(call, words)
     program = os.path.basename(words[0])
     if program == "gh":
+        if not only_reads_github(words):
+            check_standing(call)
         check_gh(call, words)
     elif program == "git":
         subcommand, rest, folder = git_subcommand(call, words)
+        if subcommand == "push" or subcommand in CHANGES:
+            check_standing(call)
         worker = bool(call.role) and bool(call.input.get("agent_id"))
         if worker:
             check_a_worker_s_branches(call, subcommand, rest)
@@ -1576,6 +1604,7 @@ def check(call, words, assignments):
             check_push(call, rest, folder)
     for entry in call.pmap.commands("launch"):
         if runs(words, entry):
+            check_standing(call)
             check_launch(call, entry, words)
 
 

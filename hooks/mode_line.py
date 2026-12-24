@@ -48,7 +48,7 @@ def to_enter(root, pmap):
 
 
 HEAD = "[Engineering Experiment Team] "
-INSIDE = re.compile(r"(?<![\w/`~.-])/(team-(?:mode|approve|update|worker-parallel|dashboard|deploy|coordinate))\b")
+INSIDE = re.compile(r"(?<![\w/`~.-])/((?:eet:)?team-(?:mode|approve|update|worker-parallel|dashboard|deploy|coordinate))\b")
 
 
 def number(text):
@@ -118,6 +118,12 @@ def main():
     if root is None or hook_input.get("agent_id"):
         return
     event = hook_input.get("hook_event_name") or "UserPromptSubmit"
+    session = hook_input.get("session_id", "")
+    teamlib.stamp_marker(root, session)
+    problem = teamlib.marker_problem(root, session)
+    if problem:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": HEAD + problem}}, ensure_ascii=False))
+        return
     role, _ = teamlib.role_of(root, hook_input)
     pmap = teamlib.ProjectMap.load(root)
     lines, shown = [], None

@@ -50,6 +50,14 @@ _PROJECT_ROOT_WORDS = frozenset({
 })
 
 TASK_ID = re.compile(r"S(\d+)-([TV])(\d+)")
+
+# The team is loaded in one of two ways: as files of the project, where its roles and commands have their bare names, or
+# as the plugin `eet`, where Claude Code writes the plugin's name in front. Both name the same thing, and every hook, tool
+# and guard reads a name through `bare` before it compares it.
+PLUGIN = "eet"
+_COMMAND_NAME = r"/(?:%s:)?team-[a-z]" % PLUGIN
+TEAM_COMMAND_LINE = re.compile(r"(?m)^[\s>*`\"'-]*" + _COMMAND_NAME)
+
 MAP_FILE = "team/project.json"
 LOCK_FILE = "team/deploy-lock.json"
 MARKER_FOLDER = "team-roles"
@@ -78,6 +86,29 @@ class TeamError(Exception):
 
 class Unreadable(TeamError):
     """A file that a check reads and that is not text in UTF-8. The check that reads it fails on it; nothing else stops."""
+
+
+def bare(name):
+    """A name of the team without the plugin's: `eet:reviewer` is `reviewer`, and `/eet:team-mode` is `/team-mode`."""
+    text = str(name or "")
+    slash, rest = ("/", text[1:]) if text.startswith("/") else ("", text)
+    return slash + rest[len(PLUGIN) + 1:] if rest.startswith(PLUGIN + ":") else text
+
+
+def begins_with_a_command(text):
+    """Whether a line of a text begins with a command of the team, by either name. Only a person types one."""
+    return bool(TEAM_COMMAND_LINE.search(str(text or "")))
+
+
+def write_whole(path, text):
+    """Write a file so that a reader sees the old text or the new one, whole, whatever interrupts this."""
+    path = Path(path)
+    partial = path.with_name("%s.partial.%s" % (path.name, secrets.token_hex(4)))
+    try:
+        partial.write_text(text, encoding="utf-8")
+        os.replace(partial, path)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def read_text(path):
@@ -1209,7 +1240,10 @@ def historical_texts_digest(folder, version, role):
     return ""
 
 
-def write_marker(folder, session_id, role, task):
+def write_marker(folder, session_id, role, task, by="hook"):
+    """Record what a session says it is. `by` tells who wrote it: a hook, which ran inside that session, or the status
+    server, which writes the marker before the session exists. Such a marker counts once a hook of the session has seen
+    it (`stamp_marker`): until then nothing shows that the team's hooks are there at all."""
     path = _marker_path(folder, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     known = read_marker(folder, session_id) or {}
@@ -1218,18 +1252,58 @@ def write_marker(folder, session_id, role, task):
     texts = known.get("texts") if (same_role and known.get("texts")) else session_texts_digest(folder, role)
     data = {"session": session_id, "role": role, "task": task, "folder": str(folder), "set": int(time.time()),
             "team": known.get("team") if known else team_version(folder),
-            "texts": texts}
-    path.write_text(json.dumps(data), encoding="utf-8")
+            "texts": texts, "by": by, "seen": int(time.time()) if by == "hook" else known.get("seen")}
+    write_whole(path, json.dumps(data))
     return data
 
 
-def read_marker(folder, session_id):
+def marker_state(folder, session_id):
+    """("missing" | "damaged" | "whole", the marker or None). A damaged marker is not a missing one: its file shows that
+    the session set a role, and which one cannot be read, so nothing is allowed on the strength of it."""
     if not session_id:
-        return None
+        return "missing", None
     try:
-        return json.loads(_marker_path(folder, session_id).read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):
-        return None
+        data = json.loads(_marker_path(folder, session_id).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return "missing", None
+    except (OSError, ValueError):
+        return "damaged", None
+    if not isinstance(data, dict) or data.get("role") not in ROLES or not isinstance(data.get("task"), str):
+        return "damaged", None
+    return "whole", data
+
+
+def read_marker(folder, session_id):
+    """The marker of a session, or None where it has none that can be read (`marker_state` tells the two apart)."""
+    return marker_state(folder, session_id)[1]
+
+
+def is_stamped(marker):
+    """Whether a hook has run in the session of this marker. Markers of older releases were all counted so."""
+    return bool(marker) and (marker.get("by") != "server" or bool(marker.get("seen")))
+
+
+def stamp_marker(folder, session_id):
+    """Called by a hook as a session starts or gets a prompt: a marker that the server wrote is seen from now on."""
+    marker = read_marker(folder, session_id)
+    if marker and not is_stamped(marker):
+        write_whole(_marker_path(folder, session_id), json.dumps(dict(marker, seen=int(time.time()))))
+
+
+DAMAGED = ("the role marker of this session is damaged, so its role cannot be read, and the team does nothing for it. "
+           "Start a fresh session and set the role there; tell the Coordinator that this one ended")
+
+
+def marker_problem(folder, session_id):
+    """Why the marker of a session does not carry what the session does for the team, or None. A session without a
+    marker has no problem: it is none of the team's."""
+    state, marker = marker_state(folder, session_id)
+    if state == "damaged":
+        return DAMAGED
+    if marker and not is_stamped(marker):
+        return ("the team's hooks have not seen the start of this session, so its role is not in force yet. Set it here: "
+                "python3 .claude/team/role.py set %s %s" % (marker["role"], marker["task"]))
+    return None
 
 
 SHARED_MARKER = "last.json"  # written until 0.8.0 beside the sessions' markers, and read by nothing any more
@@ -1250,7 +1324,7 @@ def marker_just_set(folder, role, task, within):
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if (isinstance(data, dict) and data.get("role") == role and data.get("task") == task
+        if (isinstance(data, dict) and data.get("role") == role and data.get("task") == task and is_stamped(data)
                 and os.path.realpath(str(data.get("folder") or "")) == here and now - (data.get("set") or 0) <= within):
             return data
     return None
@@ -1261,8 +1335,11 @@ def role_of(folder, hook_input):
 
     A worker has the role and the task of the session that started it. The kind it was started
     as gives it nothing: nobody gains a role by being started (docs/DESIGN.md, Section 5.7).
+    A damaged marker raises: a guard then refuses, where "no role" would let the call through.
     """
-    marker = read_marker(folder, hook_input.get("session_id", ""))
+    state, marker = marker_state(folder, hook_input.get("session_id", ""))
+    if state == "damaged":
+        raise Refusal(DAMAGED)
     if marker:
         return marker.get("role"), marker.get("task")
     return None, None
@@ -1274,6 +1351,7 @@ def not_its_kind(role, kind):
     A worker of a role's kind belongs only in a session that set that role. Any other kind, such as
     the built-in ones, is held by the role of its session.
     """
+    kind = bare(kind)
     if kind not in ROLES or kind == role:
         return None
     return ("a worker of the kind `%s` in %s. A session starts workers of its own role's kind only, and nobody "

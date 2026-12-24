@@ -29,12 +29,9 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         sys.path.insert(0, os.path.abspath(_folder))
         break
 
-import re  # noqa: E402
-
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
-COMMAND = re.compile(r"(?m)^[\s>*`\"'-]*/team-[a-z]")
 OUTSIDE = ("mcp__terminal__run_in_terminal", "mcp__terminal__open_terminal_tab", "mcp__computer-use__")
 DESKTOP_SESSION_TOOLS = (
     "SendMessage",
@@ -61,12 +58,16 @@ def decide(hook_input):
     if root is None:
         return
     tool = hook_input.get("tool_name") or ""
-    if any(COMMAND.search(text) for text in texts(hook_input.get("tool_input") or {})):
+    if any(teamlib.begins_with_a_command(text) for text in texts(hook_input.get("tool_input") or {})):
         raise Refusal("this text has a line that begins with a command of the team, and only a person types those. Where you "
                       "only mean to name the command, put it inside a sentence")
     if teamlib.bus_host_mode(root) == "cli" and tool in DESKTOP_SESSION_TOOLS:
         raise Refusal("%s is a Desktop session tool and is disabled while this project runs in `cli` host mode. "
                       "Use `python3 .claude/team/bus.py` instead" % tool)
+    if tool in DESKTOP_SESSION_TOOLS:
+        problem = teamlib.marker_problem(root, hook_input.get("session_id", ""))
+        if problem:
+            raise Refusal(problem)
     if tool.startswith(OUTSIDE) and not tool.endswith(("read_terminal", "list_terminal_tabs")):
         role, _ = teamlib.role_of(root, hook_input)
         if role:
