@@ -21,11 +21,9 @@ from a folder that holds those three files alone.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import secrets
-import threading
 import time
 
 import teamlib
@@ -34,7 +32,6 @@ REGISTRY = "registry.json"
 LOCK = "registry.lock"
 STARTING, ACTIVE, RELEASED = "starting", "active", "released"
 LIVE = (STARTING, ACTIVE)
-LOCK_WAIT = 10.0          # seconds: no change of the registry takes longer than a moment
 RESERVATION_WAIT = 300.0  # seconds after which a reservation whose starter is gone holds nothing
 
 
@@ -95,40 +92,16 @@ def _damaged(path, why):
             "anything for the team until the author types `/team-mode release all` and starts fresh sessions" % (path.name, why))
 
 
-_held = threading.local()
-
-
 @contextlib.contextmanager
-def locked(folder, wait=LOCK_WAIT):
+def locked(folder, wait=teamlib.LOCK_WAIT):
     """Hold the registry's lock against every other process and thread. The same thread may take it again inside."""
-    place_of_lock = teamlib.bus_folder(folder) / LOCK
-    key = os.path.realpath(str(place_of_lock))
-    depths = _held.__dict__.setdefault("depths", {})
-    if depths.get(key):
-        depths[key] += 1
+    with contextlib.ExitStack() as held:
         try:
-            yield
-        finally:
-            depths[key] -= 1
-        return
-    place_of_lock.parent.mkdir(parents=True, exist_ok=True)
-    with open(place_of_lock, "a", encoding="utf-8") as handle:
-        end = time.monotonic() + wait
-        while True:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= end:
-                    raise SlotError("the record of who holds which role is locked by another process for more than %d seconds. "
-                                    "Nothing was changed; try again" % wait) from None
-                time.sleep(0.02)
-        depths[key] = 1
-        try:
-            yield
-        finally:
-            depths[key] = 0
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            held.enter_context(teamlib.locked(teamlib.bus_folder(folder) / LOCK, wait))
+        except teamlib.Busy:
+            raise SlotError("the record of who holds which role is locked by another process for more than %d seconds. "
+                            "Nothing was changed; try again" % wait) from None
+        yield
 
 
 def save(folder, registry):

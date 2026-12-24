@@ -378,7 +378,7 @@ def deliver(root, number, head, by="coordinator", session="", still_mine=None, r
     pull = look(root, number, run)
     word = authorlib.approved_pulls(root).get(pull.number)
     if word and (word != pull.head or pull.state == "CLOSED"):  # the author's word was for another commit, or for nothing any more
-        authorlib.drop_pull(root, pull.number)
+        authorlib.drop_pull(root, pull.number, word)
     if pull.head != head:
         raise Refused("PR %d is at %s, and not at %s: it changed since it was looked at" % (pull.number, pull.head[:12], head[:12]))
     with scratch(root, pmap) as place:
@@ -546,38 +546,51 @@ landed, uncertified, holds = authorlib.landed, authorlib.uncertified, authorlib.
 def keep_landed(root, entries, upto=None, since=None):
     """Add what was found out. A record that cannot be read is kept beside a new one, which is `unknown` until the default
     branch was looked at from the beginning (`upto`)."""
-    data = landed(root)
-    if data.pop("damaged", False):
-        place = authorlib.folder(root) / authorlib.LANDED
-        os.replace(place, place.with_name("delivered.damaged-%d.json" % int(time.time())))
-    now = int(time.time())
-    data["commits"].update({commit: dict(entry, t=now) for commit, entry in entries.items()})
-    if upto:
-        data.update(upto=upto, since=since)
-        data.pop("unknown", None)
-    authorlib._write(root, authorlib.LANDED, data)
+    with authorlib.changing(root):
+        data = landed(root)
+        if data.pop("damaged", False):
+            place = authorlib.folder(root) / authorlib.LANDED
+            os.replace(place, place.with_name("delivered.damaged-%d.json" % int(time.time())))
+        now = int(time.time())
+        data["commits"].update({commit: dict(entry, t=now) for commit, entry in entries.items()})
+        if upto:
+            data.update(upto=upto, since=since)
+            data.pop("unknown", None)
+        authorlib._write(root, authorlib.LANDED, data)
 
 
 def forget_before(root, place, start, tip):
     """The project map names another beginning: what lies before it is nobody's question any more, and what lies after it is
     looked at again."""
-    data = landed(root)
     inside = set(place.out("rev-list", "--first-parent", (start + ".." if start else "") + tip).split("\n"))
-    data["commits"] = {commit: entry for commit, entry in data["commits"].items() if commit in inside}
-    data["upto"] = ""
-    authorlib._write(root, authorlib.LANDED, data)
+    with authorlib.changing(root):
+        data = landed(root)
+        data["commits"] = {commit: entry for commit, entry in data["commits"].items() if commit in inside}
+        data["upto"] = ""
+        authorlib._write(root, authorlib.LANDED, data)
 
 
 def accept(root, what):
     """The author takes what one commit brought as it landed, named by its pull request's number or by a task's id. The word is
     bound to the commit, with every task in it. Returns the entry, or None where nothing of that name waits."""
-    for task, entry in uncertified(root).items():
-        if what == task or (what and what == entry.get("pr")):
-            data = landed(root)
-            data.setdefault("accepted", {})[entry["commit"]] = {"pr": entry.get("pr"), "tasks": entry["tasks"], "t": int(time.time())}
-            authorlib._write(root, authorlib.LANDED, data)
-            return entry
+    with authorlib.changing(root):
+        for task, entry in uncertified(root).items():
+            if what == task or (what and what == entry.get("pr")):
+                data = landed(root)
+                data.setdefault("accepted", {})[entry["commit"]] = {"pr": entry.get("pr"), "tasks": entry["tasks"], "t": int(time.time())}
+                authorlib._write(root, authorlib.LANDED, data)
+                return entry
     return None
+
+
+def accept_as_it_landed(root, what):
+    """The same for whoever carries the author's word: where nothing of that name is known, the default branch is looked at
+    first, since a merge by hand tells nobody."""
+    entry = accept(root, what)
+    if entry is None:
+        audit(root)
+        entry = accept(root, what)
+    return entry
 
 
 def beginning(root, pmap, place):

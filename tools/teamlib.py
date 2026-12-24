@@ -8,6 +8,8 @@ the headers and forms of the records, the role markers, and questions to git.
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import fnmatch
 import hashlib
 import json
@@ -16,6 +18,7 @@ import re
 import secrets
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -85,6 +88,10 @@ class TeamError(Exception):
     """Something in the project's team files is missing or wrong, in a way the caller reports."""
 
 
+class Busy(TeamError):
+    """Another process holds a record of the team for longer than anybody should."""
+
+
 class Unreadable(TeamError):
     """A file that a check reads and that is not text in UTF-8. The check that reads it fails on it; nothing else stops."""
 
@@ -110,6 +117,42 @@ def write_whole(path, text):
         os.replace(partial, path)
     finally:
         partial.unlink(missing_ok=True)
+
+
+LOCK_WAIT = 10.0  # seconds: nobody holds a record of the team longer than a moment
+_locks = threading.local()
+
+
+@contextlib.contextmanager
+def locked(path, wait=LOCK_WAIT):
+    """Hold a lock file against every other process and thread, so that what is read, changed and written back in between
+    loses nobody's change. The same thread may take it again inside. `Busy` where another holds it longer than `wait`."""
+    key, depths = os.path.realpath(str(path)), _locks.__dict__.setdefault("depths", {})
+    if depths.get(key):
+        depths[key] += 1
+        try:
+            yield
+        finally:
+            depths[key] -= 1
+        return
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        end = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    raise Busy("%s is locked by another process for more than %d seconds. Nothing was changed; try again"
+                               % (Path(path).name, wait)) from None
+                time.sleep(0.02)
+        depths[key] = 1
+        try:
+            yield
+        finally:
+            depths[key] = 0
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def read_text(path):

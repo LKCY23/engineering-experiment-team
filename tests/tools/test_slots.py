@@ -259,7 +259,7 @@ def test_the_session_that_is_being_started_may_claim_its_slot_itself(board):
         begun = time.monotonic()
         done = bash(board, SET % (role, task), "session-new", board.one)
         assert done.returncode == 0, done.stderr
-        assert time.monotonic() - begun < slots.LOCK_WAIT / 2
+        assert time.monotonic() - begun < teamlib.LOCK_WAIT / 2
         other = bash(board, SET % (role, task), "session-other", board.two)
         assert refused(other, "another session is the developer on S1-T3")
         return {"session_id": "session-new", "worktree": str(board.one)}

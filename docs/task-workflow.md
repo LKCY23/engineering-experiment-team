@@ -443,7 +443,7 @@ The author changes these on GitHub; no agent may.
 
 All of this is read in a scratch repository: no branch, file or worktree of the project changes. A delivery that was interrupted after the merge is run again, and merges nothing twice. GitHub's checks ran on the pull request's own commit: how two changes work together shows in the checks of the default branch after the merge.
 
-A task that was merged by hand, or that did not land as it was checked, is uncertified. What a commit is goes by the files it changed, with every task among them, and never by its text. `deliver.py --audit` finds such tasks, from the commit that `delivery.since` names; where that changes, it looks again from there. A record of this that cannot be read (`delivered.json`) counts as not known: what names a task as an input waits until the audit has read the default branch again. Tasks that name one as an input wait, and nothing else does, until the author accepts it with `/team-approve PR <number>`.
+A task that was merged by hand, or that did not land as it was checked, is uncertified. What a commit is goes by the files it changed, with every task among them, and never by its text. `deliver.py --audit` finds such tasks, from the commit that `delivery.since` names; where that changes, it looks again from there. A record of this that cannot be read (`delivered.json`) counts as not known: what names a task as an input waits until the audit has read the default branch again. Tasks that name one as an input wait, and nothing else does, until the author accepts it with `/team-approve PR <number>`, in any session or on the page. The Coordinator is reminded of it until an entry of the decision log names the commit.
 
 ### 13.8 Not verified
 

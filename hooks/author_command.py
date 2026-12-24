@@ -275,16 +275,13 @@ def accept_as_it_landed(typed, what):
     import delivery
     name = "PR %d" % what if isinstance(what, int) else what
     try:
-        entry = delivery.accept(typed.root, what)
-        if entry is None:
-            delivery.audit(typed.root)
-            entry = delivery.accept(typed.root, what)
+        entry = delivery.accept_as_it_landed(typed.root, what)
     except teamlib.TeamError as why:
         raise Refusal("what landed as %s could not be looked at: %s. Nothing was changed" % (name, why))
     if entry is None:
         return "%s: nothing that has landed under this name waits for the author" % name
     return "%s, which landed at %s, is accepted as it landed (%s). The Coordinator logs this with the reason, and tasks that rest on " \
-           "it may go on" % (entry["task"], entry["commit"][:7], entry["problem"])
+           "it may go on" % (", ".join(entry["tasks"]), entry["commit"][:7], entry["problem"])
 
 
 def merge(typed, number):

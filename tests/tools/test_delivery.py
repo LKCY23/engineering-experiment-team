@@ -653,3 +653,22 @@ def test_another_beginning_in_the_map_is_followed_both_ways(hub):
         hub.write("team/project.json", json.dumps(dict(hub.map(), delivery={"checks": [], "since": where}), indent=2) + "\n")
         return list(delivery.audit(hub.root))
     assert since(commit) == [] and since(before) == [TASK]
+
+
+def _write_many(arguments):
+    root, first = arguments
+    for number in range(first, first + 30):
+        authorlib.approve_pull(root, number, "a" * 40)
+        delivery.keep_landed(root, {"%040d" % number: delivery.landed_entry(number, "task", ["S1-T%d" % number], "a test")})
+    return True
+
+
+def test_what_many_write_into_the_author_s_record_at_once_is_all_there(hub):
+    """Found in the review of Phase 1: every writer used one file name for its draft, and one took another's away."""
+    import multiprocessing
+    with multiprocessing.get_context("spawn").Pool(4) as pool:
+        assert all(pool.map(_write_many, [(str(hub.root), 100 * n) for n in range(1, 5)], chunksize=1))
+    wanted = sorted(100 * n + k for n in range(1, 5) for k in range(30))
+    assert sorted(authorlib.approved_pulls(hub.root)) == wanted
+    assert sorted(entry["pr"] for entry in authorlib.landed(hub.root)["commits"].values()) == wanted
+    assert not [path.name for path in authorlib.folder(hub.root).iterdir() if "partial" in path.name]

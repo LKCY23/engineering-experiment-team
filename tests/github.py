@@ -6,6 +6,8 @@ set for each pull request: its checks, a push that comes between, a merge that a
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import sys
 
@@ -14,12 +16,14 @@ import fixtures
 GREEN = [{"name": name, "conclusion": "SUCCESS"} for name in ("tests", "team-check", "review-gate")]
 
 SCRIPT = r'''#!%(python)s
-import json, os, subprocess, sys, tempfile
+import fcntl, json, os, subprocess, sys, tempfile
 BASE = %(base)r
 STATE = BASE + "/github.json"
 REMOTE = BASE + "/remote.git"
 args = sys.argv[1:]
 open(BASE + "/gh.log", "a").write(" ".join(args) + "\n")
+held = open(STATE + ".lock", "a")
+fcntl.flock(held, fcntl.LOCK_EX)  # until this process ends: what a test sets meanwhile waits, and is not written over
 data = json.load(open(STATE))
 env = dict(os.environ, GIT_AUTHOR_NAME="GitHub", GIT_AUTHOR_EMAIL="g@example.invalid", GIT_COMMITTER_NAME="GitHub",
            GIT_COMMITTER_EMAIL="g@example.invalid")
@@ -122,9 +126,17 @@ class FakeGitHub:
 
     def opens(self, **fields):
         """What GitHub shows of a pull request that a tool opens with `gh pr create`."""
-        data = self._read()
-        data["new"].update(fields)
-        self._write(data)
+        with self._changing() as data:
+            data["new"].update(fields)
+
+    @contextlib.contextmanager
+    def _changing(self):
+        """The state, changed and written back while no `gh` runs: one that waits in the background looks at any moment."""
+        with open(str(self.state) + ".lock", "a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            data = self._read()
+            yield data
+            self._write(data)
 
     def _write(self, data):
         self.state.write_text(json.dumps(data), encoding="utf-8")
@@ -134,26 +146,25 @@ class FakeGitHub:
 
     def answer(self, **answers):
         """Fixed answers for other commands, by the words they begin with; [exit code, text] for one that fails."""
-        data = self._read()
-        data["answers"].update(answers)
-        self._write(data)
+        with self._changing() as data:
+            data["answers"].update(answers)
 
     def open(self, number, branch, title, tree=None, task=None, checks=None, draft=False, **more):
         """A pull request of a branch that is on the remote. A task's body is what the check tool prints in `tree`."""
-        data = self._read()
-        data["pulls"][str(number)] = self._new(**dict({
-            "number": number, "title": title, "isDraft": draft, "headRefName": branch, "statusCheckRollup": GREEN if checks is None else checks,
-            "url": "https://github.com/owner/project/pull/%d" % number, "body_from": str(tree) if task else None, "task": task}, **more))
-        self._write(data)
+        with self._changing() as data:
+            data["pulls"][str(number)] = self._new(**dict({
+                "number": number, "title": title, "isDraft": draft, "headRefName": branch, "statusCheckRollup": GREEN if checks is None else checks,
+                "url": "https://github.com/owner/project/pull/%d" % number, "body_from": str(tree) if task else None, "task": task}, **more))
         return self.head(number)
 
     def set(self, number, **fields):
-        data = self._read()
-        data["pulls"][str(number)].update(fields)
-        self._write(data)
+        with self._changing() as data:
+            data["pulls"][str(number)].update(fields)
 
     def pull(self, number):
-        return self._read()["pulls"][str(number)]
+        with open(str(self.state) + ".lock", "a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            return self._read()["pulls"][str(number)]
 
     def head(self, number):
         pull = self.pull(number)

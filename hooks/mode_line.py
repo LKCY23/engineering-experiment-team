@@ -48,6 +48,21 @@ def to_enter(root, pmap):
     return found
 
 
+def to_log(root, pmap):
+    """What the author accepted as it landed, wherever they typed it, until an entry of the decision log names the commit."""
+    waiting = authorlib.not_logged(root)
+    if not waiting:
+        return []
+    path = pmap.path("decision_log")
+    kept = "\n".join(teamlib.show(root, ref, path) or "" for ref in (pmap.remote + "/records", pmap.default_ref()))
+    here = teamlib.project_root(root) / path
+    now = here.read_text(encoding="utf-8", errors="replace") if here.is_file() else ""
+    authorlib.keep_logged(root, [commit for commit in waiting if commit[:7] in kept])
+    return ["the author accepted %s as it landed at %s%s: log that decision with its reason, and name %s in the entry"
+            % (", ".join(entry.get("tasks") or []), commit[:7], " (PR %d)" % entry["pr"] if entry.get("pr") else "", commit[:7])
+            for commit, entry in sorted(waiting.items(), key=lambda one: one[1].get("t", 0)) if commit[:7] not in kept + now]
+
+
 def not_certified(root):
     """The tasks that were merged past a delivery, or landed as something else: the author's to accept."""
     unknown = [authorlib.UNKNOWN] if authorlib.landed(root).get("unknown") else []
@@ -195,6 +210,7 @@ def role_lines(root, hook_input, role, pmap):
                      "switch back to your worktree before editing or committing." % (role, recorded_folder))
     if role == "coordinator":
         lines += ["To enter: " + line for line in to_enter(root, pmap)]
+        lines += ["To log: " + line for line in to_log(root, pmap)]
         lines += ["To deliver: " + line for line in to_deliver(root)]
         lines += ["Uncertified: " + line for line in not_certified(root)]
     return lines

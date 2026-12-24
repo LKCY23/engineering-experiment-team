@@ -47,9 +47,13 @@ def _read(root, name):
 def _write(root, name, data):
     place = folder(root)
     place.mkdir(parents=True, exist_ok=True)
-    partial = place / (name + ".partial")
-    partial.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(partial, place / name)
+    teamlib.write_whole(place / name, json.dumps(data, ensure_ascii=False, indent=1))
+
+
+def changing(root):
+    """Held around what reads a file of the author's record, changes it and writes it back: a hook, the page and a delivery
+    may do so at one moment."""
+    return teamlib.locked(folder(root) / "record.lock")
 
 
 def _append(root, name, entry):
@@ -392,16 +396,18 @@ def _sum(text):
 
 
 def approve_delegation(root, number, text):
-    data = _read(root, "approvals.json")
-    data.setdefault("delegations", {})[number] = _sum(text)
-    _write(root, "approvals.json", data)
+    with changing(root):
+        data = _read(root, "approvals.json")
+        data.setdefault("delegations", {})[number] = _sum(text)
+        _write(root, "approvals.json", data)
 
 
 def approve_pull(root, number, head):
     """The author's word for a pull request at one commit. A later commit is another matter, and has no word."""
-    data = _read(root, "approvals.json")
-    data.setdefault("pulls", {})[str(int(number))] = {"head": head, "t": int(time.time())}
-    _write(root, "approvals.json", data)
+    with changing(root):
+        data = _read(root, "approvals.json")
+        data.setdefault("pulls", {})[str(int(number))] = {"head": head, "t": int(time.time())}
+        _write(root, "approvals.json", data)
 
 
 def approved_pull(root, number, head):
@@ -415,10 +421,14 @@ def approved_pulls(root):
     return {int(number): entry.get("head", "") for number, entry in found.items() if number.isdigit() and isinstance(entry, dict)}
 
 
-def drop_pull(root, number):
-    data = _read(root, "approvals.json")
-    if (data.get("pulls") or {}).pop(str(int(number)), None) is not None:
-        _write(root, "approvals.json", data)
+def drop_pull(root, number, head=None):
+    """Take the author's word for a pull request back: whatever it was for, or only where it was for the commit `head`."""
+    with changing(root):
+        data = _read(root, "approvals.json")
+        entry = (data.get("pulls") or {}).get(str(int(number)))
+        if entry is not None and (head is None or entry.get("head") == head):
+            del data["pulls"][str(int(number))]
+            _write(root, "approvals.json", data)
 
 
 LANDED = "delivered.json"  # what became of the team's merges (tools/delivery.py writes it)
@@ -459,6 +469,21 @@ def holds(root, tasks):
         return [UNKNOWN]
     known = uncertified(root)
     return ["%s (%s; the author accepts it with `%s`)" % (task, known[task]["problem"], to_accept(task, known[task])) for task in tasks if task in known]
+
+
+def not_logged(root):
+    """{commit: entry} of what the author accepted as it landed, and the decision log is not known to name yet."""
+    return {commit: entry for commit, entry in (landed(root).get("accepted") or {}).items() if not entry.get("logged")}
+
+
+def keep_logged(root, commits):
+    with changing(root):
+        data = landed(root)
+        known = [commit for commit in commits if commit in (data.get("accepted") or {})]
+        if known and not data.get("damaged"):
+            for commit in known:
+                data["accepted"][commit]["logged"] = True
+            _write(root, LANDED, data)
 
 
 def to_accept(task, entry):
@@ -559,8 +584,9 @@ def was_told_autopilot(root, session):
 def tell(root, session, autopilot):
     if not session or was_told_autopilot(root, session) == autopilot:
         return
-    known = [name for name in _read(root, "told.json").get("autopilot", []) if name != session]
-    _write(root, "told.json", {"autopilot": known + [session] if autopilot else known})
+    with changing(root):
+        known = [name for name in _read(root, "told.json").get("autopilot", []) if name != session]
+        _write(root, "told.json", {"autopilot": known + [session] if autopilot else known})
 
 
 # ---------------------------------------------------------------------------

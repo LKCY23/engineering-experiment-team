@@ -1696,21 +1696,28 @@ D-75 · 2026-12-24 · The team's boundary, Phase 1: hardened identity, one holde
 Trigger:    using the team for a part of a project held the ordinary work in the same repository as well. Reading the code
             showed on the way: a released session could still push and send; a marker cut short let its session pass as an
             outsider; and a task that was not reviewed merged under a branch name that no task has
-Decision:   the author approved the boundary plan in five phases, which replaces decision 6 of the design (`docs/DESIGN.md`,
-            Section 9.4) as the phases are carried out: the team becomes a plugin with versions of its own, outside the
-            project; its checks leave the project's CI; and the Reviewer's pass is a promise about the team's own
-            deliveries, not a rule for every merge. Phase 1, in this release, hardens what is there and moves nothing:
+Decision:   the author approved three principles. The team is installed and versioned outside the project, and only a
+            session that is chosen for it loads it. Independent review is mandatory for the team's own work, and no rule
+            for the project's other merges. Checks of scientific integrity are optional parts of their own, which a project
+            takes or leaves. Decision 6 of the design (`docs/DESIGN.md`, Section 9.4) holds until the first of them is
+            built. How that is done, and in which steps, is proposed and not decided: a plugin, the way over from the
+            tracked files, the project's own CI. The author approved Phase 1, which hardens what is there and moves nothing:
             (1) one reading of the plugin's names and the bare ones; markers that are whole or not there; a damaged marker
             allows nothing. (2) `tools/slots.py`: one session holds a role on a task, on both hosts; a released session does
             not come back. (3) `tools/delivery.py` and `tools/deliver.py`: every merge of the team is checked, made at one
             commit without `--auto`, and compared with what landed; a ticket binds it to the session, the slot, the pull
-            request and the commit. (4) A task that was merged by hand is uncertified, and what rests on it waits
+            request and the commit. (4) A task that was merged by hand is uncertified, and what rests on it waits.
+            After an independent review of Phase 1 the author approved four corrections: the newest run of a check decides,
+            and what landed is judged by its files; the guards read `gh` and `git` as these programs do, and a task does
+            not begin on uncertified work; only the author frees the Coordinator's role, after `/clear` as well; the page
+            and the hooks accept in one way, and the Coordinator is reminded to log what was accepted
 Changes:    tools/{slots,delivery,deliver,teamlib,authorlib,check,role,deploy,selfupdate}.py, hooks/*.py, status/server/,
             author/skills/team-deploy/, agents/coordinator.md, skills/{team-coordinate,team-protocol,team-mode,team-approve}/,
             templates/project.json, docs/session-bus.md (`_ZH.md`), docs/task-workflow.md (`_ZH.md`), docs/deployment.md
             (`_ZH.md`), docs/commands-and-modes.md, docs/dependencies.md
 Not taken:  records of assignments, runs or enrolment beside the slot; a branch of its own for the team's state; tasks without
-            a stage; holding ordinary pull requests by the team's records; a lock that is held while a session starts
+            a stage; holding ordinary pull requests by the team's records; a lock that is held while a session starts;
+            asking for GitHub's `mergeable`, which it works out later: the delivery computes the merge itself
 Evidence:   tests/tools/{test_slots.py,test_delivery.py,test_delivery_rules.py,test_certification.py};
             tests/hooks/test_names_and_markers.py; tests/ci/test_three_files.py; docs/dependencies.md, rows 91 and 92
 ```

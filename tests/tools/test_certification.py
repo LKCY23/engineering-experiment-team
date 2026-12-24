@@ -282,6 +282,43 @@ def test_the_coordinator_and_the_page_show_what_is_uncertified(hub, monkeypatch)
     assert not [item for item in build.project_record(hub.root, ask_github=False)["waiting"] if item["id"].startswith("uncertified-")]
 
 
+def test_the_page_looks_before_it_says_that_nothing_waits(hub, monkeypatch):
+    from status.server import actions
+    monkeypatch.setenv("PATH", str(hub.bin) + os.pathsep + os.environ["PATH"])
+    by_hand(hub)
+    assert authorlib.uncertified(hub.root) == {}, "no audit has run"
+    assert "S1-T3, which landed at" in actions.execute_slash_command(hub.root, "/team-approve PR 7")["text"]
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    hub.bin.joinpath("gh").unlink()
+    with pytest.raises(ValueError, match="use the PR merge sheet"):
+        actions.execute_slash_command(hub.root, "/team-approve something")
+
+
+@pytest.mark.parametrize("where", ["page", "another session"])
+def test_the_coordinator_is_reminded_until_the_log_names_what_the_author_accepted(hub, monkeypatch, where):
+    from status.server import actions
+    monkeypatch.setenv("PATH", str(hub.bin) + os.pathsep + os.environ["PATH"])
+
+    def told(session="session-C"):
+        return hub.hook("mode_line.py", {"hook_event_name": "UserPromptSubmit", "session_id": session}, cwd=hub.records).stdout
+    uncertified(hub)
+    if where == "page":
+        actions.execute_slash_command(hub.root, "/team-approve PR 7")
+    else:
+        delivery_accept(hub)
+    commit = hub.hub.pull(7)["mergeCommit"]["oid"][:7]
+    line = "To log: the author accepted S1-T3 as it landed at %s (PR 7)" % commit
+    assert line in told() and line in told(), "it stays until it is done"
+    assert "To log" not in told("session-A")
+    log = hub.read("plan/decision-log.md", hub.records) + "\n### D-1 · S1-T3 accepted as it landed at %s\n" % commit
+    hub.write("plan/decision-log.md", log, hub.records)
+    assert "To log" not in told() and authorlib.not_logged(hub.root), "written, and not yet where it stays"
+    hub.commit("Records: S1-T3 accepted", hub.records)
+    hub.git("push", "-q", "-f", "origin", "HEAD:records", cwd=hub.records)
+    hub.git("fetch", "-q", "origin")
+    assert "To log" not in told() and authorlib.not_logged(hub.root) == {}
+
+
 def test_a_record_of_what_landed_that_cannot_be_read_is_told_and_not_taken_for_an_empty_one(hub):
     from status.server import build
     uncertified(hub)
