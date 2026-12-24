@@ -1690,3 +1690,27 @@ Not taken:  job-level `if: !github.event.pull_request.draft` on `tests` (GitHub 
 Evidence:   ci/{team-ci.yml,team-ci-check.yml,team-ci-default.yml}; tests/ci/test_team_ci.py; tests/deploy/test_deploy.py;
             tests/tools/test_check_task.py
 ```
+
+```
+D-75 · 2026-12-24 · The team's boundary, Phase 1: hardened identity, one holder for each role, and guarded deliveries · class 3 · decided by the author
+Trigger:    using the team for a part of a project held the ordinary work in the same repository as well. Reading the code
+            showed on the way: a released session could still push and send; a marker cut short let its session pass as an
+            outsider; and a task that was not reviewed merged under a branch name that no task has
+Decision:   the author approved the boundary plan in five phases, which replaces decision 6 of the design (`docs/DESIGN.md`,
+            Section 9.4) as the phases are carried out: the team becomes a plugin with versions of its own, outside the
+            project; its checks leave the project's CI; and the Reviewer's pass is a promise about the team's own
+            deliveries, not a rule for every merge. Phase 1, in this release, hardens what is there and moves nothing:
+            (1) one reading of the plugin's names and the bare ones; markers that are whole or not there; a damaged marker
+            allows nothing. (2) `tools/slots.py`: one session holds a role on a task, on both hosts; a released session does
+            not come back. (3) `tools/delivery.py` and `tools/deliver.py`: every merge of the team is checked, made at one
+            commit without `--auto`, and compared with what landed; a ticket binds it to the session, the slot, the pull
+            request and the commit. (4) A task that was merged by hand is uncertified, and what rests on it waits
+Changes:    tools/{slots,delivery,deliver,teamlib,authorlib,check,role,deploy,selfupdate}.py, hooks/*.py, status/server/,
+            author/skills/team-deploy/, agents/coordinator.md, skills/{team-coordinate,team-protocol,team-mode,team-approve}/,
+            templates/project.json, docs/session-bus.md (`_ZH.md`), docs/task-workflow.md (`_ZH.md`), docs/deployment.md
+            (`_ZH.md`), docs/commands-and-modes.md, docs/dependencies.md
+Not taken:  records of assignments, runs or enrolment beside the slot; a branch of its own for the team's state; tasks without
+            a stage; holding ordinary pull requests by the team's records; a lock that is held while a session starts
+Evidence:   tests/tools/{test_slots.py,test_delivery.py,test_delivery_rules.py,test_certification.py};
+            tests/hooks/test_names_and_markers.py; tests/ci/test_three_files.py; docs/dependencies.md, rows 91 and 92
+```

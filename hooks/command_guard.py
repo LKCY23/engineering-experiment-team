@@ -234,6 +234,12 @@ def check_role_set(call, arguments):
     if barred:
         raise Refusal("the task %s is not taken up now: %s" % (task, barred))
     here = call.project  # of this moment: a later `cd` in the same call does not move it
+    at_it = bool(marker) and marker.get("task") == task and marker.get("by") != "server"  # the server names a task before it is taken up
+    if role not in ("coordinator", "reviewer") and not at_it:
+        needed = teamlib.Task.in_worktree(here, call.pmap, task).follow_inputs(call.pmap)[1]
+        held = authorlib.holds(call.root, needed) if needed else []
+        if held:
+            raise Refusal("the task %s is not taken up now: it rests on work that is not certified: %s" % (task, "; ".join(held)))
     known = {"set_at": marker.get("set"), "slot": marker.get("slot")} if marker else {}
     try:
         slots.check_claim(here, call.session, role, task, here, **known)
@@ -719,8 +725,10 @@ def check_merge(call):
 _DELIVER = re.compile(r"python3 \.claude/team/deliver\.py (?:(?P<audit>--audit)|(?P<number>[1-9]\d*) --head (?P<head>[0-9a-f]{40}))")
 
 
-def names_deliver(words):
-    return any(os.path.basename(word) == "deliver.py" for word in words) and os.path.basename(words[0]) not in _READERS
+def names_deliver(call, words):
+    """Whether a command runs the team's `deliver.py`, by any path to it. A script of the project's own by that name is not it."""
+    return os.path.basename(words[0]) not in _READERS and any(
+        os.path.normpath(os.path.join(str(call.folder), word)).endswith("/.claude/team/deliver.py") for word in words)
 
 
 def check_deliver(call):
@@ -1554,7 +1562,7 @@ def check(call, words, assignments):
         check_standing(call)
         check_bus(call, arguments)
         return
-    if names_deliver(words):
+    if names_deliver(call, words):
         check_standing(call)
         check_deliver(call)
         return

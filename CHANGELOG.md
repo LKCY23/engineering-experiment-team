@@ -2,6 +2,21 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.25.0, not yet released
+
+Phase 1 of the boundary work (D-75): the team's identity, slots and merges are hardened where the team is installed today. Nothing moves out of a project yet, and ordinary sessions are held as before.
+
+**After the update** every session of a role sets its role again: a marker alone carries nothing any more. The Coordinator waits for the checks (`gh pr checks <n> --watch`) and delivers; GitHub's auto-merge is not used.
+
+- **One reading of names (`tools/teamlib.py`, every hook, `status/server/`):** `eet:<role>` and `/eet:team-*`, as the coming plugin writes them, are read as `<role>` and `/team-*` in every guard, hook, bus text check and author command.
+- **Markers that fail closed (`tools/teamlib.py`, `hooks/mode_line.py`):** a marker is written whole or not at all. A damaged one is told apart from a missing one: that session may read, and does nothing for the team. A marker that the status server wrote counts once a hook of that session has seen it.
+- **One holder for each role on each task (`tools/slots.py`, `status/server/bus_store.py`):** the registry of the bus is now the shared record of who holds which role, changed under a lock between processes and claimed by a Desktop session with no server. A slot is reserved, the lock is let go, the session starts, and then it is confirmed. A rotation releases the old session first, and a released session never holds a slot again. A registry that cannot be read allows nothing and is never written over. A change of the host releases every slot.
+- **Freeing a role:** `role.py release <role> <task> "why"` for the Coordinator; `/team-mode release <coordinator | role task | all>` for the author. A session that goes on in the worktree of one that ended, as after `/clear`, takes its slot over.
+- **The delivery (`tools/delivery.py`, `tools/deliver.py`):** every merge of the team is checked, merged at one commit without `--auto`, and compared with what landed. What a pull request is goes by what it changes: an unreviewed task is refused under any branch name, and the Coordinator delivers tasks and its records alone. The review stands while the default branch changes neither the files of the pull request nor the brief's `inputs`. `deliver.py` needs a ticket that the command guard gives the Coordinator's session, good once and for 60 seconds. `gh pr merge` is refused in every session.
+- **The author's word:** `/team-approve PR <n>`, the page, `/team-deploy merge` and `/team-update` are bound to the pull request at its commit. The word is kept while a check runs, and a further commit ends it.
+- **Certified or not:** a task that was merged by hand, or landed as something else, is uncertified. `deliver.py --audit` finds it, the Coordinator and the page show it, and tasks that name it as an input wait until the author accepts it.
+- **New in the project map:** `delivery`, with `checks` (the checks a delivery waits for) and `since` (from which commit merges are looked at). Without it the team's three checks and the commit that brought `delivery.py` hold.
+
 ## 0.24.0, 14 Dec 2026
 
 Provenance, hand-over, input-tracking, and CI runner fixes (issues 141, 142, 143, 144):

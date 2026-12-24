@@ -27,6 +27,7 @@ sys.dont_write_bytecode = True
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import authorlib  # noqa: E402
 import delivery  # noqa: E402
 import teamlib  # noqa: E402
 
@@ -40,8 +41,9 @@ def audit(root):
         return DELIVERED
     print("Merged without a delivery that can be certified:")
     for task, entry in sorted(found.items()):
-        print("- %s, PR %s at %s: %s" % (task, entry["pr"] or "?", entry["commit"][:7], entry["problem"]))
-    print("Put each on the author's list: `/team-approve PR <number>` accepts it. Tasks that name one as an input wait until then.")
+        print("- %s, %s at %s: %s. The author accepts it with `%s`" % (
+            task, "PR %d" % entry["pr"] if entry["pr"] else "pushed", entry["commit"][:7], entry["problem"], authorlib.to_accept(task, entry)))
+    print("Put each on the author's list. Tasks that name one as an input wait until then.")
     return UNCERTIFIED
 
 

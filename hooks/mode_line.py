@@ -48,6 +48,12 @@ def to_enter(root, pmap):
     return found
 
 
+def not_certified(root):
+    """The tasks that were merged past a delivery, or landed as something else: the author's to accept."""
+    return ["%s: %s. It belongs on the author's list, who accepts it with `%s`; tasks that name it as an input wait"
+            % (task, entry["problem"], authorlib.to_accept(task, entry)) for task, entry in sorted(authorlib.uncertified(root).items())]
+
+
 def to_deliver(root):
     """What the author approved and this computer has not seen merged: the Coordinator delivers it."""
     return ["PR %d is approved by the author at %s: once its checks have passed, `python3 .claude/team/deliver.py %d --head %s`"
@@ -188,6 +194,7 @@ def role_lines(root, hook_input, role, pmap):
     if role == "coordinator":
         lines += ["To enter: " + line for line in to_enter(root, pmap)]
         lines += ["To deliver: " + line for line in to_deliver(root)]
+        lines += ["Uncertified: " + line for line in not_certified(root)]
     return lines
 
 

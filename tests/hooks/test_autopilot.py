@@ -591,9 +591,9 @@ def test_a_task_that_was_merged_by_hand_is_accepted_by_its_number(team, monkeypa
     team.hub.merge_by_hand(14)
     assert list(delivery.audit(team.root)) == ["S1-T3"]
     text = said(typed(team, "team-approve", "PR 14"))
-    assert "S1-T3, merged as PR 14" in text and "is accepted as it landed" in text and "logs this" in text
+    assert "S1-T3, which landed at" in text and "is accepted as it landed" in text and "logs this" in text
     assert delivery.uncertified(team.root) == {}
-    assert "nothing about it waits for the author" in said(typed(team, "team-approve", "PR 14"))
+    assert "nothing that has landed under this name waits" in said(typed(team, "team-approve", "PR 14"))
 
 
 @pytest.mark.parametrize("fields, word", [({"draft": True}, "a draft"), ({"state": "CLOSED"}, "closed")])

@@ -32,7 +32,6 @@ SHA = re.compile(r"[0-9a-f]{40}")
 VIEW = ("number,title,state,isDraft,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeCommit")
 TICKETS = "deliveries"
 TICKET_LIFE = 60.0   # seconds between the guard that saw the command and the command itself
-LANDED = "delivered.json"
 QUIET = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1", "GIT_TERMINAL_PROMPT": "0"}
 
 
@@ -245,22 +244,7 @@ def _first_failures(report):
 
 def inputs_of(place, pmap, task_id):
     """(the paths, the tasks, what is named and cannot be followed) that the brief in force names under `inputs`."""
-    this = teamlib.Task.in_worktree(place.place, pmap, task_id)
-    folder = pmap.path("tasks").rstrip("/") + "/"
-    paths, tasks, others = [], [], []
-    for entry in this.effective_inputs():
-        entry = str(entry).strip()
-        of_a_task = re.fullmatch(r"(S\d+-[TV]\d+)(?: (\S+))?", entry)
-        plain = entry[2:] if entry.startswith("./") else entry
-        if of_a_task:
-            tasks.append(of_a_task.group(1))
-            paths.append(folder + of_a_task.group(1) + ("/" + of_a_task.group(2) if of_a_task.group(2) else ""))
-        elif not entry or " " in entry or entry.startswith(("/", "~")):
-            others += [entry] if entry and not re.fullmatch(r"commit [0-9a-f]+", entry) else []
-        else:
-            paths.append(plain.rstrip("/"))
-            tasks += task_folders(pmap, [plain.rstrip("/") + "/"])
-    return paths, sorted({name for name in tasks if name != task_id}), others
+    return teamlib.Task.in_worktree(place.place, pmap, task_id).follow_inputs(pmap)
 
 
 def moved_over(place, since, tip, files, inputs):
@@ -418,6 +402,8 @@ def deliver(root, number, head, by="coordinator", session="", still_mine=None, r
             judge_task(place, task)
             reviewed = _review_of(place, rules, task)
             inputs, needed, _ = inputs_of(place, rules, task)
+            if needed:
+                look_over(root, place, tip, run)  # what it rests on may have been merged by hand a minute ago
             held = holds(root, needed)
             if held:
                 raise Refused("it rests on work that is not certified: %s" % "; ".join(held))
@@ -536,43 +522,27 @@ def landed_entry(number, kind, task, problem):
     return {"pr": number, "kind": kind, "task": task, "problem": problem}
 
 
-def landed(root):
-    """What is known of the merges so far: {commit: entry}, and up to which commit it was looked at."""
-    data = authorlib._read(root, LANDED)
-    return data if isinstance(data.get("commits"), dict) else {"commits": {}, "upto": "", "accepted": {}}
+landed, uncertified, holds = authorlib.landed, authorlib.uncertified, authorlib.holds  # read by the hooks and the page as well
 
 
 def keep_landed(root, entries, upto=None):
     data = landed(root)
-    data["commits"].update(entries)
+    now = int(time.time())
+    data["commits"].update({commit: dict(entry, t=now) for commit, entry in entries.items()})
     if upto:
         data["upto"] = upto
-    authorlib._write(root, LANDED, data)
+    authorlib._write(root, authorlib.LANDED, data)
 
 
-def uncertified(root):
-    """{task: entry with its commit} of the merged tasks that are neither certified nor accepted by the author."""
-    data = landed(root)
-    accepted = data.get("accepted") or {}
-    return {entry["task"]: dict(entry, commit=commit) for commit, entry in data["commits"].items()
-            if entry.get("kind") == "task" and entry.get("task") and entry.get("problem") and commit not in accepted}
-
-
-def holds(root, tasks):
-    """Why work that rests on these tasks waits: one line for each of them that is not certified."""
-    known = uncertified(root)
-    return ["%s (PR %s: %s; the author accepts it with `/team-approve PR %s`)" % (task, known[task]["pr"], known[task]["problem"], known[task]["pr"])
-            for task in tasks if task in known]
-
-
-def accept(root, number):
-    """The author takes a merged task as it landed. Bound to its commit. Returns the entry, or None where there is none."""
-    data = landed(root)
-    for commit, entry in data["commits"].items():
-        if entry.get("pr") == number and entry.get("kind") == "task" and entry.get("problem") and commit not in (data.get("accepted") or {}):
-            data.setdefault("accepted", {})[commit] = {"pr": number, "t": int(time.time())}
-            authorlib._write(root, LANDED, data)
-            return dict(entry, commit=commit)
+def accept(root, what):
+    """The author takes a merged task as it landed, named by its pull request's number or by its id. The word is bound to the
+    commit. Returns the entry, or None where nothing of that name waits."""
+    for task, entry in uncertified(root).items():
+        if what == task or (what and what == entry.get("pr")):
+            data = landed(root)
+            data.setdefault("accepted", {})[entry["commit"]] = {"pr": entry.get("pr"), "task": task, "t": int(time.time())}
+            authorlib._write(root, authorlib.LANDED, data)
+            return entry
     return None
 
 
@@ -592,30 +562,34 @@ def audit(root, run=subprocess.run):
     """Look at every merge since the last look: which tasks landed without a delivery. Returns what is uncertified now."""
     pmap = teamlib.ProjectMap.load(root)
     with scratch(root, pmap) as place:
-        tip = place.default_tip()
-        start, seen = beginning(root, pmap, place), landed(root)
-        upto = seen.get("upto") or ""
-        if upto and place.git("merge-base", "--is-ancestor", upto, tip, check=False).returncode == 0:
-            start = upto
-        listed = place.out("rev-list", "--first-parent", "--reverse", (start + ".." if start else "") + tip)
-        entries = {}
-        for commit in [line for line in listed.split("\n") if line and line not in seen["commits"]]:
-            parent = place.out("rev-parse", "--verify", "--quiet", commit + "^", check=False)
-            files = place.changed(parent, commit) if SHA.fullmatch(parent) else []
-            text = place.out("show", "-s", "--format=%B", commit)
-            if not task_folders(pmap, files) and not fields_of(text).get("Task"):
-                continue  # none of the team's tasks: nobody's business here
-            number = re.search(r"\(#(\d+)\)\s*$", text.split("\n", 1)[0])
-            if not number:
-                kind, task, problem = judge_landed(place, commit, 0, None)
-                entries[commit] = landed_entry(0, kind, task, problem)
-                continue
-            pull = look(root, int(number.group(1)), run)
-            found = place.bring("refs/pull/%d/head" % pull.number).get("refs/pull/%d/head" % pull.number)
-            kind, task, problem = judge_landed(place, commit, pull.number, found, pull.branch)
-            entries[commit] = landed_entry(pull.number, kind, task, problem)
-        keep_landed(root, entries, tip)
+        look_over(root, place, place.default_tip(), run)
     return uncertified(root)
+
+
+def look_over(root, place, tip, run=subprocess.run):
+    """The audit's work, up to a commit of the default branch. What was looked at once is not asked for again."""
+    pmap, seen = place.pmap, landed(root)
+    start, upto = beginning(root, pmap, place), seen.get("upto") or ""
+    if upto and place.git("merge-base", "--is-ancestor", upto, tip, check=False).returncode == 0:
+        start = upto
+    listed = place.out("rev-list", "--first-parent", "--reverse", (start + ".." if start else "") + tip)
+    entries = {}
+    for commit in [line for line in listed.split("\n") if line and line not in seen["commits"]]:
+        parent = place.out("rev-parse", "--verify", "--quiet", commit + "^", check=False)
+        files = place.changed(parent, commit) if SHA.fullmatch(parent) else []
+        text = place.out("show", "-s", "--format=%B", commit)
+        if not task_folders(pmap, files) and not fields_of(text).get("Task"):
+            continue  # none of the team's tasks: nobody's business here
+        number = re.search(r"\(#(\d+)\)\s*$", text.split("\n", 1)[0])
+        if not number:
+            kind, task, problem = judge_landed(place, commit, 0, None)
+            entries[commit] = landed_entry(0, kind, task, problem)
+            continue
+        pull = look(root, int(number.group(1)), run)
+        found = place.bring("refs/pull/%d/head" % pull.number).get("refs/pull/%d/head" % pull.number)
+        kind, task, problem = judge_landed(place, commit, pull.number, found, pull.branch)
+        entries[commit] = landed_entry(pull.number, kind, task, problem)
+    keep_landed(root, entries, tip)
 
 
 # ---------------------------------------------------------------------------

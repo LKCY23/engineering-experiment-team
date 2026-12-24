@@ -13,7 +13,7 @@ Modes:
   --mode bus-loop     Loopback fake Anthropic Messages SSE server + real `claude` CLI / SDK
                       3-session signaling bus loop (zero token cost): `cli-start` -> Coordinator
                       spawns Reviewer & Developer -> `bus.py send` relay -> unified `/status.json`
-                      readback -> `retire` -> `cli-stop`.
+                      readback -> `rotate` and the refusal of the old session -> `retire` -> `cli-stop`.
   --mode public-net   Tailscale `status --json`, `--reach public` (and optional `--public-origin`),
                       cookie + CSRF write pass, spoofed Origin 403 refusal.
   --mode real-smoke   Single bounded real-model prompt through `status.server` in a throwaway repo.
@@ -381,6 +381,16 @@ def verify_bus_loop():
                 assert done.returncode == 0, "bus.py %r failed (%d): %s %s" % (argv, done.returncode, done.stdout, done.stderr)
                 return done.stdout
 
+            def _began(cwd, sid):
+                """This project holds no hooks of its own, so the hook that a session runs as it starts is run here: it is what
+                puts the marker in force that the server wrote before the session began."""
+                seen = proj.hook("mode_line.py", {"hook_event_name": "SessionStart", "source": "startup", "session_id": sid}, cwd=cwd)
+                assert seen.returncode == 0, seen.stderr
+
+            def _refused(cwd, sid, command, *words):
+                done = proj.hook("command_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "session_id": sid}, cwd=cwd)
+                assert done.returncode == 2 and all(word in done.stderr for word in words), (command, done.returncode, done.stderr)
+
             try:
                 # 1. Acquire CLI host and start Coordinator via /api/internal/cli-host
                 code, body, _ = _req(
@@ -416,6 +426,8 @@ def verify_bus_loop():
                 rev_slot = next(s for s in snap["slots"] if s["slot"] == "reviewer")
                 rev_sid = rev_slot["session_id"]
                 rev_wt = Path(rev_slot["worktree"])
+                _refused(rev_wt, rev_sid, "python3 .claude/team/bus.py status", "have not seen the start of this session")
+                _began(rev_wt, rev_sid)
 
                 r_ev1 = _wait_for_turn_done(base, rev_sid, cookie, after=0, timeout=45.0)
                 assert not [e for e in r_ev1["events"] if e.get("type") == "error"], r_ev1
@@ -432,6 +444,7 @@ def verify_bus_loop():
                 dev_slot = next(s for s in snap["slots"] if s["slot"] == "developer")
                 dev_sid = dev_slot["session_id"]
                 dev_wt = Path(dev_slot["worktree"])
+                _began(dev_wt, dev_sid)
 
                 d_ev1 = _wait_for_turn_done(base, dev_sid, cookie, after=0, timeout=45.0)
                 assert not [e for e in d_ev1["events"] if e.get("type") == "error"], d_ev1
@@ -461,7 +474,23 @@ def verify_bus_loop():
                 assert len(msgs) >= 1, "expected native .jsonl messages for coordinator %s, got %r" % (coord_sid, mbody)
                 print("  /status.json parity & native .jsonl readback OK (%d messages)" % len(msgs))
 
-                # 6. Retire worker slots and release CLI host lock cleanly
+                # 6. Rotation: a new session holds the slot, and the old one changes nothing and never comes back
+                _run_bus(coord_wt, coord_sid, ["rotate", "--slot", "developer", "--reason", "compaction", "--prompt", "Go on with S1-T1"])
+                snap = json.loads(_run_bus(coord_wt, coord_sid, ["status", "--json"]))
+                new_slot = next(s for s in snap["slots"] if s["slot"] == "developer")
+                new_sid, new_wt = new_slot["session_id"], Path(new_slot["worktree"])
+                assert new_sid != dev_sid and new_slot["status"] == "active", new_slot
+                gone = "was released as the developer on S1-T1"
+                for command in ("git push origin s1/t1-dev", "python3 .claude/team/bus.py send --to reviewer --message late",
+                                "python3 .claude/team/role.py set developer S1-T1"):
+                    _refused(dev_wt, dev_sid, command, gone)
+                _began(new_wt, new_sid)
+                n_ev1 = _wait_for_turn_done(base, new_sid, cookie, after=0, timeout=45.0)
+                assert not [e for e in n_ev1["events"] if e.get("type") == "error"], n_ev1
+                _run_bus(new_wt, new_sid, ["send", "--to", "reviewer", "--message", "S1-T1 goes on"])
+                print("  rotation & refusal of the old session OK (%s -> %s)" % (dev_sid, new_sid))
+
+                # 7. Release worker slots and the CLI host lock cleanly
                 _run_bus(coord_wt, coord_sid, ["retire", "--slot", "developer", "--reason", "task-merged"])
                 _run_bus(coord_wt, coord_sid, ["retire", "--slot", "reviewer", "--reason", "task-merged"])
                 code, body, _ = _req(

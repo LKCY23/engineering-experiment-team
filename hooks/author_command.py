@@ -248,12 +248,12 @@ def team_mode(typed):
 # ---------------------------------------------------------------------------
 # /team-approve
 
-_ITEM = re.compile(r"(?:PR\s*#?|#)(\d+)|(G-\d+)", re.I)
+_ITEM = re.compile(r"(?:PR\s*#?|#)(\d+)|(G-\d+)|\b(S\d+-T\d+)\b", re.I)
 
 
 def items_of(words):
     """The items that words name exactly, or None where they hold more than items."""
-    found = [("PR", int(match.group(1))) if match.group(1) else ("G", match.group(2).upper())
+    found = [("PR", int(match.group(1))) if match.group(1) else ("G", match.group(2).upper()) if match.group(2) else ("task", match.group(3).upper())
              for match in _ITEM.finditer(words)]
     left = re.sub(r"[\s,;]+|\band\b", "", _ITEM.sub("", words), flags=re.I)
     return found if found and not left else None
@@ -270,20 +270,21 @@ def pull_request(typed, number):
     return data, names, classes, green
 
 
-def accept_as_it_landed(typed, number):
+def accept_as_it_landed(typed, what):
     """The author's word for a task that was merged past the team: from now on other work may rest on it."""
     import delivery
+    name = "PR %d" % what if isinstance(what, int) else what
     try:
-        entry = delivery.accept(typed.root, number)
+        entry = delivery.accept(typed.root, what)
         if entry is None:
             delivery.audit(typed.root)
-            entry = delivery.accept(typed.root, number)
+            entry = delivery.accept(typed.root, what)
     except teamlib.TeamError as why:
-        raise Refusal("PR %d is merged, and what landed could not be looked at: %s. Nothing was changed" % (number, why))
+        raise Refusal("what landed as %s could not be looked at: %s. Nothing was changed" % (name, why))
     if entry is None:
-        return "PR %d is merged already, and nothing about it waits for the author" % number
-    return "%s, merged as PR %d at %s, is accepted as it landed (%s). The Coordinator logs this with the reason, and tasks that rest " \
-           "on it may go on" % (entry["task"], number, entry["commit"][:7], entry["problem"])
+        return "%s: nothing that has landed under this name waits for the author" % name
+    return "%s, which landed at %s, is accepted as it landed (%s). The Coordinator logs this with the reason, and tasks that rest on " \
+           "it may go on" % (entry["task"], entry["commit"][:7], entry["problem"])
 
 
 def merge(typed, number):
@@ -319,6 +320,8 @@ def delegation_text(typed, number):
 def approve(typed, kind, what):
     if kind == "PR":
         return merge(typed, what)
+    if kind == "task":
+        return accept_as_it_landed(typed, what)
     text, status = delegation_text(typed, what)
     if not status.startswith("proposed"):
         return "%s is %s already" % (what, status)

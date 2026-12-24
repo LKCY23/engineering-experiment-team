@@ -30,7 +30,7 @@ The map decides what is reserved, and the delivery reads it. A pull request that
 
 Where the default branch changed a file of the pull request, or one that its brief names under `inputs`, the review does not stand: the owner merges the default branch in and hands over again, and the Reviewer looks at what changed. Any other movement of the default branch leaves the review as it is.
 
-You deliver tasks and your own records, and nothing else: a pull request of anybody else is the author's to merge, and the project's own checks judge it. A task that was merged past the delivery is uncertified. `python3 .claude/team/deliver.py --audit` finds such tasks: run it as you begin a stage and as you close one. Work that names an uncertified task as an input waits until the author accepts it with `/team-approve PR <number>`; log that decision.
+You deliver tasks and your own records, and nothing else: a pull request of anybody else is the author's to merge, and the project's own checks judge it. A task that was merged past the delivery is uncertified. `python3 .claude/team/deliver.py --audit` finds such tasks: run it as you begin a stage and as you close one. Work that names an uncertified task as an input waits until the author accepts it with the command that the audit names; log that decision.
 
 The author's list is the section `For the author` of the board: a row for each reserved pull request, each open decision and each step that is the author's, with what it blocks and how the author settles it. A blocked task always has a row. A message to the author names the rows that are new, and does not repeat the list.
 

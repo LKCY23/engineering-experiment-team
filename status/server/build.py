@@ -523,6 +523,10 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
             bus_store = None
     if bus_store is not None:
         waiting += bus_store.waiting_alerts(root)
+    waiting += [{"id": "uncertified-" + entry["commit"][:12], "kind": "decide", "title": "%s is uncertified: %s" % (task, entry["problem"]),
+                 "where": authorlib.to_accept(task, entry), "occasion": None, "asks": None, "session": None, "at": iso(entry.get("t")),
+                 "pr": None, "ref_pr": entry["pr"] or None, "ref_pr_state": "merged", "url": None, "task": task, "role": None}
+                for task, entry in sorted(authorlib.uncertified(root).items())]
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
     happenings = []

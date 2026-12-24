@@ -199,7 +199,7 @@ def test_the_coordinator_s_delivery_gets_one_ticket_for_what_it_names(project):
     DELIVER[:-1], DELIVER.replace(COMMIT, "0123456"), DELIVER.replace(COMMIT, "$HEAD"), DELIVER.replace(COMMIT, "$(git rev-parse HEAD)"),
     DELIVER.replace("12", "$N"), DELIVER.replace("12", "012"), DELIVER.replace("12", "12 13"), DELIVER + " && echo done", "true; " + DELIVER,
     DELIVER + " | tail -3", DELIVER + " 2>&1", DELIVER + " &", "cd src && " + DELIVER, "HEAD=x " + DELIVER, DELIVER + "\n" + DELIVER,
-    "bash -c '%s'" % DELIVER, "python3 /tmp/deliver.py 12 --head " + COMMIT, "python " + DELIVER[8:], DELIVER.upper().replace("PYTHON3", "python3"),
+    "bash -c '%s'" % DELIVER, "python3 $PWD/.claude/team/deliver.py 12 --head " + COMMIT, "python " + DELIVER[8:], DELIVER.upper().replace("PYTHON3", "python3"),
     "python3 .claude/team/deliver.py", "python3 .claude/team/deliver.py --audit --head " + COMMIT, "./.claude/team/deliver.py 12 --head " + COMMIT,
 ])
 def test_a_delivery_stands_alone_and_is_written_out(project, command):
@@ -224,6 +224,14 @@ def test_no_worker_and_no_released_coordinator_delivers(project):
     as_role(project, "coordinator", "records", session="session-N")
     assert refused(bash(project, DELIVER, session="session-C"), "was released as the Coordinator")
     assert tickets(project) == []
+
+
+def test_a_script_of_the_project_by_the_same_name_is_the_project_s(project):
+    for role in (None, "developer"):
+        if role:
+            as_role(project, role, "S1-T3")
+        assert allowed(bash(project, "python3 scripts/deliver.py --all")) and allowed(bash(project, "python3 /tmp/deliver.py 12"))
+    assert refused(bash(project, "cd .claude/team && python3 deliver.py 12 --head " + COMMIT), "a delivery is a call of its own")
 
 
 def test_reading_the_command_is_no_delivery(project):

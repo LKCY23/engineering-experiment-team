@@ -785,6 +785,24 @@ class Task:
         """The list of `inputs` in force for this task: taken from the newest brief that names `inputs`."""
         return self.effective_brief_for_inputs()[1]
 
+    def follow_inputs(self, pmap):
+        """(the paths, the other tasks, what is named and cannot be followed) of the `inputs` in force."""
+        folder = pmap.path("tasks").rstrip("/") + "/"
+        paths, tasks, others = [], set(), []
+        for entry in (str(entry).strip() for entry in self.effective_inputs()):
+            of_a_task = re.fullmatch(r"(S\d+-[TV]\d+)(?: (\S+))?", entry)
+            plain = (entry[2:] if entry.startswith("./") else entry).rstrip("/")
+            if of_a_task:
+                tasks.add(of_a_task.group(1))
+                paths.append(folder + of_a_task.group(1) + ("/" + of_a_task.group(2) if of_a_task.group(2) else ""))
+            elif not entry or " " in entry or entry.startswith(("/", "~")):
+                others += [entry] if entry and not re.fullmatch(r"commit [0-9a-f]+", entry) else []
+            else:
+                paths.append(plain)
+                if plain.startswith(folder):
+                    tasks.add(plain[len(folder):].split("/", 1)[0])
+        return paths, sorted(tasks - {self.id}), others
+
     def rounds(self, kind):
         """The rounds for which a record of this kind exists: inner, report or review."""
         found = []

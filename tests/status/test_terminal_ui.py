@@ -338,6 +338,7 @@ def test_tui_driver_spawns_splits_sends_when_ready_and_retires(project, tmp_path
             events.append(("close", target_id))
 
     runtime = SDKRuntime(
+        watchdog_poll_s=3600,  # this test asks for each delivery itself: the watchdog, every two seconds, may be faster
         broker=ApprovalBroker(),
         splitter_factory=lambda backend, tmux_socket=None: FakeTUISplitter(backend, tmux_socket=tmux_socket),
     )

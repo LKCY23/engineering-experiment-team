@@ -421,6 +421,34 @@ def drop_pull(root, number):
         _write(root, "approvals.json", data)
 
 
+LANDED = "delivered.json"  # what became of the team's merges (tools/delivery.py writes it)
+
+
+def landed(root):
+    """What is known of the merges so far: {commit: entry}, and up to which commit the default branch was looked at."""
+    data = _read(root, LANDED)
+    return data if isinstance(data.get("commits"), dict) else {"commits": {}, "upto": "", "accepted": {}}
+
+
+def uncertified(root):
+    """{task: entry with its commit} of the merged tasks that are neither certified nor accepted by the author."""
+    data = landed(root)
+    accepted = data.get("accepted") or {}
+    return {entry["task"]: dict(entry, commit=commit) for commit, entry in data["commits"].items()
+            if entry.get("kind") == "task" and entry.get("task") and entry.get("problem") and commit not in accepted}
+
+
+def holds(root, tasks):
+    """Why work that rests on these tasks waits: one line for each of them that is not certified."""
+    known = uncertified(root)
+    return ["%s (%s; the author accepts it with `%s`)" % (task, known[task]["problem"], to_accept(task, known[task])) for task in tasks if task in known]
+
+
+def to_accept(task, entry):
+    """What the author types to take a task as it landed: by its pull request, or by its id where none brought it."""
+    return "/team-approve PR %d" % entry["pr"] if entry.get("pr") else "/team-approve " + task
+
+
 def set_workers(root, number, typed):
     """The limit of writing workers, as the author typed it: it holds from the next start (`teamlib.worker_limit`)."""
     _write(root, teamlib.LIMIT_FILE, {"limit": number, "since": int(time.time()), "typed": typed})

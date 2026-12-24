@@ -117,6 +117,15 @@ def execute_slash_command(root, line, session="", status=None, run=subprocess.ru
         if match_g:
             res = approve_delegation(root, "G-" + match_g.group(1), status=status, session=session, run=run)
             return {"command": line, "result": res, "text": "Approved %s (%s)." % (res["gid"], res["title"])}
+        import delivery
+        match_pr = re.fullmatch(r"(?:PR\s*#?|#)(\d+)", rest, re.I)
+        entry = delivery.accept(root, int(match_pr.group(1)) if match_pr else rest.upper())
+        if entry is not None:
+            text = "%s, which landed at %s, is accepted as it landed." % (entry["task"], entry["commit"][:7])
+            authorlib.typed(root, session, line, text, via="dashboard")
+            if status is not None:
+                status.invalidate(root)
+            return {"command": line, "text": text}
         raise ValueError("use the PR merge sheet to merge pull requests with head commit pinning, or `/team-approve G-<n>`")
 
     raise ValueError("slash command `/%s` is not supported directly from the composer" % cmd)

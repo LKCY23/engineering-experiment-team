@@ -142,6 +142,33 @@ def test_a_passed_task_on_a_branch_that_does_not_name_it_is_refused(hub):
     refused(hub, "does not carry the id S1-T3", number=8)
 
 
+@pytest.mark.parametrize("steps, gate", [
+    ("brief", "pending"), ("brief work report", "pending"), ("brief work report review:changes requested", "pending"),
+    ("brief work report review:pass", "success"), ("brief work report review:pass work", "failure"),
+    ("brief work report wrong:pass", "failure"), ("brief work report review:changes requested work2 report2 review2:pass", "success"),
+])
+def test_on_a_task_s_own_branch_the_delivery_and_the_review_gate_say_the_same(hub, steps, gate):
+    import check
+    tree = hub.worktree("t4", hub.branch_of("S1-T4"))
+    hub.write("team/tasks/S1-T4/brief.md", hub.brief("S1-T4"), tree)
+    hub.commit("S1-T4: brief", tree)
+    for number, step in enumerate(steps.split(" ", 1)[1].replace("changes requested", "changes_requested").split() if " " in steps else []):
+        what, _, verdict = step.partition(":")
+        verdict, round_number = verdict.replace("_", " "), 2 if what.endswith("2") else 1
+        if what.startswith("work"):
+            hub.work("S1-T4", tree, text="VALUE = %d\n" % (number + 10))
+        elif what.startswith("report"):
+            hub.report("S1-T4", round_number, tree, review_answers="Review 1:    F1 fixed in %s\n" % hub.head(tree) if round_number == 2 else "")
+        else:
+            finding = "Findings:\nF1\nWeight: to fix\nWhere: src/model.py\nWhat: wrong\nWhy: it is\nTry: again\n"
+            hub.review("S1-T4", round_number, tree, verdict=verdict, findings=finding if "changes" in verdict else "Findings: none\n",
+                       commit="0123456789" if what == "wrong" else None)
+    state, _ = check.review_gate_status(check.Project(tree))
+    assert state == gate
+    report = check.merge_gate(check.Project(tree), "S1-T4")
+    assert report.ok() is (gate == "success"), "the gate that a delivery asks"
+
+
 def test_a_commit_after_the_review_is_refused(hub):
     hub.work(TASK, hub.tree, text="VALUE = 3\n")
     hub.git("push", "-q", cwd=hub.tree)

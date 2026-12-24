@@ -174,6 +174,15 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
             env,
         )
         assert r_rot.returncode == 0 and "Rotated slot reviewer" in r_rot.stdout
+        late = ["send", "--to", "coordinator", "--message", "late"]
+        old = project.hook("command_guard.py", {"tool_name": "Bash", "session_id": rev_slot["session_id"], "tool_input": {
+            "command": "python3 .claude/team/bus.py " + " ".join(late)}}, cwd=Path(rev_slot["worktree"]))
+        assert old.returncode == 2 and "was released as the reviewer on S1-T1" in old.stderr
+        # The server looks for itself: a ticket that was given a moment before the rotation carries nothing after it.
+        teamlib.stage_bus_ticket(project.root, rev_slot["session_id"], "reviewer", "S1-T1", late, rev_slot["worktree"])
+        sent = subprocess.run([sys.executable, str(spec.ROOT / "tools" / "bus.py"), *late], cwd=str(rev_slot["worktree"]),
+                              capture_output=True, text=True, env=env)
+        assert sent.returncode == 2 and "does not hold the slot of the reviewer" in sent.stderr
 
         r_ret = _run_bus_with_guard(
             project, coord_wt, "session-coord",
