@@ -580,7 +580,34 @@ def check_names(words, root):
                           "command reads or writes directly. Use `%s`" % teamlib.call_of("bus", root))
 
 
+# What only the author runs, of the team's own programs: a host that is started or stopped releases every role, the Coordinator's
+# with them, and a release that is switched or taken away changes what holds the sessions.
+_AUTHORS_PROGRAMS = {"team-status": ("cli-start", "cli-stop", "resume"), "status.server": ("cli-start", "cli-stop", "resume"),
+                     "deploy.py": ("setup", "switch"), "installed.py": ("install", "prune")}
+
+
+def author_s_program(words, folder):
+    """The program and the word of a command that only the author runs, or None."""
+    if not words or os.path.basename(words[0]) in _READERS:
+        return None
+    for index, word in enumerate(words):
+        name = os.path.basename(word)
+        if name == "__main__.py" and os.path.basename(os.path.dirname(word)) == "server":
+            name = "status.server"
+        if name in ("deploy.py", "installed.py") and not os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(
+                os.path.join(folder, word))), "teamlib.py")):
+            continue  # a script of the project's own by that name
+        found = next((following for following in words[index + 1:] if following in _AUTHORS_PROGRAMS.get(name, ())), None)
+        if found:
+            return "%s %s" % (name, found)
+    return None
+
+
 def check_for_everyone(call, words, assignments):
+    named = author_s_program(words, call.folder)
+    if named:
+        raise Refusal("`%s` is the author's to run, in a terminal of their own: it takes roles from the sessions that hold them, or changes "
+                      "the release that holds them. Say what you need, and go on without it" % named)
     if words and os.path.basename(words[0]) == "claude" and any(teamlib.bare(word.strip()).startswith("/team-") for word in words[1:]):
         raise Refusal("a command of the team is typed by a person, in a session, and by no program")
     for name, _ in assignments:

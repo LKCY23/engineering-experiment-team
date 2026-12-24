@@ -4,12 +4,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import sys
 import time
 import urllib.error
 import urllib.request
 
-from . import background, build, terminal_ui
+from . import background, build, team_plugin, terminal_ui
 from .bus_store import BusStore
 from .pairing import PairingStore
 from .web import DEFAULT_REACH, REACH, Projects, Status, addresses, bridge_secret, pair_routes, serve, the_token
@@ -88,21 +89,6 @@ def as_start(reach, port, token, count, found=None, end="Stop it with Ctrl-C.", 
     return "\n".join(lines)
 
 
-def check_the_release_of(root):
-    """A project that loads the team as a plugin starts its sessions with the release it was put on, which is this program's."""
-    teamlib = build.teamlib
-    if teamlib.tracked_installation(root):
-        return
-    wanted, here = installed.chosen(root), background.version()
-    if wanted and wanted != here:
-        raise teamlib.TeamError("%s uses the release %s of the team, and this is %s. Run %s, or put the project on %s with `deploy.py switch`"
-                                % (root, wanted, here, installed.version_folder(wanted) / ".venv/bin/team-status", here))
-    if teamlib.record_format(root) != teamlib.RECORD_FORMAT:
-        raise teamlib.TeamError("the records of %s have the form %s, and the release %s reads the form %d"
-                                % (root, teamlib.record_format(root), here, teamlib.RECORD_FORMAT))
-    installed.remember(root)
-
-
 def main(argv=None):
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     if raw_argv and raw_argv[0] == "tui-pane":
@@ -116,6 +102,7 @@ def main(argv=None):
         ns = relay_parser.parse_args(raw_argv[1:])
         return terminal_ui.serve_tui_relay(ns.parent_pid, ready_file=ns.ready_file)
 
+    team_plugin.keep_to_itself()  # nothing that is started from here gets the plugin by being started from here
     parse = argparse.ArgumentParser(prog="python -m status.server", description="The status tool of the Engineering Experiment Team.")
     commands = parse.add_subparsers(dest="command", required=True)
     for name, text in (("add", "turn the tool on for a project, and put it on the list"), ("forget", "take a project off the list")):
@@ -171,6 +158,9 @@ def main(argv=None):
     command.add_argument("--port", type=int, default=None, help="8765 where none runs yet")
     command.add_argument("--reach", choices=tuple(REACH), default=None, help="as with start; the one that runs already, or %s" % DEFAULT_REACH)
     command.add_argument("--no-github", action="store_true", help="do not ask GitHub")
+    command = commands.add_parser("resume", help="open a role's session again in this terminal, with the team's plugin and guards")
+    command.add_argument("slot", help="the slot, as `cli-start` and the page name it, such as coordinator or developer-2")
+    command.add_argument("--project", default=".", help="a folder of the project; this one otherwise")
     command = commands.add_parser("cli-stop", help="release CLI bus host mode for a project")
     command.add_argument("folder", help="a folder of the project")
     args = parse.parse_args(raw_argv)
@@ -265,7 +255,9 @@ def main(argv=None):
             print("Machine display name set to %s (%s)." % (updated["name"], updated["id"]))
         elif args.command == "cli-start":
             root = build.teamlib.main_folder(build.teamlib.project_root(args.folder) or args.folder).resolve()
-            check_the_release_of(root)
+            team_plugin.check_release(root)
+            if not build.teamlib.tracked_installation(root):
+                installed.remember(root)
             projects.add(root)
             found = background.running()
             replaced = background.give_way(found)
@@ -338,7 +330,7 @@ def main(argv=None):
             ))
             print("  Coordinator session: %s" % sid)
             print("  Worktree:            %s" % (coord.get("worktree") or "?"))
-            print("  CLI resume:          claude --resume %s" % sid)
+            print("  Open it again:       team-status resume %s --project %s" % (coord.get("slot") or "coordinator", shlex.quote(str(root))))
             print("  Dashboard:           http://127.0.0.1:%d/?k=%s" % (wanted_port, the_token()), flush=True)
             if eff_driver == "tui" and not args.detach and not args.headless:
                 return terminal_ui.exec_claude_tui({
@@ -355,6 +347,15 @@ def main(argv=None):
                     "split_backend": split_backend,
                     "anthropic_base_url": os.environ.get("ANTHROPIC_BASE_URL") or "",
                 })
+        elif args.command == "resume":
+            root = build.teamlib.main_folder(build.teamlib.project_root(args.project) or args.project).resolve()
+            team_plugin.check_release(root)
+            slot = team_plugin.slot_to_resume(root, args.slot)
+            return terminal_ui.exec_claude_tui({
+                "root": str(root), "slot": slot["slot"], "session_id": slot["session_id"], "role": slot["role"], "task": slot["task"],
+                "title": slot.get("title") or "%s · %s" % (slot["slot"], slot["task"]), "worktree": slot["worktree"],
+                "client_path": os.environ.get("PATH") or "", "anthropic_base_url": os.environ.get("ANTHROPIC_BASE_URL") or "",
+            })
         elif args.command == "cli-stop":
             root = build.teamlib.main_folder(build.teamlib.project_root(args.folder) or args.folder).resolve()
             found = background.running()

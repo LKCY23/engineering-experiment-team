@@ -165,6 +165,7 @@
 # 作者入口命令（`team-status`，经 `uv sync` 可编辑安装）：启动（默认 `tui` 或 `--headless`）或释放 CLI 宿主模式
 team-status cli-start <project> [--prompt "<pointer>"] [--split [auto|ghostty|iterm|tmux|none]] [--no-split] [--headless] [--switch-host]
 team-status cli-stop <project>
+team-status resume <slot> [--project <folder>]
 
 # 任意已注册角色：向搭档会话发送仅含文件指针的信令
 python3 .claude/team/bus.py send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
@@ -227,7 +228,7 @@ dead_letter -> escalated（自动向协调者入队告警；若协调者自身�
 | 维度 | 模式 A：`tui`（交互多窗格默认） | 模式 B：`headless`（无窗口后台模式） |
 |---|---|---|
 | 底层机制 | 每个终端分屏直接运行原生交互式 `claude` CLI TUI（支持 iTerm2、Ghostty 1.3+ 或 `tmux`），`spawn` 自动拆窗，`send` 在目标空闲时自动投递 | 在 `status.server` 内无窗口后台运行，内部由 `ClaudeSDKClient`（`--output-format stream-json` 管道）驱动 |
-| 终端 CLI 可观测性 | 每个分屏即 100% 原生 Claude Code CLI 界面（原生权限确认、Diff、斜杠命令补全与 `claude --resume <会话ID>`） | 处于 `idle` 时支持 `claude --resume <会话ID>` 完整原生界面；运行中通过 `/team-dashboard` 实时观察与发信 |
+| 终端 CLI 可观测性 | 每个分屏即 100% 原生 Claude Code CLI 界面（原生权限确认、Diff、斜杠命令补全与 `team-status resume <slot>`） | 处于 `idle` 时支持 `team-status resume <slot>` 完整原生界面；运行中通过 `/team-dashboard` 实时观察与发信 |
 | `/team-dashboard` 可观测性 | 经由共享 `.jsonl` 与 `hooks/status_recorder.py` 完全同步（本地 TUI 提示零延迟绕过 `status_bridge.py`） | 实时 Token 级流式展示、远程发信与 `ApprovalBroker` 权限/`AskUserQuestion` 审批 |
 | 启用策略 | 交互终端下执行 `team-status cli-start` 默认启用，提供原生多窗格 CLI 体验 | 通过 `--headless` / `--detach` 启用，或在无交互终端执行 `cli-start` 时自动选用 |
 

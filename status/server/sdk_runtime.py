@@ -22,7 +22,7 @@ import authorlib  # noqa: E402
 import slots  # noqa: E402
 import teamlib  # noqa: E402
 
-from . import actions, build, events as live_events, native_sessions  # noqa: E402
+from . import actions, build, events as live_events, native_sessions, team_plugin  # noqa: E402
 from .bus_store import BusAuthError, BusError, BusStore  # noqa: E402
 
 try:
@@ -126,6 +126,7 @@ def _default_client_factory(options):
     cli_dir = str(Path(cli).parent)
     cur_path = os.environ.get("PATH") or ""
     env = {"PATH": f"{cli_dir}:{cur_path}" if cur_path else cli_dir} if cli_dir not in cur_path.split(os.pathsep) else {}
+    team_plugin.keep_to_itself()  # the SDK hands on the whole environment of this process, to an ordinary session as well
     sdk_opts = claude_agent_sdk.ClaudeAgentOptions(
         cli_path=cli,
         cwd=options["cwd"],
@@ -138,6 +139,8 @@ def _default_client_factory(options):
         can_use_tool=options.get("can_use_tool"),
         env=env,
         extra_args={"agent": options["agent"]} if options.get("agent") else {},
+        plugins=[{"type": "local", "path": options["plugin_dir"]}] if options.get("plugin_dir") else [],
+        settings=options.get("settings"),
     )
     return claude_agent_sdk.ClaudeSDKClient(options=sdk_opts)
 
@@ -213,12 +216,17 @@ class SDKSessionDriver(SessionDriver):
         saw_thinking = False
         saw_error = None
         if client is None:
-            is_new = bool(agent or slot.started_fresh)
+            # A new conversation is one that this runtime began and that has had no turn. An agent alone makes none: a session of
+            # the plugin is given its role, its plugin and its settings again each time that it is resumed.
+            is_new = slot.started_fresh
+            loads = team_plugin.options_of_session(slot.root, slot.session_id)
             options = {
                 "cwd": slot.cwd,
                 "resume": None if is_new else slot.session_id,
                 "session_id": slot.session_id if is_new else None,
-                "agent": agent,
+                "agent": loads.get("agent") or agent,
+                "plugin_dir": loads.get("plugin_dir"),
+                "settings": loads.get("settings"),
                 "permission_mode": self.runtime._resolve_permission_mode(slot.root, slot.session_id),
                 "can_use_tool": can_use_tool,
             }
@@ -865,6 +873,7 @@ class SDKRuntime:
             self._check_tui_available()
         else:
             self._check_sdk_available()
+        team_plugin.check_release(root)
         wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree, slot_name=slot_name)
         session_id = str(uuid.uuid4())
         task_name = "records" if role_name == "coordinator" else (task or "records")

@@ -59,3 +59,21 @@ Run `python3 <release>/tools/deploy.py setup --project <path>`, with `<release>`
 - in `.claude/settings.json`, a `Read(...)` deny rule for each sealed path of the map. They are the project's from then on, and hold every session of Claude Code there.
 
 None of the team's agents, skills, hooks, texts or workflows is among them. It puts the project on the release, and prints how a session of the team is started on each host. Complete the map with the author, run `setup` once more, which adds what follows from the map, and commit.
+
+## 4. The command line
+
+`team-status cli-start <project>` starts the team, and `team-status resume <slot> [--project <folder>]` opens one of its sessions again in the terminal in which it is typed. Both, the panes and the server give every start and every resume the same:
+
+| Given | Why |
+|---|---|
+| `--plugin-dir <versions/version>`; for the SDK `plugins` | A session that is resumed without it has none of the guards. The folder itself is named, and not the link |
+| `--agent eet:<role>`, beside `--resume` as well | The role. For the SDK an agent does not make a session a new one: a session is new until its first turn |
+| `--settings` with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=0` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` under `env` | The author's own settings may turn agent teams on, and win over a plain variable. They do not win over `--settings` |
+
+`claude --resume <id>` alone gives a session none of that. The launchers and the server take `CLAUDE_CODE_PLUGIN_DIRS` out of their own environment, so that nothing they start gets the plugin by being started from there. An ordinary session that the page writes to gets no plugin, no agent and no settings.
+
+The server's release is the project's release, or `cli-start` and `resume` say which program to run. A server that runs from the clone, which moves from release to release, starts no session of a project with the plugin.
+
+No session runs `team-status cli-start`, `cli-stop` or `resume`, `deploy.py switch` or `installed.py prune`: the command guard refuses them, because a change of the host releases every role, the Coordinator's with them.
+
+`scripts/verify_plugin_cli.py` tries all of this with the real `claude` and a stand-in for the model, in a temporary home folder: start, resume, the settings, a worker in a worktree of its own, the bus, a released session, and an ordinary one beside them. The test suite never runs it.

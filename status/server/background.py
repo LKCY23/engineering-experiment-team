@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 
 from . import build
+from .team_plugin import keep_to_itself
 from .web import Projects, home
 
 import slots  # noqa: E402 - `build` puts the tools on the path
@@ -117,8 +118,10 @@ def start(port, reach, ask_github=True, public_origin=None, allow_lan_writes=Fal
         command += ["--public-origin", public_origin]
     if allow_lan_writes:
         command.append("--allow-lan-writes")
+    environment = dict(os.environ)
+    keep_to_itself(environment)
     try:
-        process = subprocess.Popen(command + ([] if ask_github else ["--no-github"]), cwd=str(TEAM), stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(command + ([] if ask_github else ["--no-github"]), cwd=str(TEAM), env=environment, stdin=subprocess.DEVNULL,
                                    stdout=log, stderr=log, start_new_session=True)
     finally:
         os.close(log)

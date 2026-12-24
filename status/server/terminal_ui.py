@@ -18,7 +18,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import build, native_sessions
+from . import build, native_sessions, team_plugin
 from .bus_store import BusStore
 from .web import bridge_secret, home as status_home
 
@@ -589,19 +589,27 @@ def build_tui_pane_command(launch_file, python_executable=None, env=None):
     return " ".join(parts)
 
 
-def build_claude_tui_argv(claude_bin, root, session_id, role, title, prompt="", permission_mode=None):
-    """Build argv to launch or resume a genuine interactive `claude` Code CLI TUI session."""
+def build_claude_tui_argv(claude_bin, root, session_id, role, title, prompt="", permission_mode=None,
+                          plugin=None):
+    """Build argv to launch or resume a genuine interactive `claude` Code CLI TUI session.
+
+    `plugin` is what `team_plugin.options_for` says for this project: the plugin, the agent and the settings, which a resumed
+    session is given again.
+    """
     tpath = native_sessions.resolve_transcript_path(root, session_id) if root and session_id else None
+    plugin = plugin or {}
     has_existing = bool(tpath is not None and tpath.is_file() and tpath.stat().st_size > 0)
     if has_existing:
-        argv = [str(claude_bin), "--resume", str(session_id)]
+        argv = [str(claude_bin), "--resume", str(session_id)] + (["--agent", plugin["agent"]] if plugin else [])
     else:
         argv = [
             str(claude_bin),
             "--session-id", str(session_id),
-            "--agent", str(role or "coordinator"),
+            "--agent", str(plugin.get("agent") or role or "coordinator"),
             "-n", str(title or role or "claude"),
         ]
+    if plugin:
+        argv += ["--plugin-dir", plugin["plugin_dir"], "--settings", plugin["settings"]]
     perm = str(permission_mode or "").strip()
     if perm and perm not in ("default", "manual"):
         argv += ["--permission-mode", perm]
@@ -645,6 +653,7 @@ def exec_claude_tui(payload, launch_file=None, exec_fn=os.execv):
     os.environ["PATH"] = _merged_user_path(payload.get("client_path") or "", os.environ.get("PATH") or "")
     os.environ["TEAM_CLI_TUI"] = "1"
     os.environ.pop("CLAUDECODE", None)
+    team_plugin.keep_to_itself()
     if payload.get("anthropic_base_url"):
         os.environ["ANTHROPIC_BASE_URL"] = str(payload["anthropic_base_url"])
 
@@ -683,6 +692,7 @@ def exec_claude_tui(payload, launch_file=None, exec_fn=os.execv):
         raise build.teamlib.TeamError("claude executable not found on PATH")
     argv = build_claude_tui_argv(
         claude_bin, root or worktree, session_id, role, title, prompt=prompt, permission_mode=perm_mode,
+        plugin=team_plugin.options_for(root or worktree, role),
     )
     exec_fn(claude_bin, argv)
     return 0

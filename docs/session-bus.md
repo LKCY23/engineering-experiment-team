@@ -165,6 +165,7 @@ Agents address peers by logical role, slot, or task rather than raw Desktop `loc
 # Author entrypoints (`team-status`, installed editable via `uv sync`): start (`tui` default or `--headless`) or release CLI host mode
 team-status cli-start <project> [--prompt "<pointer>"] [--split [auto|ghostty|iterm|tmux|none]] [--no-split] [--headless] [--switch-host]
 team-status cli-stop <project>
+team-status resume <slot> [--project <folder>]
 
 # Any registered role: send a pointer-only signal to a peer session
 python3 .claude/team/bus.py send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
@@ -227,7 +228,7 @@ Behind the persistent mailbox, `status/server/sdk_runtime.py` defines a thin 4-m
 | Property | Mode A: `tui` (interactive multi-pane default) | Mode B: `headless` (background windowless mode) |
 |---|---|---|
 | Underlying mechanism | Native interactive `claude` CLI TUI in each terminal pane (iTerm2, Ghostty 1.3+, or `tmux`) with pane splitting on `spawn` and idle-guarded input injection on `send` | Background windowless execution inside `status.server` driven internally by `ClaudeSDKClient` (`--output-format stream-json` pipe) |
-| Terminal CLI observability | Direct native Claude Code CLI TUI in every split pane (native permission prompts, diffs, slash commands, and `claude --resume <id>`) | Full native TUI via `claude --resume <id>` whenever `idle`; live supervision and messaging via `/team-dashboard` |
+| Terminal CLI observability | Direct native Claude Code CLI TUI in every split pane (native permission prompts, diffs, slash commands, and `team-status resume <slot>`) | Full native TUI via `team-status resume <slot>` whenever `idle`; live supervision and messaging via `/team-dashboard` |
 | `/team-dashboard` observability | Full parity via shared `.jsonl` and `hooks/status_recorder.py` (local TUI prompts bypass `status_bridge.py` with zero delay) | Real-time token streaming, remote messaging, and `ApprovalBroker` permission/`AskUserQuestion` brokering |
 | Adoption rule | Default on interactive TTYs (`team-status cli-start`) for native multi-pane CLI experience | Selected via `--headless` / `--detach`, or automatically when `cli-start` runs without an interactive TTY |
 
