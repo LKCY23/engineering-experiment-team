@@ -6,6 +6,9 @@ worker that writes is started only where the task's brief allows it, within the 
 that the author sets (docs/DESIGN.md, Section 5.7). A worker of another role's kind would follow another
 role's file inside this session, and the work of two roles would be done by one.
 
+Nor does a role's session make a teammate of Claude Code's own agent teams: a teammate is another whole session, which has no
+role, no brief and no slot, and which nobody reviews.
+
 The guards give such a worker no rights of that role in any case: they judge every
 call by the role its session set. This hook refuses the start, so that the session
 reads why at once.
@@ -38,6 +41,16 @@ import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
 
+def makes_a_teammate(hook_input):
+    """Whether a call belongs to Claude Code's own agent teams. The command line turns them off for the team's sessions; the app
+    has no setting that wins over the author's own, and there a worker with a name would be a teammate."""
+    tool, tool_input = hook_input.get("tool_name") or "", hook_input.get("tool_input") or {}
+    if tool.startswith("Team") or tool_input.get("team_name"):
+        return True
+    on = str(os.environ.get("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS") or "0").strip().lower() not in ("0", "false", "no", "off")
+    return bool(on and tool_input.get("name"))
+
+
 def decide(hook_input):
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
     if root is None:
@@ -46,6 +59,10 @@ def decide(hook_input):
     if role and hook_input.get("agent_id"):
         raise Refusal("a worker starts no workers. Say in your report what is still to be done; your role's "
                       "session decides whether it starts another worker")
+    if role and makes_a_teammate(hook_input):
+        raise Refusal("this would use Claude Code's own agent teams, and no role does. A teammate has no role, no brief and no slot. For "
+                      "wide reading start a worker of your own kind, without `name` and `team_name`; work for another role goes through "
+                      "the Coordinator")
     tool_input = hook_input.get("tool_input") or {}
     writes, kind = tool_input.get("isolation") == "worktree", tool_input.get("subagent_type")
     if writes or teamlib.bare(kind) in teamlib.ROLES:  # a worker that only reads is open to a session that may only read

@@ -5,7 +5,7 @@
       {"matcher": "Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/write_guard.py\""}]},
       {"matcher": "Read|Bash", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/sealed_guard.py\""}]},
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/command_guard.py\""}]},
-      {"matcher": "Agent|Task", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/worker_guard.py\""}]},
+      {"matcher": "Agent|Task|TeamCreate|TeamDelete", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/worker_guard.py\""}]},
       {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/worker_life.py\""}]},
       {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/autopilot_guard.py\""}]},
       {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_bridge.py\"", "timeout": 600}]},

@@ -986,7 +986,7 @@ def here_as_plugin(project):
     there = teamlib.tracked_installation(project.root)
     if project.lock() is not None or there:
         raise Refused("%s holds the team's files itself, and the plugin does not run beside them. A project like this is moved over in "
-                      "steps of its own (docs/plugin.md, Section 5). Nothing is changed" % (there or project.root))
+                      "steps of its own (docs/plugin.md, Section 6). Nothing is changed" % (there or project.root))
 
 
 def map_for_the_plugin(release, project):

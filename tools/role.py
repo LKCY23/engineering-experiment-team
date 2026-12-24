@@ -2,6 +2,7 @@
 """Says which role a session works as, and keeps what only a session of one role may say.
 
     role.py set <role> <task id>                           the session's role
+    role.py holders                                       who holds which role now, for the Coordinator above all
     role.py release <role> <task id> "<why>"               a role that its session gave up: the Coordinator frees it
     role.py decided <rule> <entry> "<sentence>"            what the Coordinator decides in autopilot
     role.py mode-reading [--end ..] [--stage ..] [--bar ..] [--off ..] [--watch ..]
@@ -106,7 +107,29 @@ def recorded(arguments):
     return 0
 
 
+def holders():
+    """Who holds which role. A session that was started as a role is one only once it stands here: that shows that the team's
+    hooks run in it, and that it got the slot."""
+    root = teamlib.project_root(os.getcwd())
+    if root is None:
+        sys.stderr.write("this folder is not inside a project of the team: no team/project.json above it\n")
+        return 2
+    try:
+        found = slots.live(slots.load(root))
+    except teamlib.TeamError as error:
+        sys.stderr.write(str(error) + "\n")
+        return 2
+    for slot in sorted(found, key=lambda slot: (slot.get("role") != "coordinator", str(slot.get("task")), str(slot.get("role")))):
+        state = "is being started" if not slot.get("session_id") else "its session has ended" if slot.get("ended") else "holds it"
+        print("%-14s %-9s %s%s" % (slot.get("role"), slot.get("task"), state, ", in %s" % slot["worktree"] if slot.get("worktree") else ""))
+    if not found:
+        print("Nobody holds a role now.")
+    return 0
+
+
 def main(arguments):
+    if list(arguments) == ["holders"]:
+        return holders()
     if arguments[:1] and arguments[0] in ("release", "decided", "mode-reading", "approval-reading"):
         return recorded(arguments)
     if len(arguments) != 3 or arguments[0] != "set":

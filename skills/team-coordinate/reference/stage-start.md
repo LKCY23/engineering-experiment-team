@@ -51,8 +51,9 @@ A brief is never rewritten. A change arrives as `brief-2.md`, which names what i
 | Rule | Detail |
 |---|---|
 | One session for each role | Started when a stage first needs the role, and kept for the follow-up work. Never a second session of the same role, with one exception: a sub-session, which the author approved with the stage's task list and starts (the skill `eet:team-protocol`, Section 5) — for example a second Developer and a paired second Reviewer when two Developers build in parallel |
-| Who starts it | You, once the author has approved the stage's task list, which names the sessions. Where the app lets a session start only on the author's click, show the card and wait. When `Transport: cli` is active, start role sessions on demand with `eet bus spawn` |
+| Who starts it | You, once the author has approved the stage's task list, which names the sessions. In the app, start it with `use_worktree: true` and without `cwd`: it then has the environment of your own session, and the team with it. For a worktree that is there already, name the project's team environment under `preset` beside `cwd`. Where the app lets a session start only on the author's click, show the card and wait. When `Transport: cli` is active, start role sessions on demand with `eet bus spawn` |
 | What it is told | Its role, the task id, to load the skill `eet:team-protocol` and set its role first, and (for an owner) the Reviewer's `local_<id>` and session name (or `bus.py` slot when `Transport: cli` is active). Keep all role sessions in the same permission mode |
+| When it counts as started | Once `eet role holders` lists it on its task. That shows that the team's guards run in it and that no other session has the role. Send it no brief and count on no work before that. One that does not appear says why in its own session: tell the author |
 | Parallel work | The exception, and inside a role: a role's session does its work itself, and uses writing workers only where its brief turns them on (Section 3, step 2). You start no second session for it; a sub-session is the author's to approve and to start |
 
 ## 5. Your records

@@ -52,6 +52,8 @@ class Loaded(Project):
 
     def env(self, extra=None):
         env = super().env(extra)
+        if "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" not in (extra or {}):  # what the session that runs the tests has is none of theirs
+            env.pop("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", None)
         env["PATH"] = str(self.bin) + os.pathsep + str(Path(self.plugin) / "bin") + os.pathsep + env["PATH"]
         return env
 
@@ -71,8 +73,9 @@ class Loaded(Project):
                     found.append((re.search(r"(\w+)\.py", hook["command"]).group(1), done))
         return found
 
-    def call(self, tool, session="session-1", cwd=None, env=None, plugin=None, worker=None, **tool_input):
-        """What the hooks say of a tool call: "" where all let it through, else the reasons."""
+    def call(self, tool, session="session-1", cwd=None, env=None, plugin=None, worker=None, inputs=None, **tool_input):
+        """What the hooks say of a tool call: "" where all let it through, else the reasons. `inputs` adds to the call's own."""
+        tool_input = dict(tool_input, **(inputs or {}))
         fields = {"agent_id": worker, "agent_type": "general-purpose"} if isinstance(worker, str) else worker or {}
         found = self.fire("PreToolUse", session, cwd, env, plugin=plugin, tool_name=tool, tool_input=tool_input, **fields)
         return "\n".join(done.stderr for _, done in found if done.returncode == 2)

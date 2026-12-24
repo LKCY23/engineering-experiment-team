@@ -77,3 +77,25 @@ The server's release is the project's release, or `cli-start` and `resume` say w
 No session runs `team-status cli-start`, `cli-stop` or `resume`, `deploy.py switch` or `installed.py prune`: the command guard refuses them, because a change of the host releases every role, the Coordinator's with them.
 
 `scripts/verify_plugin_cli.py` tries all of this with the real `claude` and a stand-in for the model, in a temporary home folder: start, resume, the settings, a worker in a worktree of its own, the bus, a released session, and an ordinary one beside them. The test suite never runs it.
+
+## 5. The desktop app
+
+The app loads the plugin for the sessions of one saved environment of the project, and for no session that is opened from the plain folder. The author makes that environment once, in the app:
+
+| Variable | Value |
+|---|---|
+| `CLAUDE_CODE_PLUGIN_DIRS` | The link that `setup` printed: `~/.local/share/engineering-experiment-team/projects/<id>/current`, written out in full |
+| `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | `0` |
+| `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | `1` |
+
+Give it a name that tells it from the plain folder, such as "a study, the team", and look at that name before starting a session. The first session of the team is opened from it by hand, in a worktree of its own, and the author types `/eet:team-coordinate` there.
+
+| Matter | Rule |
+|---|---|
+| A role that the Coordinator starts | With `use_worktree: true` and without `cwd`: the new session then has the environment of the Coordinator's. A worktree that is there already is named under `cwd`, and then `preset` names the environment, or the session would have no plugin. `session_guard.py` refuses `cwd` without `preset` |
+| Whether it started | Once `eet role holders` lists it. The role is recorded by the plugin's hook, so a session that stands there has the hooks. Before that it gets no brief |
+| Autopilot | The app starts no session in a turn that another session's message began. Spare sessions are opened in advance from the environment |
+| Agent teams | The author's own settings may win over the variable. So `worker_guard.py` refuses the calls of agent teams in a role's session: `TeamCreate`, `TeamDelete`, a worker with `team_name`, and one with `name` while they are on |
+| A release | The environment names the link, so it stays as it is when the project is put on another release (Section 2) |
+
+What the app does with an environment was read from the app and is not documented. The first run on a computer is therefore a check: a role is started both ways, the app is closed and opened, a role is replaced, and an ordinary session is open beside them.

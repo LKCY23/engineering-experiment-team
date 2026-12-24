@@ -4,7 +4,8 @@
 It runs before a tool that sends text to another session, starts one, schedules a prompt, or types on the computer. It
 refuses a text with a line that begins with a command of the team, in every session of the project: such a line must
 come from a person (docs/commands-and-modes.md, Section 6). In a role's session it also refuses the tools that act
-where no guard of the team reads what is done: the app's terminal, and the control of other programs. A session that was the
+where no guard of the team reads what is done: the app's terminal, and the control of other programs; and with the team's
+plugin a start of a session that would have neither the plugin nor its guards. A session that was the
 team's and is so no more, or whose record is damaged, uses none of these tools.
 
 It reads Claude Code's hook input on standard input. To refuse, it writes the reason to standard error and exits with
@@ -55,6 +56,19 @@ def texts(value):
             yield from texts(inner)
 
 
+def starts_without_the_plugin(tool, tool_input):
+    """Why a session that is started in the app would not have the plugin, or None. The app hands the environment of this session on
+    to one in this project, also in a new worktree. A folder that is named makes it a session of another place, which has none
+    unless the call names the environment."""
+    if not teamlib.as_plugin() or tool != "mcp__ccd_session__start_session" or not str(tool_input.get("cwd") or "").strip():
+        return None
+    if str(tool_input.get("preset") or "").strip():
+        return None
+    return ("a session that is started with `cwd` does not get the environment of this one, so it would have neither the team's plugin nor "
+            "its guards. Start it with `use_worktree: true` and without `cwd`. For a worktree that is there already, name the project's "
+            "team environment under `preset` beside `cwd`")
+
+
 def decide(hook_input):
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
     if root is None:
@@ -71,8 +85,11 @@ def decide(hook_input):
     problem = slots.standing(root, hook_input.get("session_id", ""))
     if problem:
         raise Refusal(problem)
+    role, _ = teamlib.role_of(root, hook_input)
+    why = starts_without_the_plugin(tool, hook_input.get("tool_input") or {}) if role else None
+    if why:
+        raise Refusal(why)
     if tool.startswith(OUTSIDE):
-        role, _ = teamlib.role_of(root, hook_input)
         if role:
             raise Refusal("%s acts where no guard of the team reads what is done, so no role uses it. Use Bash; a need that it "
                           "does not meet goes to the Coordinator" % tool)

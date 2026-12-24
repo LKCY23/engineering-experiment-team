@@ -334,7 +334,7 @@ def switch(main, number):
     folder = usable(number)
     there = teamlib.tracked_installation(main)
     if there:
-        raise Missing("%s holds the team's files itself, and the plugin does not run beside them (docs/plugin.md, Section 5)" % there)
+        raise Missing("%s holds the team's files itself, and the plugin does not run beside them (docs/plugin.md, Section 6)" % there)
     needs = teamlib.record_format(main)
     if manifest(folder).get("record_format") != needs:
         raise Missing("the records of %s have the form %s, and the release %s reads the form %s. The project's records are brought "
