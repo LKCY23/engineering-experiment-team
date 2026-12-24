@@ -378,9 +378,28 @@ def brief_predates_compute(project, task_id, brief_name):
     return not bool(earlier.compute_host)
 
 
+def delivery_map_problems(pmap):
+    """A slip in `delivery` would change what a merge waits for, so each field has one form."""
+    raw = pmap.data.get("delivery")
+    if raw is None:
+        return []
+    if not isinstance(raw, dict):
+        return ["team/project.json: `delivery` must be an object"]
+    problems, names = [], raw.get("checks", [])
+    if not isinstance(names, list) or any(not isinstance(name, str) or not name.strip() for name in names):
+        problems.append("team/project.json: `delivery.checks` must be a list of names")
+    since = raw.get("since", "")
+    if not isinstance(since, str) or (since and not re.fullmatch(r"[0-9a-f]{40}", since)):
+        problems.append("team/project.json: `delivery.since` must be a whole commit of 40 characters, or empty")
+    unknown = sorted(set(raw) - {"checks", "since"})
+    if unknown:
+        problems.append("team/project.json: unknown fields under `delivery`: %s" % ", ".join(unknown))
+    return problems
+
+
 def compute_map_problems(pmap):
-    """Structural problems in `compute` and `config_tests` of `team/project.json`, when present."""
-    problems = []
+    """Structural problems in `compute`, `config_tests` and `delivery` of `team/project.json`, when present."""
+    problems = delivery_map_problems(pmap)
     if "config_tests" in pmap.data and not isinstance(pmap.data.get("config_tests"), str):
         problems.append("team/project.json: `config_tests` must be a string")
     if "compute" not in pmap.data:
@@ -702,6 +721,18 @@ def changed_outside(project, this):
             and not new_in_archive(project, name)]
 
 
+def outside_the_records(project, names):
+    """Those of a list of files that are none of the Coordinator's records, on the branch `records`."""
+    pmap = project.pmap
+    allowed = pmap.writes("coordinator") + [pmap.path("tasks") + "/**"]
+    return [name for name in names
+            if not teamlib.matches_any(name, allowed)
+            and not teamlib.is_the_plan(pmap, name)  # a change that was decided; its pull request is reserved
+            and not new_in_archive(project, name)  # what the change supersedes; check 4 holds what the archive already has
+            # The author accepted the note: its status alone, set by `--accept-note`; the pull request is reserved.
+            and not (teamlib.is_stage_note(pmap, name) and only_accepted(project, name))]
+
+
 def check_changed_files(project, report):
     branch = current_branch(project)
     task_id = teamlib.task_of_branch(branch) if branch else None
@@ -714,15 +745,7 @@ def check_changed_files(project, report):
             report.fail(5, "%s is outside the brief's `may_write`, the folders of the %s, and the task folder of %s"
                         % (name, this.brief().get("owner"), task_id))
     elif branch == "records":
-        pmap = project.pmap
-        allowed = pmap.writes("coordinator") + [pmap.path("tasks") + "/**"]
-        for name in changed_files(project):
-            if teamlib.matches_any(name, allowed) or teamlib.is_the_plan(pmap, name):
-                continue  # the plan: a change that was decided, applied by the Coordinator; its pull request is reserved
-            if new_in_archive(project, name):
-                continue  # a new copy of what the change supersedes; check 4 holds what the archive already has
-            if teamlib.is_stage_note(pmap, name) and only_accepted(project, name):
-                continue  # the author accepted the note: its status alone, set by `--accept-note`; the pull request is reserved
+        for name in outside_the_records(project, changed_files(project)):
             report.fail(5, "%s is not one of the Coordinator's records, and this is the branch `records`" % name)
     else:
         report.note("check 5: this checkout is neither a task's branch nor `records`, so no brief limits its files")
@@ -1259,10 +1282,11 @@ def check_run_commit(project, report, task_id, this):
 
 def check_pr_tests(project, report, this, request):
     """Check 10 of --task: tests CI check on the pull request (when GitHub returned statusCheckRollup)."""
+    tests = project.pmap.delivery_checks[0]
     rollup = request.get("statusCheckRollup")
     if rollup is None:
         return
-    entries = [item for item in rollup if (item.get("name") or item.get("context")) == "tests"]
+    entries = [item for item in rollup if (item.get("name") or item.get("context")) == tests]
     tests_status = ""
     if entries:
         ordered = sorted(entries, key=lambda item: (item.get("completedAt") or item.get("startedAt") or ""))
@@ -1274,7 +1298,7 @@ def check_pr_tests(project, report, this, request):
             decided = [s for s in statuses if s not in ("CANCELLED", "SKIPPED", "")]
             tests_status = decided[-1] if decided else statuses[-1]
     if tests_status in _FAIL_CONCLUSIONS:
-        report.fail(10, "the pull request's `tests` check failed (%s)" % tests_status.lower())
+        report.fail(10, "the pull request's `%s` check failed (%s)" % (tests, tests_status.lower()))
         return
     if this.state() == "passed":
         if request.get("isDraft"):
@@ -1288,8 +1312,8 @@ def check_pr_tests(project, report, this, request):
         if pr_head and not head.startswith(pr_head) and (not reviewed or not pr_head.startswith(reviewed)):
             report.fail(10, "the pull request's head %s does not match the reviewed commit %s" % (pr_head[:12], reviewed[:12]))
         if tests_status != "SUCCESS":
-            report.fail(10, "before a verdict of pass, the pull request's `tests` check must have passed (found %s)"
-                            % (tests_status.lower() or "missing"))
+            report.fail(10, "before a verdict of pass, the pull request's `%s` check must have passed (found %s)"
+                            % (tests, tests_status.lower() or "missing"))
 
 
 def round_order_problems(project, this):

@@ -61,6 +61,7 @@ TEAM_COMMAND_LINE = re.compile(r"(?m)^[\s>*`\"'-]*" + _COMMAND_NAME)
 MAP_FILE = "team/project.json"
 LOCK_FILE = "team/deploy-lock.json"
 MARKER_FOLDER = "team-roles"
+DELIVERY_CHECKS = ("tests", "team-check", "review-gate")  # what a delivery waits for, where the map names nothing else
 
 # What the hooks keep in the git folder that all worktrees share: the roles of the sessions with the records of
 # workers, what the author typed, the status tool's records, and the signaling bus records. The write guard closes these
@@ -375,6 +376,23 @@ class ProjectMap:
     def config_tests(self):
         cmd = str(self.data.get("config_tests") or "").strip()
         return "" if cmd == "TODO" else cmd
+
+    @property
+    def delivery(self):
+        data = self.data.get("delivery")
+        return data if isinstance(data, dict) else {}
+
+    @property
+    def delivery_checks(self):
+        """GitHub's checks that a delivery of the team waits for. The first is the project's tests."""
+        names = self.delivery.get("checks")
+        named = [name for name in names if isinstance(name, str) and name.strip()] if isinstance(names, list) else []
+        return named or list(DELIVERY_CHECKS)
+
+    @property
+    def delivery_since(self):
+        """The commit after which every merged task is expected to have been delivered; "" where the map names none."""
+        return str(self.delivery.get("since") or "").strip()
 
     def default_ref(self):
         """The default branch as the remote has it, or the local one where no remote copy exists."""

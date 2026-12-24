@@ -157,6 +157,11 @@ def stages_of(plan, tasks):
     return found
 
 
+def names_of_checks(pmap):
+    """The checks that a delivery waits for, as an argument of `check_triad`; none where no map was read."""
+    return [pmap.delivery_checks] if pmap is not None else []
+
+
 def waiting_pulls(pulls, root=None, pmap=None):
     """The pull requests that wait for the author: those CI marked `needs-author`."""
     reserved_map = None
@@ -184,7 +189,7 @@ def waiting_pulls(pulls, root=None, pmap=None):
             if classes:
                 entry["reserved"] = classes
         if pull.get("statusCheckRollup") is not None:
-            entry["pr_checks"] = authorlib.check_triad(pull.get("statusCheckRollup") or [])
+            entry["pr_checks"] = authorlib.check_triad(pull.get("statusCheckRollup") or [], *names_of_checks(reserved_map))
         found.append(entry)
     return found
 
@@ -290,7 +295,7 @@ def listed(board, waiting, now, root=None, pmap=None, pulls=None, board_ref=None
                     if classes:
                         entry["reserved"] = classes
                 if pr_obj.get("statusCheckRollup") is not None:
-                    entry["pr_checks"] = authorlib.check_triad(pr_obj.get("statusCheckRollup") or [])
+                    entry["pr_checks"] = authorlib.check_triad(pr_obj.get("statusCheckRollup") or [], *names_of_checks(reserved_map))
             else:
                 entry["ref_pr"] = pr_num
                 if pr_obj:

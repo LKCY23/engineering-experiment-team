@@ -1,0 +1,666 @@
+"""How the team brings its own work to the default branch: checked, merged at one commit, and looked at after it landed
+(docs/task-workflow.md, Section 13.4).
+
+Every merge of the team goes through `deliver`: the Coordinator's command `deliver.py`, the author's `/team-approve`, the
+page, and an update of the team. It promises something about the team's own deliveries and nothing about anybody else's:
+a pull request that is none of the team's is judged by the project's own checks and by the author.
+
+What is asked of GitHub is asked of the project's own folder. What is checked is checked in a scratch repository that
+borrows the project's objects: no worktree, no branch and no remote-tracking branch of the project changes.
+
+`check.py`, `teamlib.py` and `authorlib.py` do not import this file at load: CI runs them from a folder of their own.
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import authorlib
+import check
+import slots
+import teamlib
+
+SHA = re.compile(r"[0-9a-f]{40}")
+VIEW = ("number,title,state,isDraft,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeCommit")
+TICKETS = "deliveries"
+TICKET_LIFE = 60.0   # seconds between the guard that saw the command and the command itself
+LANDED = "delivered.json"
+QUIET = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1", "GIT_TERMINAL_PROMPT": "0"}
+
+
+class Refused(teamlib.TeamError):
+    """Why a pull request is not delivered. Nothing was merged."""
+
+
+class Pending(Refused):
+    """Nothing stands against it but a check that has not finished: the same delivery may pass later."""
+
+
+class Pull:
+    """A pull request as GitHub has it at one moment."""
+
+    def __init__(self, data):
+        self.number = int(data.get("number") or 0)
+        self.title = data.get("title") or ""
+        self.state = (data.get("state") or "").upper()
+        self.draft = bool(data.get("isDraft"))
+        self.head = data.get("headRefOid") or ""
+        self.branch = data.get("headRefName") or ""
+        self.base = data.get("baseRefName") or ""
+        self.checks = authorlib.check_states(data.get("statusCheckRollup") or [])
+        self.landed = (data.get("mergeCommit") or {}).get("oid") or ""
+
+
+def gh(root, *args, run=subprocess.run, timeout=120):
+    return authorlib._gh(root, *args, run=run, timeout=timeout)
+
+
+def look(root, number, run=subprocess.run):
+    pull = Pull(json.loads(gh(root, "pr", "view", str(number), "--json", VIEW, run=run)))
+    if pull.number != int(number) or not SHA.fullmatch(pull.head):
+        raise Refused("GitHub's answer on PR %s names no pull request and commit that can be used" % number)
+    return pull
+
+
+# ---------------------------------------------------------------------------
+# the scratch repository
+
+
+class Scratch:
+    """A repository of its own in a temporary folder, which reads the project's objects and writes none of its refs."""
+
+    def __init__(self, root, pmap, place):
+        self.root, self.pmap, self.place = Path(root), pmap, Path(place)
+        self.main = "refs/remotes/%s/%s" % (pmap.remote, pmap.default_branch)
+
+    def git(self, *args, check=True):
+        done = subprocess.run(["git", "-C", str(self.place), "-c", "core.quotePath=false", "-c", "core.hooksPath=" + os.devnull,
+                               "-c", "advice.detachedHead=false", *args], capture_output=True, encoding="utf-8",
+                              errors="surrogateescape", env=dict(os.environ, **QUIET))
+        if check and done.returncode != 0:
+            raise Refused("git %s: %s" % (" ".join(args[:3]), done.stderr.strip()[-300:]))
+        return done
+
+    def out(self, *args, check=True):
+        return self.git(*args, check=check).stdout.rstrip("\n")
+
+    def begin(self):
+        done = subprocess.run(["git", "init", "-q", "--template=", str(self.place)], capture_output=True, text=True)
+        if done.returncode != 0:
+            raise Refused("no scratch repository could be made: " + done.stderr.strip())
+        objects = teamlib.common_dir(self.root).resolve() / "objects"
+        (self.place / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
+        (self.place / ".git" / "objects" / "info" / "alternates").write_text(str(objects) + "\n", encoding="utf-8")
+        if (objects.parent / "shallow").is_file():
+            shutil.copyfile(objects.parent / "shallow", self.place / ".git" / "shallow")
+        url = teamlib.git(self.root, "remote", "get-url", self.pmap.remote)
+        self.git("remote", "add", self.pmap.remote, url)
+        return self
+
+    def bring(self, *refs):
+        """Fetch refs of the remote into the project's objects, and write no ref there. Returns {ref: commit}."""
+        listed = teamlib.git(self.root, "ls-remote", self.pmap.remote, *refs)
+        found = {ref: commit for commit, ref in (line.split("\t", 1) for line in listed.split("\n") if "\t" in line) if ref in refs}
+        if found:
+            teamlib.git(self.root, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", self.pmap.remote, *sorted(found))
+        for ref, commit in found.items():
+            if self.git("cat-file", "-e", commit + "^{commit}", check=False).returncode != 0:
+                raise Refused("%s moved while it was fetched. Run the delivery again" % ref)
+        return found
+
+    def default_tip(self):
+        """The tip of the default branch as the remote has it now."""
+        ref = "refs/heads/" + self.pmap.default_branch
+        tip = self.bring(ref).get(ref)
+        if not tip:
+            raise Refused("the remote has no branch %s" % self.pmap.default_branch)
+        self.git("update-ref", self.main, tip)
+        return tip
+
+    def check_out(self, pull):
+        """The pull request's own state, on a branch of its name, beside the default branch and `records` as they are."""
+        ref, records = "refs/pull/%d/head" % pull.number, "refs/heads/records"
+        found = self.bring(ref, records)
+        if found.get(ref) != pull.head:
+            raise Refused("PR %d is at %s on GitHub, and its commit there is %s. Run the delivery again"
+                          % (pull.number, pull.head[:12], str(found.get(ref))[:12]))
+        if records in found:
+            self.git("update-ref", "refs/remotes/%s/records" % self.pmap.remote, found[records])
+        self.git("update-ref", "refs/remotes/%s/%s" % (self.pmap.remote, pull.branch), pull.head)
+        self.git("checkout", "-q", "-B", pull.branch, pull.head)
+
+    def changed(self, first, second):
+        """The files that differ between two commits, a renamed one under both its names."""
+        return [name for name in self.git("diff", "--no-renames", "--name-only", "-z", first, second).stdout.split("\0") if name]
+
+    def fork(self, first, second):
+        found = self.out("merge-base", first, second, check=False)
+        if not SHA.fullmatch(found):
+            raise Refused("%s and %s share no commit" % (first[:12], second[:12]))
+        return found
+
+    def merged_tree(self, onto, head):
+        """The tree of a clean merge, or None where the two are in conflict."""
+        done = self.git("merge-tree", "--write-tree", onto, head, check=False)
+        tree = done.stdout.split("\n")[0].strip()
+        if done.returncode == 1:
+            return None
+        if done.returncode != 0 or not SHA.fullmatch(tree):
+            raise Refused("git could not compute the merge (git 2.38 or later is needed): " + done.stderr.strip()[-300:])
+        return tree
+
+
+@contextlib.contextmanager
+def scratch(root, pmap):
+    place = tempfile.mkdtemp(prefix="team-delivery-")
+    try:
+        yield Scratch(root, pmap, place).begin()
+    finally:
+        shutil.rmtree(place, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# what kind of pull request it is
+
+
+def task_folders(pmap, files):
+    """The task folders that a list of files lies in."""
+    tasks = pmap.path("tasks").rstrip("/") + "/"
+    return sorted({name[len(tasks):].split("/", 1)[0] for name in files if name.startswith(tasks) and "/" in name[len(tasks):]})
+
+
+def kind_of(place, pmap, branch, files):
+    """("task", its id), or ("records" | "deployment" | "ordinary", None): by what it changes, and not by what it is called.
+
+    The one name that counts is the branch `records`, which only the Coordinator pushes; and there every file has to be
+    one of the Coordinator's records. So work that was not reviewed is a task's under any name.
+    """
+    if branch == "records":
+        outside = check.outside_the_records(check.Project(place.place), files)
+        if outside:
+            raise Refused("this is the branch `records`, and %s is not one of the Coordinator's records" % ", ".join(outside[:4]))
+        return "records", None
+    folders = task_folders(pmap, files)
+    if len(folders) > 1:
+        raise Refused("it changes the folders of %d tasks (%s), and one pull request brings one task" % (len(folders), ", ".join(folders[:4])))
+    if folders:
+        if not teamlib.TASK_ID.fullmatch(folders[0]):
+            raise Refused("it changes %s/%s, which is no task's folder" % (pmap.path("tasks"), folders[0]))
+        return "task", folders[0]
+    if any(teamlib.is_deployed(name) or name == teamlib.LOCK_FILE for name in files):
+        return "deployment", None
+    return "ordinary", None
+
+
+# ---------------------------------------------------------------------------
+# what stands against it
+
+
+def judge_checks(pull, names):
+    """The project's checks that a delivery waits for. One that GitHub does not show has not passed."""
+    failed, waiting = [], []
+    for name in names:
+        state = pull.checks.get(name)
+        if state == "SUCCESS":
+            continue
+        if state in authorlib.ACTIVE_CODES or state in (None, "", "PENDING", "EXPECTED"):
+            waiting.append("`%s` %s" % (name, "is not reported" if not state else "has not finished"))
+        else:
+            failed.append("`%s` says %s" % (name, state.lower()))
+    if failed:
+        raise Refused("a check has not passed: %s" % ", ".join(failed + waiting))
+    if waiting:
+        raise Pending("a check has not passed yet: %s" % ", ".join(waiting))
+
+
+def judge_task(place, task_id):
+    """The review, and the checks of the task: on the pull request's own state, by the tool of the installed team."""
+    project = check.Project(place.place)
+    gate = check.merge_gate(project, task_id)
+    if not gate.ok():
+        raise Refused("the review does not cover it: " + _first_failures(gate))
+    checked = check.task_checks(project, task_id)
+    checked.failures[10] = []  # GitHub's checks are judged by `judge_checks`, which tells failed from unfinished
+    if not checked.ok():
+        raise Refused("a check of the task fails: " + _first_failures(checked))
+
+
+def _first_failures(report):
+    found = ["%d. %s" % (number, message) for number, messages in sorted(report.failures.items()) for message in messages]
+    return "; ".join(found[:3]) + (" (and %d more)" % (len(found) - 3) if len(found) > 3 else "")
+
+
+def inputs_of(place, pmap, task_id):
+    """(the paths, the tasks, what is named and cannot be followed) that the brief in force names under `inputs`."""
+    this = teamlib.Task.in_worktree(place.place, pmap, task_id)
+    folder = pmap.path("tasks").rstrip("/") + "/"
+    paths, tasks, others = [], [], []
+    for entry in this.effective_inputs():
+        entry = str(entry).strip()
+        of_a_task = re.fullmatch(r"(S\d+-[TV]\d+)(?: (\S+))?", entry)
+        plain = entry[2:] if entry.startswith("./") else entry
+        if of_a_task:
+            tasks.append(of_a_task.group(1))
+            paths.append(folder + of_a_task.group(1) + ("/" + of_a_task.group(2) if of_a_task.group(2) else ""))
+        elif not entry or " " in entry or entry.startswith(("/", "~")):
+            others += [entry] if entry and not re.fullmatch(r"commit [0-9a-f]+", entry) else []
+        else:
+            paths.append(plain.rstrip("/"))
+            tasks += task_folders(pmap, [plain.rstrip("/") + "/"])
+    return paths, sorted({name for name in tasks if name != task_id}), others
+
+
+def moved_over(place, since, tip, files, inputs):
+    """What the default branch changed since the branch point that the review rests on: the pull request's own files, by
+    either name of a renamed one, and the declared inputs. Where nothing is, the review stands."""
+    if since == tip:
+        return []
+    own, found = set(files), []
+    for name in place.changed(since, tip):
+        if name in own or any(name == path or name.startswith(path + "/") or teamlib.matches_any(name, [path]) for path in inputs):
+            found.append(name)
+    return found
+
+
+def judge_rules(root, place, pull, files):
+    """What the Coordinator may not merge without the author, and what it decides in the author's place.
+
+    Raises where the author is asked; returns the sentence of rule A3 for the author's review, or None. The rules are
+    read from the default branch, so that a pull request does not change the rules it is judged by.
+    """
+    pmap = teamlib.ProjectMap.at(place.place, place.main)
+    touched = sorted({name + " (" + ", ".join(classes) + ")" for name in files for classes in [pmap.reserved_classes(name)] if classes})
+    decided = None
+    if touched:
+        decided = _open_to_the_coordinator(root, pmap, pull, files, touched)
+    path = pmap.data.get("paths", {}).get("delegations")
+    if path in files:
+        found = teamlib.delegation_edits(teamlib.show(place.place, place.main, path) or "", teamlib.show(place.place, pull.head, path) or "",
+                                         lambda text: authorlib.approved(root, text))
+        if found:
+            raise Refused("this pull request is reserved: in the delegations file, %s. The author merges it. Put it on the author's "
+                          "list: /team-approve G-<number> approves an entry" % "; ".join(found[:6]))
+    _standing_lessons(place, pmap, pull, files)
+    notes = [name for name in files if teamlib.is_stage_note(pmap, name)]
+    if notes and pull.branch == "records":
+        raise Refused("this pull request is reserved: it sets a stage note to accepted (%s), and the author's merge is the "
+                      "acceptance. Put it on the author's list" % ", ".join(notes[:3]))
+    return decided
+
+
+def _open_to_the_coordinator(root, pmap, pull, files, touched):
+    """Rule A3 (autopilot) or standing allow-reserved (manual). What waits is what touches a hard limit (R1, R4, sealed),
+    what the project map keeps waiting, and in manual mode a `records` pull request that changes the research plan."""
+    kept = authorlib.autopilot_of(pmap).get("wait", [])
+    closed = [name for name in files if teamlib.matches_any(name, pmap.sealed) or pmap.reserved_classes(name)
+              and (set(authorlib.NEVER_AUTOPILOT) & set(pmap.reserved_classes(name)) or teamlib.matches_any(name, kept))]
+    why = "it changes %s" % "; ".join(touched[:8])
+    current = authorlib.mode(root)
+    why_not = current.rule("A3", pmap)
+    classes = {group for name in files for group in pmap.reserved_classes(name)}
+    standing = not current.autopilot and bool(current.allowed_reserved) and classes <= set(current.allowed_reserved)
+    if closed or (why_not and not standing):
+        raise Refused("this pull request is reserved: %s. The author merges it%s. Put it on the author's list with its classes and "
+                      "the log entries it rests on"
+                      % (why, " in every mode, because of %s" % ", ".join(sorted(closed)[:4]) if closed else ": " + why_not))
+    if standing and pull.branch == "records" and any(teamlib.is_the_plan(pmap, name) for name in files):
+        raise Refused("this pull request is reserved: %s. In manual mode a `records` pull request that changes the research plan "
+                      "waits for the author" % why)
+    return "\"%s\" at %s%s; it changes %s" % (pull.title, pull.head[:7], " (manual allow-reserved)" if standing else "", "; ".join(touched[:4]))
+
+
+def _standing_lessons(place, pmap, pull, files):
+    try:
+        folder = pmap.path("lessons")
+    except teamlib.TeamError:
+        return
+    problems = []
+    for path in files:
+        if path.startswith(folder + "/") and path.endswith(".md"):
+            before, after = teamlib.show(place.place, place.main, path) or "", teamlib.show(place.place, pull.head, path) or ""
+            problems += ["%s: %s" % (path, item) for item in teamlib.standing_lesson_edits(before, after)]
+    if problems:
+        raise Refused("this pull request is reserved: %s. Standing lessons are the author's rules, so the author merges it in every "
+                      "mode. Put it on the author's list" % "; ".join(problems[:4]))
+
+
+# ---------------------------------------------------------------------------
+# delivering
+
+
+class Outcome:
+    """What came of a delivery that reached the default branch."""
+
+    def __init__(self, pull, kind, task, commit, problem):
+        self.pull, self.kind, self.task, self.commit, self.problem = pull, kind, task, commit, problem
+
+    @property
+    def certified(self):
+        return self.problem is None
+
+    def line(self):
+        said = "PR %d \"%s\" is merged at %s, as %s" % (self.pull.number, self.pull.title, self.pull.head[:7], self.commit[:7])
+        if self.certified:
+            return said + ". What landed is exactly what was checked"
+        return said + ", and it is UNCERTIFIED: %s. Tasks that name it as an input wait until the author accepts it with " \
+                      "`/team-approve PR %d`" % (self.problem, self.pull.number)
+
+
+def message(root, pull, kind, task, reviewed, authority):
+    """The squash commit: its title is the pull request's, and its fields say what the merge rests on."""
+    fields = [("Kind", kind)] + ([("Task", task), ("Review", reviewed[0]), ("Reviewed-Commit", reviewed[1])] if task else [])
+    fields += [("Delivered-Head", pull.head), ("Authority", authority), ("Team-Version", teamlib.team_version(root))]
+    return "%s (#%d)" % (pull.title, pull.number), "\n".join("%s: %s" % field for field in fields)
+
+
+def fields_of(text):
+    """The fields that a delivery wrote into a squash commit."""
+    return {name: value.strip() for name, value in re.findall(r"(?m)^([A-Z][A-Za-z-]+): (.+)$", text)}
+
+
+def _review_of(place, pmap, task_id):
+    this = teamlib.Task.in_worktree(place.place, pmap, task_id)
+    name = "review-%d.md" % this.rounds("review")[-1]
+    return name, str(this.record(name)[0].get("commit") or "")
+
+
+def deliver(root, number, head, by="coordinator", session="", still_mine=None, run=subprocess.run):
+    """Check a pull request, merge it at exactly `head`, and compare what landed with what was checked.
+
+    `by` is who stands behind it: the Coordinator, held by the rules on what is reserved, or the author, whose own word it
+    is. Neither merges a task that the Reviewer has not passed. `still_mine` is asked once more right before the merge and
+    raises where the caller may not deliver any more. Raises `Refused`, or `Pending`, where nothing was merged.
+    """
+    root = Path(root)
+    if not SHA.fullmatch(str(head or "")):
+        raise Refused("a delivery names the whole commit, 40 characters")
+    pmap = teamlib.ProjectMap.load(root)
+    pull = look(root, number, run)
+    if pull.head != head:
+        raise Refused("PR %d is at %s, and not at %s: it changed since it was looked at" % (pull.number, pull.head[:12], head[:12]))
+    with scratch(root, pmap) as place:
+        if pull.state == "MERGED":
+            return settle(root, place, pull, session)
+        if pull.state != "OPEN" or pull.draft:
+            raise Refused("PR %d is %s" % (pull.number, "a draft" if pull.draft and pull.state == "OPEN" else pull.state.lower() or "not open"))
+        if pull.base != pmap.default_branch:
+            raise Refused("PR %d would be merged into %s, and not into %s" % (pull.number, pull.base or "?", pmap.default_branch))
+        tip = place.default_tip()
+        place.check_out(pull)
+        point = place.fork(tip, pull.head)
+        files = place.changed(point, pull.head)
+        if not files:
+            raise Refused("PR %d changes no file" % pull.number)
+        try:
+            rules = teamlib.ProjectMap.at(place.place, place.main)
+        except teamlib.TeamError:
+            rules = teamlib.ProjectMap.load(place.place)  # the first installation: only the pull request has a map
+        kind, task = kind_of(place, rules, pull.branch, files)
+        approved = by == "author" or authorlib.approved_pull(root, pull.number, pull.head)
+        if kind in ("ordinary", "deployment") and not approved:
+            raise Refused("PR %d is %s, so the Coordinator does not deliver it: the author merges it" % (
+                pull.number, "none of the team's deliveries: it changes no task's folder" if kind == "ordinary" else "a change of the team's own files"))
+        reviewed, inputs = None, []
+        if kind == "task":
+            judge_task(place, task)
+            reviewed = _review_of(place, rules, task)
+            inputs, needed, _ = inputs_of(place, rules, task)
+            held = holds(root, needed)
+            if held:
+                raise Refused("it rests on work that is not certified: %s" % "; ".join(held))
+        elif kind == "records":
+            report = check.team_check(check.Project(place.place))
+            if not report.ok():
+                raise Refused("a check of the project fails: " + _first_failures(report))
+        decided = None if approved else judge_rules(root, place, pull, files)
+
+        def settled_against(now):
+            """What depends on the default branch: whether the review stands, and whether the merge is clean."""
+            over = moved_over(place, point, now, files, inputs) if kind == "task" else []
+            if over:
+                raise Refused("%s changed %s since the branch was cut, which this work changes or rests on. The owner merges %s in, "
+                              "and the Reviewer looks again" % (pmap.default_branch, ", ".join(over[:4]), pmap.default_branch))
+            if place.merged_tree(now, pull.head) is None:
+                raise Refused("it is in conflict with %s. The owner merges %s in%s" % (
+                    pmap.default_branch, pmap.default_branch, ", and the Reviewer looks again" if kind == "task" else ""))
+        settled_against(tip)
+        judge_checks(pull, rules.delivery_checks)
+
+        # Once more, right before the merge: minutes may have passed. GitHub itself holds the merge to this commit.
+        if still_mine is not None:
+            still_mine()
+        again = look(root, number, run)
+        if (again.head, again.state, again.draft, again.base) != (pull.head, "OPEN", False, pull.base):
+            raise Refused("PR %d changed while it was checked. Nothing was merged" % pull.number)
+        judge_checks(again, rules.delivery_checks)
+        settled_against(place.default_tip())
+        authority = "the author" if by == "author" else "the Coordinator, approved by the author" if approved else \
+            "the Coordinator, by rule A3" if decided else "the Coordinator"
+        subject, body = message(root, pull, kind, task, reviewed, authority)
+        done = authorlib._run_cmd(root, ["gh", "pr", "merge", str(pull.number), "--squash", "--match-head-commit", pull.head,
+                                         "--subject", subject, "--body", body], run=run, timeout=180)
+        after = _after_the_merge(root, number, run) if done.returncode == 0 else look(root, number, run)
+        if after.state != "MERGED":
+            raise Refused("GitHub did not merge PR %d: %s" % (pull.number, (done.stderr or done.stdout or "no reason given").strip()[-300:]))
+        if decided:
+            authorlib.decided(root, "A3", "PR %d" % pull.number, decided, session)
+        return settle(root, place, after, session)
+
+
+def _after_the_merge(root, number, run):
+    """The pull request once GitHub shows the commit it was merged as: that may come a moment later."""
+    for attempt in range(6):
+        pull = look(root, number, run)
+        if pull.state == "MERGED" and pull.landed:
+            break
+        time.sleep(0.5 * attempt)
+    return pull
+
+
+def settle(root, place, pull, session=""):
+    """After the merge, however often: compare what landed with what was delivered, and keep the answer."""
+    if not SHA.fullmatch(pull.landed):
+        raise Refused("PR %d is merged, and GitHub does not name its commit yet. Run the same delivery again: it merges nothing twice"
+                      % pull.number)
+    place.default_tip()
+    found = place.bring("refs/pull/%d/head" % pull.number)
+    kind, task, problem = judge_landed(place, pull.landed, pull.number, found.get("refs/pull/%d/head" % pull.number), pull.branch)
+    fields = fields_of(place.out("show", "-s", "--format=%B", pull.landed, check=False))
+    if "rule A3" in fields.get("Authority", "") and not authorlib.was_decided(root, "A3", "PR %d" % pull.number):
+        authorlib.decided(root, "A3", "PR %d" % pull.number, "\"%s\" at %s" % (pull.title, pull.head[:7]), session)
+    authorlib.drop_pull(root, pull.number)
+    keep_landed(root, {pull.landed: landed_entry(pull.number, kind, task, problem)})
+    return Outcome(pull, kind, task, pull.landed, problem)
+
+
+# ---------------------------------------------------------------------------
+# what landed: certified, or not
+
+
+def judge_landed(place, commit, number, head, branch=None):
+    """(kind, task, why it is not certified or None) of a commit on the default branch that a pull request became."""
+    pmap = place.pmap
+    if place.git("merge-base", "--is-ancestor", commit, place.main, check=False).returncode != 0:
+        return "unknown", None, "its commit %s is not on %s" % (commit[:12], pmap.default_branch)
+    parents = place.out("show", "-s", "--format=%P", commit).split()
+    fields = fields_of(place.out("show", "-s", "--format=%B", commit))
+    files = place.changed(parents[0], commit) if parents else []
+    folders = task_folders(pmap, files)
+    kind = fields.get("Kind") or ("records" if branch == "records" else "task" if folders else "ordinary")
+    task = fields.get("Task") or (folders[0] if kind == "task" and folders else None)
+    if not fields.get("Delivered-Head"):
+        return kind, task, "it was merged by hand, and not by a delivery of the team" if kind == "task" else None
+    if len(parents) != 1:
+        return kind, task, "it did not land as one squash commit"
+    if kind == "task" and folders != [task]:
+        return kind, task, "the commit names %s, and changes the folder of %s" % (task, ", ".join(folders) or "no task")
+    if head != fields["Delivered-Head"]:
+        return kind, task, "its commit names %s as delivered, and the pull request is at %s" % (fields["Delivered-Head"][:12], str(head)[:12])
+    if place.merged_tree(parents[0], head) != place.out("rev-parse", commit + "^{tree}"):
+        return kind, task, "what landed differs from what was checked and merged"
+    return kind, task, None
+
+
+def landed_entry(number, kind, task, problem):
+    return {"pr": number, "kind": kind, "task": task, "problem": problem}
+
+
+def landed(root):
+    """What is known of the merges so far: {commit: entry}, and up to which commit it was looked at."""
+    data = authorlib._read(root, LANDED)
+    return data if isinstance(data.get("commits"), dict) else {"commits": {}, "upto": "", "accepted": {}}
+
+
+def keep_landed(root, entries, upto=None):
+    data = landed(root)
+    data["commits"].update(entries)
+    if upto:
+        data["upto"] = upto
+    authorlib._write(root, LANDED, data)
+
+
+def uncertified(root):
+    """{task: entry with its commit} of the merged tasks that are neither certified nor accepted by the author."""
+    data = landed(root)
+    accepted = data.get("accepted") or {}
+    return {entry["task"]: dict(entry, commit=commit) for commit, entry in data["commits"].items()
+            if entry.get("kind") == "task" and entry.get("task") and entry.get("problem") and commit not in accepted}
+
+
+def holds(root, tasks):
+    """Why work that rests on these tasks waits: one line for each of them that is not certified."""
+    known = uncertified(root)
+    return ["%s (PR %s: %s; the author accepts it with `/team-approve PR %s`)" % (task, known[task]["pr"], known[task]["problem"], known[task]["pr"])
+            for task in tasks if task in known]
+
+
+def accept(root, number):
+    """The author takes a merged task as it landed. Bound to its commit. Returns the entry, or None where there is none."""
+    data = landed(root)
+    for commit, entry in data["commits"].items():
+        if entry.get("pr") == number and entry.get("kind") == "task" and entry.get("problem"):
+            data.setdefault("accepted", {})[commit] = {"pr": number, "t": int(time.time())}
+            authorlib._write(root, LANDED, data)
+            return dict(entry, commit=commit)
+    return None
+
+
+def beginning(root, pmap, place):
+    """The commit after which merges are looked at: the map's `delivery.since`, or else the one that brought this file."""
+    since = pmap.delivery_since
+    if since:
+        found = place.out("rev-parse", "--verify", "--quiet", since + "^{commit}", check=False)
+        if not SHA.fullmatch(found):
+            raise Refused("`delivery.since` of the project map names %s, which is no commit here" % since)
+        return found
+    log = place.out("log", "--first-parent", "--diff-filter=A", "--format=%H", place.main, "--", ".claude/team/delivery.py", check=False)
+    return log.split("\n")[-1] if log else ""
+
+
+def audit(root, run=subprocess.run):
+    """Look at every merge since the last look: which tasks landed without a delivery. Returns what is uncertified now."""
+    pmap = teamlib.ProjectMap.load(root)
+    with scratch(root, pmap) as place:
+        tip = place.default_tip()
+        start, seen = beginning(root, pmap, place), landed(root)
+        upto = seen.get("upto") or ""
+        if upto and place.git("merge-base", "--is-ancestor", upto, tip, check=False).returncode == 0:
+            start = upto
+        listed = place.out("rev-list", "--first-parent", "--reverse", (start + ".." if start else "") + tip)
+        entries = {}
+        for commit in [line for line in listed.split("\n") if line and line not in seen["commits"]]:
+            parent = place.out("rev-parse", "--verify", "--quiet", commit + "^", check=False)
+            files = place.changed(parent, commit) if SHA.fullmatch(parent) else []
+            text = place.out("show", "-s", "--format=%B", commit)
+            if not task_folders(pmap, files) and not fields_of(text).get("Task"):
+                continue  # none of the team's tasks: nobody's business here
+            number = re.search(r"\(#(\d+)\)\s*$", text.split("\n", 1)[0])
+            if not number:
+                kind, task, problem = judge_landed(place, commit, 0, None)
+                entries[commit] = landed_entry(0, kind, task, problem)
+                continue
+            pull = look(root, int(number.group(1)), run)
+            found = place.bring("refs/pull/%d/head" % pull.number).get("refs/pull/%d/head" % pull.number)
+            kind, task, problem = judge_landed(place, commit, pull.number, found, pull.branch)
+            entries[commit] = landed_entry(pull.number, kind, task, problem)
+        keep_landed(root, entries, tip)
+    return uncertified(root)
+
+
+# ---------------------------------------------------------------------------
+# the ticket: the guard knows which session calls, and the command does not
+
+
+def _tickets(root):
+    return teamlib.bus_folder(root) / TICKETS
+
+
+def coordinator_slot(root, session):
+    """The slot of the session that delivers; raises where it is not the Coordinator's session at this moment."""
+    why = slots.standing(root, session)
+    if why:
+        raise Refused(why)
+    record = slots.of_session(slots.load(root), session)
+    if record is None or record.get("role") != "coordinator":
+        raise Refused("only the Coordinator's session delivers a pull request")
+    return record["slot"]
+
+
+def stage_ticket(root, session, number, head, now=None):
+    """Written by the command guard as it lets the command through: this session, in this slot, for this pull request at
+    this commit, once and at once."""
+    now = time.time() if now is None else now
+    ticket = {"session": session, "slot": coordinator_slot(root, session), "pr": int(number), "head": head, "at": now,
+              "project": str(teamlib.common_dir(root).resolve())}
+    folder = _tickets(root)
+    folder.mkdir(parents=True, exist_ok=True)
+    for path in folder.glob("*"):
+        with contextlib.suppress(OSError):
+            if now - path.stat().st_mtime > 10 * TICKET_LIFE:
+                path.unlink()
+    teamlib.write_whole(folder / (secrets.token_hex(12) + ".json"), json.dumps(ticket))
+    return ticket
+
+
+def claim_ticket(root, number, head, now=None):
+    """Take the ticket for this delivery, before anything else is done. Whoever renames the file has it, and nobody after."""
+    now = time.time() if now is None else now
+    folder = _tickets(root)
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            ticket = json.loads(path.read_text(encoding="utf-8"))
+            wanted = (ticket["pr"], ticket["head"], ticket["project"]) == (int(number), head, str(teamlib.common_dir(root).resolve()))
+            age = now - float(ticket["at"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not wanted:
+            continue
+        taken = path.with_suffix(".taken")
+        try:
+            os.rename(path, taken)
+        except FileNotFoundError:
+            continue  # another process was faster
+        taken.unlink(missing_ok=True)
+        if -5.0 <= age <= TICKET_LIFE:
+            return ticket
+    raise Refused("there is no ticket for this delivery. The command guard gives one as it sees the command, for one use within %d "
+                  "seconds: the hooks are not active in this session, or the command waited too long. Run it again" % TICKET_LIFE)
+
+
+def deliver_with_ticket(root, number, head, run=subprocess.run):
+    """What `deliver.py` does: the ticket first, and the Coordinator's slot again right before the merge."""
+    ticket = claim_ticket(root, number, head)
+
+    def still_mine():
+        if coordinator_slot(root, ticket["session"]) != ticket["slot"]:
+            raise Refused("this session does not hold the slot any more that it began the delivery with")
+    still_mine()
+    return deliver(root, number, head, by="coordinator", session=ticket["session"], still_mine=still_mine, run=run)

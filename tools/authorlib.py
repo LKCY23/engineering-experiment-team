@@ -397,6 +397,30 @@ def approve_delegation(root, number, text):
     _write(root, "approvals.json", data)
 
 
+def approve_pull(root, number, head):
+    """The author's word for a pull request at one commit. A later commit is another matter, and has no word."""
+    data = _read(root, "approvals.json")
+    data.setdefault("pulls", {})[str(int(number))] = {"head": head, "t": int(time.time())}
+    _write(root, "approvals.json", data)
+
+
+def approved_pull(root, number, head):
+    entry = (_read(root, "approvals.json").get("pulls") or {}).get(str(int(number))) or {}
+    return bool(head) and entry.get("head") == head
+
+
+def approved_pulls(root):
+    """{number: head} of what the author approved and what is not merged yet, as far as this computer knows."""
+    found = _read(root, "approvals.json").get("pulls") or {}
+    return {int(number): entry.get("head", "") for number, entry in found.items() if number.isdigit() and isinstance(entry, dict)}
+
+
+def drop_pull(root, number):
+    data = _read(root, "approvals.json")
+    if (data.get("pulls") or {}).pop(str(int(number)), None) is not None:
+        _write(root, "approvals.json", data)
+
+
 def set_workers(root, number, typed):
     """The limit of writing workers, as the author typed it: it holds from the next start (`teamlib.worker_limit`)."""
     _write(root, teamlib.LIMIT_FILE, {"limit": number, "since": int(time.time()), "typed": typed})
@@ -497,7 +521,6 @@ def tell(root, session, autopilot):
 # ---------------------------------------------------------------------------
 # shared pull-request, delegation and mode control actions (1.0 control plane)
 
-CHECK_TRIAD = ("tests", "team-check", "review-gate")
 FETCH_WAIT = 20
 
 
@@ -516,10 +539,12 @@ def _gh(root, *args, run=subprocess.run, timeout=60):
     return done.stdout
 
 
-def check_triad(rollup):
-    """Normalise GitHub statusCheckRollup into the three required team checks (`tests`, `team-check`, `review-gate`)."""
-    active_codes = ("IN_PROGRESS", "QUEUED", "REQUESTED", "WAITING")
-    terminal_codes = ("SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED")
+ACTIVE_CODES = ("IN_PROGRESS", "QUEUED", "REQUESTED", "WAITING")
+_TERMINAL_CODES = ("SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED")
+
+
+def check_states(rollup):
+    """{name: code} of GitHub's statusCheckRollup: the newest run of each check, a running one before an older result."""
     grouped = {}
     for index, item in enumerate(rollup or []):
         name = item.get("name") or item.get("context") or ""
@@ -533,33 +558,29 @@ def check_triad(rollup):
     raw = {}
     for name, entries in grouped.items():
         ordered = sorted(entries, key=lambda e: (e[0], e[1], e[2]))
-        active = [e for e in ordered if e[3] in active_codes]
-        terminal = [e for e in ordered if e[3] in terminal_codes]
+        active = [e for e in ordered if e[3] in ACTIVE_CODES]
+        terminal = [e for e in ordered if e[3] in _TERMINAL_CODES]
         if active and (not terminal or not active[-1][0] or active[-1][:2] >= terminal[-1][:2]):
             raw[name] = active[-1][3]
         elif terminal:
             raw[name] = terminal[-1][3]
         else:
             raw[name] = ordered[-1][3]
+    return raw
+
+
+def check_triad(rollup, names=teamlib.DELIVERY_CHECKS):
+    """The checks that a delivery waits for, as the page shows them. One that GitHub does not show is pending."""
+    raw = check_states(rollup)
 
     def map_state(code):
         if code in ("SUCCESS", "NEUTRAL", "SKIPPED"):
             return "passing"
         if code in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"):
             return "failing"
-        if code in active_codes:
-            return "running"
-        return "pending"
+        return "running" if code in ACTIVE_CODES else "pending"
 
-    out = []
-    for name in CHECK_TRIAD:
-        if name in raw:
-            out.append({"name": name, "state": map_state(raw[name])})
-        elif name == "review-gate" and raw.get("tests") == "SUCCESS" and raw.get("team-check") == "SUCCESS":
-            out.append({"name": name, "state": "passing"})
-        else:
-            out.append({"name": name, "state": "pending"})
-    return out
+    return [{"name": name, "state": map_state(raw.get(name, ""))} for name in names]
 
 
 def _local_pr_numstat(root, base_oid, head_oid):
@@ -651,7 +672,7 @@ def inspect_pr(root, number, run=subprocess.run):
         "body": data.get("body") or "",
         "files": files,
         "reserved_classes": sorted(classes),
-        "checks": check_triad(data.get("statusCheckRollup") or []),
+        "checks": check_triad(data.get("statusCheckRollup") or [], reserved_map.delivery_checks),
         "comments": comments,
     }
 
