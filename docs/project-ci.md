@@ -18,7 +18,7 @@ It is in English only.
 |---|---|
 | When | Both jobs run on every pull request, without a filter of paths, so that GitHub can require them by their names. `project-tests` runs on the default branch as well: tests that passed on a pull request say nothing of what another one changed meanwhile |
 | `edited` | Is not among the types: a new title would cancel a run of the tests, or start another one |
-| The runner | `project-tests` runs on the runner that the repository variable `PROJECT_CI_RUNNER` names, and on `ubuntu-latest` without it. `project-integrity` always runs on `ubuntu-latest` |
+| The runner | `project-tests` runs on the runner that the repository variable `PROJECT_CI_RUNNER` names, and on `ubuntu-latest` without it. `project-integrity` runs on the one that `PROJECT_CI_LIGHT_RUNNER` names, else on that of `PROJECT_CI_RUNNER`, else on `ubuntu-latest`. A runner of the project's own needs git and Python 3.9 or later. In a private repository whose account has no minutes of GitHub's left, neither job starts without one |
 | The tests | Their commands stand in the workflow. Until the project writes them there, the job fails |
 | A draft | Is tested like any other. A project that sets `DEFER_TESTS_ON_DRAFTS` to `"true"` leaves the tests out for a draft, and the job fails until the pull request is ready for review. It never passes without having tested |
 
@@ -51,7 +51,16 @@ On runners of GitHub's in a private repository, `project-integrity` costs a minu
 
 ## 4. The rules
 
-Only files that a pull request adds or changes are judged. A file that is only renamed passes as it is, unless it comes among the outputs or the lists from elsewhere.
+Only files that a pull request adds or changes are judged. A file that is only renamed passes as it is, unless it comes among the outputs or the lists from elsewhere. An output is judged as well where what vouches for it is no longer what it was:
+
+| What happens to an output that was there | Result |
+|---|---|
+| It has no provenance file, and is untouched or renamed | Passes: it was so before |
+| It is renamed together with its provenance file | Passes, unless `output` in that file still names the old one |
+| It is renamed, and its provenance file stays behind | Judged |
+| A provenance file comes to it, changes or goes, by a rename as well | Judged |
+| Another output comes beside it, so that `<stem>.provenance.json` fits both | Judged |
+| It becomes a symbolic link, also one that holds the same bytes | Judged. A changed permission is no change |
 
 | Rule | What is checked |
 |---|---|
@@ -69,9 +78,14 @@ Only files that a pull request adds or changes are judged. A file that is only r
 | The name of a provenance file | `<file>.provenance.json` wins over `<stem>.provenance.json`. Where a stem fits several outputs, `output` in the file names the one it means |
 | Further keys | Are allowed |
 | A commit that a squash merge left out | `source_pr` holds the number of its pull request. The commit is then looked for in `refs/pull/<number>/head` |
-| A provenance file that changes, moves or goes | Its output is judged, although the output itself did not change |
 | Files in Git LFS | Are judged by the checksum in their pointer |
-| A name in a list | Is looked for from the list's own folder, and then from the top of the repository |
+| A name in a list | Is looked for from the list's own folder. One with a folder in it, such as `runs/r-1/a.bin`, is then looked for from the top of the repository. A bare name is a file beside the list, and never another one of that name at the top |
+
+### What a list of checksums is for, and what the archive is for
+
+A list such as `SHA256SUMS` says what files were at the time that somebody wrote it down. It is there for files that are not in git: what git holds has its history already. So a line is checked when it is written, and not again when a file that it names changes later in git, nor when the list is only moved. A configuration that is changed for a later run makes the old line no less true, and correcting that line would rewrite the evidence. A list also protects nothing against a change on purpose: whoever changes the file can change its line in the same pull request.
+
+A file in git that must stay what it is belongs under `archive.paths`. There a change fails, with its line in a list rewritten or not, and new files may be added: `runs/**/metrics.json` keeps what runs have measured. With a whole folder such as `runs/**`, a list in it to which each run adds a line could not grow any more.
 
 Data that is not in git is checked where it lies: `python3 ci/integrity.py --base origin/main --data-root <folder>` hashes every file that a new line names, and one that is missing there is an error. The Reviewer runs it for a `runs` task and puts the result into the review.
 

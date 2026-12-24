@@ -51,7 +51,8 @@ jobs:
   project-integrity:
     name: project-integrity
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    # PROJECT_CI_LIGHT_RUNNER names one for this short job alone, so that it does not wait behind the tests on a single machine.
+    runs-on: ${{ vars.PROJECT_CI_LIGHT_RUNNER || vars.PROJECT_CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

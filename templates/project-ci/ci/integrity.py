@@ -17,7 +17,8 @@ rules can stand there under `rules`. A rule that is not there is not checked.
                                           --data-root the files in that folder are hashed as well, and all of them must be there.
   archive      `paths`                    A file there is never changed, moved or deleted. Files may be added.
 
-Only what lies between the base and the head counts. A file that is untouched, or only renamed, passes as it is.
+Only what lies between the base and the head counts. An untouched file passes as it is, and so does one that is only renamed. An
+output is judged again where the provenance that applies to it is no longer the one it had.
 
 A path pattern: `*` is any text in one name, `?` one character of it, `**` any number of folders. A pattern without any of them
 is that file, or everything in that folder.
@@ -40,6 +41,7 @@ SCHEMA = 1
 RULES = {"provenance": ("outputs", "run_records"), "checksums": ("manifests",), "archive": ("paths",)}
 ENDING = ".provenance.json"
 LFS = b"version https://git-lfs.github.com/spec/v1\n"
+FILES = ("100644", "100755")  # the modes of a regular file in git: a link and a submodule have others
 EMPTY_TREE = {40: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", 64: "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"}
 
 
@@ -102,8 +104,13 @@ class Change:
         self.old_object, self.new_object, self.old_mode, self.new_mode = old_object, new_object, old_mode, new_mode
 
     @property
+    def stays(self):
+        """Whether the content is what it was, and still that of a file: a link holds the name it leads to, which can read the same."""
+        return self.old_object == self.new_object and (self.old_mode in FILES) == (self.new_mode in FILES)
+
+    @property
     def only_renamed(self):
-        return self.status == "R" and self.old_object == self.new_object
+        return self.status == "R" and self.stays
 
 
 def changes(git, base, head):
@@ -272,7 +279,7 @@ class Tree:
             self.in_folder.setdefault(os.path.dirname(path), []).append(path)
 
     def regular(self, path):
-        return self.files.get(path, ("",))[0] in ("100644", "100755")
+        return self.files.get(path, ("",))[0] in FILES
 
     def checksum(self, path):
         """Of a file's content. A file that git keeps by LFS is a pointer, which holds the checksum of the content."""
@@ -346,17 +353,60 @@ class Runs:
         return any(name == run or name.startswith(run + ".") for name in self.names)
 
 
-def provenance_rule(git, tree, found, rule, report, remote):
-    asked = set()
+def provenance_of(tree, path):
+    """The provenance file of an output, by its name alone, or None."""
+    return next((name for name in names_of_provenance(path) if name in tree.files), None)
+
+
+def means_another(tree, path, where, data, patterns):
+    """Why a provenance file, by what it says, is not that of an output beside which it lies; or None."""
+    name, named = where.rsplit("/", 1)[-1], data.get("output")
+    if named is not None:
+        return None if isinstance(named, str) and os.path.normpath(named) in (path, path.rsplit("/", 1)[-1]) else \
+            "%s is the provenance of another output: %s" % (name, named)
+    several = sharers(tree, where, patterns) if where != names_of_provenance(path)[0] else ()
+    return "%s fits %d outputs (%s), and names none under `output`" % (
+        name, len(several), ", ".join(one.rsplit("/", 1)[-1] for one in several)) if len(several) > 1 else None
+
+
+def read_provenance(git, tree, where):
+    """What a provenance file says: an object, or whatever else stands there. ValueError where it is no JSON."""
+    return json.loads(git.blob(tree.files[where][1]).decode("utf-8")) if tree.regular(where) else None
+
+
+def stands(git, tree, path, patterns):
+    """What an output is and what vouches for it: its content, the provenance file's, and whether that one means it."""
+    where = provenance_of(tree, path)
+    if where is None:
+        return tree.files[path][1], tree.regular(path), None, None, None
+    try:
+        data = read_provenance(git, tree, where)
+    except ValueError:
+        data = None
+    return (tree.files[path][1], tree.regular(path), tree.files[where][1], tree.regular(where),
+            not isinstance(data, dict) or means_another(tree, path, where, data, patterns) is None)
+
+
+def provenance_rule(git, tree, before, found, rule, report, remote):
+    """`before` is the tree of the base. An output is judged where it is new, or where it or what vouches for it changed. One that was
+    there without provenance stays as it is, and so does one that is renamed together with its provenance."""
+    patterns, near, came_from = rule["outputs"], set(), {}
     for change in found:
-        if change.new and is_output(change.new, rule["outputs"]) and change.old_object != change.new_object:
-            asked.add(change.new)
-        elif change.new and is_output(change.new, rule["outputs"]) and change.only_renamed and not is_output(change.old, rule["outputs"]):
-            asked.add(change.new)  # it was no output before, and is one now
+        if change.new and is_output(change.new, patterns):
+            near.add(change.new)
+            came_from[change.new] = change.old
+            stem = names_of_provenance(change.new)[1]
+            if change.old != change.new and stem in tree.files:  # one file more that the provenance beside it may mean
+                near.update(sharers(tree, stem, patterns))
         for path in {change.old, change.new} - {None}:
-            if path.endswith(ENDING):  # new, changed or gone: what it speaks of is looked at again. Renamed: only what it leaves with none
-                asked.update(output for output in outputs_of(tree, path, rule["outputs"])
-                             if not change.only_renamed or not tree.files.keys() & set(names_of_provenance(output)))
+            if path.endswith(ENDING):
+                near.update(outputs_of(tree, path, patterns))
+    asked = set()
+    for path in near:
+        old = came_from.get(path, path)
+        if old is None or old not in before.files or not is_output(old, patterns) or \
+                stands(git, before, old, patterns) != stands(git, tree, path, patterns):
+            asked.add(path)
     report.counts["provenance"] = len(asked)
     runs = Runs(tree, rule["run_records"]) if asked else None
     for path in sorted(asked):
@@ -367,25 +417,19 @@ def provenance_rule(git, tree, found, rule, report, remote):
 def provenance_problems(git, tree, path, patterns, runs, remote):
     if not tree.regular(path):
         return ["it is no regular file, so nothing vouches for what it shows"]
-    exact, stem = names_of_provenance(path)
-    where = exact if exact in tree.files else stem if stem in tree.files else None
+    where = provenance_of(tree, path)
     if where is None:
-        return ["it has no provenance file beside it: %s" % exact.rsplit("/", 1)[-1]]
+        return ["it has no provenance file beside it: %s" % names_of_provenance(path)[0].rsplit("/", 1)[-1]]
     name = where.rsplit("/", 1)[-1]
     try:
-        data = json.loads(git.blob(tree.files[where][1]).decode("utf-8")) if tree.regular(where) else None
+        data = read_provenance(git, tree, where)
     except ValueError as error:
         return ["%s is not valid JSON: %s" % (name, error)]
     if not isinstance(data, dict):
         return ["%s is not an object" % name]
-    named = data.get("output")
-    if named is not None:
-        if not isinstance(named, str) or os.path.normpath(named) not in (path, path.rsplit("/", 1)[-1]):
-            return ["%s is the provenance of another output: %s" % (name, named)]
-    elif where != exact:
-        several = sharers(tree, where, patterns)
-        if len(several) > 1:
-            return ["%s fits %d outputs (%s), and names none under `output`" % (name, len(several), ", ".join(one.rsplit("/", 1)[-1] for one in several))]
+    why = means_another(tree, path, where, data, patterns)
+    if why:
+        return [why]
     problems = []
     expected = checksum_of(data.get("output_sha256"))
     if expected is None:
@@ -422,7 +466,7 @@ def script_problems(git, tree, data, remote):
     if commit:
         done = git.run("ls-tree", "-z", "--full-tree", commit, "--", ":(literal)" + script, check=False).stdout.split(b"\0")[0]
         mode = done.split()[0].decode() if done else ""
-        if mode not in ("100644", "100755"):
+        if mode not in FILES:
             problems.append("the script %s is not there at the commit %s" % (script, named))
         elif hashlib.sha256(git.blob(done.split()[2].decode())).hexdigest() != expected:
             problems.append("the script %s has another checksum at the commit %s than `script_sha256`" % (script, named))
@@ -473,7 +517,7 @@ def lines_of(content):
 def checksums_rule(git, tree, found, rule, report, data_root):
     declared = verified = files = 0
     for change in found:
-        if not change.new or not matches(change.new, rule["manifests"]) or change.old_object == change.new_object and not (
+        if not change.new or not matches(change.new, rule["manifests"]) or change.stays and not (
                 change.only_renamed and not matches(change.old, rule["manifests"])):
             continue
         files += 1
@@ -481,7 +525,7 @@ def checksums_rule(git, tree, found, rule, report, data_root):
             report.fail("checksums", change.new, "it is no regular file")
             continue
         now = Counter(lines_of(git.blob(tree.files[change.new][1])))
-        if change.old and matches(change.old, rule["manifests"]) and change.old_mode in ("100644", "100755"):
+        if change.old and matches(change.old, rule["manifests"]) and change.old_mode in FILES:
             now -= Counter(lines_of(git.blob(change.old_object)))
         for line in now:
             entry = manifest_line(line)
@@ -492,7 +536,9 @@ def checksums_rule(git, tree, found, rule, report, data_root):
             if not expected.strip("0"):
                 report.fail("checksums", change.new, "the checksum of %s is nothing but zeros" % name)
                 continue
-            places = () if name.startswith("/") else (os.path.normpath(beside(change.new, name)), os.path.normpath(name))
+            # A bare name is a file beside its list, in git or not. One of that name at the top of the repository is another file.
+            whole = os.path.normpath(name)
+            places = () if name.startswith("/") else (os.path.normpath(beside(change.new, name)),) + ((whole,) if "/" in whole else ())
             path = next((place for place in places if tree.regular(place)), None)
             if path:
                 verified += 1
@@ -551,7 +597,7 @@ def read_rules(git, commit, path):
     entry = git.files(commit).get(path) if commit else None
     if entry is None:
         return None
-    if entry[0] not in ("100644", "100755"):
+    if entry[0] not in FILES:
         raise BadConfiguration("it is no regular file")
     try:
         return configuration(git.blob(entry[1]).decode("utf-8"))
@@ -585,7 +631,8 @@ def judge(options, report):
     if rules:
         found, tree = changes(git, base or EMPTY_TREE[len(head)], head), Tree(git, head)
         if "provenance" in rules:
-            provenance_rule(git, tree, found, rules["provenance"], report, options.remote)
+            before = Tree(git, base or EMPTY_TREE[len(head)])
+            provenance_rule(git, tree, before, found, rules["provenance"], report, options.remote)
         if "checksums" in rules:
             checksums_rule(git, tree, found, rules["checksums"], report, options.data_root)
         if "archive" in rules:

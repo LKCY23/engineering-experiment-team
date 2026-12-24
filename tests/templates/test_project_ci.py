@@ -530,6 +530,148 @@ def test_the_patterns(pattern, fit, other):
     assert [path for path in other if integrity.matches(path, [pattern])] == []
 
 
+# --- what vouches for an output, where the output itself is what it was ---
+
+ONE, TWO, SIDE = "results/s1/tables/a.csv", "results/s1/tables/b.csv", ".provenance.json"
+
+
+def before_the_request(repository, *legacy):
+    for path in legacy:
+        repository.write(path, "x of %s\n" % path)
+    repository.commit("what was there")
+    repository.on_main()
+
+
+def moved(repository, *pairs):
+    for old, new in pairs:
+        repository.git("mv", old, new)
+    repository.commit()
+
+
+def test_a_provenance_file_that_is_moved_to_an_output_is_judged_with_it(repository, judge):
+    repository.output(ONE)
+    repository.git("rm", "-q", ONE)
+    before_the_request(repository, TWO)
+    moved(repository, (ONE + SIDE, TWO + SIDE))
+    fails(judge(), TWO + ": it is not the file that b.csv.provenance.json describes")
+
+
+def test_so_is_one_that_comes_from_elsewhere_and_means_another(repository, judge):
+    repository.write("notes/x" + SIDE, json.dumps({"output": "other.csv"}))
+    before_the_request(repository, TWO)
+    moved(repository, ("notes/x" + SIDE, TWO + SIDE))
+    fails(judge(), "b.csv.provenance.json is the provenance of another output: other.csv")
+
+
+def test_an_output_that_leaves_its_provenance_behind_is_judged(repository, judge):
+    repository.output(ONE)
+    before_the_request(repository)
+    moved(repository, (ONE, TWO))
+    fails(judge(), TWO + ": it has no provenance file beside it")
+
+
+def test_both_renamed_together_pass(repository, judge):
+    repository.output(ONE)
+    before_the_request(repository)
+    moved(repository, (ONE, TWO), (ONE + SIDE, TWO + SIDE))
+    passes(judge(), "provenance  0 files")
+
+
+def test_also_where_the_provenance_is_from_before_the_checksums(repository, judge):
+    repository.write(ONE + SIDE, json.dumps({"script": "gone.py"}))
+    before_the_request(repository, ONE)
+    moved(repository, (ONE, TWO), (ONE + SIDE, TWO + SIDE))
+    passes(judge(), "provenance  0 files")
+
+
+def test_unless_the_provenance_still_names_the_old_one(repository, judge):
+    repository.output(ONE, output="a.csv")
+    before_the_request(repository)
+    moved(repository, (ONE, TWO), (ONE + SIDE, TWO + SIDE))
+    fails(judge(), "b.csv.provenance.json is the provenance of another output: a.csv")
+
+
+def test_an_output_without_provenance_that_is_renamed_passes_as_it_was(repository, judge):
+    before_the_request(repository, ONE)
+    moved(repository, (ONE, TWO))
+    passes(judge(), "provenance  0 files")
+
+
+def test_a_second_output_that_the_same_provenance_would_fit_is_seen(repository, judge):
+    repository.output(ONE, beside="results/s1/tables/a" + SIDE)
+    before_the_request(repository, "results/s1/figures/a.png")
+    moved(repository, ("results/s1/figures/a.png", "results/s1/tables/a.png"))
+    fails(judge(), ONE + ": a.provenance.json fits 2 outputs")
+
+
+def as_a_link(repository, path):
+    import os
+    target = (repository.root / path).read_text()
+    (repository.root / path).unlink()
+    os.symlink(target, repository.root / path)
+
+
+def test_a_file_that_becomes_a_link_of_the_same_bytes_is_judged(repository, judge):
+    repository.write(ONE, "README.md")
+    repository.write("data/SHA256SUMS", "x")
+    before_the_request(repository)
+    as_a_link(repository, ONE)
+    as_a_link(repository, "data/SHA256SUMS")
+    repository.commit()
+    fails(judge(), "provenance: %s: it is no regular file" % ONE, "checksums: data/SHA256SUMS: it is no regular file")
+
+
+def test_a_changed_permission_is_no_change(repository, judge):
+    before_the_request(repository, ONE)
+    (repository.root / ONE).chmod(0o755)
+    repository.commit()
+    passes(judge(), "provenance  0 files")
+
+
+# --- what a list is for ---
+
+@pytest.mark.parametrize("name", ["config.yaml", "./config.yaml"])
+def test_a_bare_name_in_a_list_is_a_file_beside_it_and_none_at_the_top(repository, judge, name):
+    repository.write("config.yaml", "the project's\n")
+    before_the_request(repository)
+    repository.write("runs/r-1/SHA256SUMS", "%s  %s\n" % (sha("the run's own"), name))
+    repository.commit()
+    passes(judge(), "%s is declared, not verified" % name)
+
+
+@pytest.mark.parametrize("name", ["runs/r-1/a.txt", "./runs/r-1/a.txt"])
+def test_a_name_with_a_folder_is_looked_for_from_the_top_too(repository, judge, name):
+    repository.write("runs/r-1/a.txt", "a")
+    before_the_request(repository)
+    repository.write("lists/all.sha256", "%s  %s\n" % (sha("b"), name))
+    repository.commit()
+    fails(judge(), "runs/r-1/a.txt has another checksum")
+
+
+def test_a_list_is_not_judged_again_when_a_file_of_it_changes_or_it_is_moved(repository, judge):
+    repository.write("data/x.bin", "one")
+    repository.write("data/SHA256SUMS", sha("one") + "  x.bin\n")
+    before_the_request(repository)
+    repository.write("data/x.bin", "two")
+    repository.git("mv", "data/SHA256SUMS", "README.sha256")
+    repository.commit()
+    passes(judge(), "checksums   0 files")
+
+
+def test_what_must_stay_is_kept_by_the_archive_with_its_line_rewritten_or_not(repository, judge):
+    repository.configure({"schema": 1, "rules": {"checksums": {"manifests": ["**/SHA256SUMS"]}, "archive": {"paths": ["runs/**/metrics.json"]}}})
+    repository.write("runs/r-1/metrics.json", "0.71")
+    repository.write("runs/r-1/SHA256SUMS", sha("0.71") + "  metrics.json\n")
+    before_the_request(repository)
+    repository.write("runs/r-2/metrics.json", "0.5")
+    repository.commit()
+    passes(judge())
+    repository.write("runs/r-1/metrics.json", "0.93")
+    repository.write("runs/r-1/SHA256SUMS", sha("0.93") + "  metrics.json\n")
+    repository.commit()
+    fails(judge(), "archive: runs/r-1/metrics.json")
+
+
 # --- it is the project's, and stands alone ---
 
 def test_the_script_needs_nothing_of_the_team_and_no_package():
@@ -562,7 +704,7 @@ def test_the_workflow_keeps_what_earlier_faults_taught():
     jobs = data["jobs"]
     assert {key: job["name"] for key, job in jobs.items()} == {"project-tests": "project-tests", "project-integrity": "project-integrity"}
     assert jobs["project-tests"]["runs-on"] == "${{ vars.PROJECT_CI_RUNNER || 'ubuntu-latest' }}"
-    assert jobs["project-integrity"]["runs-on"] == "ubuntu-latest"
+    assert jobs["project-integrity"]["runs-on"] == "${{ vars.PROJECT_CI_LIGHT_RUNNER || vars.PROJECT_CI_RUNNER || 'ubuntu-latest' }}"
     assert "if" not in jobs["project-tests"], "a job that skips itself is reported as passed"
     assert jobs["project-integrity"]["if"] == "github.event_name == 'pull_request'"
     checkout = jobs["project-integrity"]["steps"][0]["with"]
