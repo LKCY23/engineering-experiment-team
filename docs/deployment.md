@@ -24,7 +24,7 @@ skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                lessons.py  status_recorder.py  status_bridge.py  author_command.py
                autopilot_guard.py  session_guard.py  mode_line.py
-               settings-fragment.json
+               hooks.json  settings-fragment.json
 ci/            team-ci.yml, team-ci-check.yml, team-ci-default.yml
 tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md

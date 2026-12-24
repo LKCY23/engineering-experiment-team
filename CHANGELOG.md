@@ -18,6 +18,15 @@ Phase 2 of the boundary work (D-76): the team as a plugin, for the sessions that
 - **An ordinary session with the plugin** is told once that it has no role, and nothing holds it. The plugin does nothing beside a project's own copy of the team.
 - **New in the project map:** `record_format`, the form of the project's records. A map without it has the form 1.
 
+After the independent review (D-77), the first two in every project that is updated, with the team's files as well:
+
+- **A session keeps its rules wherever its shell goes (every hook, `tools/slots.py`):** in a folder outside the project, and in another project that does not know the session, the project counts that it was started in. A `cd` left the command guard behind before.
+- **What no session runs (`hooks/command_guard.py`):** a hook of the team by hand, since what it is handed is made up, the author's word among it; `selfupdate.py`; and `deploy.py` with `install`, `update` or `remove`. `/team-update` and `/team-deploy` do it in their own hooks, as before.
+- **A session that was started as a role** reads and sets that role, and does nothing else until then. `eet role set` is a call of its own.
+- **A session whose marker is missing** is resumed with the plugin and its guards, and uses no agent teams.
+- **An installed release** is closed for writing. It is not installed without its Python environment, and a page that did not come is fetched by installing again. The status page names the release that the project uses.
+- **`ci/integrity.py`** judges an output where what vouches for it changed, by a rename as well, and a file that became a link. A bare name in a list is a file beside the list. `project-integrity` runs on `PROJECT_CI_LIGHT_RUNNER`, else on `PROJECT_CI_RUNNER`.
+
 ## 0.25.0, not yet released
 
 Phase 1 of the boundary work (D-75): the team's identity, slots and merges are hardened where the team is installed today. Nothing moves out of a project yet, and ordinary sessions are held as before.

@@ -93,6 +93,8 @@ ONLY_IN_THE_PLUGIN = (
 OTHER_WORDS = (
     ("Everything in the team's plugin, and the project map",
      "Everything under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/`, the project map and the lock"),
+    ("In the app, start it with `use_worktree: true` and without `cwd`: it then has the environment of your own session, and the team with it. "
+     "For a worktree that is there already, name the project's team environment under `preset` beside `cwd`. ", ""),
 )
 
 

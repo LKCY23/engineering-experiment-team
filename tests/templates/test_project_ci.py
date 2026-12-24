@@ -677,8 +677,11 @@ def test_what_must_stay_is_kept_by_the_archive_with_its_line_rewritten_or_not(re
 def test_the_script_needs_nothing_of_the_team_and_no_package():
     import ast
     source = SCRIPT.read_text(encoding="utf-8")
-    names = {alias.name for node in ast.walk(ast.parse(source, feature_version=(3, 9))) if isinstance(node, ast.Import) for alias in node.names}
-    assert names <= set(sys.stdlib_module_names)
+    nodes = list(ast.walk(ast.parse(source, feature_version=(3, 9))))
+    names = {alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names}
+    taken_from = {node.module or "." for node in nodes if isinstance(node, ast.ImportFrom)}
+    assert "collections" in taken_from, "both forms of an import are looked at"
+    assert {name.split(".")[0] for name in names | taken_from} <= set(sys.stdlib_module_names)
     for word in (".claude", "team/", "teamlib", "eet"):
         assert word not in source, word
 

@@ -76,7 +76,7 @@ The server's release is the project's release, or `cli-start`, `resume` and a me
 
 No session runs what only the author runs: `team-status cli-start`, `cli-stop` or `resume`; `deploy.py setup`, `switch`, `install`, `update` or `remove`; `installed.py install` or `prune`; and `selfupdate.py`. A change of the host releases every role, a release is what holds the sessions, and an update merges by the author's word. Nor does a session run a hook of the team by hand: what it hands to one is made up, the author's word among it. The command guard refuses all of this, in a project with the team's files as well. `/team-update` and `/team-deploy` do their work in their own hooks.
 
-`scripts/verify_plugin_cli.py` tries all of this with the real `claude` and a stand-in for the model, in a temporary home folder: start, resume, the settings, a worker in a worktree of its own, the bus, a released session, and an ordinary one beside them. The test suite never runs it.
+`scripts/verify_plugin_cli.py` tries all of this with the real `claude` and a stand-in for the model, in a temporary home folder: start, resume, the settings, a session that was started as a role and has not set it, one that left its project with a `cd`, a worker in a worktree of its own, the bus, a released session, and an ordinary one beside them. The test suite never runs it.
 
 ## 5. The desktop app
 

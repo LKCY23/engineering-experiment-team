@@ -1747,3 +1747,26 @@ Not taken:  lifting the rules on ordinary sessions in a project that holds the t
 Evidence:   tests/plugin/; tests/templates/test_project_ci.py; scripts/verify_plugin_cli.py with Claude Code 2.1.355. The
             desktop app was not tried: what it does with an environment was read from it
 ```
+
+```
+D-77 · 2026-12-25 · The team's boundary, Phase 2 after its review: whose call it is, and what a list of checksums is for · class 3 · decided by the author
+Trigger:    the independent review of D-76 found twelve faults, and the trials of them two more: a session's shell that went to a
+            folder outside left the command guard behind, and a hook that was run by hand with a made-up input did what the
+            author alone may order. Both are in projects that hold the team's files as well
+Decision:   (1) A call is judged by the project that knows the session: the one it stands in, or the one it was started in. A
+            session that was started as `eet:<role>` is none of the author's own, and reads until it has set the role. (2) No
+            session runs a hook of the team by hand, nor what updates, installs or removes the team. (1) and (2) hold in every
+            project. (3) `eet role set` is a call of its own. (4) The server goes by the slot where a marker is missing.
+            (5) An installed release is whole, and closed for writing. (6) An output is judged where what vouches for it changed.
+            (7) A line of a list of checksums is checked when it is written, and not when a file in git that it names changes
+            later: it says what was there at that time. What must stay is kept by `archive.paths`. A bare name in a list is a
+            file beside it
+Changes:    hooks/, tools/{slots,teamlib,installed,deploy}.py, status/server/{team_plugin,terminal_ui,build}.py,
+            templates/project-ci/, scripts/verify_plugin_cli.py, docs/plugin.md, docs/project-ci.md, docs/protection.md
+            (`_ZH.md`), docs/DESIGN.md (`_ZH.md`), docs/deployment.md (`_ZH.md`), docs/dependencies.md
+Not taken:  comparing every list with the files in git at each pull request: it asks for old evidence to be rewritten, and a
+            change on purpose rewrites the line as well; judging a list that was only moved
+Evidence:   tests/plugin/; tests/hooks/test_command_guard.py; tests/templates/test_project_ci.py; docs/dependencies.md, row 95;
+            scripts/verify_plugin_cli.py with Claude Code 2.1.355. A session of the app that was not started as an agent of the
+            plugin, and has not set its role, is held by the project's deny rules alone
+```

@@ -566,6 +566,8 @@ The author's experiment repository already has a plan, a decision log and an exp
 ## 10. Layout of this repository
 
 ```
+.claude-plugin/    plugin.json
+bin/               eet
 agents/            coordinator.md  developer.md  experimenter.md  reviewer.md
                    mathematician.md  librarian.md  analyst.md
 skills/
@@ -578,12 +580,13 @@ skills/
   team-worker-parallel/ SKILL.md
   team-review-*/   SKILL.md each, for code, runs, results, math and card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-                   lessons.py  status_recorder.py  status_bridge.py
-                   settings-fragment.json
+                   lessons.py  status_recorder.py  status_bridge.py  author_command.py
+                   autopilot_guard.py  session_guard.py  mode_line.py
+                   hooks.json  settings-fragment.json
 ci/                team-ci.yml, team-ci-check.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
-                   CLAUDE.block.md  CODEOWNERS.block
+                   CLAUDE.block.md  CODEOWNERS.block  project-ci/
 tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 status/            the status tool: server/ in Python and ui/, the page; run from here, deployed nowhere
 author/            the author's own commands, team-deploy and team-dashboard; deployed nowhere
@@ -591,6 +594,7 @@ tests/             tests of the hooks, the tools and the deployment, with their 
 migrations/        one note for each major release
 docs/              DESIGN.md and the seven part designs, each with its _ZH version
                    decision-log.md  dependencies.md  coordination.md  status.md  commands-and-modes.md
+                   plugin.md  project-ci.md
 .github/workflows/ the repository's own CI
 VERSION  CHANGELOG.md  README.md
 ```

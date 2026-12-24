@@ -210,3 +210,11 @@ def test_the_texts_of_an_installed_project_keep_the_words_they_had():
     said = as_tracked("Run `eet role set x`, `eet check --task <id>`; load `eet:team-protocol`; a kind `eet:<role>`; `/eet:team-mode`; feet role")
     assert said == ("Run `python3 .claude/team/role.py set x`, `python3 .claude/team/check.py --task <id>`; load `team-protocol`; a kind "
                     "`<role>`; `/team-mode`; feet role")
+
+
+@pytest.mark.parametrize("path", sorted([*(ROOT / "agents").glob("*.md"), *(ROOT / "skills").rglob("*.md")]), ids=lambda path: path.relative_to(ROOT).as_posix())
+def test_none_of_them_speaks_of_the_plugin_there(path):
+    """`math-proof` is another plugin, which a project may have under `tools`."""
+    lines = [line for line in as_tracked(path.read_text(encoding="utf-8")).splitlines() if "math-proof" not in line and "independent derivation" not in line]
+    found = [line for line in lines if re.search(r"team's plugin|`preset`|team environment|use_worktree|\beet\b|team-status resume", line)]
+    assert not found

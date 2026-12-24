@@ -359,17 +359,14 @@ def test_a_release_takes_over_the_program_and_not_the_author_s_personal_commands
     """Those serve the projects that hold the files, and work from the clone alone, whose tags they read."""
     clone = installed.bring("owner/team", "v0.26.0")
     program = both.home / ".local/bin/team-status"
-    monkeypatch.setattr(installed.os, "environ", {name: value for name, value in os.environ.items() if name != "TEAM_INSTALLED"})
+    monkeypatch.delenv("TEAM_INSTALLED")  # with it a copy is a try's, and moves no link; the home folder is the test's own all the while
     installed.links(clone)
     skills = {path.name: os.readlink(path) for path in (both.home / ".claude/skills").iterdir()}
     assert set(skills) == {"team-dashboard", "team-deploy"}
-    monkeypatch.undo()
     folder = both.home.parent / "share/team/versions/0.27.0"
     installed.let_write([folder], True)
     (folder / ".venv/bin").mkdir(parents=True)
     (folder / ".venv/bin/team-status").write_text("")
-    monkeypatch.setenv("HOME", str(both.home))
-    monkeypatch.delenv("TEAM_INSTALLED", raising=False)
     assert installed.links(folder) == ["team-status"] and os.readlink(program) == str(folder / ".venv/bin/team-status")
     assert {path.name: os.readlink(path) for path in (both.home / ".claude/skills").iterdir()} == skills
 

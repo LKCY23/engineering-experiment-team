@@ -566,6 +566,8 @@ ai-drafted: true
 ## 10. 本仓库的布局
 
 ```
+.claude-plugin/    plugin.json
+bin/               eet
 agents/            coordinator.md  developer.md  experimenter.md  reviewer.md
                    mathematician.md  librarian.md  analyst.md
 skills/
@@ -578,12 +580,13 @@ skills/
   team-worker-parallel/ SKILL.md
   team-review-*/   各有 SKILL.md，分别用于 code、runs、results、math 和 card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-                   lessons.py  status_recorder.py  status_bridge.py
-                   settings-fragment.json
+                   lessons.py  status_recorder.py  status_bridge.py  author_command.py
+                   autopilot_guard.py  session_guard.py  mode_line.py
+                   hooks.json  settings-fragment.json
 ci/                team-ci.yml, team-ci-check.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
-                   CLAUDE.block.md  CODEOWNERS.block
+                   CLAUDE.block.md  CODEOWNERS.block  project-ci/
 tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 status/            状态工具：Python 写的 server/ 和页面 ui/；从这里运行，不部署到任何地方
 author/            作者自己的命令，team-deploy 和 team-dashboard；不部署到任何地方
@@ -591,6 +594,7 @@ tests/             钩子、工具和部署的测试，以及它们的测试样�
 migrations/        每个主版本发布一份说明
 docs/              DESIGN.md 和七份分项设计，各附其 _ZH 版本
                    decision-log.md  dependencies.md  coordination.md  status.md  commands-and-modes.md
+                   plugin.md  project-ci.md
 .github/workflows/ 本仓库自己的 CI
 VERSION  CHANGELOG.md  README.md
 ```

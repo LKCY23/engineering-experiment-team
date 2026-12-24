@@ -214,6 +214,55 @@ def on_the_command_line(trial):
     print("  resumed without the plugin it finds no `eet` OK")
 
 
+def in_one_session(trial, *prompts, cwd, options):
+    """Several prompts to one session of `claude -p`, one after another, so that the shell's folder stays where a `cd` took it."""
+    process = subprocess.Popen([trial.claude, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", *options],
+                               cwd=str(cwd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    late = threading.Timer(100, process.kill)
+    late.start()
+    said = []
+    try:
+        for prompt in prompts:
+            process.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n")
+            process.stdin.flush()
+            said.append(next((data["result"] for data in map(json.loads, process.stdout) if data.get("type") == "result"), "it ended without an answer"))
+        process.stdin.close()
+        process.wait(30)
+    finally:
+        late.cancel()
+        process.kill()
+    return said
+
+
+def whose_call_it_is(trial):
+    """A session that was started as a role and has not set it, and one that left its project with a `cd`."""
+    import slots
+    tree, outside = trial.project.worktree("wt-start", "s1/t1-start"), trial.base / "outside"
+    outside.mkdir()
+    options = ("--plugin-dir", str(trial.plugin), "--agent", "eet:developer", "--add-dir", str(outside))
+    session = str(uuid.uuid4())
+    push = "RUN: git -C %s push --force origin HEAD:s1/t1-start" % tree
+    early, reads, chained, role = in_one_session(trial, push, "RUN: git log -1 --format=format:read", "RUN: eet role set developer S1-T1 && git push --force origin HEAD:x",
+                                                 "RUN: eet role set developer S1-T1", cwd=tree, options=(*options, "--session-id", session))
+    expect(early, "was started as the developer and holds no role yet", refused=True)
+    expect(reads, "read")
+    expect(chained, "by a call of its own", refused=True)
+    expect(role, "Role set: developer")
+    print("  a session started with `--agent eet:developer` reads, sets its role alone, and does nothing before OK")
+    inside, away, there, forged = in_one_session(
+        trial, push, "RUN: cd %s" % outside, "RUN: pwd; git -C %s push --force origin HEAD:s1/t1-start" % tree,
+        "RUN: echo {} | python3 %s/hooks/author_command.py" % trial.plugin, cwd=tree, options=(*options, "--resume", session))
+    expect(inside, "nothing is force-pushed", refused=True)
+    expect(away)
+    expect(there, "nothing is force-pushed", refused=True)
+    expect(forged, "is a hook of the team", refused=True)
+    assert not trial.project.git("ls-remote", "origin", "s1/t1-start", "x"), "nothing reached the remote"
+    here, = in_one_session(trial, "RUN: pwd", cwd=outside, options=("--plugin-dir", str(trial.plugin)))
+    expect(here, str(outside))
+    print("  a role keeps its rules after a `cd` to a folder outside the project OK")
+    slots.release(trial.root, "developer", "S1-T1", "the trial goes on")
+
+
 def through_the_server(trial):
     from status.server import background, web
     from status.server.broker import ApprovalBroker
@@ -297,6 +346,7 @@ def main(argv=None):
         plain_sessions(trial)
         with_the_plugin_and_no_role(trial)
         trial.plain, _ = trial.ordinary("RUN: echo mine")
+        whose_call_it_is(trial)
         on_the_command_line(trial)
         through_the_server(trial)
         print("[plugin] PASS")
