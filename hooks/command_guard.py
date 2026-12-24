@@ -204,6 +204,11 @@ def role_set_arguments(words):
     return None
 
 
+# In the plugin the command stands alone: the role holds from the next call on, so what stands behind it, or before it in the same
+# line, would run in a session that is one of the team's already and was judged as none, or would keep the role from being set.
+_ROLE_SET = re.compile(r"""(?:cd[ ]+(?:'[^'\n]*'|"[^"$`\\\n]*"|[^\s'"$`;&|<>(){}*?\\]+)[ ]*&&[ ]*)?(?:command[ ]+)?(?:[\w./~-]*/)?eet[ ]+role[ ]+set[ ]+[\w:-]+[ ]+[\w-]+""")
+
+
 def check_role_set(call, arguments):
     if len(arguments) != 2:
         raise Refusal("`role.py set` takes a role and a task id: role.py set <role> <task id>")
@@ -215,6 +220,9 @@ def check_role_set(call, arguments):
                       "Nothing is wrong: go on with your work")
     if not call.session:
         raise Refusal("the hook input names no session, so the role cannot be recorded")
+    if teamlib.as_plugin() and not _ROLE_SET.fullmatch(str((call.input.get("tool_input") or {}).get("command") or "").strip()):
+        raise Refusal("a role is set by a call of its own: `eet role set %s %s`, with nothing before it but `cd <your worktree> &&`, and "
+                      "nothing behind it. Then go on in the next call" % (role, task))
     if teamlib.is_main_folder(call.folder):
         raise Refusal("this is the project's main folder, and every role's session works in a worktree of its own, "
                       "the Coordinator's included: start this session in its own worktree and set the role there")
@@ -582,22 +590,59 @@ def check_names(words, root):
 
 
 # What only the author runs, of the team's own programs: a host that is started or stopped releases every role, the Coordinator's
-# with them, and a release that is switched or taken away changes what holds the sessions.
+# with them; a release that is put in, switched or taken away changes what holds the sessions; and an update merges by the author's
+# word (`selfupdate.py`, `after_merge.py`: with any words). The commands /team-update and /team-deploy run them from their hooks.
+_ALWAYS = None
 _AUTHORS_PROGRAMS = {"team-status": ("cli-start", "cli-stop", "resume"), "status.server": ("cli-start", "cli-stop", "resume"),
-                     "deploy.py": ("setup", "switch"), "installed.py": ("install", "prune")}
+                     "deploy.py": ("setup", "switch", "install", "update", "remove"), "installed.py": ("install", "prune"),
+                     "selfupdate.py": _ALWAYS, "after_merge.py": _ALWAYS}
+# The file that lies beside each, by which a script of the project's own with the same name is told from the team's.
+_BESIDE = {"deploy.py": "teamlib.py", "installed.py": "teamlib.py", "selfupdate.py": "teamlib.py", "after_merge.py": "act.py"}
+
+
+def files_named(words, folder):
+    """Each word of a command with the file it names, where it names one. `python3 -m tools.deploy` names one as well."""
+    for index, word in enumerate(words):
+        if index and words[index - 1] == "-m" and re.fullmatch(r"\w+(\.\w+)*", word):
+            word = word.replace(".", "/") + ".py"
+        yield index, os.path.join(os.path.abspath(str(folder)), os.path.expanduser(word))
+
+
+def known_place(path):
+    """Whether a path is the one that the command will use: a variable in it is read by the shell, and not here."""
+    return "$" not in path and "`" not in path
+
+
+def runs_a_hook(words, folder):
+    """The hook of the team that a command runs, or None. Claude Code runs them, with what happened; what a command hands to one is
+    made up, and to some of them that is the author's word."""
+    if not words or os.path.basename(words[0]) in _READERS:
+        return None
+    for _, path in files_named(words, folder):
+        place, name = os.path.split(os.path.realpath(path))
+        if name.endswith(".py") and os.path.isfile(path) and (
+                os.path.isfile(os.path.join(place, "command_guard.py")) and os.path.isfile(os.path.join(place, "author_command.py"))
+                or name == "act.py" and os.path.isfile(os.path.join(place, "after_merge.py"))):
+            return name
+        if not known_place(path) and "hooks/" in path and os.path.isfile(os.path.join(_HERE, name)):
+            return name
+    return None
 
 
 def author_s_program(words, folder):
     """The program and the word of a command that only the author runs, or None."""
     if not words or os.path.basename(words[0]) in _READERS:
         return None
-    for index, word in enumerate(words):
-        name = os.path.basename(word)
-        if name == "__main__.py" and os.path.basename(os.path.dirname(word)) == "server":
+    for index, path in files_named(words, folder):
+        name = os.path.basename(path)
+        if name == "__main__.py" and os.path.basename(os.path.dirname(path)) == "server":
             name = "status.server"
-        if name in ("deploy.py", "installed.py") and not os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(
-                os.path.join(folder, word))), "teamlib.py")):
+        if words[index] == "status.server":
+            name = "status.server"
+        if name in _BESIDE and known_place(path) and not os.path.isfile(os.path.join(os.path.dirname(os.path.realpath(path)), _BESIDE[name])):
             continue  # a script of the project's own by that name
+        if name in _AUTHORS_PROGRAMS and _AUTHORS_PROGRAMS[name] is _ALWAYS:
+            return name
         found = next((following for following in words[index + 1:] if following in _AUTHORS_PROGRAMS.get(name, ())), None)
         if found:
             return "%s %s" % (name, found)
@@ -611,10 +656,14 @@ def types_a_command(words):
 
 def check_the_author_s(words, folder):
     """What no session runs, wherever it stands, also where no project of the team is."""
+    hook = runs_a_hook(words, folder)
+    if hook:
+        raise Refusal("`%s` is a hook of the team, which Claude Code runs and no session does. What a command hands to it is made up, and "
+                      "the author's word is not made up. The author types a command of theirs in a session" % hook)
     named = author_s_program(words, folder)
     if named:
-        raise Refusal("`%s` is the author's to run, in a terminal of their own: it takes roles from the sessions that hold them, or changes "
-                      "the release that holds them. Say what you need, and go on without it" % named)
+        raise Refusal("`%s` is the author's to run, in a terminal of their own: it takes roles from the sessions that hold them, changes the "
+                      "release that holds them, or merges by the author's word. Say what you need, and go on without it" % named)
     if types_a_command(words):
         raise Refusal("a command of the team is typed by a person, in a session, and by no program")
 
@@ -1832,7 +1881,7 @@ def of_the_team(words, folder):
     """Whether a command runs a program of the team, or a command of the author's: all that is judged of an ordinary session."""
     if not words or os.path.basename(words[0]) in _READERS:
         return False
-    if author_s_program(words, folder) or types_a_command(words):
+    if author_s_program(words, folder) or runs_a_hook(words, folder) or types_a_command(words):
         return True
     return any(os.path.basename(word) in [tool + ".py" for tool in teamlib.TOOLS] and os.path.isfile(
         os.path.join(os.path.dirname(os.path.join(str(folder), word)), "teamlib.py")) for word in words)

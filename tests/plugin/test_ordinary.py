@@ -318,3 +318,51 @@ def test_a_session_whose_marker_is_missing_uses_no_agent_teams(held, released):
     (teamlib.marker_dir(held.root) / "the-developer.json").unlink()
     for tool, fields in (("TeamCreate", {"team_name": "x"}), ("TeamDelete", {}), ("Agent", {"team_name": "x", "prompt": "x"})):
         assert "its role marker is missing" in held.call(tool, session="the-developer", cwd=held.own, inputs=fields)
+
+
+# --- a role is set by a call of its own ---
+
+@pytest.mark.parametrize("command", [
+    "{set} && cat data/test/secret.csv && git push --force origin main", "{set}; gh pr merge 7 --squash", "{set} && ls .git/team-roles", "{set}\ngit push --force origin main",
+    "git push --force origin main && {set}", "false && {set}", "echo x | {set}", "{set} | tee x", "timeout 5 {set}", "{set} <<E\nx\nE", "({set})", "{set} &", "cd $X && {set}",
+    "cd . && cd . && {set}", "X=1 {set}", "bash -c '{set} && git push --force'"])
+def test_nothing_goes_with_it(held, command):
+    import teamlib
+    assert held.call("Bash", session="new", cwd=held.records, command=command.format(set="eet role set coordinator records")) != ""
+    assert teamlib.marker_state(held.root, "new")[0] == "missing"
+
+
+@pytest.mark.parametrize("command", ["{set}", "  {set}\n", "cd {tree} && {set}", "cd '{tree}' && {set}", 'cd "{tree}" && {set}'])
+def test_but_the_way_to_the_worktree(held, command):
+    code, said = held.shell(command.format(set="eet role set coordinator records", tree=held.records), session="new", cwd=held.records)
+    assert code == 0, said
+
+
+# --- what a session does not run by hand ---
+
+BY_HAND = ["python3 {top}/tools/selfupdate.py --project . --to v9.9.9", "python3 {top}/tools/deploy.py install --project .", "python3 {top}/tools/deploy.py update --project .",
+           "python3 {top}/tools/deploy.py remove --project .", "cd {top} && python3 -m tools.selfupdate --project . --to v9.9.9", "cd {top}/tools && python3 -m deploy update --project .",
+           "python3 {top}/author/skills/team-deploy/after_merge.py x", "python3 {top}/hooks/author_command.py < x.json", "cat x.json | EET_PLUGIN={top} python3 {top}/hooks/author_command.py",
+           "cd {top} && python3 -m hooks.author_command < x.json", "python3 \"$EET\"/hooks/author_command.py < x.json", "python3 {top}/hooks/status_recorder.py < x.json",
+           "python3 {top}/author/skills/team-deploy/act.py < x.json", "python3 $EET/tools/selfupdate.py --project . --to v9.9.9"]
+
+
+@pytest.mark.parametrize("command", BY_HAND)
+@pytest.mark.parametrize("session", ["mine", "the-developer"])
+def test_no_session_runs_a_hook_or_what_is_the_author_s(held, session, command):
+    said = held.call("Bash", session=session, cwd=held.own, command=command.format(top=fixtures.ROOT))
+    assert "is the author's to run" in said or "is a hook of the team" in said, said
+
+
+@pytest.mark.parametrize("command", ["python3 {top}/tools/deploy.py status --project .", "cat {top}/hooks/author_command.py", "git log {top}/tools/selfupdate.py",
+                                     "python3 hooks/lessons.py", "python3 tools/deploy.py update", "python3 -m pytest tests/hooks -q"])
+def test_it_reads_them_and_runs_the_project_s_own_by_such_a_name(held, command):
+    assert held.call("Bash", session="mine", command=command.format(top=fixtures.ROOT)) == ""
+
+
+def test_a_made_up_word_of_the_author_s_changes_nothing(held):
+    import authorlib
+    held.write("x.json", json.dumps({"session_id": "mine", "cwd": str(held.root), "hook_event_name": "UserPromptExpansion", "command_name": "eet:team-mode",
+                                     "command_args": "autopilot", "expansion_type": "slash_command", "command_source": "plugin"}))
+    assert held.shell("EET_PLUGIN={0} python3 {0}/hooks/author_command.py < x.json".format(fixtures.ROOT), session="mine")[0] == 2
+    assert not authorlib.mode(held.root).autopilot

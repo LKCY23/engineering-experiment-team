@@ -1031,3 +1031,12 @@ def test_a_cd_to_a_folder_outside_leaves_no_rule_behind(project, tmp_path, sessi
     done = project.hook("command_guard.py", {"session_id": session, "tool_name": "Bash", "tool_input": {"command": command.format(own=own)}},
                         cwd=tmp_path / "outside", env={"CLAUDE_PROJECT_DIR": str(own)})
     assert done.returncode == 2, done.stderr
+
+
+@pytest.mark.parametrize("session", ["the-developer", "nobody"])
+@pytest.mark.parametrize("command", ["python3 .claude/hooks/team/author_command.py < x.json", "python3 {top}/tools/selfupdate.py --project . --to v9.9.9",
+                                     "python3 {top}/tools/deploy.py update --project .", "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/author_command.py < x.json"])
+def test_no_session_runs_a_hook_by_hand_or_updates_the_team(project, session, command):
+    fixtures.hold(project.root, "the-developer", "developer", "S1-T3")
+    done = bash(project, command.format(top=spec.ROOT), session=session)
+    assert done.returncode == 2 and ("is a hook of the team" in done.stderr or "is the author's to run" in done.stderr), done.stderr

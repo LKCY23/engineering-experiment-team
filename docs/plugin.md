@@ -74,7 +74,7 @@ None of the team's agents, skills, hooks, texts or workflows is among them. It p
 
 The server's release is the project's release, or `cli-start` and `resume` say which program to run. A server that runs from the clone, which moves from release to release, starts no session of a project with the plugin.
 
-No session runs `team-status cli-start`, `cli-stop` or `resume`, `deploy.py switch` or `installed.py prune`: the command guard refuses them, because a change of the host releases every role, the Coordinator's with them.
+No session runs what only the author runs: `team-status cli-start`, `cli-stop` or `resume`; `deploy.py setup`, `switch`, `install`, `update` or `remove`; `installed.py install` or `prune`; and `selfupdate.py`. A change of the host releases every role, a release is what holds the sessions, and an update merges by the author's word. Nor does a session run a hook of the team by hand: what it hands to one is made up, the author's word among it. The command guard refuses all of this, in a project with the team's files as well. `/team-update` and `/team-deploy` do their work in their own hooks.
 
 `scripts/verify_plugin_cli.py` tries all of this with the real `claude` and a stand-in for the model, in a temporary home folder: start, resume, the settings, a worker in a worktree of its own, the bus, a released session, and an ordinary one beside them. The test suite never runs it.
 
@@ -112,7 +112,7 @@ What the app does with an environment was read from the app and is not documente
 
 A session does not leave its rules behind with a `cd`. In a folder outside every project of the team, and in another project that does not know the session, it is judged by the project that Claude Code started it in. This holds in a project with the team's files as well.
 
-Two things hold in every session that has the plugin. No text that a tool sends elsewhere has a line that begins with a command of the author's, `/team-...` or `/eet:team-...`. And the team's own programs are judged as ever: `eet role set` makes the session one of the team's, and `eet bus`, `eet deliver` and `team-status` need a role, or the author. What only the author runs is refused outside every project too.
+Two things hold in every session that has the plugin. No text that a tool sends elsewhere has a line that begins with a command of the author's, `/team-...` or `/eet:team-...`. And the team's own programs are judged as ever: `eet role set` makes the session one of the team's, in a call of its own with at most `cd <worktree> &&` before it, and `eet bus`, `eet deliver` and `team-status` need a role, or the author. What only the author runs is refused outside every project too.
 
 So held-out data is closed to an ordinary session by the project's deny rules alone. They hold Claude Code's own tools and the shell commands that it recognises, and not a script that opens the file (`docs/protection.md`, Section 5).
 
