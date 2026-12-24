@@ -55,7 +55,8 @@ def test_each_guard_sees_the_tools_it_must_judge():
     assert by_script["write_guard.py"] == ("PreToolUse", "Edit|Write|NotebookEdit")
     assert by_script["sealed_guard.py"] == ("PreToolUse", "Read|Bash"), "the deny rules hold Grep and Glob"
     assert by_script["command_guard.py"] == ("PreToolUse", "Bash")
-    assert by_script["worker_guard.py"] == ("PreToolUse", "Agent|Task"), "the tool that starts a worker, under both its names"
+    assert by_script["worker_guard.py"] == ("PreToolUse", "Agent|Task|TeamCreate|TeamDelete"), \
+        "the tool that starts a worker, under both its names, and those of Claude Code's own agent teams"
 
 
 def test_a_matcher_is_a_list_of_exact_tool_names():

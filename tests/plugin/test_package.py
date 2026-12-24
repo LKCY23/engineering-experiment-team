@@ -32,10 +32,7 @@ def test_the_manifest_names_the_plugin_as_the_guards_read_it():
 
 
 def test_the_plugin_registers_every_hook_that_a_project_s_settings_do():
-    # The settings of a project turn agent teams off, over the author's own. The app has no such setting for the plugin, so its
-    # guard sees their tools as well.
-    ours = [(event, matcher and matcher.removesuffix("|TeamCreate|TeamDelete"), *rest) for event, matcher, *rest in registered(hooks_of(ROOT))]
-    theirs = registered(FRAGMENT)
+    ours, theirs = registered(hooks_of(ROOT)), registered(FRAGMENT)
     assert [entry for entry in ours if entry[0] != "UserPromptExpansion"] == [entry for entry in theirs if entry[0] != "UserPromptExpansion"]
     assert [entry[2:] for entry in ours if entry[0] == "UserPromptExpansion"] == [entry[2:] for entry in theirs if entry[0] == "UserPromptExpansion"]
 

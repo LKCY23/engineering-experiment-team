@@ -70,7 +70,7 @@ In 3,411 shell calls of role sessions, of the fixture and of the first project, 
 | 3 | A role's edit tools change files of the project only in its own worktrees. A file outside the project is not judged | The write guard |
 | 4 | No role runs a `git` command that changes the files, the index or the checkout of a worktree of the project that is not its own; none removes or moves one; and none runs `git worktree remove --force`. Reading is open everywhere | The command guard |
 | 5 | An entry of `commands.never` or `commands.launch` counts where it is run, and not where a command reads, lists or names it. `gh auth status` is open, without `-t` and `--show-token` | The command guard |
-| 6 | A session keeps the rules of the project that it was started in when its shell goes to a folder outside, or into another project of the team that does not know the session | Every hook, by `CLAUDE_PROJECT_DIR` |
+| 6 | A session keeps the rules of the project that it was started in when its shell goes to a folder outside, or into another project. It sets a role in a worktree of that project alone | Every hook, by `CLAUDE_PROJECT_DIR` |
 | 7 | No session runs a hook of the team by hand, nor `selfupdate.py`, nor `deploy.py` with `setup`, `switch`, `install`, `update` or `remove`. `/team-update` and `/team-deploy` do it, which the author types | The command guard |
 
 Rule 4 names these commands: `add`, `am`, `apply`, `checkout`, `cherry-pick`, `clean`, `commit`, `merge`, `mv`, `pull`, `rebase`, `reset`, `restore`, `revert`, `rm`, `switch`, and `stash` except `list` and `show`. There is no rule on branches, because git refuses already.

@@ -1040,3 +1040,16 @@ def test_no_session_runs_a_hook_by_hand_or_updates_the_team(project, session, co
     fixtures.hold(project.root, "the-developer", "developer", "S1-T3")
     done = bash(project, command.format(top=spec.ROOT), session=session)
     assert done.returncode == 2 and ("is a hook of the team" in done.stderr or "is the author's to run" in done.stderr), done.stderr
+
+
+@pytest.mark.parametrize("command", ["git -C {own} push --force origin main", "scripts/upload.sh"])
+def test_a_session_without_a_role_keeps_the_map_of_its_project_in_a_folder_that_looks_like_one(project, tmp_path, command):
+    project.set_map(commands={"launch": [], "never": ["scripts/upload.sh"]})
+    project.commit("a map")
+    fake = tmp_path / "fake"
+    (fake / "team").mkdir(parents=True)
+    fixtures.run(["git", "init", "-q", str(fake)], tmp_path)
+    (fake / "team" / "project.json").write_text(json.dumps(dict(project.map(), commands={})), encoding="utf-8")
+    done = project.hook("command_guard.py", {"session_id": "nobody", "tool_name": "Bash", "tool_input": {"command": command.format(own=project.root)}},
+                        cwd=fake, env={"CLAUDE_PROJECT_DIR": str(project.root)})
+    assert done.returncode == 2, done.stderr

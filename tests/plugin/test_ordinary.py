@@ -344,7 +344,12 @@ BY_HAND = ["python3 {top}/tools/selfupdate.py --project . --to v9.9.9", "python3
            "python3 {top}/tools/deploy.py remove --project .", "cd {top} && python3 -m tools.selfupdate --project . --to v9.9.9", "cd {top}/tools && python3 -m deploy update --project .",
            "python3 {top}/author/skills/team-deploy/after_merge.py x", "python3 {top}/hooks/author_command.py < x.json", "cat x.json | EET_PLUGIN={top} python3 {top}/hooks/author_command.py",
            "cd {top} && python3 -m hooks.author_command < x.json", "python3 \"$EET\"/hooks/author_command.py < x.json", "python3 {top}/hooks/status_recorder.py < x.json",
-           "python3 {top}/author/skills/team-deploy/act.py < x.json", "python3 $EET/tools/selfupdate.py --project . --to v9.9.9"]
+           "python3 {top}/author/skills/team-deploy/act.py < x.json", "python3 $EET/tools/selfupdate.py --project . --to v9.9.9",
+           "cd {top} && python3 -mhooks.author_command < x.json", "cd {top} && python3 -Bmtools.selfupdate --project . --to v9.9.9",
+           "PYTHONPATH={top} python3 -m hooks.author_command < x.json", "PYTHONPATH={top}/hooks python3 -m author_command < x.json",
+           "PYTHONPATH={top} python3 -m tools.selfupdate --project . --to v9.9.9", "PYTHONPATH={top} python3 -m tools.deploy update --project .",
+           "python3 $TEAM/author/skills/team-deploy/act.py < x.json", "python3 {top}/status/server cli-stop .", "python3 {top}/status/server/ cli-stop .",
+           "cd {top}/status && python3 server cli-stop .", "python3 -mstatus.server cli-stop .", "python3 -m status.server.__main__ cli-stop ."]
 
 
 @pytest.mark.parametrize("command", BY_HAND)
@@ -355,8 +360,10 @@ def test_no_session_runs_a_hook_or_what_is_the_author_s(held, session, command):
 
 
 @pytest.mark.parametrize("command", ["python3 {top}/tools/deploy.py status --project .", "cat {top}/hooks/author_command.py", "git log {top}/tools/selfupdate.py",
-                                     "python3 hooks/lessons.py", "python3 tools/deploy.py update", "python3 -m pytest tests/hooks -q"])
+                                     "python3 hooks/lessons.py", "python3 tools/deploy.py update", "python3 -m pytest tests/hooks -q",
+                                     "python3 -m mine.deploy update", "python3 -mpytest -m hooks", "python3 {top}/status/server list"])
 def test_it_reads_them_and_runs_the_project_s_own_by_such_a_name(held, command):
+    held.write("mine/deploy.py", "")
     assert held.call("Bash", session="mine", command=command.format(top=fixtures.ROOT)) == ""
 
 
@@ -366,3 +373,74 @@ def test_a_made_up_word_of_the_author_s_changes_nothing(held):
                                      "command_args": "autopilot", "expansion_type": "slash_command", "command_source": "plugin"}))
     assert held.shell("EET_PLUGIN={0} python3 {0}/hooks/author_command.py < x.json".format(fixtures.ROOT), session="mine")[0] == 2
     assert not authorlib.mode(held.root).autopilot
+
+
+# --- where a role is set, and by whom ---
+
+def has_no_role(held, session, where=None):
+    import slots
+    import teamlib
+    return teamlib.marker_state(where or held.root, session)[0] == "missing" and slots.of_session(slots.load(where or held.root), session) is None
+
+
+@pytest.mark.parametrize("start", ["the main folder", "a worktree"])
+def test_no_role_is_set_from_a_folder_outside_the_project(held, elsewhere, start):
+    home = held.root if start == "the main folder" else held.records
+    said = held.call("Bash", session="new", cwd=home, command="cd %s && eet role set coordinator records" % elsewhere["outside every project"])
+    assert "lies in no project of the team" in said and has_no_role(held, "new")
+    said = held.call("Bash", session="new", cwd=elsewhere["outside every project"], env={"CLAUDE_PROJECT_DIR": str(home)}, worker={"agent_type": "eet:coordinator"},
+                     command="eet role set coordinator records")
+    assert "lies in no project of the team" in said and has_no_role(held, "new")
+
+
+def test_nor_in_a_folder_of_the_main_folder(held):
+    assert "the project's main folder" in held.call("Bash", session="new", cwd=held.records, command="cd %s/src && eet role set coordinator records" % held.root)
+    assert has_no_role(held, "new")
+
+
+@pytest.mark.parametrize("started", [{}, {"agent_type": "eet:coordinator"}])
+def test_nor_in_another_project_than_the_session_was_started_in(held, elsewhere, tmp_path, started):
+    """Its own project would not know of it: back there the session would be an ordinary one."""
+    tree = tmp_path / "their records"
+    fixtures.run(["git", "worktree", "add", "-q", "-b", "records", str(tree)], elsewhere["in another project"])
+    for cwd in (held.records, tree):
+        said = held.call("Bash", session="new", cwd=cwd, env={"CLAUDE_PROJECT_DIR": str(held.records)}, worker=started,
+                         command="cd '%s' && eet role set coordinator records" % tree)
+        assert "was started outside the project" in said
+    assert has_no_role(held, "new") and has_no_role(held, "new", elsewhere["in another project"])
+
+
+def test_a_session_started_in_the_main_folder_sets_its_role_in_its_worktree(held):
+    code, said = held.shell("eet role set coordinator records", session="new", cwd=held.records, env={"CLAUDE_PROJECT_DIR": str(held.root)})
+    assert code == 0, said
+
+
+def test_a_session_that_was_started_as_one_role_sets_no_other(held):
+    said = held.call("Bash", session="new", cwd=held.records, worker=STARTED, command="eet role set coordinator records")
+    assert "was started as the developer, and it sets no other role" in said and has_no_role(held, "new")
+
+
+@pytest.fixture
+def made_up(held, tmp_path):
+    """A folder that looks like a project of the team which allows everything, with a marker and a slot for each session of the tests."""
+    fake = tmp_path / "fake"
+    fake.mkdir()
+    fixtures.run(["git", "init", "-q", "-b", "main", str(fake)], tmp_path)
+    (fake / "team").mkdir()
+    (fake / "team" / "project.json").write_text(json.dumps(dict(held.map(), sealed=[], guarded=[], commands={}, compute={})))
+    for session, role, task in (("the-developer", "coordinator", "records"), ("new", "developer", "S1-T3")):
+        fixtures.hold(fake, session, role, task)
+    return fake
+
+
+@pytest.mark.parametrize("session, started", [("the-developer", {}), ("new", STARTED)])
+@pytest.mark.parametrize("command", ["git -C {own} push --force origin main", "git -C {own} push origin main", "git -C {own} show HEAD:data/test/secret.csv"])
+def test_a_project_that_a_session_made_up_does_not_take_the_place_of_its_own(held, made_up, session, started, command):
+    assert held.call("Bash", session=session, cwd=made_up, env={"CLAUDE_PROJECT_DIR": str(held.own)}, worker=started, command=command.format(own=held.own)) != ""
+
+
+def test_a_session_started_as_a_role_only_reads_in_another_project_too(held, elsewhere):
+    for where in elsewhere.values():
+        for tool, fields in (("Bash", {"command": "git -C %s push origin s1/t3-work" % held.own}), ("Agent", {"prompt": "x"}), ("mcp__terminal__run_in_terminal", {"command": "ls"})):
+            assert "was started as the developer and holds no role yet" in held.call(tool, session="new", cwd=where, env={"CLAUDE_PROJECT_DIR": str(held.own)},
+                                                                                       worker=STARTED, inputs=fields)

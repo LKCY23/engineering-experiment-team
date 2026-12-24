@@ -223,6 +223,41 @@ def test_the_page_resumes_no_role_with_another_release_than_the_project_uses(loa
     assert team_plugin.options_of_session(loaded.root, "the-author-s-own") == {}
 
 
+@pytest.mark.parametrize("text", ["go on", "/team-worker-parallel 4"])
+@pytest.mark.parametrize("connected", [False, True])
+def test_whoever_writes_to_a_role_is_told_at_once_that_the_release_is_another(loaded, monkeypatch, text, connected):
+    fixtures.hold(loaded.own, "sess-d", "developer", "S1-T3")
+    seen = []
+    runtime = sdk_runtime.SDKRuntime(client_factory=lambda options: Client(options, seen))
+    try:
+        if connected:
+            runtime._get_or_create_slot("p1", loaded.root, "sess-d").active_client = Client({}, seen)
+        monkeypatch.setattr(installed, "chosen", lambda _: "0.1.0")
+        with pytest.raises(teamlib.TeamError, match="uses the release 0.1.0"):
+            runtime.send_message("p1", loaded.root, "sess-d", text, "op-1")
+        slot = runtime._find_slot_by_project("p1", "sess-d")
+        assert not slot or not slot.running and not slot.queue and not slot.live_events, "nothing was begun"
+        assert teamlib.worker_limit(loaded.root)[1] is None, "nor carried out"
+    finally:
+        runtime.close()
+
+
+def test_a_turn_from_the_bus_goes_into_no_pane_of_another_release(loaded, monkeypatch):
+    fixtures.hold(loaded.own, "sess-d", "developer", "S1-T3")
+    monkeypatch.setattr(installed, "chosen", lambda _: "0.1.0")
+    runtime, came = sdk_runtime.SDKRuntime(client_factory=lambda options: Client(options, [])), []
+
+    async def typed(*_, **__):
+        raise AssertionError("it was typed into the pane")
+    try:
+        monkeypatch.setattr(runtime._drivers["tui"], "start_turn", typed)
+        slot = runtime._get_or_create_slot("p1", loaded.root, "sess-d")
+        asyncio.run(runtime._run_turn(slot, "go on", "op-1", on_done=lambda ok, why: came.append((ok, why)), driver_name="tui"))
+    finally:
+        runtime.close()
+    assert came[0][0] is False and "uses the release 0.1.0" in came[0][1]
+
+
 def test_the_sdk_leaves_a_project_with_the_team_s_files_as_it_is(project):
     project.add_task("S1-T3")
     project.commit("board")

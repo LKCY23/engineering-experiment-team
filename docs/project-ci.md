@@ -79,7 +79,7 @@ Only files that a pull request adds or changes are judged. A file that is only r
 | Further keys | Are allowed |
 | A commit that a squash merge left out | `source_pr` holds the number of its pull request. The commit is then looked for in `refs/pull/<number>/head` |
 | Files in Git LFS | Are judged by the checksum in their pointer |
-| A name in a list | Is looked for from the list's own folder. One with a folder in it, such as `runs/r-1/a.bin`, is then looked for from the top of the repository. A bare name is a file beside the list, and never another one of that name at the top |
+| A name in a list | Is looked for from the list's own folder. One with a folder in it, such as `runs/r-1/a.bin`, is then looked for from the top of the repository. A bare name is a file beside the list, and never another one of that name at the top. This is the rule for the files in git. For `--data-root` see below |
 
 ### What a list of checksums is for, and what the archive is for
 
@@ -87,6 +87,6 @@ A list such as `SHA256SUMS` says what files were at the time that somebody wrote
 
 A file in git that must stay what it is belongs under `archive.paths`. There a change fails, with its line in a list rewritten or not, and new files may be added: `runs/**/metrics.json` keeps what runs have measured. With a whole folder such as `runs/**`, a list in it to which each run adds a line could not grow any more.
 
-Data that is not in git is checked where it lies: `python3 ci/integrity.py --base origin/main --data-root <folder>` hashes every file that a new line names, and one that is missing there is an error. The Reviewer runs it for a `runs` task and puts the result into the review.
+Data that is not in git is checked where it lies: `python3 ci/integrity.py --base origin/main --data-root <folder>` hashes every file that a new line names, and one that is missing there is an error. Each name is looked for in that folder where the list would lie, and then at its top, a bare name as well: the folder may be laid out as the repository is, or be the very one that the list speaks of. The Reviewer runs it for a `runs` task and puts the result into the review.
 
 `python3 ci/integrity.py --all` judges every file of a project at once, as if all of it were new. It shows what a configuration would ask of the files that are there, and changes nothing.

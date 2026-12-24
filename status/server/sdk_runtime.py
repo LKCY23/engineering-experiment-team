@@ -611,6 +611,7 @@ class SDKRuntime:
             if cached is not None:
                 return dict(cached, duplicate=True)
 
+        team_plugin.options_of_session(root, session_id)  # said to whoever writes, and not in the middle of a turn: this release may not go on with it
         slot = self._get_or_create_slot(project, root, session_id)
 
         # Direct slash-command bypass
@@ -692,6 +693,7 @@ class SDKRuntime:
         ok = False
         err_msg = None
         try:
+            team_plugin.options_of_session(slot.root, slot.session_id)  # also of a turn from the queue or the bus, in a pane or an open client
             ok, err_msg = await driver.start_turn(slot, text, op_id, agent=agent, can_use_tool=can_use_tool)
         except Exception as error:  # noqa: BLE001
             ok = False

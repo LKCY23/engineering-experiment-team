@@ -223,14 +223,24 @@ def check_role_set(call, arguments):
     if teamlib.as_plugin() and not _ROLE_SET.fullmatch(str((call.input.get("tool_input") or {}).get("command") or "").strip()):
         raise Refusal("a role is set by a call of its own: `eet role set %s %s`, with nothing before it but `cd <your worktree> &&`, and "
                       "nothing behind it. Then go on in the next call" % (role, task))
-    if teamlib.is_main_folder(call.folder):
+    here = teamlib.project_root(call.folder)  # of this moment: a later `cd` in the same call does not move it
+    if here is None:
+        raise Refusal("no role is set: %s lies in no project of the team. A role is set in the session's own worktree of the project" % call.folder)
+    if teamlib.is_main_folder(here):
         raise Refusal("this is the project's main folder, and every role's session works in a worktree of its own, "
                       "the Coordinator's included: start this session in its own worktree and set the role there")
+    begun = os.environ.get("CLAUDE_PROJECT_DIR")
+    if not all(teamlib.same_repository(here, place) for place in [call.root] + ([begun] if begun else [])):
+        raise Refusal("no role is set: this session was started outside the project that %s belongs to, and its rules would not follow it. "
+                      "Start a session in a worktree of that project, and set the role there" % here)
+    started = slots.started_as(call.input)
+    if started and started != role:
+        raise Refusal("this session was started as the %s, and it sets no other role. The %s needs a session of its own" % (started, role))
     state, marker = teamlib.marker_state(call.root, call.session)
     if state == "damaged":
         raise Refusal(teamlib.DAMAGED)
     check_release_of(call, marker)
-    unlike = teamlib.unlike_the_main_folder(call.project)
+    unlike = teamlib.unlike_the_main_folder(here)
     if unlike:
         raise Refusal("no role is set: " + unlike)
     if marker and marker.get("role") != role:
@@ -252,7 +262,6 @@ def check_role_set(call, arguments):
     barred = authorlib.mode(call.root).bars(task)
     if barred:
         raise Refusal("the task %s is not taken up now: %s" % (task, barred))
-    here = call.project  # of this moment: a later `cd` in the same call does not move it
     check_what_it_rests_on(call, role, task, here)
     known = {"set_at": marker.get("set"), "slot": marker.get("slot")} if marker else {}
     try:
@@ -600,17 +609,23 @@ _AUTHORS_PROGRAMS = {"team-status": ("cli-start", "cli-stop", "resume"), "status
 _BESIDE = {"deploy.py": "teamlib.py", "installed.py": "teamlib.py", "selfupdate.py": "teamlib.py", "after_merge.py": "act.py"}
 
 
+_MODULE = re.compile(r"-[bBdEiIOPqsSuvx]*m(\w+(?:\.\w+)*)?")  # `-m`, also behind other options and joined to its module, as in `-Bmtools.deploy`
+
+
 def files_named(words, folder):
-    """Each word of a command with the file it names, where it names one. `python3 -m tools.deploy` names one as well."""
+    """(where it stands, the file or folder it names, whether that is surely the one) of each word of a command.
+
+    `python3 -m tools.deploy` names one as well. It is not sure where the shell puts something in place of a variable, nor of a
+    module that does not lie in this folder: Python then finds it by its own path.
+    """
+    expected = False  # whether the word is the module of the `-m` before it
     for index, word in enumerate(words):
-        if index and words[index - 1] == "-m" and re.fullmatch(r"\w+(\.\w+)*", word):
-            word = word.replace(".", "/") + ".py"
-        yield index, os.path.join(os.path.abspath(str(folder)), os.path.expanduser(word))
-
-
-def known_place(path):
-    """Whether a path is the one that the command will use: a variable in it is read by the shell, and not here."""
-    return "$" not in path and "`" not in path
+        option = _MODULE.fullmatch(word) if index and not expected else None
+        module = option.group(1) if option else word if expected and re.fullmatch(r"\w+(\.\w+)*", word) else None
+        expected = bool(option) and not option.group(1)
+        path = os.path.normpath(os.path.join(os.path.abspath(str(folder)), os.path.expanduser(module.replace(".", "/") if module else word)))
+        sure = "$" not in path and "`" not in path and (not module or os.path.isfile(path + ".py") or os.path.isdir(path))
+        yield index, path + ".py" if module and not os.path.isdir(path) else path, sure
 
 
 def runs_a_hook(words, folder):
@@ -618,13 +633,15 @@ def runs_a_hook(words, folder):
     made up, and to some of them that is the author's word."""
     if not words or os.path.basename(words[0]) in _READERS:
         return None
-    for _, path in files_named(words, folder):
+    for _, path, sure in files_named(words, folder):
         place, name = os.path.split(os.path.realpath(path))
         if name.endswith(".py") and os.path.isfile(path) and (
                 os.path.isfile(os.path.join(place, "command_guard.py")) and os.path.isfile(os.path.join(place, "author_command.py"))
                 or name == "act.py" and os.path.isfile(os.path.join(place, "after_merge.py"))):
             return name
-        if not known_place(path) and "hooks/" in path and os.path.isfile(os.path.join(_HERE, name)):
+        if not sure and ("hooks/" in path or name == "author_command.py") and os.path.isfile(os.path.join(_HERE, name)):
+            return name
+        if not sure and path.endswith("team-deploy/act.py"):
             return name
     return None
 
@@ -633,13 +650,11 @@ def author_s_program(words, folder):
     """The program and the word of a command that only the author runs, or None."""
     if not words or os.path.basename(words[0]) in _READERS:
         return None
-    for index, path in files_named(words, folder):
+    for index, path, sure in files_named(words, folder):
         name = os.path.basename(path)
-        if name == "__main__.py" and os.path.basename(os.path.dirname(path)) == "server":
-            name = "status.server"
-        if words[index] == "status.server":
-            name = "status.server"
-        if name in _BESIDE and known_place(path) and not os.path.isfile(os.path.join(os.path.dirname(os.path.realpath(path)), _BESIDE[name])):
+        if re.search(r"/status/server(\.py|/__main__\.py)?$", path):
+            name = "status.server"  # as a module, as a folder that Python runs, or as the file in it
+        if name in _BESIDE and sure and not os.path.isfile(os.path.join(os.path.dirname(os.path.realpath(path)), _BESIDE[name])):
             continue  # a script of the project's own by that name
         if name in _AUTHORS_PROGRAMS and _AUTHORS_PROGRAMS[name] is _ALWAYS:
             return name

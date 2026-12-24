@@ -561,7 +561,10 @@ def checksums_rule(git, tree, found, rule, report, data_root):
 
 
 def in_the_data(root, manifest, name, expected):
-    """Why a file outside git does not have its checksum, looked for in the folder that holds the data; or None."""
+    """Why a file outside git does not have its checksum, looked for in the folder that holds the data; or None.
+
+    That folder may be laid out as the repository is, or be the one that the list speaks of. So a name is looked for beside the
+    list's place in it and then at its top, a bare name as well: in the repository's own tree it is not (`checksums_rule`)."""
     root = os.path.realpath(root)
     for place in (beside(manifest, name), name):
         path = os.path.realpath(os.path.join(root, place))

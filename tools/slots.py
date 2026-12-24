@@ -317,15 +317,17 @@ def begun_in():
 def project_of(hook_input):
     """The project whose rules a call is judged by, or None where it concerns none of the team's.
 
-    It is the one that the session stands in. A session does not leave its rules behind with a `cd` to a folder outside: there
-    the project it was started in counts, and so it does in another project of the team that knows nothing of the session
-    while its own does. Of its own project the worktree counts that its marker names.
+    It is the one that the session stands in, in whichever worktree. A session does not leave its rules behind with a `cd` to a
+    folder outside, nor to another project, whatever lies there: where the project it was started in holds it, that one counts.
+    A project holds a session that has or had a role there or was started as one, and where it has the team's files itself every
+    session. Of its own project the worktree counts that its marker names.
     """
     here, own, session = teamlib.project_root(hook_input.get("cwd") or os.getcwd()), begun_in(), hook_input.get("session_id") or ""
-    if own is None or here is not None and str(here) == str(own):
+    if own is None or here is not None and (str(here) == str(own) or teamlib.same_repository(here, own)):
         return here
     try:
-        if here is not None and (not never_the_team_s(here, session) or never_the_team_s(own, session)):
+        held = not teamlib.as_plugin() or started_as(hook_input) or not never_the_team_s(own, session)
+        if here is not None and not held:
             return here
         folder = (teamlib.read_marker(own, session) or {}).get("folder")
     except teamlib.TeamError:

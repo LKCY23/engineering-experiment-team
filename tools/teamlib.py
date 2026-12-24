@@ -248,6 +248,14 @@ def common_dir(folder):
     return path if path.is_absolute() else (Path(folder) / path).resolve()
 
 
+def same_repository(one, other):
+    """Whether two folders lie in worktrees of one repository."""
+    try:
+        return common_dir(one).resolve() == common_dir(other).resolve()
+    except TeamError:
+        return False  # one of them is in none
+
+
 def is_main_folder(folder):
     """Whether a folder lies in the repository's main folder, and not in one of its linked worktrees."""
     done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--absolute-git-dir"], capture_output=True, text=True)
