@@ -80,8 +80,85 @@ def test_two_releases_lie_side_by_side_and_each_is_whole(team):
         assert installed.manifest(folder)["record_format"] == teamlib.RECORD_FORMAT
         assert not [path for path in folder.rglob("*") if path.is_file() and path.name != ".installed.json" and path.stat().st_mode & 0o222]
     assert "The page did not come with v0.26.0" in said[0], "said, and no reason to stop"
-    assert installed.install("owner/team", "v0.27.0") == (second, []), "a second time it changes nothing"
+    before = snapshot(second)
+    assert installed.install("owner/team", "v0.27.0")[0] == second and snapshot(second) == before, "a second time it changes nothing"
     assert not list((team.home / ".claude" / "skills").iterdir()), "installing moves no command of the author's"
+
+
+def closed(folder):
+    return not [place for place, _, _ in os.walk(folder) if Path(place).stat().st_mode & 0o222]
+
+
+@pytest.mark.parametrize("name, arguments", [("tools/deploy.py", ["status", "--project", "."]), ("tools/deploy.py", ["setup", "--project", "."]),
+                                             ("tools/selfupdate.py", ["--project", ".", "--to", "v0.27.0", "--show"]), ("-m", ["status.server", "list"])])
+def test_nothing_that_is_run_from_a_release_leaves_a_file_in_it(both, tmp_path, name, arguments):
+    folder, project = installed.version_folder("0.27.0"), plugin_project(tmp_path)
+    assert closed(folder)
+    before = sorted(folder.rglob("*"))
+    env = {key: value for key, value in fixtures.clean_environment().items() if key != "PYTHONDONTWRITEBYTECODE"}
+    done = subprocess.run([sys.executable, *(["-m"] if name == "-m" else [str(folder / name)]), *arguments], cwd=folder if name == "-m" else project,
+                          env=env, capture_output=True, text=True)
+    assert "Traceback" not in done.stderr, done.stderr
+    assert sorted(folder.rglob("*")) == before
+
+
+def test_a_page_that_did_not_come_is_fetched_by_installing_again(both):
+    import io
+    import tarfile
+    folder = installed.version_folder("0.27.0")
+    data = both.home / "page.tar.gz"
+    with tarfile.open(data, "w:gz") as archive:
+        entry = tarfile.TarInfo("index.html")
+        entry.size = 4
+        archive.addfile(entry, io.BytesIO(b"page"))
+    gh = both.home.parent / "share" / "bin" / "gh"
+    gh.write_text("#!/bin/sh\necho x >> %s\ncat '%s'\n" % (both.home / "asked", data), encoding="utf-8")
+    assert "is there now" in installed.install("owner/team", "v0.27.0")[1][0]
+    assert (folder / "status/ui/dist/index.html").read_text() == "page" and closed(folder) and installed.changed_files(folder) == []
+    asked = (both.home / "asked").read_text()
+    assert installed.install("owner/team", "v0.27.0") == (folder, []) and (both.home / "asked").read_text() == asked, "once is enough"
+
+
+@pytest.mark.parametrize("uv, says", [(None, "`uv` was not found"), ("echo no such package >&2; exit 1", "no such package"),
+                                      ("mkdir -p .venv/bin; touch .venv/bin/python; exit 0", "made no `team-status`")])
+def test_a_release_without_its_environment_is_not_installed_and_the_next_try_begins_anew(team, monkeypatch, uv, says):
+    monkeypatch.delenv("TEAM_SKIP_VENV_SYNC")
+    monkeypatch.setattr(installed, "UV_PLACES", ())
+    program = team.home.parent / "share" / "bin" / "uv"
+    if uv:
+        program.write_text("#!/bin/sh\n%s\n" % uv, encoding="utf-8")
+        program.chmod(0o755)
+    else:
+        real = installed.shutil.which
+        monkeypatch.setattr(installed.shutil, "which", lambda name, **more: None if name == "uv" else real(name, **more))
+    refused(installed.install, "owner/team", "v0.27.0", says=says)
+    assert installed.versions() == [] and not installed.version_folder("0.27.0").exists()
+    program.write_text("#!/bin/sh\nmkdir -p .venv/bin && touch .venv/bin/python .venv/bin/team-status\n", encoding="utf-8")
+    program.chmod(0o755)
+    monkeypatch.setattr(installed, "UV_PLACES", (str(program),))
+    installed.install("owner/team", "v0.27.0")
+    assert installed.versions() == ["0.27.0"]
+
+
+def test_a_closed_folder_that_an_interrupted_installation_left_is_done_again(team):
+    folder = installed.version_folder("0.26.0")
+    (folder / "tools").mkdir(parents=True)
+    (folder / "tools" / "old.py").write_text("")
+    installed.let_write(installed.folders_of(folder), False)
+    installed.install("owner/team", "v0.26.0")
+    assert not (folder / "tools" / "old.py").exists() and installed.versions() == ["0.26.0"]
+
+
+def test_the_page_names_the_release_that_the_project_uses(both, loaded, monkeypatch):
+    """The server may run with another one, and has no `EET_PLUGIN` that would say so."""
+    from status.server import build
+    monkeypatch.delenv("EET_PLUGIN", raising=False)
+    project = loaded.root
+    assert build.project_record(project, ask_github=False)["team"] == "none"
+    installed.switch(project, "0.26.0")
+    assert build.project_record(project, ask_github=False)["team"] == "0.26.0"
+    installed.switch(project, "0.27.0")
+    assert build.project_record(project, ask_github=False)["team"] == "0.27.0"
 
 
 def test_a_release_from_before_the_plugin_is_not_installed_as_one(team):
@@ -288,6 +365,7 @@ def test_a_release_takes_over_the_program_and_not_the_author_s_personal_commands
     assert set(skills) == {"team-dashboard", "team-deploy"}
     monkeypatch.undo()
     folder = both.home.parent / "share/team/versions/0.27.0"
+    installed.let_write([folder], True)
     (folder / ".venv/bin").mkdir(parents=True)
     (folder / ".venv/bin/team-status").write_text("")
     monkeypatch.setenv("HOME", str(both.home))

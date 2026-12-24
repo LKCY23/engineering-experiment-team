@@ -179,6 +179,23 @@ def links(here):
     return done
 
 
+UV_PLACES = ("~/.local/bin/uv", "~/.cargo/bin/uv", "/opt/homebrew/bin/uv", "/usr/local/bin/uv")  # a program of the app has a short PATH
+
+
+def sync(folder):
+    """Make the Python environment of a copy of the team. Why it was not made, or None."""
+    uv = shutil.which("uv") or next((place for place in map(os.path.expanduser, UV_PLACES) if os.access(place, os.X_OK)), None)
+    if not uv:
+        return "`uv` was not found (https://docs.astral.sh/uv/)"
+    try:
+        done = subprocess.run([uv, "sync", "--locked", "--quiet"], cwd=str(folder), capture_output=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as error:
+        return str(error)
+    if done.returncode != 0:
+        return done.stderr.decode("utf-8", "replace").strip()[-400:] or "`uv sync` ended with %d" % done.returncode
+    return None if (Path(folder) / ".venv" / "bin" / "team-status").is_file() else "`uv sync` made no `team-status`"
+
+
 def ensure_venv(here):
     """Ensure `<here>/.venv` is synced via `uv sync --locked` when `uv` is present; return its Python or `sys.executable`."""
     folder = Path(here)
@@ -186,12 +203,7 @@ def ensure_venv(here):
     if (folder / MANIFEST).is_file():  # a release that is there is not changed; its environment was made with it
         return venv_python if venv_python.is_file() else Path(sys.executable)
     if os.environ.get("TEAM_SKIP_VENV_SYNC") != "1" and (folder / "pyproject.toml").is_file():
-        uv = shutil.which("uv")
-        if uv:
-            try:
-                subprocess.run([uv, "sync", "--locked", "--quiet"], cwd=str(folder), capture_output=True, timeout=180)
-            except (OSError, subprocess.SubprocessError):
-                pass
+        sync(folder)
     if (folder / ".venv" / "bin" / "team-status").is_file() and folder.parent != place() / VERSIONS:
         try:
             links(folder)
@@ -204,6 +216,14 @@ def ensure_venv(here):
 
 # ---------------------------------------------------------------------------
 # the releases side by side: each is the plugin of its version, whole, and never changed (docs/plugin.md, Section 2)
+
+
+def release_of(main):
+    """The version that a project uses: of the files that it holds, or of the release that it was put on. "none" where there is neither."""
+    import teamlib
+    if (Path(main) / teamlib.LOCK_FILE).is_file() or teamlib.tracked_installation(main):
+        return teamlib.team_version(main)
+    return chosen(teamlib.main_folder(main)) or "none"
 
 
 def version_folder(number):
@@ -249,8 +269,46 @@ def usable(number):
     return folder
 
 
+def folders_of(folder):
+    """Every folder of an installed release, itself first. A link leads elsewhere and is none of them."""
+    return [Path(place) for place, _, _ in os.walk(folder)]
+
+
+def let_write(folders, yes):
+    """Open folders for writing, or close them. In a closed one nothing is added: Python leaves no compiled files there either,
+    whatever is started from it."""
+    for folder in folders:
+        mode = stat.S_IMODE(folder.stat().st_mode)
+        folder.chmod(mode | 0o200 if yes else mode & ~0o222)
+
+
+def take_away(folder):
+    """Delete a release's folder, a closed one as well."""
+    if folder.is_dir():
+        for place, _, _ in os.walk(folder):  # each is opened before what lies in it is listed
+            for inside in [Path(place)] + [path for path in Path(place).iterdir() if path.is_dir() and not path.is_symlink()]:
+                inside.chmod(stat.S_IMODE(inside.stat().st_mode) | 0o700)
+        shutil.rmtree(folder)
+
+
+def page_of_a_release(folder, repository, tag):
+    """The page of a release that is there already, where it did not come with it. What to tell the author."""
+    ui = folder / "status" / "ui"
+    if (ui / "dist" / ".release").is_file():
+        return []
+    let_write(folders_of(ui), True)
+    try:
+        why = page(folder, repository, tag)
+    finally:
+        let_write(folders_of(ui), False)
+    return [why[0].upper() + why[1:]] if why else ["The page of %s was missing, and is there now." % tag]
+
+
 def install(repository, tag):
-    """The release in a folder of its own, beside the others and without touching them. (its folder, what to tell the author)."""
+    """The release in a folder of its own, beside the others and without touching them. (its folder, what to tell the author).
+
+    Its last file is written once everything is there that it cannot do without, and nothing is added after that but a page
+    that could not be fetched."""
     import teamlib
     number = "%d.%d.%d" % version(tag)
     tag, folder = "v" + number, version_folder(number)
@@ -261,23 +319,27 @@ def install(repository, tag):
             usable(number)
             if manifest(folder).get("commit") != commit:
                 raise Missing("the tag %s names another commit than the release that is installed. Nothing was changed" % tag)
-            return folder, []
-        shutil.rmtree(folder, ignore_errors=True)  # without its last file it is what an interrupted installation left
+            return folder, page_of_a_release(folder, repository, tag)
+        take_away(folder)  # without its last file it is what an interrupted installation left
         folder.mkdir(parents=True)
         with tarfile.open(fileobj=io.BytesIO(run("git", "-C", here, "archive", "--format=tar", "refs/tags/" + tag, raw=True))) as archive:
             archive.extractall(folder, filter="data")
         named = folder / ".claude-plugin" / "plugin.json"
         if not named.is_file() or json.loads(named.read_text(encoding="utf-8")).get("version") != number:
-            shutil.rmtree(folder)
+            take_away(folder)
             raise Missing("the release %s is not a plugin: it is older than that, and works only as files of a project" % tag)
         files = {path.relative_to(folder).as_posix(): digest(path) for path in sorted(folder.rglob("*")) if path.is_file()}
-        ensure_venv(folder)  # made where it stays: the programs in it name their folder
+        why = None if os.environ.get("TEAM_SKIP_VENV_SYNC") == "1" else sync(folder)  # made where it stays: the programs in it name their folder
+        if why:
+            take_away(folder)
+            raise Missing("the Python environment of %s could not be made, so it was not installed: %s" % (tag, why))
         why = page(folder, repository, tag)
         for name in files:
             path = folder / name
             path.chmod(stat.S_IMODE(path.stat().st_mode) & ~0o222)
         teamlib.write_whole(folder / MANIFEST, json.dumps(
             {"version": number, "tag": tag, "commit": commit, "record_format": record_format_of(folder), "files": files}, indent=1) + "\n")
+        let_write(folders_of(folder), False)
     return folder, [why[0].upper() + why[1:]] if why else []
 
 
@@ -436,9 +498,10 @@ def prune(number):
         found = uses(number)
         if found:
             raise Missing("the release %s stays, because something refers to it:\n%s" % (number, "\n".join("- " + why for why in found)))
+        let_write([folder], True)  # a closed folder is not renamed everywhere
         gone = folder.with_name(".%s.gone.%s" % (number, secrets.token_hex(4)))
         os.replace(folder, gone)  # from here on it is not there for anybody, however long the rest takes
-        shutil.rmtree(gone)
+        take_away(gone)
     return "The release %s is taken away." % number
 
 

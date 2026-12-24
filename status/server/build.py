@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import authorlib  # noqa: E402
+import installed  # noqa: E402
 import teamlib  # noqa: E402
 
 from . import events as live  # noqa: E402
@@ -544,7 +545,7 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
 
     result = {
         "v": VERSION, "label": pmap.data.get("project_label") or root.name, "folder_name": root.name,
-        "root": str(root), "team": teamlib.team_version(root),
+        "root": str(root), "team": installed.release_of(root),
         "made_at": iso(now), "turned_on": folder.is_dir(), "mode": mode_of(root), "board_from": board_ref,
         "stage": (open_stages[0] if open_stages else (closed[-1] if closed else (stages[0]["n"] if stages else 0))),
         "stages": stages, "waiting": waiting, "roles": roles, "tasks": tasks, "events": happenings,
