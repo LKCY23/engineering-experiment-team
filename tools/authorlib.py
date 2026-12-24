@@ -452,7 +452,7 @@ def landed(root):
 
 
 UNKNOWN = ("the record of what landed (%s) could not be read, so nobody knows what is certified. "
-           "`python3 .claude/team/deliver.py --audit` reads it again from the default branch" % LANDED)
+           "`deliver.py --audit` reads it again from the default branch" % LANDED)
 
 
 def uncertified(root):

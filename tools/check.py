@@ -868,8 +868,8 @@ def check_lock(project, report):
             report.fail(8, "there is no %s, but %d of the team's files are here (first: %s): the lock was removed "
                            "by hand, or a removal is not complete" % (teamlib.LOCK_FILE, len(left), left[0]))
         else:
-            report.note("check 8: there is no %s and none of the team's files: the team is removed in this checkout"
-                        % teamlib.LOCK_FILE)
+            report.note("check 8: this checkout holds none of the team's files and no %s: the team is removed in this checkout, "
+                        "or loaded as a plugin" % teamlib.LOCK_FILE)
         return
     try:
         files = json.loads(read(path)).get("files", {})
@@ -929,7 +929,7 @@ def check_autopilot(project, report, entry):
     elif authorlib.kept(project.root) and not authorlib.was_decided(project.root, rule, entry["id"]):
         # Only the author's computer holds the record; on GitHub the fields alone are read.
         report.fail(10, "rights check 2: %s was decided in autopilot and is not on the list for the author's "
-                        "review: python3 .claude/team/role.py decided %s %s \"...\"" % (entry["id"], rule, entry["id"]))
+                        "review: %s decided %s %s \"...\"" % (entry["id"], teamlib.call_of("role", project.root), rule, entry["id"]))
 
 
 def check_decisions(project, report, closing):
@@ -1992,7 +1992,7 @@ def command_workers(project):
                 if left else "nothing left that is not merged into this checkout"))
         if teamlib.worker_report(project.root, record["agent"]).is_file():
             # The file lies beside the role markers, which no command of a session may name: the tool prints it.
-            lines.append("      report    kept by the team: python3 .claude/team/check.py --workers %s" % record["agent"])
+            lines.append("      report    kept by the team: %s --workers %s" % (teamlib.call_of("check", project.root), record["agent"]))
         if worker["there"] and not ended:
             lines.append("      It has not ended. Wait for its report.")
             continue
@@ -2251,7 +2251,7 @@ def command_records(project):
              "  git switch -C records --no-track %s" % default]
     if replay:
         lines.append("  git cherry-pick " + " ".join(commit[:12] for commit in replay))
-    lines.append("  python3 .claude/team/check.py")
+    lines.append("  " + teamlib.call_of("check", project.root))
     if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/remotes/" + there):
         if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", there, old):
             raise teamlib.TeamError("%s holds commits that this worktree does not have. Bring them in first: "
@@ -2278,15 +2278,18 @@ def stage_named(title):
 
 
 def deployed_from(project):
-    """The first commit of the default branch that holds the lock: the team's work begins there.
+    """The first commit of the default branch that holds the lock, or in a project that never held the team's files the
+    project map: the team's work begins there.
 
-    None where no commit of the default branch holds it; the whole history then counts, as in a
+    None where no commit of the default branch holds either; the whole history then counts, as in a
     project that began with the team.
     """
-    listed = teamlib.git(project.root, "rev-list", "--first-parent", "--reverse", project.pmap.default_ref(),
-                         "--", teamlib.LOCK_FILE, check=False)
-    commits = [line for line in (listed or "").split("\n") if line]
-    return commits[0] if commits else None
+    for name in (teamlib.LOCK_FILE, teamlib.MAP_FILE):
+        listed = teamlib.git(project.root, "rev-list", "--first-parent", "--reverse", project.pmap.default_ref(), "--", name, check=False)
+        commits = [line for line in (listed or "").split("\n") if line]
+        if commits:
+            return commits[0]
+    return None
 
 
 def stage_history(project):

@@ -4,13 +4,13 @@ The author types `/team-mode autopilot` and `/team-mode manual`. Each turn begin
 
 ## 1. Autopilot has just begun
 
-In Desktop mode, do this in the turn of the command, which is the author's: the app may refuse to start a session in a turn that another session began. When `Transport: cli` is active, `python3 .claude/team/bus.py spawn` and `rotate` manage role sessions lazily in any turn.
+In Desktop mode, do this in the turn of the command, which is the author's: the app may refuse to start a session in a turn that another session began. When `Transport: cli` is active, `eet bus spawn` and `rotate` manage role sessions lazily in any turn.
 
 | # | Step |
 |---|---|
-| 1 | Where the hook's lines say that the author's words need a reading, record it first, as a call of its own: `python3 .claude/team/role.py mode-reading --end "2026-12-02 08:00" --stage 3 --bar S4-T1 --bar "stage 5" --off A4 --watch "..."`, with the parts that the words mean and no other. Words that no part fits go into `--watch`. You may ask one question, as a choice, where the words have two meanings. Show the author the line that the command prints |
+| 1 | Where the hook's lines say that the author's words need a reading, record it first, as a call of its own: `eet role mode-reading --end "2026-12-02 08:00" --stage 3 --bar S4-T1 --bar "stage 5" --off A4 --watch "..."`, with the parts that the words mean and no other. Words that no part fits go into `--watch`. You may ask one question, as a choice, where the words have two meanings. Show the author the line that the command prints |
 | 2 | Log the hand-over: a class 3 entry with the command as typed under `Author` |
-| 3 | In Desktop mode, start the sessions of every role that the remaining stages of the plan need and that has no current session running (including any session whose role texts changed in a team update), and two current spare sessions without a role — at most five started in one turn, as the app caps how many sessions work at once. Reuse these role sessions across stages with `role.py set <role> <task id>` instead of starting new sessions at stage boundaries. A spare does nothing until it replaces a session that had to stop: you free the role first with `python3 .claude/team/role.py release <role> <task id> "why"`, then the spare sets it, and the stopped session can change nothing any more. When `Transport: cli` is active, skip pre-warming spares and spawn or rotate role sessions on demand with `python3 .claude/team/bus.py` |
+| 3 | In Desktop mode, start the sessions of every role that the remaining stages of the plan need and that has no current session running (including any session whose role texts changed in a team update), and two current spare sessions without a role — at most five started in one turn, as the app caps how many sessions work at once. Reuse these role sessions across stages with `role.py set <role> <task id>` instead of starting new sessions at stage boundaries. A spare does nothing until it replaces a session that had to stop: you free the role first with `eet role release <role> <task id> "why"`, then the spare sets it, and the stopped session can change nothing any more. When `Transport: cli` is active, skip pre-warming spares and spawn or rotate role sessions on demand with `eet bus` |
 | 4 | Set an hourly prompt to yourself with the app's scheduling tool: read the board and wake whoever has work. Say in the log that it is set |
 | 5 | Bring the author's list up to date: what is left on it is what Section 3 names. Everything else on it you decide now, by Section 2. Go on |
 
@@ -21,7 +21,7 @@ In autopilot, the author's decisions are yours. You take the solution that is be
 | Rule | Matter | What you do |
 |---|---|---|
 | A2 | The task list of a stage | Write it on the board, as at gate 1, and start |
-| A3 | A pull request on a reserved path | Deliver it with `python3 .claude/team/deliver.py <number> --head <commit>`, once the review on its branch passes that commit. The records have no review: read their changes yourself first. The delivery puts the merge on the list for the author's review. A pull request that is neither a task's nor your records' waits for the author |
+| A3 | A pull request on a reserved path | Deliver it with `eet deliver <number> --head <commit>`, once the review on its branch passes that commit. The records have no review: read their changes yourself first. The delivery puts the merge on the list for the author's review. A pull request that is neither a task's nor your records' waits for the author |
 | A4 | The plan: what it leaves open; a change of it that the work shows to be needed; its frozen items; its order; a step for which it names the author | Choose. Where the choice changes the plan, ask the Reviewer for its view first and write the view into the entry. The choice is yours, also against that view |
 | A5 | Held-out data may have reached the work through a text that was not sealed | List what was seen, by whom, and every commit that rests on it. That work is thrown away, and a session that has not seen it does the task again. Nobody looks at the data to find out |
 | A6 | The close of a stage, and the start of the next | Close it when every "done when" passes and the audit has no open finding. The stage note stays submitted: accepting it is the author's, a guard refuses `check.py --accept-note` now, and the acceptance goes on the author's list. Where a "done when" rests on a step of Section 3, leave that one open on the list, and start the tasks of the next stage that do not rest on it |
@@ -32,8 +32,8 @@ Each decision is made in this order:
 |---|---|
 | 1 | Write the options as in a decision request, and choose. Between options that are about as good, take the one that is easier to undo |
 | 2 | Write the log entry before anything is done about it: class 3, with the field `Autopilot` and the rule, every option that was not taken and why under `Not taken`, the Reviewer's view where you asked for it, and what is done again if the author overrides it |
-| 3 | Record it, as a call of its own: `python3 .claude/team/role.py decided A4 D-325 "one sentence: what was chosen, and why"`. That puts it on the list that the author sees on coming back |
-| 4 | Act: send the brief, merge, or apply the change of the plan by `reference/plan-change.md` of the skill `team-protocol`, Section 4, and tell the roles that it concerns |
+| 3 | Record it, as a call of its own: `eet role decided A4 D-325 "one sentence: what was chosen, and why"`. That puts it on the list that the author sees on coming back |
+| 4 | Act: send the brief, merge, or apply the change of the plan by `reference/plan-change.md` of the skill `eet:team-protocol`, Section 4, and tell the roles that it concerns |
 
 | Bound | Rule |
 |---|---|
@@ -46,7 +46,7 @@ Each decision is made in this order:
 
 | Limit | Waits for the author |
 |---|---|
-| Held-out data | Reading the sealed items, running on them, changing them, or fetching them from another place. Published and general figures are none of this (Section 3 of the skill `team-protocol`) |
+| Held-out data | Reading the sealed items, running on them, changing them, or fetching them from another place. Published and general figures are none of this (Section 3 of the skill `eet:team-protocol`) |
 | Money | Anything paid for, and compute beyond what the plan allots |
 | What leaves the machine | Publishing, uploading, writing on an outside service, signing in, a physical machine |
 | The team's own rules | Role files, skills, guards, settings, CI, the project map; and giving a delegation |

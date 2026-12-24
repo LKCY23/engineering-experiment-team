@@ -6,7 +6,7 @@ user-invocable: false
 
 # Outer check: runs
 
-You are the Reviewer, and the review request names a task of the Experimenter. Each runs task is handed over once, in a single pull request after the runs have ended. For `runs` (and training) tasks you audit provenance, records and checksums and recompute reported summary figures from the pulled raw outputs via fast read-only scripts: you never rerun the jobs, never run a multi-job pilot, and never retrain a model — neither locally nor on `compute.host` (and add no such rerun in the contract check; any required same-seed repeat must be listed in the reviewed job list before launch). Write `review-<n>.md` in the form of `reference/handover.md` of the skill `team-protocol`.
+You are the Reviewer, and the review request names a task of the Experimenter. Each runs task is handed over once, in a single pull request after the runs have ended. For `runs` (and training) tasks you audit provenance, records and checksums and recompute reported summary figures from the pulled raw outputs via fast read-only scripts: you never rerun the jobs, never run a multi-job pilot, and never retrain a model — neither locally nor on `compute.host` (and add no such rerun in the contract check; any required same-seed repeat must be listed in the reviewed job list before launch). Write `review-<n>.md` in the form of `reference/handover.md` of the skill `eet:team-protocol`.
 
 ## What you are given
 
@@ -33,4 +33,4 @@ You are the Reviewer, and the review request names a task of the Experimenter. E
 
 ## Findings and the verdict
 
-Write each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `python3 .claude/team/check.py --task <id>` passes before you push. On round-1 "changes requested" with no dispute or class 2 or 3 question, send the verdict directly to the owner's session (`local_<id>` from the review request, or `python3 .claude/team/bus.py send` to the owner when `Transport: cli` is active); otherwise tell the Coordinator.
+Write each finding with a weight: `blocks`, `to fix`, `note` or `question`. The verdict is "pass" only when every command of the contract passed when you ran it, no finding of the weight `blocks` is open, the list of what you could not check is empty or the Coordinator has accepted it in writing, and `eet check --task <id>` passes before you push. On round-1 "changes requested" with no dispute or class 2 or 3 question, send the verdict directly to the owner's session (`local_<id>` from the review request, or `eet bus send` to the owner when `Transport: cli` is active); otherwise tell the Coordinator.

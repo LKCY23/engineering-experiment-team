@@ -232,12 +232,14 @@ class Project:
         self.write(".claude/team/VERSION", (ROOT / "VERSION").read_text(encoding="utf-8"), cwd)
         for path in sorted((ROOT / "hooks").glob("*.py")):
             self.write(".claude/hooks/team/" + path.name, path.read_text(encoding="utf-8"), cwd)
+        sys.path.insert(0, str(ROOT / "tools"))
+        from deploy import as_tracked
         for path in sorted((ROOT / "agents").glob("*.md")):
-            self.write(".claude/agents/" + path.name, path.read_text(encoding="utf-8"), cwd)
+            self.write(".claude/agents/" + path.name, as_tracked(path.read_text(encoding="utf-8")), cwd)
         for path in sorted((ROOT / "skills").rglob("*")):
             if path.is_file() and path.name != ".gitkeep" and "__pycache__" not in path.parts:
                 self.write(".claude/skills/" + path.relative_to(ROOT / "skills").as_posix(),
-                           path.read_text(encoding="utf-8"), cwd)
+                           as_tracked(path.read_text(encoding="utf-8")), cwd)
         for source in sorted((ROOT / "ci").glob("team-ci*.yml")):
             self.write(".github/workflows/" + source.name, source.read_text(encoding="utf-8"), cwd)
         self.write_lock(cwd)

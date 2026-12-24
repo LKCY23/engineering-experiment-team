@@ -65,7 +65,7 @@ def decide(hook_input):
                       "only mean to name the command, put it inside a sentence")
     if teamlib.bus_host_mode(root) == "cli" and tool in DESKTOP_SESSION_TOOLS:
         raise Refusal("%s is a Desktop session tool and is disabled while this project runs in `cli` host mode. "
-                      "Use `python3 .claude/team/bus.py` instead" % tool)
+                      "Use `%s` instead" % (tool, teamlib.call_of("bus", root)))
     if tool.endswith(("read_terminal", "list_terminal_tabs")):
         return  # reading is open to every session
     problem = slots.standing(root, hook_input.get("session_id", ""))

@@ -244,7 +244,7 @@ def _why_not(registry, session, role, task, worktree, set_at=None, slot=None):
     raise Taken("another session is %s already (%s, since %s), and two never do the same work. %s" % (
         _what(role, task), str(other.get("session_id"))[:8], _stamp(other.get("created_at")),
         "Only the author frees the Coordinator's role, after `/clear` as well, by typing `/team-mode release coordinator`" if role == "coordinator" else
-        "If that session is gone, the Coordinator frees the role: python3 .claude/team/role.py release %s %s \"why\"" % (role, task)))
+        "If that session is gone, the Coordinator frees the role: %s release %s %s \"why\"" % (teamlib.call_of("role", worktree), role, task)))
 
 
 def check_claim(folder, session, role, task, worktree, set_at=None, slot=None):
@@ -322,7 +322,7 @@ def standing(folder, session):
                 "it may read, and say what it knows" % (_what(gone.get("role"), gone.get("task")), _stamp(gone.get("at")), gone.get("reason")))
     if record is None or (record.get("role"), record.get("task")) != (marker["role"], marker["task"]):
         return ("this session says it is %s, and the team's record does not show it as the holder. Set the role again: "
-                "python3 .claude/team/role.py set %s %s" % (_what(marker["role"], marker["task"]), marker["role"], marker["task"]))
+                "%s set %s %s" % (_what(marker["role"], marker["task"]), teamlib.call_of("role", folder), marker["role"], marker["task"]))
     return None
 
 

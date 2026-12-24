@@ -144,6 +144,14 @@ def _unwrap(words):
     return [(words, assignments)]
 
 
+def as_the_file(words):
+    """`eet role set ...` as the call of the file that it runs. Every rule below reads a tool of the team by its file."""
+    for index, word in enumerate(words[:-1]):
+        if os.path.basename(word) == "eet" and words[index + 1] in teamlib.TOOLS and os.path.basename(words[0]) not in _READERS:
+            return words[:index] + ["python3", str(teamlib.OWN / (words[index + 1] + ".py"))] + words[index + 2:]
+    return words
+
+
 def without_redirections(words):
     """The words of a simple command without its redirections and their targets."""
     kept, skip = [], False
@@ -324,12 +332,12 @@ def missing_role_note(call):
         return ""
     if teamlib.is_main_folder(call.folder):
         return (" (this session has no role recorded, and its working directory is the project's main folder; "
-                "switch to your role's worktree and run `python3 .claude/team/role.py set <role> <task>`)")
+                "switch to your role's worktree and run `%s set <role> <task>`)" % teamlib.call_of("role", call.root))
     prev = teamlib.latest_marker_for_folder(call.root, call.project)
     if prev:
         return (" (this session has no role recorded — if the app moved or restarted the session, restore it with "
-                "`python3 .claude/team/role.py set %s %s`)" % (prev.get("role"), prev.get("task")))
-    return " (this session has no role recorded; set it in your worktree with `python3 .claude/team/role.py set <role> <task>`)"
+                "`%s set %s %s`)" % (teamlib.call_of("role", call.root), prev.get("role"), prev.get("task")))
+    return " (this session has no role recorded; set it in your worktree with `%s set <role> <task>`)" % teamlib.call_of("role", call.root)
 
 
 def check_decided(call, arguments):
@@ -435,7 +443,7 @@ def check_bus(call, arguments):
     if call.input.get("agent_id"):
         raise Refusal("a worker uses no cross-session bus command; report back to your parent session instead")
     if not call.role:
-        raise Refusal("set a role before using `bus.py`: python3 .claude/team/role.py set <role> <task>"
+        raise Refusal("set a role before using `bus.py`: %s set <role> <task>" % teamlib.call_of("role", call.root)
                       + missing_role_note(call))
     if teamlib.is_main_folder(call.folder):
         raise Refusal("this is the project's main folder, and role sessions run `bus.py` only from linked worktrees")
@@ -531,13 +539,13 @@ def runs(words, entry):
 _MODEL_VARIABLE = re.compile(r"CLAUDE_CODE_(EFFORT_LEVEL|SUBAGENT_EFFORT|SUBAGENT_MODEL)|ANTHROPIC_(DEFAULT_)?[A-Z_]*MODEL")
 
 
-def check_names(words):
+def check_names(words, root):
     """No command names what the hooks keep in the git folder, in a here-document either."""
     for word in words:
         if teamlib.MARKER_FOLDER in word:
             raise Refusal("the command names the folder of the role markers, which no command reads or writes. A role is "
                           "set with `role.py set`. The report that the team kept of a worker is printed by "
-                          "`python3 .claude/team/check.py --workers <worker id>`")
+                          "`%s --workers <worker id>`" % teamlib.call_of("check", root))
         if teamlib.AUTHOR_FOLDER in word:
             raise Refusal("the command names the folder that holds what the author typed, which no command reads or "
                           "writes")
@@ -546,7 +554,7 @@ def check_names(words):
                           "command reads or writes")
         if teamlib.BUS_FOLDER in word:
             raise Refusal("the command names the folder that holds the signaling bus records and tickets, which no "
-                          "command reads or writes directly. Use `python3 .claude/team/bus.py`")
+                          "command reads or writes directly. Use `%s`" % teamlib.call_of("bus", root))
 
 
 def check_for_everyone(call, words, assignments):
@@ -556,7 +564,7 @@ def check_for_everyone(call, words, assignments):
         if _MODEL_VARIABLE.fullmatch(name):
             raise Refusal("the command sets %s. Model and effort are set through the team's model policy and "
                           "Claude Code's own settings, which only the author changes" % name)
-    check_names(words)
+    check_names(words, call.root)
     for entry in call.pmap.commands("never"):
         if runs(words, entry):
             raise Refusal("`%s` is on the project's list of commands that are never run" % entry)
@@ -791,7 +799,7 @@ def pr_changed_files(call, pr_args):
 def check_merge(call):
     """Nobody merges with `gh` in a session of the project: what a merge rests on is checked by the delivery alone."""
     raise Refusal("No role merges a pull request with `gh`, and no session does. The Coordinator delivers one of the team's, as a call "
-                  "of its own: `python3 .claude/team/deliver.py <number> --head <commit>`. It checks the review, GitHub's checks and "
+                  "of its own: `" + teamlib.call_of("deliver", call.root) + " <number> --head <commit>`. It checks the review, GitHub's checks and "
                   "what is reserved, merges at exactly that commit, and compares what landed. The author approves with "
                   "`/team-approve PR <number>`, or merges on GitHub" + (missing_role_note(call) if call.role != "coordinator" else ""))
 
@@ -799,13 +807,16 @@ def check_merge(call):
 # ---------------------------------------------------------------------------
 # deliver.py: the session that calls is known here, and gets one ticket for one pull request at one commit
 
-_DELIVER = re.compile(r"python3 \.claude/team/deliver\.py (?:(?P<audit>--audit)|(?P<number>[1-9]\d*) --head (?P<head>[0-9a-f]{40}))")
+_DELIVER = re.compile(r"(?:python3 \.claude/team/deliver\.py|eet deliver) (?:(?P<audit>--audit)|(?P<number>[1-9]\d*) --head (?P<head>[0-9a-f]{40}))")
 
 
 def names_deliver(call, words):
     """Whether a command runs the team's `deliver.py`, by any path to it. A script of the project's own by that name is not it."""
-    return os.path.basename(words[0]) not in _READERS and any(
-        os.path.normpath(os.path.join(str(call.folder), word)).endswith("/.claude/team/deliver.py") for word in words)
+    def is_it(word):
+        path = os.path.normpath(os.path.join(str(call.folder), word))
+        return path.endswith("/.claude/team/deliver.py") or os.path.basename(path) == "deliver.py" and os.path.isfile(
+            os.path.join(os.path.dirname(path), "delivery.py")) and os.path.isfile(os.path.join(os.path.dirname(path), "teamlib.py"))
+    return os.path.basename(words[0]) not in _READERS and any(is_it(word) for word in words)
 
 
 def check_deliver(call):
@@ -814,7 +825,7 @@ def check_deliver(call):
     match = _DELIVER.fullmatch(command)
     if not match:
         raise Refusal("a delivery is a call of its own, with nothing before or behind it, no variable, and the whole commit of 40 "
-                      "characters: python3 .claude/team/deliver.py <number> --head <commit>, from the top folder of your worktree")
+                      "characters: %s <number> --head <commit>, from the top folder of your worktree" % teamlib.call_of("deliver", call.root))
     if call.role != "coordinator" or call.input.get("agent_id"):
         raise Refusal("only the Coordinator's session delivers a pull request, and no worker of it" + missing_role_note(call))
     if match.group("audit"):
@@ -1088,8 +1099,9 @@ def check_another_s_part(call, words):
         if there:
             raise Refusal("`git %s` would change %s, which is %s. A role changes files only in its own worktree; reading there "
                           "is open. What has to change there goes to the Coordinator. Where it is your worktree, set your role "
-                          "in it first: python3 .claude/team/role.py set <role> <task>"
-                          % (subcommand, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree"))
+                          "in it first: %s set <role> <task>"
+                          % (subcommand, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree",
+                             teamlib.call_of("role", call.root)))
 
 
 BRANCH_FILTERS = ("--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
@@ -1152,7 +1164,7 @@ def check_a_worker_s_branches(call, subcommand, rest):
                          if there else "That branch is `%s`" % own if own else "You work on the branch you were given"))
     if subcommand == "worktree" and rest[:1] != ["list"]:
         raise Refusal("`git worktree %s`: a worker adds, moves and removes no worktree. Its session closes the "
-                      "worker's own, with the commands that `python3 .claude/team/check.py --workers` prints"
+                      "worker's own, with the commands that `check.py --workers` prints"
                       % " ".join(rest[:1]))
 
 
@@ -1766,9 +1778,10 @@ def decide(hook_input):
     call = Call(hook_input, root, pmap, folder)
     line, texts = without_heredocs(command)
     for text in texts:
-        check_names(text.split())
+        check_names(text.split(), root)
     call.may_be_text = bool(re.search(r"(?<!<)<<(?!<)", line))  # one whose end was not found
-    for words, assignments in placed_commands(call, scoped_commands(line)):
+    parts = [(as_the_file(part[0]), part[1]) if isinstance(part, tuple) else part for part in scoped_commands(line)]
+    for words, assignments in placed_commands(call, parts):
         check(call, words, assignments)
     check_compute_line(call, command)
     for action in call.actions:

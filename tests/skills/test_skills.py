@@ -46,7 +46,7 @@ def test_every_reference_file_is_pointed_to_by_skill_md(skill):
 def test_every_pointer_leads_to_a_file(skill):
     folder = _skills.SKILLS / skill
     for path in folder.rglob("*.md"):
-        for file, other in POINTER.findall(path.read_text(encoding="utf-8")):
+        for file, other in POINTER.findall(_skills.text(skill, path.relative_to(folder).as_posix())):
             target = _skills.SKILLS / (other or skill) / file
             assert target.exists(), f"{path.name} points to {file} of {other or skill}"
 

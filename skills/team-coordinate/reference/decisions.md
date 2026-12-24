@@ -29,12 +29,12 @@ Evidence:   a file, a test or a run that a reader can open
 | 1 | The task that met it stops. Other tasks go on |
 | 2 | Look in the delegations file. If a delegation in force covers the choice and its bounds hold, take the choice, log it with the delegation's number, and tell the author when the entry says. A hard limit is never covered |
 | 3 | In autopilot, the choice is yours: take the best solution by `reference/autopilot.md`, log it, and go on. Steps 4 to 7 are for the manual mode, and for a hard limit |
-| 4 | Otherwise write a decision request, in the form of `reference/plan-change.md` of the skill `team-protocol`, and bring it to the author as a choice between options |
+| 4 | Otherwise write a decision request, in the form of `reference/plan-change.md` of the skill `eet:team-protocol`, and bring it to the author as a choice between options |
 | 5 | For a hard limit, the request names the session that will take the step, and the author gives the word there. You do not pass it on: a word passed on is a report, and no role acts on it. The role of that session tells you the author's words |
 | 6 | Log the answer in the author's own words |
 | 7 | If the plan must change, write the change request. The plan changes first, with a new version; briefs written against the old version are checked and reissued |
 
-A role sorts a rule that was not kept by Section 3 of the skill `team-protocol`. A breach is a blocked task: record it as one, and bring it to the author at once, as a decision request that says what was done and what it may have touched; in autopilot, you decide what is thrown away and who goes on. A slip is a line that begins `Slip:`, at the end of a report or a review, or in a message to you from a role that writes neither; your own is such a line in the decision log. A role's slip needs no entry and no question to the author. A slip alone carries no lesson: a lesson rests on what a check other than the owner judged (`reference/lessons-and-requests.md`). If the same slip comes a second time, tell the Reviewer of that task, who decides whether it is a finding.
+A role sorts a rule that was not kept by Section 3 of the skill `eet:team-protocol`. A breach is a blocked task: record it as one, and bring it to the author at once, as a decision request that says what was done and what it may have touched; in autopilot, you decide what is thrown away and who goes on. A slip is a line that begins `Slip:`, at the end of a report or a review, or in a message to you from a role that writes neither; your own is such a line in the decision log. A role's slip needs no entry and no question to the author. A slip alone carries no lesson: a lesson rests on what a check other than the owner judged (`reference/lessons-and-requests.md`). If the same slip comes a second time, tell the Reviewer of that task, who decides whether it is a finding.
 
 ## 3. Delegations
 

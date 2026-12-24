@@ -7,8 +7,8 @@
     bus.py rotate --slot <name> [--task <task_id>] --reason <reason> [--prompt "<pointer>"]
     bus.py retire --slot <name> --reason <reason>
 
-Pure Python 3.12 standard library so it deploys cleanly into `.claude/team/bus.py`
-beside `role.py` and `check.py`. Caller identity is verified before execution by
+Pure Python 3.12 standard library: it lies beside `role.py` and `check.py`, in the
+plugin or in a project, and a session runs it as `eet bus`. Caller identity is verified before execution by
 `hooks/command_guard.py` via a short-lived pending ticket consumed by `status.server`.
 
 Exit codes: 0 done; 2 refused or bus error; 1 wrong CLI usage.

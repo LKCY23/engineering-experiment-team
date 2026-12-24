@@ -14,4 +14,4 @@ What the author typed after the command: $ARGUMENTS
 
 The team's hook has carried the command out before you read this, and its lines stand beside this text: they begin with "[Engineering Experiment Team] The author typed". Show the author those lines, and change nothing. Where no such lines stand here, the hook did not run and nothing was changed: say so.
 
-A limit that the author typed holds from the next start of a writing worker; workers that already run go on. It is kept in the author's record, as the mode is, and `python3 .claude/team/check.py --workers` prints it with the time it was set.
+A limit that the author typed holds from the next start of a writing worker; workers that already run go on. It is kept in the author's record, as the mode is, and `eet check --workers` prints it with the time it was set.

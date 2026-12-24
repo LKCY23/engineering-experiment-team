@@ -371,10 +371,10 @@ def team_approve(typed):
                       "was approved" % (words.split()[0].strip(","), words.split()[0].strip(",")))
     authorlib.keep_words(typed.root, typed.session, words)
     return ["Nothing is approved yet: the author's words \"%s\" need a reading." % words] + author_list(typed) + [
-        "Read the words against this list and nothing else, and record the items with `python3 .claude/team/role.py "
+        "Read the words against this list and nothing else, and record the items with `%s "
         "approval-reading PR 14 G-1`, as a call of its own. Show the author the items as that command prints them, and say "
         "that `/team-approve yes` approves exactly these. Where the words set a condition, record nothing and tell the author "
-        "that a condition is no approval."], True
+        "that a condition is no approval." % teamlib.call_of("role", typed.root)], True
 
 
 # ---------------------------------------------------------------------------

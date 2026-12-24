@@ -80,6 +80,28 @@ def version_text(version):
 # a release of the team: the files of one tag, read from git
 
 
+# The texts of the roles and the skills are written for the plugin, where a tool is `eet role` and a skill has the plugin's name
+# in front. A project that holds the team's files itself has neither: there the same texts name the files, and the bare names.
+ONLY_IN_THE_PLUGIN = (
+    "If the shell does not find `eet`, the team's plugin is not loaded in this session, and none of the team's guards are here "
+    "either: stop, change nothing, and tell the author to open the session again through the team, with `team-status resume <slot>` "
+    "in a terminal or from the project's team environment in the app.\n\n")
+OTHER_WORDS = (
+    ("Everything in the team's plugin, and the project map",
+     "Everything under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/`, the project map and the lock"),
+)
+
+
+def as_tracked(text):
+    """A text of a role or a skill as a project holds it that has the team's files in it."""
+    text = text.replace(ONLY_IN_THE_PLUGIN, "")
+    for plugin, tracked in OTHER_WORDS:
+        text = text.replace(plugin, tracked)
+    text = re.sub(r"`agents/([^`/]+\.md)` in the team's plugin", r"`.claude/agents/\1`", text)
+    text = re.sub(r"(?<![\w:/.-])eet (role|bus|check|deliver)\b", r"python3 .claude/team/\1.py", text)
+    return re.sub(r"(?<![\w-])eet:(?=[a-z<])", "", text)
+
+
 class Release:
     def __init__(self, tag):
         match = RELEASE.fullmatch(tag)
@@ -122,6 +144,8 @@ class Release:
             else:
                 continue
             files[target] = self.read(name)
+            if target.endswith(".md"):
+                files[target] = as_tracked(files[target].decode("utf-8")).encode("utf-8")
         return files
 
     def migration_notes(self, deployed):

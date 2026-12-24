@@ -72,8 +72,8 @@ def not_certified(root):
 
 def to_deliver(root):
     """What the author approved and this computer has not seen merged: the Coordinator delivers it."""
-    return ["PR %d is approved by the author at %s: once its checks have passed, `python3 .claude/team/deliver.py %d --head %s`"
-            % (number, head[:7], number, head) for number, head in sorted(authorlib.approved_pulls(root).items())]
+    return ["PR %d is approved by the author at %s: once its checks have passed, `%s %d --head %s`"
+            % (number, head[:7], teamlib.call_of("deliver", root), number, head) for number, head in sorted(authorlib.approved_pulls(root).items())]
 
 
 HEAD = "[Engineering Experiment Team] "
@@ -190,15 +190,15 @@ def role_lines(root, hook_input, role, pmap):
     if teamlib.bus_host_mode(root) == "cli":
         if role == "coordinator":
             lines.append(
-                "Transport: cli (`python3 .claude/team/bus.py`). Commands: "
+                "Transport: cli (`" + teamlib.call_of("bus", root) + "`). Commands: "
                 "`bus.py spawn --role <role> --task <S#-T#> [--slot <name>] --prompt \"...\"`; "
                 "`bus.py send --to <role_or_slot> [--task <id>] --message \"...\"`; "
                 "`bus.py rotate --slot <name> [--task <id>] --reason <compaction|failed|stale> [--prompt \"...\"]`; "
                 "`bus.py retire --slot <name> --reason \"...\"`; `bus.py status`."
             )
         else:
-            lines.append("Transport: cli (`python3 .claude/team/bus.py`). Send hand-overs and messages with "
-                         "`python3 .claude/team/bus.py send --to <role_or_slot> [--task <id>] --message \"...\"`.")
+            lines.append("Transport: cli (`{0}`). Send hand-overs and messages with "
+                         "`{0} send --to <role_or_slot> [--task <id>] --message \"...\"`.".format(teamlib.call_of("bus", root)))
     lines += [line for line in [begun_under_another(root, hook_input)] if line]
     marker = teamlib.read_marker(root, session) or {}
     recorded_folder = marker.get("folder") or ""

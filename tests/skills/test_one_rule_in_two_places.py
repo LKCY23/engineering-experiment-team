@@ -16,7 +16,7 @@ RECORDS = _skills.text("team-protocol", "reference/records.md")
 COORDINATE = _skills.text("team-coordinate")
 STAGE_START = _skills.text("team-coordinate", "reference/stage-start.md")
 DECISIONS = _skills.text("team-coordinate", "reference/decisions.md")
-ROLE_FILES = {path.stem: path.read_text(encoding="utf-8") for path in sorted((spec.ROOT / "agents").glob("*.md"))}
+ROLE_FILES = {path.stem: _skills.as_tracked(path.read_text(encoding="utf-8")) for path in sorted((spec.ROOT / "agents").glob("*.md"))}
 BLOCK = (spec.ROOT / "templates" / "CLAUDE.block.md").read_text(encoding="utf-8")
 CLOSING = _skills.text("team-protocol", "reference/closing-worktrees.md")
 TASK_FLOW = _skills.text("team-coordinate", "reference/task-flow.md")

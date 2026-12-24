@@ -34,7 +34,7 @@ import teamlib  # noqa: E402
 
 NO_ROLE = ("[Engineering Experiment Team] This session has set no team role. That is right for the author's own "
            "sessions. A session that works as a role of the team runs "
-           "`python3 .claude/team/role.py set <role> <task id>` before anything else.")
+           "`%s set <role> <task id>` before anything else.")
 
 
 def for_a_worker(hook_input, root, pmap):
@@ -49,10 +49,11 @@ def for_a_worker(hook_input, root, pmap):
 def for_a_session(hook_input, root, pmap):
     role, task = teamlib.role_of(root, hook_input)
     if role is None:
-        print(NO_ROLE)
+        print(NO_ROLE % teamlib.call_of("role", root))
         return
-    print("[Engineering Experiment Team] You work in this session as the %s%s. The skill `team-protocol` holds "
-          "the procedure." % (role, ", on the task " + task if task and task != "records" else ""))
+    print("[Engineering Experiment Team] You work in this session as the %s%s. The skill `%steam-protocol` holds "
+          "the procedure." % (role, ", on the task " + task if task and task != "records" else "",
+                             teamlib.PLUGIN + ":" if teamlib.as_plugin() else ""))
     text = teamlib.lessons_in_effect(root, pmap, role)
     if text:
         print()

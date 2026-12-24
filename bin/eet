@@ -1,0 +1,14 @@
+#!/bin/sh
+# The tools of the Engineering Experiment Team, for a session in which its plugin is loaded: Claude Code puts this folder
+# on the PATH of such a session and of no other. `eet role set reviewer S1-T3` runs tools/role.py with those words.
+#
+# The folder is taken as it is named, through a link as well, so that it is the one whose hooks run in the session.
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -L) || exit 2
+tool=$1
+case "$tool" in
+  role|bus|check|deliver) shift ;;
+  *) echo "usage: eet role | bus | check | deliver, and the words of that tool" >&2; exit 1 ;;
+esac
+EET_PLUGIN=$here
+export EET_PLUGIN
+exec python3 "$here/tools/$tool.py" "$@"

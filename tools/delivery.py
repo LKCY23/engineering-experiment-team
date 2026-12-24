@@ -594,15 +594,19 @@ def accept_as_it_landed(root, what):
 
 
 def beginning(root, pmap, place):
-    """The commit after which merges are looked at: the map's `delivery.since`, or else the one that brought this file."""
+    """The commit after which merges are looked at: the map's `delivery.since`, or else the one that brought this file into
+    the project; where the project never held it, the one that brought the map."""
     since = pmap.delivery_since
     if since:
         found = place.out("rev-parse", "--verify", "--quiet", since + "^{commit}", check=False)
         if not SHA.fullmatch(found):
             raise Refused("`delivery.since` of the project map names %s, which is no commit here" % since)
         return found
-    log = place.out("log", "--first-parent", "--diff-filter=A", "--format=%H", place.main, "--", ".claude/team/delivery.py", check=False)
-    return log.split("\n")[-1] if log else ""
+    for name in (".claude/team/delivery.py", *(() if teamlib.tracked_installation(root) else (teamlib.MAP_FILE,))):
+        log = place.out("log", "--first-parent", "--diff-filter=A", "--format=%H", place.main, "--", name, check=False)
+        if log:
+            return log.split("\n")[-1]
+    return ""
 
 
 def audit(root, run=subprocess.run):

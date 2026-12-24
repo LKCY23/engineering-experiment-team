@@ -138,6 +138,8 @@ def main(arguments):
         sys.stderr.write("Do no work as %s: %s.\n" % (role, unlike))
         return 2
     print("Role set: %s · task %s" % (role, task))
+    if teamlib.as_plugin():
+        print("Your role file: %s. Read it before you start, unless it is in your context already." % (teamlib.OWN.parent / "agents" / (role + ".md")))
     lessons = teamlib.lessons_in_effect(root, pmap, role)
     print()
     print(lessons if lessons else "No lessons in effect for this role.")

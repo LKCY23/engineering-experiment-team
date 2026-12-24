@@ -77,9 +77,9 @@ def a_writing_worker(root, hook_input, role, task):
     running = [record for record in teamlib.workers_of(root)
                if record.get("worktree") and record.get("task") == task and not record.get("ended")]
     if len(running) >= allowed:
-        raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended (`python3 .claude/team/check.py "
+        raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended (`%s "
                       "--workers` lists them). Wait for one to end, or do the piece in your session"
-                      % (task, allowed, "" if allowed == 1 else "s", len(running), "is" if len(running) == 1 else "are"))
+                      % (task, allowed, "" if allowed == 1 else "s", len(running), "is" if len(running) == 1 else "are", teamlib.call_of("check", root)))
 
 
 if __name__ == "__main__":

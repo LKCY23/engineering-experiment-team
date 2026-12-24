@@ -61,7 +61,7 @@ def for_everyone(path, pmap):
                 teamlib.MARKER_FOLDER: "It is a role marker: a role is set with `role.py set`",
                 teamlib.AUTHOR_FOLDER: "It holds what the author typed",
                 teamlib.STATUS_FOLDER: "It holds the status tool's session records",
-                teamlib.BUS_FOLDER: "It holds the signaling bus records: use `python3 .claude/team/bus.py`"}[folder]))
+                teamlib.BUS_FOLDER: "It holds the signaling bus records: use `%s`" % teamlib.call_of("bus", pmap.root)}[folder]))
     if teamlib.is_deployed(path):
         raise Refusal("%s is one of the team's deployed files. It is never edited in a project: a fault in it, "
                       "or an improvement, goes to the Coordinator as a request to the team" % path)
@@ -161,9 +161,9 @@ def decide(hook_input):
                 recorded_hint = (" (your session's recorded worktree is %s)" % recorded_folder) if recorded_folder else ""
                 raise Refusal("%s lies in %s, which is %s%s. A role edits project files only in its own worktree; reading there "
                               "is open. What has to change there goes to the Coordinator. Where it is your worktree, set your role in "
-                              "it first: python3 .claude/team/role.py set <role> <task>"
+                              "it first: %s set <role> <task>"
                               % (path, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree",
-                                 recorded_hint))
+                                 recorded_hint, teamlib.call_of("role", root)))
         if role is not None:  # a session outside the team is held only by the rules for everyone
             for_a_role(path, role, task_id, root, pmap)
 

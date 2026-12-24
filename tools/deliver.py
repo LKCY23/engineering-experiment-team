@@ -4,7 +4,7 @@
     deliver.py <pull request> --head <commit>     checks it, merges it at exactly this commit, and compares what landed
     deliver.py --audit                            looks for tasks that were merged without a delivery
 
-It is run as a call of its own, as `python3 .claude/team/deliver.py 14 --head <the whole commit>`: the command guard reads
+It is run as a call of its own, as `eet deliver 14 --head <the whole commit>`: the command guard reads
 the number and the commit in it and gives this session one ticket for them, which is taken here before anything else.
 
 Exit codes: 0 delivered, or nothing uncertified; 3 a check has not finished, so run it again then; 2 refused, and nothing was

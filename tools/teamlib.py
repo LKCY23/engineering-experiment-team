@@ -1,7 +1,8 @@
 """Shared code of the Engineering Experiment Team's hooks and tools.
 
-Deployed to `.claude/team/` beside `check.py` and `role.py`; the hooks load it from
-there (docs/deployment.md, Sections 2 and 3). It uses only Python's standard library.
+It lies beside `check.py` and `role.py`: in the folder `tools/` of the team's plugin (docs/plugin.md), or in `.claude/team/`
+of a project that holds the team's files itself (docs/deployment.md, Sections 2 and 3). The hooks load it from there. It uses
+only Python's standard library.
 
 It holds what every script needs in the same way: the project map, path patterns,
 the headers and forms of the records, the role markers, and questions to git.
@@ -41,7 +42,7 @@ TASK_RECORD_FILES = re.compile(r"(brief(-\d+)?|inner-\d+|report-\d+|review-\d+|d
 
 # What an issue filed to the team repository may name: the team's own files, as the team repository and a deployment have them.
 TEAM_ISSUE_FILES = (
-    "agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "docs/", "migrations/", "tests/",
+    "agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "docs/", "migrations/", "tests/", "bin/", ".claude-plugin/",
     ".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
     ".github/workflows/team-ci.yml", ".github/workflows/team-ci-check.yml", ".github/workflows/team-ci-default.yml",
 )
@@ -82,6 +83,56 @@ SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
 # (docs/deployment.md, Section 3). They name places and no single file: an update is judged by the tool that is
 # already installed, which must also know the files that a later release adds.
 DEPLOYED = (".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/", ".github/workflows/team-ci")
+
+
+# ---------------------------------------------------------------------------
+# which copy of the team this is: the plugin's, or the project's own
+
+OWN = Path(os.path.abspath(__file__)).parent  # the folder of this file, as it was named: a link in the way stays one
+PLUGIN_VARIABLE = "EET_PLUGIN"  # the plugin's folder, which `hooks/hooks.json` and `bin/eet` hand to what they start
+TOOLS = ("role", "bus", "check", "deliver")  # what `eet` runs
+
+# What a project holds where the team lives in it: any of these loads the team into every session of the project.
+TRACKED = (".claude/hooks/team/command_guard.py", ".claude/skills/team-protocol/SKILL.md")
+
+
+def as_plugin():
+    """Whether this process belongs to the team's plugin, and not to a copy of the team that a project holds."""
+    named = os.environ.get(PLUGIN_VARIABLE)
+    return bool(named) and os.path.realpath(named) == os.path.realpath(OWN.parent)
+
+
+def loaded_version():
+    """The version of the team that this file came with, or "none"."""
+    for path in (OWN / "VERSION", OWN.parent / "VERSION"):
+        if path.is_file():
+            return path.read_text(encoding="utf-8").strip()
+    return "none"
+
+
+def tracked_installation(folder):
+    """The folder that holds the team as files of the project, this worktree or the project's main folder; or None."""
+    places = [Path(folder)]
+    try:
+        places += [place for place in (worktree_root(folder), main_folder(folder)) if place is not None]
+    except TeamError:
+        pass  # no repository: only the folder itself can hold it
+    for place in places:
+        if any((place / name).is_file() for name in TRACKED):
+            return place
+        try:
+            if ".claude/hooks/team/" in (place / ".claude/settings.json").read_text(encoding="utf-8", errors="replace"):
+                return place
+        except OSError:
+            pass
+    return None
+
+
+def call_of(tool, folder=None):
+    """How a session here runs one of the team's tools: `eet role`, or the file that the project holds."""
+    if as_plugin() or folder is not None and tracked_installation(folder) is None:
+        return "eet " + tool
+    return "python3 .claude/team/%s.py" % tool
 
 
 class TeamError(Exception):
@@ -261,9 +312,14 @@ def holds_entries(place, entries):
 
 
 def team_version(place):
-    """The team version that a folder's lock names, or "none"."""
+    """The team version that a folder's lock names. Where the project does not hold the team, the version of the plugin that
+    this code belongs to. "none" where a lock is missing or cannot be read beside the team's files."""
+    if as_plugin():
+        return loaded_version()
     try:
         return str(json.loads((Path(place) / LOCK_FILE).read_text(encoding="utf-8"))["team_version"])
+    except FileNotFoundError:
+        return loaded_version() if tracked_installation(place) is None else "none"
     except (OSError, ValueError, KeyError, TypeError):
         return "none"
 
@@ -1412,7 +1468,7 @@ def marker_problem(folder, session_id):
         return DAMAGED
     if marker and not is_stamped(marker):
         return ("the team's hooks have not seen the start of this session, so its role is not in force yet. Set it here: "
-                "python3 .claude/team/role.py set %s %s" % (marker["role"], marker["task"]))
+                "%s set %s %s" % (call_of("role", folder), marker["role"], marker["task"]))
     return None
 
 
@@ -1687,7 +1743,7 @@ def _bus_pending_dir(folder):
 
 
 def stage_bus_ticket(folder, session_id, role, task, argv, cwd, now=None):
-    """Write a short-lived caller-verified ticket before `.claude/team/bus.py` executes."""
+    """Write a short-lived caller-verified ticket before `bus.py` executes."""
     ts = float(time.time() if now is None else now)
     pending = _bus_pending_dir(folder)
     pending.mkdir(parents=True, exist_ok=True)

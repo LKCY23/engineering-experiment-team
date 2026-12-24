@@ -14,46 +14,46 @@ There are three kinds. Each has its own title and its own body.
 |---|---|
 | Draft and ready | Opened as a draft at the first push, or opened ready right after a single hand-over push (`report-<n>.md` need not carry the pull request's URL because `check.py` resolves it from the branch). One task has one hand-over: once marked ready at the first hand-over, the pull request stays ready through later rounds |
 | Commits | Each message begins with the task id |
-| The body is produced, not typed | `python3 .claude/team/check.py --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
-| `team-check` before the pass | GitHub's `team-check` job stays green on a sound pre-review pull request while the required commit status `review-gate` stays pending until a review passes. Before every hand-over push, run `python3 .claude/team/check.py --task <id>`: all ten checks pass (including protocol checks and the pull request's `tests` status). The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
+| The body is produced, not typed | `eet check --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
+| `team-check` before the pass | GitHub's `team-check` job stays green on a sound pre-review pull request while the required commit status `review-gate` stays pending until a review passes. Before every hand-over push, run `eet check --task <id>`: all ten checks pass (including protocol checks and the pull request's `tests` status). The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
 | Merge | A squash merge, at the commit of the review. The Coordinator delivers a pull request that touches no reserved path once its checks have passed; the author approves a reserved one, or the Coordinator delivers it in autopilot. No role merges with `gh` |
 
 The commands below name the remote and the branch, so that each can be run as it stands.
 
-You bring your own worktree up to date yourself: you merge the default branch into your branch, an update of the team included. After every `git switch` and every `git merge`, run `python3 .claude/team/check.py`. If check 8 fails right after it, git could not write the team's files: stop, commit nothing, and tell the Coordinator.
+You bring your own worktree up to date yourself: you merge the default branch into your branch, an update of the team included. After every `git switch` and every `git merge`, run `eet check`. If check 8 fails right after it, git could not write the team's files: stop, commit nothing, and tell the Coordinator.
 
 The owner, at the start and at the hand-over:
 
 ```
-python3 .claude/team/role.py set developer S1-T3
+eet role set developer S1-T3
 git fetch origin
 git switch -c s1/t3-loaders --no-track origin/main
 git add team/tasks/S1-T3/brief.md && git commit -m "S1-T3: brief"
 git push origin s1/t3-loaders
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --draft --head s1/t3-loaders --title "S1-T3: loaders for the two data sources" --body-file -
+eet check --task S1-T3 --pr-body | gh pr create --draft --head s1/t3-loaders --title "S1-T3: loaders for the two data sources" --body-file -
 # ... the work, the self-check, the report ...
 git merge origin/main
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
-python3 .claude/team/check.py --task S1-T3
+eet check --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
+eet check --task S1-T3
 git push origin s1/t3-loaders
 gh pr ready s1/t3-loaders
 # (Or, when batching into a single hand-over push without an earlier draft PR:
 #  git push origin s1/t3-loaders
-#  python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr create --head s1/t3-loaders --title "S1-T3: loaders for the two data sources" --body-file -
-#  python3 .claude/team/check.py --task S1-T3)
+#  eet check --task S1-T3 --pr-body | gh pr create --head s1/t3-loaders --title "S1-T3: loaders for the two data sources" --body-file -
+#  eet check --task S1-T3)
 ```
 
 The Reviewer:
 
 ```
-python3 .claude/team/role.py set reviewer S1-T3
+eet role set reviewer S1-T3
 git fetch origin
 git switch --detach origin/s1/t3-loaders
 # ... the outer check ...
 git add team/tasks/S1-T3/review-1.md && git commit -m "S1-T3: review 1, changes requested"
-python3 .claude/team/check.py --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
-python3 .claude/team/check.py --task S1-T3
+eet check --task S1-T3 --pr-body | gh pr edit s1/t3-loaders --body-file -
+eet check --task S1-T3
 git push origin HEAD:s1/t3-loaders
 ```
 
@@ -64,7 +64,7 @@ The Coordinator, once, in its own worktree: `git fetch origin`, then `git switch
 GitHub deletes `records` when a records pull request merges, and the squash leaves no link that git could see. So `records` starts again from the default branch after each merge. The Coordinator runs this at the start of each session, before it opens a records pull request, and before a push:
 
 ```
-git fetch --prune origin && python3 .claude/team/check.py --records
+git fetch --prune origin && eet check --records
 ```
 
 It changes nothing. It says that the branch goes on as it is, or prints the commands that start it again: run them one at a time, as they are printed, and stop at the first that fails. It refuses when someone else changed a record; then change nothing, and tell the author. Once a records pull request has merged, merge the default branch into `records` only where these printed commands do it, and never force a push. While a merge or a replay is unfinished, the check tool fails and the guard refuses a push; join a check and what depends on it with `&&`, never with `;`.
