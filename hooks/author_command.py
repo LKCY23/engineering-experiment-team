@@ -564,6 +564,11 @@ def decide(hook_input):
         return
     if hook_input.get("agent_id"):
         raise Refusal("a worker types no command of the author's")
+    beside = teamlib.beside_the_files(root)
+    if beside:
+        if ":" not in str(hook_input.get("command_name")):
+            return  # the project's own copy carries it out, and once is enough
+        raise Refusal("nothing was done: " + beside)
     typed = Typed(hook_input, root)
     try:
         lines, goes_on = act(typed)

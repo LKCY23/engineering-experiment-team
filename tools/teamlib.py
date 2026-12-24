@@ -1481,14 +1481,22 @@ def other_version(marker):
             % (marker.get("team") or "that nobody noted", loaded_version()))
 
 
+def beside_the_files(folder):
+    """Why the plugin takes nothing up in a project that holds the team's files as well, or None."""
+    there = tracked_installation(folder) if as_plugin() else None
+    return there and ("the team is loaded twice in this session: as the plugin %s, and from the files that %s holds, so every hook of it would "
+                      "run twice. Open the project from its plain folder: its own copy of the team works there as before" % (PLUGIN, there))
+
+
 def marker_problem(folder, session_id):
     """Why the marker of a session does not carry what the session does for the team, or None. A session without a
     marker has no problem: it is none of the team's."""
     state, marker = marker_state(folder, session_id)
     if state == "damaged":
         return DAMAGED
-    if marker and other_version(marker):
-        return other_version(marker)
+    why = marker and (beside_the_files(folder) or other_version(marker))
+    if why:
+        return why
     if marker and not is_stamped(marker):
         return ("the team's hooks have not seen the start of this session, so its role is not in force yet. Set it here: "
                 "%s set %s %s" % (call_of("role", folder), marker["role"], marker["task"]))

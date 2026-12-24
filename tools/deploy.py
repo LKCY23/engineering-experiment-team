@@ -806,6 +806,11 @@ def plan_install(project, release):
     if lock is not None:
         raise Refused("the team is already deployed here, in version %s: %s exists. Use `update`, or `remove` first"
                       % (lock.get("team_version"), LOCK))
+    import installed
+    link = installed.project_place(main_folder(project.root)) / installed.LINK
+    if link.is_symlink():
+        raise Refused("this project loads the team as a plugin, in the release %s, and does not hold its files as well. To go back to the "
+                      "files, close the team's sessions and take the link away first: %s" % (installed.chosen(main_folder(project.root)), link))
     plan = Plan("install %s into %s" % (release.label(), project.root))
     files = release.team_files()
     for path, data in files.items():
@@ -1053,9 +1058,11 @@ def put_on(project, tag):
     """The project on an installed release, or why not. A copy of this script that is no installed release puts it on none."""
     import installed
     try:
-        return installed.switch(project.root, tag)
+        said = installed.switch(project.root, tag)
     except installed.Missing as why:
         raise Refused(str(why))
+    folder = installed.version_folder(installed.chosen(main_folder(project.root)))
+    return said + "".join(" `%s` in a terminal is now the one of this release." % name for name in installed.links(folder))
 
 
 def how_to_start(project):

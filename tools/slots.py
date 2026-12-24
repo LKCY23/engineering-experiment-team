@@ -296,6 +296,30 @@ def note_return(folder, session):
             record.pop("ended", None)
 
 
+def never_the_team_s(folder, session):
+    """Whether a session has no marker and no slot, and never had a slot. A registry that cannot be read says nothing against
+    a session without a marker: the author's own work goes on while the team's stands still."""
+    if teamlib.marker_state(folder, session)[0] != "missing":
+        return False
+    try:
+        registry = load(folder)
+    except Damaged:
+        return True
+    return of_session(registry, session) is None and session not in registry["released"]
+
+
+def ordinary(root, hook_input):
+    """Whether a call comes from a session that has the team's plugin and nothing else of the team, so that no guard holds it.
+
+    It is asked of the project that the call concerns and of the one that the session stands in: a role goes on being one where
+    it reaches into another project. A project that holds the team's files itself has its guards in every session, as before.
+    """
+    if not teamlib.as_plugin():
+        return False
+    here = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    return all(never_the_team_s(place, hook_input.get("session_id") or "") for place in {str(place) for place in (root, here) if place})
+
+
 def standing(folder, session):
     """Why a session does nothing for the team at this moment, or None where nothing stands against it.
 

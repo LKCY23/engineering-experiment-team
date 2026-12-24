@@ -138,11 +138,15 @@ def page(here, repository, tag):
 
 
 def links(here):
-    """Point the author's personal commands and `team-status` CLI to this copy, where missing or already linked here."""
+    """Point the author's personal commands and `team-status` CLI to this copy, where missing or already linked here.
+
+    An installed release (`versions/<version>`) gets `team-status` alone. `/team-deploy` and `/team-dashboard` serve the projects
+    that hold the team's files, and read the tags of the clone, so they stay with it; the plugin brings its own `/team-dashboard`.
+    """
     done = []
     if os.environ.get("TEAM_INSTALLED"):
         return done  # a copy at another place than the usual one, as in a try, is not the author's
-    for name in ("team-dashboard", "team-deploy"):
+    for name in () if (Path(here) / MANIFEST).is_file() else ("team-dashboard", "team-deploy"):
         link = Path("~/.claude/skills").expanduser() / name
         target = here / "author" / "skills" / name
         if not target.is_dir() or (link.exists() and not link.is_symlink()):

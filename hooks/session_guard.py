@@ -71,12 +71,14 @@ def starts_without_the_plugin(tool, tool_input):
 
 def decide(hook_input):
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
-    if root is None:
+    if root is None and not teamlib.as_plugin():
         return
     tool = hook_input.get("tool_name") or ""
     if any(teamlib.begins_with_a_command(text) for text in texts(hook_input.get("tool_input") or {})):
         raise Refusal("this text has a line that begins with a command of the team, and only a person types those. Where you "
                       "only mean to name the command, put it inside a sentence")
+    if root is None or slots.ordinary(root, hook_input):
+        return  # that rule alone holds every session that has the plugin, wherever it stands
     if teamlib.bus_host_mode(root) == "cli" and tool in DESKTOP_SESSION_TOOLS:
         raise Refusal("%s is a Desktop session tool and is disabled while this project runs in `cli` host mode. "
                       "Use `%s` instead" % (tool, teamlib.call_of("bus", root)))

@@ -1721,3 +1721,29 @@ Not taken:  records of assignments, runs or enrolment beside the slot; a branch 
 Evidence:   tests/tools/{test_slots.py,test_delivery.py,test_delivery_rules.py,test_certification.py};
             tests/hooks/test_names_and_markers.py; tests/ci/test_three_files.py; docs/dependencies.md, rows 91 and 92
 ```
+
+```
+D-76 · 2026-12-24 · The team's boundary, Phase 2: the team as a plugin, and checks that the project owns · class 3 · decided by the author
+Trigger:    the first principle of D-75: the team is installed and versioned outside the project, and only a session that is
+            chosen for it loads it. After the independent review of Phase 1 the author ordered Phase 2, in six parts
+Decision:   (1) this repository is the plugin `eet`: manifest, `hooks/hooks.json`, `bin/eet`; one text of the roles and skills,
+            which `deploy.py` turns into the words of a project that holds the files. (2) A release has a folder that is
+            never changed; a link says which one a project uses, and moves only while nobody holds a role; every hook
+            compares the loaded release with the marker's; a release is taken away by hand alone; one release of the
+            server on a computer; `record_format` numbers the form of the records. (3) The launchers and the SDK give the
+            plugin, the agent and `--settings` on every start and resume, and an ordinary session nothing; no agent starts
+            or stops the host. (4) In the app `cwd` needs `preset`, agent teams are refused, and a role counts once it holds
+            its slot. (5) `templates/project-ci/`: written once, the project's own, one form for every project; a rule that
+            is not configured does nothing, and a configuration that is not understood fails. (6) A session with the
+            plugin that never had a role is told so once and is held by nothing but the rule on typed commands; beside a
+            project's own copy of the team the plugin takes nothing up
+Changes:    .claude-plugin/, bin/, hooks/, agents/, skills/, tools/{teamlib,slots,installed,deploy,selfupdate,role,bus,check,
+            delivery}.py, status/server/, templates/project-ci/, scripts/verify_plugin_cli.py, docs/plugin.md,
+            docs/project-ci.md, docs/session-bus.md (`_ZH.md`), docs/deployment.md (`_ZH.md`), docs/DESIGN.md (`_ZH.md`),
+            docs/dependencies.md
+Not taken:  lifting the rules on ordinary sessions in a project that holds the team's files: it is moved over first, in a
+            later phase; holding an ordinary session to the sealed paths by a hook: the project's deny rules do that; a
+            plugin loaded from the clone that an update moves
+Evidence:   tests/plugin/; tests/templates/test_project_ci.py; scripts/verify_plugin_cli.py with Claude Code 2.1.355. The
+            desktop app was not tried: what it does with an environment was read from it
+```

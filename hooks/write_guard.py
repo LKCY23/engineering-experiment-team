@@ -145,6 +145,8 @@ def decide(hook_input):
     # A path that runs through a symbolic link is judged under the name that was written and
     # under the name of the file it leads to. Outside every project of the team there is nothing to judge.
     for root, path in teamlib.places(target):
+        if slots.ordinary(root, hook_input):
+            continue  # it has the plugin and no role: what it writes is its own matter
         pmap = teamlib.map_for(root, hook_input)
         for_everyone(path, pmap)
         teamlib.check_kind(root, hook_input)

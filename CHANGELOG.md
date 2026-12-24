@@ -2,6 +2,22 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.26.0, not yet released
+
+Phase 2 of the boundary work (D-76): the team as a plugin, for the sessions that are started with it and no other. A project that holds the team's files itself is updated and works as before, and its ordinary sessions are held as before: it is moved in a later release. A new project can begin with the plugin.
+
+**After the update** nothing is to be done in a project that holds the files. `docs/plugin.md` says how a new project begins, and how the sessions of each host are started.
+
+- **The plugin `eet` (`.claude-plugin/`, `hooks/hooks.json`, `bin/eet`):** the roles, the skills and every hook, loaded into one session. `eet role`, `eet bus`, `eet check` and `eet deliver` run the tools. The texts of the roles and skills name them, load `eet:team-protocol` themselves, and stop where the shell does not find `eet`; `deploy.py` writes them into a project with the names that hold there.
+- **Releases side by side (`tools/installed.py`, `tools/deploy.py`, `tools/selfupdate.py`):** each release has a folder that is never changed. A project is put on one by a link, only while nobody holds a role in it. A session whose marker names another release than the loaded one changes nothing. A release is taken away by hand, and not while anything refers to it. One release of the status server runs on a computer.
+- **A new project (`deploy.py setup`):** gets the project's own files and none of the team's.
+- **The command line (`status/server/`):** starts and resumes every session of a role with the plugin, its agent, and settings that keep agent teams and auto memory off. `team-status resume <slot>` replaces `claude --resume`. An ordinary session gets nothing. No session starts or stops the host.
+- **The desktop app:** a role's session that is started with `cwd` names the environment under `preset`, or it is refused; no role uses agent teams; `eet role holders` shows whether a session took up its role.
+- **Checks that the project owns (`templates/project-ci/`, `docs/project-ci.md`):** a workflow with `project-tests` and `project-integrity`, and a script that judges provenance, checksums and the archive by one configuration. Nothing overwrites them.
+- **A provenance file** has two more fields, `output_sha256` and `script_sha256`, and may have `output` and `source_pr`. Files that are there stay as they are.
+- **An ordinary session with the plugin** is told once that it has no role, and nothing holds it. The plugin does nothing beside a project's own copy of the team.
+- **New in the project map:** `record_format`, the form of the project's records. A map without it has the form 1.
+
 ## 0.25.0, not yet released
 
 Phase 1 of the boundary work (D-75): the team's identity, slots and merges are hardened where the team is installed today. Nothing moves out of a project yet, and ordinary sessions are held as before.

@@ -26,6 +26,8 @@ def test_the_manifest_names_the_plugin_as_the_guards_read_it():
     import teamlib
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == teamlib.PLUGIN == "eet"
+    assert manifest["skills"] == ["./author/skills/team-dashboard"], "beside those of `skills/`: a project without the files has it from here"
+    assert (ROOT / manifest["skills"][0] / "SKILL.md").is_file()
     assert manifest["version"] == (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
 
@@ -94,8 +96,9 @@ def test_a_role_is_set_and_held_with_the_plugin_alone(loaded):
 
 
 def test_what_the_plugin_says_names_eet_and_no_file_of_the_project(loaded):
+    assert loaded.shell("eet role set developer S1-T3", cwd=loaded.own)[0] == 0
     code, said = loaded.shell("eet bus status", cwd=loaded.own)
-    assert code == 2
+    assert code == 2 and ".claude/" not in said
     told = loaded.shell("gh pr merge 7", cwd=loaded.own)[1] + loaded.shell("eet deliver 7", cwd=loaded.own)[1]
     assert "`eet deliver <number> --head <commit>`" in told
     assert ".claude/" not in told

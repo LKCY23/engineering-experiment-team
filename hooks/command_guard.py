@@ -217,13 +217,13 @@ def check_role_set(call, arguments):
     if teamlib.is_main_folder(call.folder):
         raise Refusal("this is the project's main folder, and every role's session works in a worktree of its own, "
                       "the Coordinator's included: start this session in its own worktree and set the role there")
-    unlike = teamlib.unlike_the_main_folder(call.project)
-    if unlike:
-        raise Refusal("no role is set: " + unlike)
     state, marker = teamlib.marker_state(call.root, call.session)
     if state == "damaged":
         raise Refusal(teamlib.DAMAGED)
     check_release_of(call, marker)
+    unlike = teamlib.unlike_the_main_folder(call.project)
+    if unlike:
+        raise Refusal("no role is set: " + unlike)
     if marker and marker.get("role") != role:
         raise Refusal("this session is the %s. One session holds one role; a second role needs its own session"
                       % marker.get("role"))
@@ -268,7 +268,7 @@ def check_release_of(call, marker):
     """A role is taken up with one release: the one the session began with, that the project uses, and that reads its records."""
     if not teamlib.as_plugin():
         return
-    why = teamlib.other_version(marker) if marker else None
+    why = teamlib.beside_the_files(call.root) or (teamlib.other_version(marker) if marker else None)
     if why:
         raise Refusal("no role is set: " + why)
     import installed
@@ -603,12 +603,17 @@ def author_s_program(words, folder):
     return None
 
 
+def types_a_command(words):
+    """Whether a command starts Claude Code with a command of the author's in its words."""
+    return bool(words) and os.path.basename(words[0]) == "claude" and any(teamlib.bare(word.strip()).startswith("/team-") for word in words[1:])
+
+
 def check_for_everyone(call, words, assignments):
     named = author_s_program(words, call.folder)
     if named:
         raise Refusal("`%s` is the author's to run, in a terminal of their own: it takes roles from the sessions that hold them, or changes "
                       "the release that holds them. Say what you need, and go on without it" % named)
-    if words and os.path.basename(words[0]) == "claude" and any(teamlib.bare(word.strip()).startswith("/team-") for word in words[1:]):
+    if types_a_command(words):
         raise Refusal("a command of the team is typed by a person, in a session, and by no program")
     for name, _ in assignments:
         if _MODEL_VARIABLE.fullmatch(name):
@@ -1817,6 +1822,16 @@ def placed_commands(call, parts):
                 call.sure = False
 
 
+def of_the_team(words, folder):
+    """Whether a command runs a program of the team, or a command of the author's: all that is judged of an ordinary session."""
+    if not words or os.path.basename(words[0]) in _READERS:
+        return False
+    if author_s_program(words, folder) or types_a_command(words):
+        return True
+    return any(os.path.basename(word) in [tool + ".py" for tool in teamlib.TOOLS] and os.path.isfile(
+        os.path.join(os.path.dirname(os.path.join(str(folder), word)), "teamlib.py")) for word in words)
+
+
 def decide(hook_input):
     command = (hook_input.get("tool_input") or {}).get("command") or ""
     folder = hook_input.get("cwd") or os.getcwd()
@@ -1824,13 +1839,21 @@ def decide(hook_input):
     if root is None:
         return  # not a project of the team
     pmap = teamlib.map_for(root, hook_input)
-    teamlib.check_kind(root, hook_input)
+    if not slots.ordinary(root, hook_input):
+        teamlib.check_kind(root, hook_input)
     call = Call(hook_input, root, pmap, folder)
     line, texts = without_heredocs(command)
+    parts = [(as_the_file(part[0]), part[1]) if isinstance(part, tuple) else part for part in scoped_commands(line)]
+    if slots.ordinary(root, hook_input):  # its commands are its own: what is left is what makes it one of the team's
+        for words, assignments in placed_commands(call, parts):
+            if of_the_team(words, call.folder):
+                check(call, words, assignments)
+        for action in call.actions:
+            action()
+        return
     for text in texts:
         check_names(text.split(), root)
     call.may_be_text = bool(re.search(r"(?<!<)<<(?!<)", line))  # one whose end was not found
-    parts = [(as_the_file(part[0]), part[1]) if isinstance(part, tuple) else part for part in scoped_commands(line)]
     for words, assignments in placed_commands(call, parts):
         check(call, words, assignments)
     check_compute_line(call, command)

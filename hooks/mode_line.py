@@ -142,10 +142,40 @@ def command_inside(prompt):
            "them to type it alone, as a message of its own, and do not act as if it had run." % match.group(1)
 
 
+def without_a_role(hook_input, root):
+    """The one word that a session gets which has the plugin and no role: once, as it begins. Nothing else is said to it, and
+    nothing holds it."""
+    if hook_input.get("hook_event_name") != "SessionStart" or hook_input.get("source") not in (None, "startup", "clear"):
+        return
+    kind = teamlib.bare(hook_input.get("agent_type"))
+    twice = root and teamlib.beside_the_files(root)
+    if twice:
+        text = shown = twice[0].upper() + twice[1:] + "."
+    elif root is None:
+        text = shown = ("The team's plugin is loaded here, and this folder is no project of the team, so it does nothing. A project is set up "
+                        "with `deploy.py setup` (docs/plugin.md of the team).")
+    elif kind in teamlib.ROLES:
+        text, shown = "This session was started as the %s and holds no role yet. Run `eet role set %s <task id>` before anything else." % (kind, kind), None
+    else:
+        shown = ("The team's plugin is loaded in this session, which has no role: nothing restricts it, and nothing that it does is reviewed or "
+                 "delivered by the team. For ordinary work open the project from its plain folder.")
+        text = shown + " If you were started as a role of the team, run `eet role set <role> <task id>` before anything else. Otherwise tell " \
+                       "the author this once, in one line, and go on."
+    answer = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": HEAD + text}}
+    if shown:
+        answer["systemMessage"] = shown
+    print(json.dumps(answer, ensure_ascii=False))
+
+
 def main():
     hook_input = teamlib.read_hook_input()
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
-    if root is None or hook_input.get("agent_id"):
+    if hook_input.get("agent_id"):
+        return
+    if teamlib.as_plugin() and (root is None or slots.ordinary(root, hook_input)):
+        without_a_role(hook_input, root)
+        return
+    if root is None:
         return
     event = hook_input.get("hook_event_name") or "UserPromptSubmit"
     session = hook_input.get("session_id", "")

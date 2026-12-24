@@ -149,6 +149,19 @@ def plain_sessions(trial):
     print("  a session without the plugin has nothing of the team OK")
 
 
+def with_the_plugin_and_no_role(trial):
+    """A wrong choice at the start: the session is the author's own all the same."""
+    import teamlib
+    with_it = ("--plugin-dir", str(trial.plugin))
+    session, said = trial.ordinary("RUN: command -v eet; git commit -q --allow-empty -m mine; git push -q origin HEAD:main; git status -sb", *with_it)
+    expect(said, "bin/eet", "main...origin/main")
+    assert teamlib.marker_state(trial.root, session)[0] == "missing" and events_of(trial, session) == []
+    trial.ordinary("/team-mode", *with_it)
+    typed = teamlib.common_dir(trial.root) / teamlib.AUTHOR_FOLDER / "commands.jsonl"
+    assert "/eet:team-mode" in typed.read_text(encoding="utf-8") or "/team-mode" in typed.read_text(encoding="utf-8")
+    print("  a session with the plugin and no role is held by nothing, and carries out the author's command OK")
+
+
 def on_the_command_line(trial):
     """The very command lines that the terminal's panes get, with `-p` so that they end."""
     import slots
@@ -282,6 +295,7 @@ def main(argv=None):
         (teamlib.common_dir(trial.root) / teamlib.STATUS_FOLDER).mkdir()
         print("[plugin] %s, %s, plugin %s" % (subprocess.run([claude, "--version"], capture_output=True, text=True).stdout.strip(), base, args.plugin))
         plain_sessions(trial)
+        with_the_plugin_and_no_role(trial)
         trial.plain, _ = trial.ordinary("RUN: echo mine")
         on_the_command_line(trial)
         through_the_server(trial)

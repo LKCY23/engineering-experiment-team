@@ -30,6 +30,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
 
 import json  # noqa: E402
 
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
 NO_ROLE = ("[Engineering Experiment Team] This session has set no team role. That is right for the author's own "
@@ -63,8 +64,8 @@ def for_a_session(hook_input, root, pmap):
 def main():
     hook_input = teamlib.read_hook_input()
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
-    if root is None:
-        return
+    if root is None or slots.ordinary(root, hook_input):
+        return  # one word at its start is enough for a session that has the plugin and no role (`mode_line.py`)
     pmap = teamlib.ProjectMap.load(root)
     if hook_input.get("hook_event_name") == "SubagentStart":
         for_a_worker(hook_input, root, pmap)

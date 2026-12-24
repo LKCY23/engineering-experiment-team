@@ -55,6 +55,8 @@ def decide(hook_input):
     root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
     if root is None:
         return  # not a project of the team
+    if slots.ordinary(root, hook_input):
+        return  # its workers are its own
     role, task = teamlib.role_of(root, hook_input)
     if role and hook_input.get("agent_id"):
         raise Refusal("a worker starts no workers. Say in your report what is still to be done; your role's "

@@ -278,6 +278,24 @@ def test_a_release_stays_while_the_server_runs_from_it_or_this_program_does(both
     assert done.returncode == 2 and "this very program runs from it" in done.stderr
 
 
+def test_a_release_takes_over_the_program_and_not_the_author_s_personal_commands(both, monkeypatch):
+    """Those serve the projects that hold the files, and work from the clone alone, whose tags they read."""
+    clone = installed.bring("owner/team", "v0.26.0")
+    program = both.home / ".local/bin/team-status"
+    monkeypatch.setattr(installed.os, "environ", {name: value for name, value in os.environ.items() if name != "TEAM_INSTALLED"})
+    installed.links(clone)
+    skills = {path.name: os.readlink(path) for path in (both.home / ".claude/skills").iterdir()}
+    assert set(skills) == {"team-dashboard", "team-deploy"}
+    monkeypatch.undo()
+    folder = both.home.parent / "share/team/versions/0.27.0"
+    (folder / ".venv/bin").mkdir(parents=True)
+    (folder / ".venv/bin/team-status").write_text("")
+    monkeypatch.setenv("HOME", str(both.home))
+    monkeypatch.delenv("TEAM_INSTALLED", raising=False)
+    assert installed.links(folder) == ["team-status"] and os.readlink(program) == str(folder / ".venv/bin/team-status")
+    assert {path.name: os.readlink(path) for path in (both.home / ".claude/skills").iterdir()} == skills
+
+
 def test_the_script_lists_installs_and_prunes(both, tmp_path):
     project = plugin_project(tmp_path)
     installed.switch(project, "0.27.0")
@@ -419,6 +437,18 @@ def test_a_project_that_holds_the_team_s_files_is_not_set_up_over_them(both, pro
     done = setup(project.root)
     assert done.returncode == 2 and "holds the team's files itself" in done.stderr
     assert project.git("status", "--porcelain") == ""
+
+
+def test_the_files_are_not_put_into_a_project_that_uses_the_plugin(both, tmp_path):
+    project = new_project(tmp_path)
+    setup(project)
+    git(project, "add", "-A")
+    git(project, "commit", "-q", "-m", "set up")
+    done = both.deploy("install", project)
+    assert done.returncode == 2 and "this project loads the team as a plugin" in done.stderr
+    assert git(project, "status", "--porcelain") == ""
+    link_of(project).unlink()
+    assert both.deploy("install", project).returncode == 0
 
 
 def test_setup_keeps_the_release_that_a_project_uses(both, tmp_path):

@@ -11,7 +11,7 @@ The plugin is named `eet`. A session has it when it was started with it, and not
 | Part | What it is |
 |---|---|
 | `.claude-plugin/plugin.json` | The name and the version |
-| `agents/`, `skills/` | The roles and the skills. Claude Code writes the plugin's name in front: `eet:reviewer`, `eet:team-protocol` |
+| `agents/`, `skills/` | The roles and the skills, and with them `/team-dashboard` from `author/skills/`. Claude Code writes the plugin's name in front: `eet:reviewer`, `eet:team-protocol` |
 | `hooks/hooks.json` | The same hooks that `hooks/settings-fragment.json` registers in a project, run from the plugin's folder |
 | `bin/eet` | `eet role`, `eet bus`, `eet check` and `eet deliver` run the tool of that name in `tools/`. Claude Code puts this folder on the `PATH` of a session that has the plugin, and of its workers |
 | `tools/`, `status/`, `VERSION` | The tools, the server of the status page, and the version |
@@ -99,3 +99,22 @@ Give it a name that tells it from the plain folder, such as "a study, the team",
 | A release | The environment names the link, so it stays as it is when the project is put on another release (Section 2) |
 
 What the app does with an environment was read from the app and is not documented. The first run on a computer is therefore a check: a role is started both ways, the app is closed and opened, a role is replaced, and an ordinary session is open beside them.
+
+## 6. A session without a role, and a project with its own copy
+
+| Session | What the plugin does |
+|---|---|
+| Has no plugin | Nothing: it is not there |
+| Has the plugin, and never had a role | Says so once, as the session begins. After that no hook holds it, tells it anything or records it: what it reads, writes, pushes and merges is its own matter, and the project's own rules and GitHub's settings are all there is |
+| Has a role, and holds its slot | The rules of the team |
+| Had a role: it was released, its marker is missing or damaged, or another release is loaded | It may read, and changes nothing |
+
+Two things hold in every session that has the plugin. No text that a tool sends elsewhere has a line that begins with a command of the author's, `/team-...` or `/eet:team-...`. And the team's own programs are judged as ever: `eet role set` makes the session one of the team's, and `eet bus`, `eet deliver` and `team-status` need a role, or the author.
+
+So held-out data is closed to an ordinary session by the project's deny rules alone. They hold Claude Code's own tools and the shell commands that it recognises, and not a script that opens the file (`docs/protection.md`, Section 5).
+
+A project that holds the team's files itself loads the team into every session, and with the plugin beside them every hook would run twice. There the plugin says so once and sets no role, and a session with a role does nothing. The author's commands are carried out by the project's own copy, once; under the plugin's name they are refused. A worktree on an old branch counts as well, and so do settings that still name the team's hooks. Without the plugin such a project works as it did: its rules hold every session, as before. It is moved to the plugin in steps of its own, which are not built yet.
+
+## 7. Going back
+
+A project that no longer wants the team closes the team's sessions. Nothing in it loads the team, so there is nothing to take out: its records are plain files, and its checks in GitHub are its own. The environment in the app and the folder `projects/<id>` can go. `deploy.py install` puts the team's files into the project again once that folder's link is gone.

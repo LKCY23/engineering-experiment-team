@@ -4,7 +4,8 @@ and before every shell command.
 
 No session reads or names a path that the project map lists under `sealed`, such as
 held-out data (docs/DESIGN.md, Section 4.3; docs/decision-rights.md, hard limit 1).
-The rule holds for everyone, with or without a role.
+The rule holds for everyone, with or without a role. Where the team is loaded as a plugin, a session that never had a
+role is held by the project's own deny rules, and not by this hook.
 
 It reads Claude Code's hook input on standard input. To refuse, it writes the
 reason to standard error and exits with code 2; to allow, it exits with 0.
@@ -38,6 +39,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
 import re  # noqa: E402
 import shlex  # noqa: E402
 
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -64,6 +66,8 @@ _CALL = {}  # the hook input of the call in hand: for a worker, the sealed list 
 
 
 def sealed_of(root):
+    if slots.ordinary(root, _CALL):
+        return []
     return teamlib.map_for(root, _CALL).sealed
 
 
