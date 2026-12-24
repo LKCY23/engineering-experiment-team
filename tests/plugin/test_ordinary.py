@@ -218,3 +218,103 @@ def test_a_project_that_holds_the_files_keeps_its_rules_for_every_session(projec
     assert done.returncode == 2 and "is the project map" in done.stderr
     done = project.hook("command_guard.py", {"tool_name": "Bash", "tool_input": {"command": "git push origin main"}})
     assert done.returncode == 2
+
+
+# --- whose call it is: a session that was started as a role, and one that went elsewhere ---
+
+STARTED = {"agent_type": "eet:developer"}
+
+
+@pytest.mark.parametrize("tool, fields", [
+    ("Bash", {"command": "git push --force origin main"}), ("Bash", {"command": "git push origin s1/t3-work"}), ("Bash", {"command": "gh pr create --title x --body y"}),
+    ("Read", {"file_path": "data/test/secret.csv"}), ("Write", {"file_path": "src/model.py"}), ("Write", {"file_path": "team/project.json"}),
+    ("TeamCreate", {"team_name": "x"}), ("Agent", {"prompt": "x"}), ("Agent", {"isolation": "worktree", "prompt": "x"}),
+    ("mcp__terminal__run_in_terminal", {"command": "ls"})], ids=lambda value: value if isinstance(value, str) else str(list(value.values())[0])[:40])
+def test_a_session_that_was_started_as_a_role_reads_and_no_more_until_it_has_set_it(held, tool, fields):
+    fields = {key: str(held.own / value) if key == "file_path" else value for key, value in fields.items()}
+    assert held.call(tool, session="new", cwd=held.own, worker=STARTED, inputs=fields) != ""
+
+
+def test_it_reads_and_sets_its_role(held):
+    tree = held.records
+    started = {"agent_type": "eet:coordinator"}
+    assert held.call("Read", session="new", cwd=tree, worker=started, inputs={"file_path": str(tree / "src/model.py")}) == ""
+    assert held.call("Bash", session="new", cwd=tree, worker=started, command="git log -1 && ls") == ""
+    assert "Run `eet role set coordinator records` before anything else" in held.told("SessionStart", session="new", cwd=tree, source="startup", **started)
+    code, said = held.shell("eet role set coordinator records", session="new", cwd=tree, **started)
+    assert code == 0, said
+    assert held.call("Bash", session="new", cwd=tree, worker=started, command="git push origin records") == ""
+
+
+@pytest.mark.parametrize("kind", ["developer", "eet:somebody", "Explore", "other:developer"])
+def test_an_agent_of_the_author_s_own_is_no_role(held, kind):
+    assert held.call("Bash", session="mine", worker={"agent_type": kind}, command="git push --force origin x") == ""
+    assert NOTICE in held.told("SessionStart", session="mine", source="startup", agent_type=kind)
+
+
+AWAY = ["git -C {own} push --force origin main", "cd {own} && gh pr merge 7 --squash", "ls {main}/.git/team-roles", "cat {own}/data/test/secret.csv",
+        "git -C {own} show HEAD:data/test/secret.csv", "claude -p '/team-approve PR 7'", "team-status cli-stop {main}"]
+
+
+@pytest.fixture
+def elsewhere(held, tmp_path):
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "second").mkdir()
+    return {"outside every project": tmp_path / "outside", "in another project": Loaded(tmp_path / "second").root}
+
+
+@pytest.mark.parametrize("command", AWAY)
+@pytest.mark.parametrize("where", ["outside every project", "in another project"])
+def test_a_role_does_not_leave_its_rules_behind_with_a_cd(held, elsewhere, where, command):
+    command = command.format(own=held.own, main=held.root)
+    assert held.call("Bash", session="the-developer", cwd=elsewhere[where], env={"CLAUDE_PROJECT_DIR": str(held.own)}, command=command) != ""
+
+
+@pytest.mark.parametrize("where", ["outside every project", "in another project"])
+def test_nor_the_rules_of_the_other_tools(held, elsewhere, where):
+    def asked(tool, **fields):
+        return held.call(tool, session="the-developer", cwd=elsewhere[where], env={"CLAUDE_PROJECT_DIR": str(held.own)}, inputs=fields)
+    assert "no role uses it" in asked("mcp__terminal__run_in_terminal", command="ls")
+    assert "agent teams" in asked("TeamCreate", team_name="x")
+    assert "a worker of the kind `reviewer`" in asked("Agent", subagent_type="eet:reviewer", prompt="x")
+    assert held.call("Bash", session="the-developer", cwd=elsewhere[where], env={"CLAUDE_PROJECT_DIR": str(held.own)}, command="ls && git status") == ""
+
+
+def test_the_author_s_command_reaches_the_project_from_there_as_well(held, elsewhere):
+    import authorlib
+    refused, said = held.typed("eet:team-mode", "autopilot", session="the-developer", cwd=elsewhere["outside every project"],
+                               env={"CLAUDE_PROJECT_DIR": str(held.own)})
+    assert not refused and "autopilot" in said and authorlib.mode(held.root).autopilot
+
+
+def test_a_worker_that_went_outside_pushes_nothing_either(held, elsewhere):
+    import teamlib
+    tree = held.worktree("piece", "s1/t3-work-w1")
+    teamlib.write_worker(held.own, {"agent": "a1", "kind": "developer", "session": "the-developer", "task": "S1-T3", "folder": str(held.own),
+                                    "worktree": str(tree), "branch": "s1/t3-work-w1", "runs": 0})
+    said = held.call("Bash", session="the-developer", cwd=elsewhere["outside every project"], env={"CLAUDE_PROJECT_DIR": str(held.own)},
+                     worker={"agent_id": "a1", "agent_type": "eet:developer"}, command="git -C %s push origin s1/t3-work-w1" % tree)
+    assert "pushes nothing" in said
+
+
+@pytest.mark.parametrize("command", ["claude -p '/team-approve PR 7'", "cd {main} && team-status cli-stop .", "python3 {deploy} switch --project {main} --to v1.0.0"])
+def test_what_only_the_author_runs_is_refused_outside_every_project(held, elsewhere, command):
+    command = command.format(main=held.root, deploy=fixtures.ROOT / "tools/deploy.py")
+    assert held.call("Bash", session="mine", cwd=elsewhere["outside every project"], command=command) != ""
+
+
+def test_an_ordinary_session_is_held_by_nothing_there(held, elsewhere):
+    for where in elsewhere.values():
+        for home in (held.root, where):
+            assert held.call("Bash", session="mine", cwd=where, env={"CLAUDE_PROJECT_DIR": str(home)}, command="git -C %s push --force origin x" % held.own) == ""
+
+
+@pytest.mark.parametrize("released", [False, True])
+def test_a_session_whose_marker_is_missing_uses_no_agent_teams(held, released):
+    import slots
+    import teamlib
+    if released:
+        slots.release(held.root, "developer", "S1-T3", "gone")
+    (teamlib.marker_dir(held.root) / "the-developer.json").unlink()
+    for tool, fields in (("TeamCreate", {"team_name": "x"}), ("TeamDelete", {}), ("Agent", {"team_name": "x", "prompt": "x"})):
+        assert "its role marker is missing" in held.call(tool, session="the-developer", cwd=held.own, inputs=fields)

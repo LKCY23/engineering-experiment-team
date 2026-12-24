@@ -34,6 +34,7 @@ import json  # noqa: E402
 import re  # noqa: E402
 import shlex  # noqa: E402
 import subprocess  # noqa: E402
+import types  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import authorlib  # noqa: E402
@@ -175,7 +176,7 @@ class Call:
         self.pmap = pmap
         self.folder = folder
         self.session = hook_input.get("session_id", "")
-        self.problem = slots.standing(root, self.session)  # why this session does nothing for the team now
+        self.problem = slots.standing(root, self.session, slots.started_as(hook_input))  # why this session does nothing for the team now
         try:
             self.role, self.task = teamlib.role_of(root, hook_input)
         except Refusal:
@@ -608,13 +609,18 @@ def types_a_command(words):
     return bool(words) and os.path.basename(words[0]) == "claude" and any(teamlib.bare(word.strip()).startswith("/team-") for word in words[1:])
 
 
-def check_for_everyone(call, words, assignments):
-    named = author_s_program(words, call.folder)
+def check_the_author_s(words, folder):
+    """What no session runs, wherever it stands, also where no project of the team is."""
+    named = author_s_program(words, folder)
     if named:
         raise Refusal("`%s` is the author's to run, in a terminal of their own: it takes roles from the sessions that hold them, or changes "
                       "the release that holds them. Say what you need, and go on without it" % named)
     if types_a_command(words):
         raise Refusal("a command of the team is typed by a person, in a session, and by no program")
+
+
+def check_for_everyone(call, words, assignments):
+    check_the_author_s(words, call.folder)
     for name, _ in assignments:
         if _MODEL_VARIABLE.fullmatch(name):
             raise Refusal("the command sets %s. Model and effort are set through the team's model policy and "
@@ -1835,9 +1841,13 @@ def of_the_team(words, folder):
 def decide(hook_input):
     command = (hook_input.get("tool_input") or {}).get("command") or ""
     folder = hook_input.get("cwd") or os.getcwd()
-    root = teamlib.project_root(folder)
-    if root is None:
-        return  # not a project of the team
+    root = slots.project_of(hook_input)
+    if root is None:  # neither this folder nor the one that the session was started in is a project of the team
+        if teamlib.as_plugin():
+            place = types.SimpleNamespace(folder=folder, sure=True, line=[])
+            for words, _ in placed_commands(place, scoped_commands(without_heredocs(command)[0])):
+                check_the_author_s(words, place.folder)
+        return
     pmap = teamlib.map_for(root, hook_input)
     if not slots.ordinary(root, hook_input):
         teamlib.check_kind(root, hook_input)

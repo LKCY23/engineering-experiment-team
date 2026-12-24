@@ -109,21 +109,19 @@ def record(hook_input, folder):
 
 
 def main():
+    import slots
     import teamlib
     hook_input = teamlib.read_hook_input()
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if root is None:
         return  # not a project of the team
     if hook_input.get("hook_event_name") == "SessionEnd" and not hook_input.get("agent_id"):
         try:
-            import slots
             slots.note_end(root, str(hook_input.get("session_id") or ""))
         except Exception:  # noqa: BLE001, S110 - the slot is then freed by hand, and the event is recorded all the same
             pass
-    if teamlib.as_plugin():
-        import slots
-        if slots.ordinary(root, hook_input):
-            return  # it is none of the team's: what it does is on no page
+    if slots.ordinary(root, hook_input):
+        return  # it is none of the team's: what it does is on no page
     folder = teamlib.common_dir(root) / FOLDER
     if not folder.is_dir():
         return  # the author has not turned the status tool on for this project

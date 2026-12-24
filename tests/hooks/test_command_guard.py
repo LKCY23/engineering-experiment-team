@@ -1016,3 +1016,18 @@ def test_issue_filing_guard_allows_fail_closed_temp_file_chain(project):
         '&& gh issue create --repo owner/team --title "Code review" --label lesson --body-file .scratch/issue-body.md'
     )
     assert allowed(bash(project, safe_cmd))
+
+
+# --- a session that went to a folder outside keeps the rules of the project it was started in ---
+
+@pytest.mark.parametrize("session", ["the-developer", "nobody"])
+@pytest.mark.parametrize("command", ["git -C {own} push --force origin main", "cd {own} && gh pr merge 7"])
+def test_a_cd_to_a_folder_outside_leaves_no_rule_behind(project, tmp_path, session, command):
+    project.add_task("S1-T3")
+    project.commit("board")
+    own = project.worktree("own", "s1/t3-work")
+    fixtures.hold(own, "the-developer", "developer", "S1-T3")
+    (tmp_path / "outside").mkdir()
+    done = project.hook("command_guard.py", {"session_id": session, "tool_name": "Bash", "tool_input": {"command": command.format(own=own)}},
+                        cwd=tmp_path / "outside", env={"CLAUDE_PROJECT_DIR": str(own)})
+    assert done.returncode == 2, done.stderr

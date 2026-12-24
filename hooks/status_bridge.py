@@ -33,6 +33,7 @@ import urllib.request  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
 WAIT_TIMEOUT = 540  # seconds to wait for a dashboard decision before falling back to the native prompt
@@ -58,7 +59,7 @@ def bridge(hook_input):
     event = hook_input.get("hook_event_name") or ""
     if event not in ("PermissionRequest", "PreToolUse"):
         return 0
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if root is None:
         return 0
     if os.environ.get("TEAM_CLI_TUI") == "1" or teamlib.bus_host(root).get("driver") == "tui":

@@ -20,7 +20,7 @@ ROLES = ("coordinator", "developer", "experimenter", "reviewer", "mathematician"
 def clean_environment():
     """This process's environment without what a CI machine or a git hook sets for itself."""
     return {key: value for key, value in os.environ.items()
-            if not key.startswith(("GITHUB_", "RUNNER_", "GIT_")) and key != "CI"}
+            if not key.startswith(("GITHUB_", "RUNNER_", "GIT_")) and key not in ("CI", "CLAUDE_PROJECT_DIR")}
 
 
 def run(args, cwd, check=True, input=None, env=None):

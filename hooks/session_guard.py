@@ -70,7 +70,7 @@ def starts_without_the_plugin(tool, tool_input):
 
 
 def decide(hook_input):
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if root is None and not teamlib.as_plugin():
         return
     tool = hook_input.get("tool_name") or ""
@@ -84,7 +84,7 @@ def decide(hook_input):
                       "Use `%s` instead" % (tool, teamlib.call_of("bus", root)))
     if tool.endswith(("read_terminal", "list_terminal_tabs")):
         return  # reading is open to every session
-    problem = slots.standing(root, hook_input.get("session_id", ""))
+    problem = slots.standing(root, hook_input.get("session_id", ""), slots.started_as(hook_input))
     if problem:
         raise Refusal(problem)
     role, _ = teamlib.role_of(root, hook_input)

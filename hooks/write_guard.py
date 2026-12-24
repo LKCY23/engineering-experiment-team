@@ -151,7 +151,7 @@ def decide(hook_input):
         for_everyone(path, pmap)
         teamlib.check_kind(root, hook_input)
         role, task_id = teamlib.role_of(root, hook_input)
-        problem = slots.standing(root, hook_input.get("session_id", ""))
+        problem = slots.standing(root, hook_input.get("session_id", ""), slots.started_as(hook_input))
         if problem:
             raise Refusal("%s is not edited: %s" % (path, problem))
         if role is not None:

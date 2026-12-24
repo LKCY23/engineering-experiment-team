@@ -31,6 +31,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
 import json  # noqa: E402
 
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -42,7 +43,7 @@ TO_THE_COORDINATOR = ("the team is in autopilot, and the author answers nothing 
 
 
 def decide(hook_input):
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if root is None:
         return
     role, _ = teamlib.role_of(root, hook_input)

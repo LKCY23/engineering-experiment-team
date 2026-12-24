@@ -100,7 +100,7 @@ def lies_in(path, places):
 
 
 def check_outside(path, folder):
-    root = teamlib.project_root(folder)
+    root = slots.project_of(dict(_CALL, cwd=folder))
     place = lies_in(path, outside_sealed(sealed_of(root))) if root else None
     if place:
         raise Refusal("%s may not be read: it lies in %s. %s" % (path, place, WHY))
@@ -137,8 +137,12 @@ def named_paths(command, folder):
 
 
 def check_command(command, folder):
-    for root, inside in teamlib.places(folder):
+    found = teamlib.places(folder)
+    for root, inside in found:
         command_in(command, root, "" if inside == "." else inside)
+    own = slots.project_of(_CALL)  # of a session that went to a folder outside
+    if own and all(str(root) != str(own) for root, _ in found):
+        command_in(command, own, "")
     # A path the command names may lead to a sealed one without naming it: through a symbolic link.
     for path in named_paths(os.path.expandvars(command), folder):
         check_outside(path, folder)

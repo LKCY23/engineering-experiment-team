@@ -47,6 +47,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
 import json  # noqa: E402
 import time  # noqa: E402
 
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
 AGENT_BRANCH = "worktree-agent-"  # the branch Claude Code gives the worktree it makes for a subagent
@@ -143,7 +144,7 @@ def main():
     hook_input = teamlib.read_hook_input()
     if not hook_input.get("agent_id"):
         return
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if root is None:
         return  # not a project of the team
     marker = teamlib.read_marker(root, hook_input.get("session_id", ""))

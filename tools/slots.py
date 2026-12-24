@@ -308,23 +308,59 @@ def never_the_team_s(folder, session):
     return of_session(registry, session) is None and session not in registry["released"]
 
 
+def begun_in():
+    """The project in which Claude Code started the session of this hook, or None. A shell's `cd` does not move it."""
+    folder = os.environ.get("CLAUDE_PROJECT_DIR")
+    return teamlib.project_root(folder) if folder else None
+
+
+def project_of(hook_input):
+    """The project whose rules a call is judged by, or None where it concerns none of the team's.
+
+    It is the one that the session stands in. A session does not leave its rules behind with a `cd` to a folder outside: there
+    the project it was started in counts, and so it does in another project of the team that knows nothing of the session
+    while its own does. Of its own project the worktree counts that its marker names.
+    """
+    here, own, session = teamlib.project_root(hook_input.get("cwd") or os.getcwd()), begun_in(), hook_input.get("session_id") or ""
+    if own is None or here is not None and str(here) == str(own):
+        return here
+    try:
+        if here is not None and (not never_the_team_s(here, session) or never_the_team_s(own, session)):
+            return here
+        folder = (teamlib.read_marker(own, session) or {}).get("folder")
+    except teamlib.TeamError:
+        return here  # the folder it was started in is in no repository
+    return folder and os.path.isdir(folder) and teamlib.project_root(folder) or own
+
+
+def started_as(hook_input):
+    """The role that a session was started as with the plugin's own `--agent eet:<role>`, or None. An agent of the author's that is
+    called `developer` as well is none of the team's, and in a worker's call the kind is the worker's and not the session's."""
+    kind = str(hook_input.get("agent_type") or "")
+    if not teamlib.as_plugin() or hook_input.get("agent_id") or not kind.startswith(teamlib.PLUGIN + ":"):
+        return None
+    return teamlib.bare(kind) if teamlib.bare(kind) in teamlib.ROLES else None
+
+
 def ordinary(root, hook_input):
     """Whether a call comes from a session that has the team's plugin and nothing else of the team, so that no guard holds it.
 
-    It is asked of the project that the call concerns and of the one that the session stands in: a role goes on being one where
-    it reaches into another project. A project that holds the team's files itself has its guards in every session, as before.
+    It is asked of the project that the call concerns, of the one that the session stands in, and of the one it was started in:
+    a role goes on being one wherever it reaches. A session that was started as a role is none, also before it has set it. A
+    project that holds the team's files itself has its guards in every session, as before.
     """
-    if not teamlib.as_plugin():
+    if not teamlib.as_plugin() or started_as(hook_input):
         return False
     here = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
-    return all(never_the_team_s(place, hook_input.get("session_id") or "") for place in {str(place) for place in (root, here) if place})
+    return all(never_the_team_s(place, hook_input.get("session_id") or "") for place in {str(place) for place in (root, here, begun_in()) if place})
 
 
-def standing(folder, session):
+def standing(folder, session, started=None):
     """Why a session does nothing for the team at this moment, or None where nothing stands against it.
 
     A session that is none of the team's has no marker and no slot, and nothing is asked of it. One that has or had
-    either is let through only where both are there, whole, and say the same.
+    either is let through only where both are there, whole, and say the same. `started` is the role that it was started as
+    (`started_as`): until it has set that role, it reads and changes nothing.
     """
     state, marker = teamlib.marker_state(folder, session)
     if state == "damaged":
@@ -332,12 +368,14 @@ def standing(folder, session):
     try:
         registry = load(folder)
     except Damaged as why:
-        return str(why) if marker else None
+        return str(why) if marker or started else None
     record, gone = of_session(registry, session), registry["released"].get(session)
     if marker is None:
         known = record or gone
         return ("this session was %s, and its role marker is missing, so the team does nothing for it. Start a fresh session"
-                % _what(known.get("role"), known.get("task"))) if known else None
+                % _what(known.get("role"), known.get("task"))) if known else started and (teamlib.beside_the_files(folder) or (
+                    "this session was started as the %s and holds no role yet, so it may read, and changes nothing. Run `eet role set %s %s` "
+                    "before anything else" % (started, started, "records" if started == "coordinator" else "<task id>")))
     why = teamlib.marker_problem(folder, session)
     if why:
         return why

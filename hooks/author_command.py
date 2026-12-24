@@ -559,7 +559,7 @@ def decide(hook_input):
     if hook_input.get("hook_event_name") != "UserPromptExpansion" or hook_input.get("expansion_type") != "slash_command":
         return
     act = COMMANDS.get(teamlib.bare(hook_input.get("command_name")))
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if act is None or root is None:
         return
     if hook_input.get("agent_id"):

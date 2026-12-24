@@ -61,6 +61,7 @@ class Loaded(Project):
         """Every hook of the plugin that this event reaches, in its order: (script, finished process)."""
         folder = Path(cwd or self.root)
         plugin = str(plugin or self.plugin)
+        env = dict({"CLAUDE_PROJECT_DIR": str(folder)}, **(env or {}))  # where the session was started: another place than `cwd` after a `cd`
         data = dict({"session_id": session, "cwd": str(folder), "hook_event_name": event, "transcript_path": "",
                      "permission_mode": "default"}, **fields)
         named = named if named is not None else (data.get("tool_name") or data.get("command_name") or data.get("source") or data.get("agent_type") or "")
@@ -69,7 +70,7 @@ class Loaded(Project):
             if fits(entry.get("matcher"), named):
                 for hook in entry["hooks"]:
                     done = run(["sh", "-c", hook["command"]], folder, check=False, input=json.dumps(data),
-                               env=dict(self.env(env), CLAUDE_PLUGIN_ROOT=plugin, CLAUDE_PROJECT_DIR=str(folder)))
+                               env=dict(self.env(env), CLAUDE_PLUGIN_ROOT=plugin))
                     found.append((re.search(r"(\w+)\.py", hook["command"]).group(1), done))
         return found
 

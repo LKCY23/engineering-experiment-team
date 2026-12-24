@@ -107,9 +107,12 @@ What the app does with an environment was read from the app and is not documente
 | Has no plugin | Nothing: it is not there |
 | Has the plugin, and never had a role | Says so once, as the session begins. After that no hook holds it, tells it anything or records it: what it reads, writes, pushes and merges is its own matter, and the project's own rules and GitHub's settings are all there is |
 | Has a role, and holds its slot | The rules of the team |
+| Was started as a role, with `--agent eet:<role>`, and has not set it yet | It may read and set its role, and starts no worker. An agent of the author's own that is called `developer` is no role |
 | Had a role: it was released, its marker is missing or damaged, or another release is loaded | It may read, and changes nothing |
 
-Two things hold in every session that has the plugin. No text that a tool sends elsewhere has a line that begins with a command of the author's, `/team-...` or `/eet:team-...`. And the team's own programs are judged as ever: `eet role set` makes the session one of the team's, and `eet bus`, `eet deliver` and `team-status` need a role, or the author.
+A session does not leave its rules behind with a `cd`. In a folder outside every project of the team, and in another project that does not know the session, it is judged by the project that Claude Code started it in. This holds in a project with the team's files as well.
+
+Two things hold in every session that has the plugin. No text that a tool sends elsewhere has a line that begins with a command of the author's, `/team-...` or `/eet:team-...`. And the team's own programs are judged as ever: `eet role set` makes the session one of the team's, and `eet bus`, `eet deliver` and `team-status` need a role, or the author. What only the author runs is refused outside every project too.
 
 So held-out data is closed to an ordinary session by the project's deny rules alone. They hold Claude Code's own tools and the shell commands that it recognises, and not a script that opens the file (`docs/protection.md`, Section 5).
 

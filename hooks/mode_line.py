@@ -147,15 +147,12 @@ def without_a_role(hook_input, root):
     nothing holds it."""
     if hook_input.get("hook_event_name") != "SessionStart" or hook_input.get("source") not in (None, "startup", "clear"):
         return
-    kind = teamlib.bare(hook_input.get("agent_type"))
     twice = root and teamlib.beside_the_files(root)
     if twice:
         text = shown = twice[0].upper() + twice[1:] + "."
     elif root is None:
         text = shown = ("The team's plugin is loaded here, and this folder is no project of the team, so it does nothing. A project is set up "
                         "with `deploy.py setup` (docs/plugin.md of the team).")
-    elif kind in teamlib.ROLES:
-        text, shown = "This session was started as the %s and holds no role yet. Run `eet role set %s <task id>` before anything else." % (kind, kind), None
     else:
         shown = ("The team's plugin is loaded in this session, which has no role: nothing restricts it, and nothing that it does is reviewed or "
                  "delivered by the team. For ordinary work open the project from its plain folder.")
@@ -169,7 +166,7 @@ def without_a_role(hook_input, root):
 
 def main():
     hook_input = teamlib.read_hook_input()
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if hook_input.get("agent_id"):
         return
     if teamlib.as_plugin() and (root is None or slots.ordinary(root, hook_input)):
@@ -180,7 +177,7 @@ def main():
     event = hook_input.get("hook_event_name") or "UserPromptSubmit"
     session = hook_input.get("session_id", "")
     teamlib.stamp_marker(root, session)
-    problem = slots.standing(root, session)
+    problem = slots.standing(root, session, slots.started_as(hook_input))
     if problem is None:
         slots.note_return(root, session)
     if problem:

@@ -1696,7 +1696,7 @@ def session_of(root, hook_input):
     folder = (marker or {}).get("folder")
     if not folder or not os.path.isdir(folder):
         return None, False
-    here = project_root(hook_input.get("cwd") or os.getcwd())
+    here = project_root(hook_input.get("cwd") or os.getcwd()) or worker_home(root, hook_input)  # it may have gone outside
     return Path(folder), bool(here) and os.path.realpath(str(here)) != os.path.realpath(folder)
 
 

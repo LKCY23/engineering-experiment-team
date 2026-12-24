@@ -52,7 +52,7 @@ def makes_a_teammate(hook_input):
 
 
 def decide(hook_input):
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if root is None:
         return  # not a project of the team
     if slots.ordinary(root, hook_input):
@@ -61,6 +61,10 @@ def decide(hook_input):
     if role and hook_input.get("agent_id"):
         raise Refusal("a worker starts no workers. Say in your report what is still to be done; your role's "
                       "session decides whether it starts another worker")
+    started = slots.started_as(hook_input)
+    problem = slots.standing(root, hook_input.get("session_id", ""), started)
+    if role is None and problem and (started or makes_a_teammate(hook_input)):
+        raise Refusal(problem)  # of a session that has set no role yet, a worker's own calls would look like an ordinary session's
     if role and makes_a_teammate(hook_input):
         raise Refusal("this would use Claude Code's own agent teams, and no role does. A teammate has no role, no brief and no slot. For "
                       "wide reading start a worker of your own kind, without `name` and `team_name`; work for another role goes through "
@@ -68,7 +72,6 @@ def decide(hook_input):
     tool_input = hook_input.get("tool_input") or {}
     writes, kind = tool_input.get("isolation") == "worktree", tool_input.get("subagent_type")
     if writes or teamlib.bare(kind) in teamlib.ROLES:  # a worker that only reads is open to a session that may only read
-        problem = slots.standing(root, hook_input.get("session_id", ""))
         if problem:
             raise Refusal(problem)
     why = teamlib.not_its_kind(role, kind)

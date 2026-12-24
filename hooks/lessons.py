@@ -50,6 +50,8 @@ def for_a_worker(hook_input, root, pmap):
 def for_a_session(hook_input, root, pmap):
     role, task = teamlib.role_of(root, hook_input)
     if role is None:
+        if slots.started_as(hook_input):
+            return  # it is no session of the author's, and `mode_line.py` says what it does first
         print(NO_ROLE % teamlib.call_of("role", root))
         return
     print("[Engineering Experiment Team] You work in this session as the %s%s. The skill `%steam-protocol` holds "
@@ -63,7 +65,7 @@ def for_a_session(hook_input, root, pmap):
 
 def main():
     hook_input = teamlib.read_hook_input()
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if root is None or slots.ordinary(root, hook_input):
         return  # one word at its start is enough for a session that has the plugin and no role (`mode_line.py`)
     pmap = teamlib.ProjectMap.load(root)
