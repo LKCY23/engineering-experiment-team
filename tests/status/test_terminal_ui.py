@@ -227,7 +227,8 @@ def test_cli_help_hides_internal_and_retired_surfaces_and_headless_flag_works(pr
 
     exec_called = []
     monkeypatch.setattr(terminal_ui, "exec_claude_tui", lambda *a, **kw: exec_called.append((a, kw)) or 0)
-    monkeypatch.setattr(cli_main.background, "running", lambda: {"pid": os.getpid(), "port": port, "reach": "local"})
+    monkeypatch.setattr(cli_main.background, "running", lambda: {"pid": os.getpid(), "port": port, "reach": "local",
+                                                               "version": cli_main.background.version()})
     try:
         rc = cli_main.main(["cli-start", str(project.root), "--headless", "--port", str(port)])
         out = capsys.readouterr().out

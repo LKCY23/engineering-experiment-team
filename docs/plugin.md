@@ -25,3 +25,37 @@ A session that is resumed without the plugin keeps the text of its role and has 
 ### One text for both
 
 The texts of `agents/` and `skills/` are written for the plugin. `tools/deploy.py` turns `eet check` into `python3 .claude/team/check.py`, and `eet:team-protocol` into `team-protocol`, when it writes them into a project that holds the team's files. What a hook or a tool says names the command that works where it runs.
+
+## 2. Releases
+
+```text
+~/.local/share/engineering-experiment-team/
+  versions/<version>/              the plugin of one release, never changed once it is there
+    .installed.json                written last: the release, and the checksum of each of its files
+  projects/<id>/current            the link to the release that this project uses
+  projects/<id>/project.json       which folder the project is
+```
+
+The same folder holds the clone from which projects with the team's files are updated. It moves from release to release, so no session loads its plugin from there.
+
+| What | Rule |
+|---|---|
+| A release is installed | `tools/installed.py install <tag> --repository <owner/name>`, or `/team-update`. It gets a folder of its own, from the tag, with its Python environment and its built page. The others are not touched. A folder without its last file is what an interrupted installation left, and nobody uses it. A folder that somebody changed is not used either |
+| A project is put on a release | `tools/deploy.py switch --project <path> --to <tag>`, or `/team-update`. The link is replaced in one step, and `host.json` names the same release. Refused while anybody holds a role in the project: a session of the app names the link and not the folder behind it, so moving it would put another release's hooks into an open session |
+| Every hook | Compares the release that is loaded with the one the session's marker names. Where they differ, the session reads and changes nothing |
+| A role is set | Refused where the session has another release than the project uses, and where the project's records have a form that the release does not read |
+| The status server | One release on a computer. One of another release is not started in its place while roles are held |
+| A release is taken away | By hand alone: `tools/installed.py prune <version>`. Refused while a link, a slot, the marker of a session that was not released, or the running server refers to it, and while the record of a known project cannot be read |
+
+`record_format` in `team/project.json` numbers the form of the project's records. A map without it has the form 1. An update of the team needs a change in the project only where that number changes.
+
+`/team-update` in a session with the plugin installs the newest release and puts the project on it. Nothing in the project changes: there is no commit and no pull request.
+
+## 3. A new project
+
+Run `python3 <release>/tools/deploy.py setup --project <path>`, with `<release>` the folder of an installed release. It writes what is the project's own and is missing, and changes no file that is there:
+
+- the project map, the board, the delegations, the lessons, the plan and the two logs, from `templates/`;
+- in `.claude/settings.json`, a `Read(...)` deny rule for each sealed path of the map. They are the project's from then on, and hold every session of Claude Code there.
+
+None of the team's agents, skills, hooks, texts or workflows is among them. It puts the project on the release, and prints how a session of the team is started on each host. Complete the map with the author, run `setup` once more, which adds what follows from the map, and commit.

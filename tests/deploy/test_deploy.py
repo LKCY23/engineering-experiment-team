@@ -1069,7 +1069,7 @@ def test_the_script_uses_only_the_standard_library_and_no_network():
         elif isinstance(node, ast.ImportFrom):
             imported.add(node.module.split(".")[0])
     assert imported <= {"__future__", "sys", "argparse", "datetime", "fnmatch", "hashlib", "json", "os", "re",
-                        "shlex", "subprocess", "pathlib"}
+                        "shlex", "subprocess", "pathlib", "teamlib", "installed"}, "and the team's own files beside it"
     for word in ("urllib", "http", "socket", "requests", "commit", "push", "fetch", "pull", "clone"):
         calls = re.findall(r"git\([^)]*\"%s\"" % word, source)
         assert not calls, "the script never runs git %s" % word

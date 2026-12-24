@@ -67,14 +67,31 @@ def _read_server_info():
     return port, secret
 
 
+class OtherRelease(teamlib.TeamError):
+    """The status server is of another release than the plugin that this session has."""
+
+
+def _check_its_release():
+    """The server starts sessions with the hooks of its own release, so a session of the plugin uses no other one."""
+    if not teamlib.as_plugin():
+        return
+    runs = json.loads((_status_home() / "server.json").read_text(encoding="utf-8")).get("version")
+    if runs != teamlib.loaded_version():
+        raise OtherRelease("the status server that runs is of the release %s of the team, and this session has %s. Tell the author, who "
+                           "starts the server of this release with `team-status start`" % (runs or "unknown", teamlib.loaded_version()))
+
+
 def _ensure_server():
     port, secret = _read_server_info()
     if port and secret:
+        _check_its_release()
         return port, secret
     if os.environ.get("TEAM_BUS_NO_AUTOSTART") == "1":
         return None, ""
     # Try local installed copy (or team repository when running directly from source)
-    candidates = [installed.place(), Path(__file__).resolve().parents[1]]
+    # The plugin starts the server of its own release: the sessions that it starts must have the same hooks as this one.
+    own = Path(__file__).resolve().parents[1]
+    candidates = [own] if teamlib.as_plugin() else [installed.place(), own]
     for folder in candidates:
         if not (folder / "status" / "server" / "__main__.py").is_file():
             continue
@@ -193,7 +210,11 @@ def main(arguments):
         sys.stderr.write(str(error) + "\n")
         return 2
 
-    port, secret = _ensure_server()
+    try:
+        port, secret = _ensure_server()
+    except OtherRelease as error:
+        sys.stderr.write("[team bus] %s\n" % error)
+        return 2
     if not port or not secret:
         sys.stderr.write(
             "[team bus] local status.server is not running or bridge.secret is missing; "

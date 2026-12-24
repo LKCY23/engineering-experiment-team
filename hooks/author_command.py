@@ -405,6 +405,9 @@ def copy_of(typed, tag=None):
     repository = typed.pmap.data.get("team_repository", "")
     try:
         tag = tag or installed.newest(repository)
+        if teamlib.as_plugin():  # beside the others: the one that this session runs with stays what it is
+            here, said = installed.install(repository, tag)
+            return here, tag, said
         here = installed.bring(repository, tag)
         said = []
         why = installed.page(here, repository, tag)
@@ -437,7 +440,8 @@ def team_update(typed):
         raise Refusal("the update could not be run (%s)" % error)
     lines = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
     if done.returncode == 3:
-        return ["The update needs the author; nothing has reached the project."] + lines + said, False
+        return ["The update needs the author; nothing has %s." % ("changed for this project, and the release is installed beside the others"
+                if teamlib.as_plugin() else "reached the project")] + lines + said, False
     if done.returncode != 0:
         raise Refusal("the update was not done, and nothing has reached the project: " + "\n".join(lines))
     return lines + said, False
@@ -484,7 +488,8 @@ def build_page(top):
 
 
 def team_dashboard(typed):
-    top = str(installed.place())
+    # The plugin's own folder, behind the link that the session may have been given: the page and the sessions are of one release.
+    top = os.path.realpath(teamlib.OWN.parent) if teamlib.as_plugin() else str(installed.place())
     said = []
     if not os.path.isfile(os.path.join(top, "status", "server", "background.py")):
         here, _, said = copy_of(typed)

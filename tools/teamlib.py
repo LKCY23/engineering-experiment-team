@@ -63,6 +63,7 @@ _COMMAND_NAME = r"/(?:%s:)?team-[a-z]" % PLUGIN
 TEAM_COMMAND_LINE = re.compile(r"(?m)^[\s>*`\"'-]*" + _COMMAND_NAME)
 
 MAP_FILE = "team/project.json"
+RECORD_FORMAT = 1  # the form of a project's records that this release reads; a map that names none has the first
 LOCK_FILE = "team/deploy-lock.json"
 MARKER_FOLDER = "team-roles"
 DELIVERY_CHECKS = ("tests", "team-check", "review-gate")  # what a delivery waits for, where the map names nothing else
@@ -492,6 +493,10 @@ class ProjectMap:
         return named if named or not names else list(DELIVERY_CHECKS)
 
     @property
+    def record_format(self):
+        return self.data.get("record_format", 1)
+
+    @property
     def delivery_since(self):
         """The commit after which every merged task is expected to have been delivered; "" where the map names none."""
         return str(self.delivery.get("since") or "").strip()
@@ -527,6 +532,11 @@ class ProjectMap:
 
         walk(self.data, "")
         return found
+
+
+def record_format(root):
+    """The form of the records that a project's map names. Raises where the map cannot be read."""
+    return ProjectMap.load(root).record_format
 
 
 def project_root(path):
@@ -1460,12 +1470,25 @@ DAMAGED = ("the role marker of this session is damaged, so its role cannot be re
            "Start a fresh session and set the role there; tell the Coordinator that this one ended")
 
 
+def other_version(marker):
+    """Why a session does not go on with the plugin that is loaded now, or None. The version is the one it began with: what it
+    read and what holds it then belong together. A project that holds the team's files itself is not asked: its sessions are
+    told of an update and go on (`mode_line.py`)."""
+    if not as_plugin() or marker.get("team") == loaded_version():
+        return None
+    return ("this session began with the release %s of the team, and the plugin that is loaded now is %s. Its guards would be of one "
+            "release and what it has read of another, so it changes nothing any more. Start a fresh session"
+            % (marker.get("team") or "that nobody noted", loaded_version()))
+
+
 def marker_problem(folder, session_id):
     """Why the marker of a session does not carry what the session does for the team, or None. A session without a
     marker has no problem: it is none of the team's."""
     state, marker = marker_state(folder, session_id)
     if state == "damaged":
         return DAMAGED
+    if marker and other_version(marker):
+        return other_version(marker)
     if marker and not is_stamped(marker):
         return ("the team's hooks have not seen the start of this session, so its role is not in force yet. Set it here: "
                 "%s set %s %s" % (call_of("role", folder), marker["role"], marker["task"]))

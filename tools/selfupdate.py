@@ -10,6 +10,9 @@ folder; `deploy.py update`; the checks; commit, push, pull request; the delivery
 have passed; then, in the background, the main folder. It stops before the pull request where a check fails, where the map
 needs the author, or where the release changes a record format.
 
+A project that loads the team as a plugin holds none of its files, so nothing of it changes: the release is there already,
+in a folder of its own, and the project is put on it (`installed.switch`), only while nobody holds a role in it.
+
 Exit codes: 0 done, or nothing to do; 3 it needs the author; 2 it could not be done. Nothing reaches the project on 2 and 3.
 """
 from __future__ import annotations
@@ -57,7 +60,7 @@ def number(text):
 
 class Project:
     def __init__(self, folder):
-        self.main = Path(git(folder, "worktree", "list", "--porcelain").split("\n")[0].split(" ", 1)[1])
+        self.main = main_folder_of(folder)
         remotes = git(self.main, "remote").split()
         if not remotes:
             raise Stop("%s has no remote" % self.main)
@@ -83,6 +86,49 @@ def changes(project, tag):
         if match and number(project.has) < number(match.group(1)) <= number(tag):
             found.append(part.strip())
     return "\n\n".join(found)
+
+
+def main_folder_of(folder):
+    return Path(git(folder, "worktree", "list", "--porcelain").split("\n")[0].split(" ", 1)[1])
+
+
+def by_the_plugin(folder):
+    """Whether the team is no part of this project's files: it has a project map, and neither a lock nor the team's files."""
+    import teamlib
+    return (folder / teamlib.MAP_FILE).is_file() and not (folder / teamlib.LOCK_FILE).is_file() and not teamlib.tracked_installation(folder)
+
+
+class OnThePlugin:
+    """A project whose sessions load the team as a plugin."""
+
+    def __init__(self, folder):
+        import installed
+        self.main = folder
+        self.has = installed.chosen(folder) or "0.0.0"
+
+
+def put_on(project, tag, show):
+    """Another release for a project that holds none of the team's files. Nothing is committed, and no pull request is opened."""
+    import installed
+    now = "no release yet" if project.has == "0.0.0" else project.has
+    if number(tag) == number(project.has):
+        print("The project uses %s, which is the newest release." % project.has)
+        return 0
+    if number(tag) < number(project.has):
+        raise Stop("the project uses %s, which is newer than %s. `deploy.py switch` puts it on an older one" % (project.has, tag))
+    notes = changes(project, tag) if project.has != "0.0.0" else ""
+    if show:
+        print("The project uses %s; %s is there. What it brings:\n\n%s" % (now, tag, notes))
+        return 0
+    try:
+        said = installed.switch(project.main, tag)
+    except installed.Missing as why:
+        raise Stop(str(why), NEEDS_THE_AUTHOR)
+    lines = [said, "Nothing in the project changed. Sessions of the team that are started from now on have the new release. In a terminal "
+             "`team-status cli-start` starts them; in the app the project's team environment does."]
+    lines += ["Your command %s now comes from this release." % name for name in installed.links(TEAM)]
+    print("\n".join(lines + (["What it brings:", "", notes] if notes else [])))
+    return 0
 
 
 def place_of(project, tag):
@@ -183,7 +229,10 @@ def main(argv=None):
     parse.add_argument("--no-merge", action="store_true", help="stop at the open pull request")
     args = parse.parse_args(argv)
     try:
-        project, tag = Project(args.project), "v" + args.to.lstrip("v")
+        tag, folder = "v" + args.to.lstrip("v"), main_folder_of(args.project)
+        if by_the_plugin(folder):
+            return put_on(OnThePlugin(folder), tag, args.show)
+        project = Project(args.project)
         if number(tag) == number(project.has):
             print("The project holds %s, which is the newest release." % project.has)
             return 0

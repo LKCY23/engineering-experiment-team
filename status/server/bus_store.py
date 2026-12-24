@@ -213,6 +213,7 @@ class BusStore:
             host_data = {
                 "host_mode": "cli",
                 "active": True,
+                "version": teamlib.loaded_version(),
                 "project_root": str(main),
                 "server_port": int(port),
                 "server_pid": int(os.getpid() if pid is None else pid),

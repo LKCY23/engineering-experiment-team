@@ -28,6 +28,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         sys.path.insert(0, os.path.abspath(_folder))
         break
 
+import contextlib  # noqa: E402
 import fnmatch  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
@@ -222,6 +223,7 @@ def check_role_set(call, arguments):
     state, marker = teamlib.marker_state(call.root, call.session)
     if state == "damaged":
         raise Refusal(teamlib.DAMAGED)
+    check_release_of(call, marker)
     if marker and marker.get("role") != role:
         raise Refusal("this session is the %s. One session holds one role; a second role needs its own session"
                       % marker.get("role"))
@@ -255,7 +257,28 @@ def check_role_set(call, arguments):
         except slots.SlotError as why:  # another session was faster by a moment
             raise Refusal("no role is set: %s" % why)
         teamlib.write_marker(here, call.session, role, task)
+        if teamlib.as_plugin():
+            with contextlib.suppress(OSError, teamlib.TeamError):  # it keeps a release from being taken away, and holds up no role
+                import installed
+                installed.remember(teamlib.main_folder(here))
     call.actions.append(take)
+
+
+def check_release_of(call, marker):
+    """A role is taken up with one release: the one the session began with, that the project uses, and that reads its records."""
+    if not teamlib.as_plugin():
+        return
+    why = teamlib.other_version(marker) if marker else None
+    if why:
+        raise Refusal("no role is set: " + why)
+    import installed
+    wanted, loaded = installed.chosen(teamlib.main_folder(call.root)), teamlib.loaded_version()
+    if wanted and wanted != loaded:
+        raise Refusal("no role is set: this project uses the release %s of the team, and this session has %s. The author starts the "
+                      "session again: with `team-status` in a terminal, or from the project's team environment in the app" % (wanted, loaded))
+    if call.pmap.record_format != teamlib.RECORD_FORMAT:
+        raise Refusal("no role is set: the project's records have the form %s, and the release %s of the team reads the form %d"
+                      % (call.pmap.record_format, loaded, teamlib.RECORD_FORMAT))
 
 
 def check_what_it_rests_on(call, role, task, tree):

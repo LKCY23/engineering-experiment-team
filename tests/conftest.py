@@ -17,6 +17,8 @@ def _isolate_claude_and_status_env(tmp_path, monkeypatch):
         monkeypatch.setenv("TEAM_CLAUDE_HOME", str(tmp_path / "_claude_home"))
     if "TEAM_DESKTOP_SESSIONS_DIR" not in os.environ:
         monkeypatch.setenv("TEAM_DESKTOP_SESSIONS_DIR", str(tmp_path / "_desktop_sessions"))
+    if "TEAM_INSTALLED" not in os.environ:  # what a role of the plugin writes about its project goes there, never into the home folder
+        monkeypatch.setenv("TEAM_INSTALLED", str(tmp_path / "_installed"))
     if "TEAM_STATUS_HOME" not in os.environ:
         monkeypatch.setenv("TEAM_STATUS_HOME", str(tmp_path / "_status_home"))
 

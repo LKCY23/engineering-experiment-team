@@ -15,6 +15,8 @@ from .pairing import PairingStore
 from .web import DEFAULT_REACH, REACH, Projects, Status, addresses, bridge_secret, pair_routes, serve, the_token
 from .workspace import PeerStore, WorkspaceStore
 
+import installed  # noqa: E402 - `build` puts the tools on the path
+
 COLUMNS = ("Not started", "In work", "In review", "Done")
 REACH_WORDS = {"local": "this computer only", "lan": "this computer and the local network",
                "public": "this computer, the local network, and your own devices over the private network"}
@@ -84,6 +86,21 @@ def as_start(reach, port, token, count, found=None, end="Stop it with Ctrl-C.", 
         lines.append("  %-26s %s" % (where + ":", address or "none: " + note) + ("   (%s)" % note if address and note else ""))
     lines.append(end)
     return "\n".join(lines)
+
+
+def check_the_release_of(root):
+    """A project that loads the team as a plugin starts its sessions with the release it was put on, which is this program's."""
+    teamlib = build.teamlib
+    if teamlib.tracked_installation(root):
+        return
+    wanted, here = installed.chosen(root), background.version()
+    if wanted and wanted != here:
+        raise teamlib.TeamError("%s uses the release %s of the team, and this is %s. Run %s, or put the project on %s with `deploy.py switch`"
+                                % (root, wanted, here, installed.version_folder(wanted) / ".venv/bin/team-status", here))
+    if teamlib.record_format(root) != teamlib.RECORD_FORMAT:
+        raise teamlib.TeamError("the records of %s have the form %s, and the release %s reads the form %d"
+                                % (root, teamlib.record_format(root), here, teamlib.RECORD_FORMAT))
+    installed.remember(root)
 
 
 def main(argv=None):
@@ -178,6 +195,7 @@ def main(argv=None):
                 print("\n".join(as_text(record) for record in records) if records else "No project is on the list.")
         elif args.command == "start":
             found = background.running()
+            replaced = background.give_way(found)
             wanted = {
                 "port": args.port or (found or {}).get("port") or 8765,
                 "reach": args.reach or (found or {}).get("reach") or DEFAULT_REACH,
@@ -190,7 +208,8 @@ def main(argv=None):
             )
             desired = (wanted["port"], wanted["reach"], background.version(), wanted["public_origin"], wanted["allow_lan_writes"])
             if found and current != desired:
-                background.stop()
+                if not replaced:
+                    background.stop()
                 found = None
             if not found:
                 background.start(
@@ -246,12 +265,15 @@ def main(argv=None):
             print("Machine display name set to %s (%s)." % (updated["name"], updated["id"]))
         elif args.command == "cli-start":
             root = build.teamlib.main_folder(build.teamlib.project_root(args.folder) or args.folder).resolve()
+            check_the_release_of(root)
             projects.add(root)
             found = background.running()
+            replaced = background.give_way(found)
             wanted_port = args.port or (found or {}).get("port") or 8765
             wanted_reach = args.reach or (found or {}).get("reach") or DEFAULT_REACH
-            if not found:
-                background.start(wanted_port, wanted_reach, ask_github=not args.no_github)
+            if not found or replaced:
+                background.start(wanted_port, wanted_reach, ask_github=not args.no_github,
+                                 public_origin=(found or {}).get("public_origin"), allow_lan_writes=bool((found or {}).get("allow_lan_writes")))
             interactive = bool(sys.stdin.isatty() and sys.stdout.isatty())
             if args.headless:
                 eff_driver = "headless"

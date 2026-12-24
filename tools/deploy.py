@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Puts the Engineering Experiment Team into a project, and checks, updates or removes that copy.
+"""Makes a project ready for the Engineering Experiment Team as a plugin; and puts the team into a project as files of it, and
+checks, updates or removes that copy.
 
+    deploy.py setup   --project <path>                 the project's own files for the plugin: none of the team's is among them
+    deploy.py switch  --project <path> --to <tag>      the release that the project's sessions load
     deploy.py plan    --project <path> [--to <tag>] [--migrate]
     deploy.py install --project <path> [--to <tag>]
     deploy.py status  --project <path>
     deploy.py update  --project <path> [--to <tag>] [--migrate]
     deploy.py remove  --project <path>
 
-It is run from the team repository and is not copied into a project. The files are read
-from a release tag in git, never from the working folder. It never commits, never pushes
-and never uses the network (docs/deployment.md).
+`setup` and `switch` are for a project whose sessions load the team as a plugin (docs/plugin.md, Section 3). They take what
+they write from the release that this script lies in. The other commands are for a project that holds the team's files itself
+(docs/deployment.md): they read them from a release tag in git, never from the working folder. The script is not copied into
+a project. It never commits, never pushes and never uses the network.
 
 Exit codes: 0 done; 2 refused, or `status` found a difference; 1 a wrong call.
 """
@@ -156,6 +160,19 @@ class Release:
             if match and deployed[0] < int(match.group(4)) <= self.version[0]:
                 found.append((tuple(int(part) for part in match.groups()[3:]), name))
         return [name for _, name in sorted(found)]
+
+
+class OwnFiles:
+    """The release that this script lies in, read from its folder: an installed release is one, and holds no git."""
+
+    def __init__(self):
+        self.version = tuple(int(part) for part in (TEAM / "VERSION").read_text(encoding="utf-8").strip().split("."))
+
+    def read(self, name):
+        return (TEAM / name).read_bytes()
+
+    def text(self, name):
+        return self.read(name).decode("utf-8")
 
 
 def releases():
@@ -958,6 +975,137 @@ def carry_out(project, plan, first=False):
 
 
 # ---------------------------------------------------------------------------
+# a project whose sessions load the team as a plugin (docs/plugin.md, Section 3)
+
+PROJECT_CHECKS = ["project-tests", "project-integrity"]
+
+
+def here_as_plugin(project):
+    """Refuse a project that holds the team's files itself: with the plugin beside them every hook would run twice."""
+    import teamlib
+    there = teamlib.tracked_installation(project.root)
+    if project.lock() is not None or there:
+        raise Refused("%s holds the team's files itself, and the plugin does not run beside them. A project like this is moved over in "
+                      "steps of its own (docs/plugin.md, Section 5). Nothing is changed" % (there or project.root))
+
+
+def map_for_the_plugin(release, project):
+    """The drafted map, without what only a project with the team's files has: its lock, and the checks of the team in GitHub."""
+    import teamlib
+    data, notes = draft_map(release, project)
+    data = dict({"record_format": teamlib.RECORD_FORMAT}, **data)
+    data["guarded"] = [path for path in data["guarded"] if path != LOCK]
+    data["delivery"]["checks"] = list(PROJECT_CHECKS)
+    return data, notes
+
+
+def plan_setup(project, release):
+    here_as_plugin(project)
+    plan = Plan("set up %s for the plugin, release %s" % (project.root, version_text(release.version)))
+    pmap = project.map()
+    if pmap is None:
+        pmap, found = map_for_the_plugin(release, project)
+        todo, _, _ = map_gaps(release, project, pmap)
+        plan.add("create", MAP, "drafted: %d fields to fill" % len(todo), (json.dumps(pmap, indent=2) + "\n").encode("utf-8"))
+        plan.notes.extend(found)
+    else:
+        plan.add("keep", MAP, "the project's own")
+    for path, data in sorted(project_files(release, project, pmap).items()):
+        if (project.root / path).exists():
+            plan.add("keep", path, "the project's own")
+        else:
+            plan.add("create", path, "from the template", data)
+    rules = deny_rules(pmap, project.root)
+    if rules:
+        settings = Settings(project.text(SETTINGS))
+        added = settings.add({"permissions": {"deny": rules}})["deny"]
+        if added:
+            plan.add("merge" if project.exists(SETTINGS) else "create", SETTINGS, "%d deny rules for the sealed paths, the project's own "
+                     "from now on" % len(added), settings.render().encode("utf-8"))
+        else:
+            plan.add("keep", SETTINGS, "it closes the sealed paths")
+    return plan, pmap
+
+
+def ignored_notes(project):
+    return ["`%s/` is not ignored by git here. Add it to .gitignore: %s" % (folder, why) for folder, why in (
+        (".scratch", "the roles keep trial outputs there"), (".claude/worktrees", "the worktrees of sessions and workers lie there"))
+            if git(project.root, "check-ignore", "-q", folder + "/x", check=False) is None]
+
+
+def put_on(project, tag):
+    """The project on an installed release, or why not. A copy of this script that is no installed release puts it on none."""
+    import installed
+    try:
+        return installed.switch(project.root, tag)
+    except installed.Missing as why:
+        raise Refused(str(why))
+
+
+def how_to_start(project):
+    import installed
+    link = installed.project_place(main_folder(project.root)) / installed.LINK
+    return ["In a terminal:   team-status cli-start %s" % shlex.quote(str(main_folder(project.root))),
+            "In the app:      an environment for this project with these variables, and every session of the team started in it:",
+            "                   CLAUDE_CODE_PLUGIN_DIRS=%s" % link,
+            "                   CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=0",
+            "                   CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"]
+
+
+def command_setup(project, options):
+    import installed
+    release = OwnFiles()
+    plan, pmap = plan_setup(project, release)
+    carry_out(project, plan)
+    number = version_text(release.version)
+    lines = ["Command:         setup",
+             "Team version:    %s, as a plugin: none of the team's files is in the project" % number,
+             "Project files:   %d created, %d kept as they are" % (plan.count("create"), plan.count("keep"))]
+    lines += ["  %-7s %s" % (action, path) for action, path, _, _ in plan.actions if action in ("create", "merge")]
+    lines += after_words(project, release, project.map() or pmap)
+    if TEAM == installed.version_folder(number).resolve():
+        chosen = installed.chosen(main_folder(project.root))
+        lines.append("Release:         %s" % (put_on(project, number) if chosen in (None, number) else
+                                              "%s, as before. `deploy.py switch` changes it" % chosen))
+        lines += how_to_start(project)
+    else:
+        lines.append("Release:         none: %s is no installed release, so the project was put on none" % TEAM)
+    lines += ["note: " + note for note in plan.notes + ignored_notes(project)]
+    lines.append("Nothing is committed. Complete %s with the author, run `setup` once more, which adds what follows from it, then commit." % MAP)
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
+def command_switch(project, options):
+    if not options.to:
+        raise Refused("`switch` names the release: --to v<number>.<number>.<number>")
+    here_as_plugin(project)
+    sys.stdout.write(put_on(project, options.to) + "\n")
+    return 0
+
+
+def status_of_the_plugin(project):
+    """`status` for a project without the team's files."""
+    import installed
+    pmap, chosen = project.map(), installed.chosen(main_folder(project.root))
+    todo, absent, missing = map_gaps(OwnFiles(), project, pmap)
+    settings = Settings(project.text(SETTINGS))
+    open_ones = settings.gone(dict(no_entries(), deny=deny_rules(pmap, project.root)))
+    lines = ["Team version:    %s, as a plugin" % (chosen or "none chosen: run `setup` or `switch`"),
+             "Project map:     %s" % ("; ".join(["fields to fill: " + ", ".join(todo)] * bool(todo) + ["records that do not exist: " + ", ".join(missing)] * bool(missing)) or "complete")]
+    lines += ["  difference: %s no longer holds %s: run `setup`" % (SETTINGS, rule) for rule in open_ones]
+    try:
+        installed.usable(chosen) if chosen else None
+    except installed.Missing as why:
+        open_ones.append(str(why))
+        lines.append("  difference: %s" % why)
+    lines += ["note: " + note for note in ignored_notes(project)]
+    lines.append("status:          %s" % ("%d differences" % len(open_ones) if open_ones else "no difference"))
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 2 if open_ones or not chosen else 0
+
+
+# ---------------------------------------------------------------------------
 # the commands
 
 
@@ -1024,6 +1172,10 @@ def command_remove(project, options):
 
 def command_status(project, options):
     lock = project.lock()
+    if lock is None and project.map() is not None:
+        import teamlib
+        if not teamlib.tracked_installation(project.root):
+            return status_of_the_plugin(project)
     if lock is None:
         sys.stdout.write("The team is not deployed in %s: there is no %s.\nstatus:          not deployed\n" % (project.root, LOCK))
         return 2
@@ -1121,26 +1273,27 @@ def command_status(project, options):
 
 
 COMMANDS = {"plan": command_plan, "install": command_install, "status": command_status,
-            "update": command_update, "remove": command_remove}
+            "update": command_update, "remove": command_remove, "setup": command_setup, "switch": command_switch}
 
 
 def parser():
     parse = argparse.ArgumentParser(prog="deploy.py", description="Deploys the Engineering Experiment Team into a project.")
     parse.add_argument("command", choices=sorted(COMMANDS))
     parse.add_argument("--project", required=True, metavar="PATH", help="the top folder of the project's repository")
-    parse.add_argument("--to", metavar="TAG", help="the release to install or update to; the newest one otherwise")
+    parse.add_argument("--to", metavar="TAG", help="the release to install, update or switch to; for the first two the newest one otherwise")
     parse.add_argument("--migrate", action="store_true", help="with update: cross a major version, after reading its note")
     return parse
 
 
 def main(arguments):
     options = parser().parse_args(arguments)
-    if options.to and options.command not in ("plan", "install", "update"):
-        sys.stderr.write("[team deploy] --to goes with install, update and plan\n")
+    if options.to and options.command not in ("plan", "install", "update", "switch"):
+        sys.stderr.write("[team deploy] --to goes with install, update, switch and plan\n")
         return 1
     if options.migrate and options.command not in ("plan", "update"):
         sys.stderr.write("[team deploy] --migrate goes with update\n")
         return 1
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
         return COMMANDS[options.command](Project(options.project), options)
     except Refused as refusal:
