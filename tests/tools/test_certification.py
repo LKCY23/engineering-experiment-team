@@ -131,11 +131,113 @@ def test_other_work_goes_on(hub):
     assert set_role(hub, "developer", "S1-T4", "session-D", tree).returncode == 0
 
 
-def test_a_session_that_is_at_the_task_already_is_not_thrown_out(hub):
+def push_brief(hub, tree):
+    return hub.git("push", "-q", "origin", hub.branch_of("S1-T4"), cwd=tree)
+
+
+def test_a_session_that_is_at_the_task_already_is_told_and_not_thrown_out(hub):
+    """It resumes with `role.py set`, which says what happened. Its slot stays, what it has begun it may commit and push, and
+    the delivery waits."""
+    import slots
     tree = dependent(hub, "S1-T3 report-1.md")
     assert set_role(hub, "developer", "S1-T4", "session-D", tree).returncode == 0
+    push_brief(hub, tree)
     uncertified(hub)
-    assert set_role(hub, "developer", "S1-T4", "session-D", tree).returncode == 0
+    done = set_role(hub, "developer", "S1-T4", "session-D", tree)
+    assert done.returncode == 2 and "rests on work that is not certified: S1-T3" in done.stderr
+    assert slots.standing(tree, "session-D") is None
+    hub.write("src/new.py", "x = 1\n", tree)
+    for command in ("git commit -m work", "git push origin " + hub.branch_of("S1-T4")):
+        assert guard(hub, command, "session-D", tree).returncode == 0, command
+
+
+def by_hand(hub):
+    """Merged by hand, and nobody has looked: what holds the work back has to look for itself."""
+    hub.hub.merge_by_hand(7)
+    return hub
+
+
+def test_a_brief_that_names_uncertified_work_is_neither_committed_nor_pushed(hub):
+    """On the Desktop the role is set before there is a brief, so the brief itself is asked."""
+    by_hand(hub)
+    tree = hub.worktree("next", hub.branch_of("S1-T4"))
+    assert set_role(hub, "developer", "S1-T4", "session-D", tree).returncode == 0, "nothing names an input yet"
+    body = hub.brief("S1-T4").replace("inputs: []", "inputs: [S1-T3 report-1.md]")
+    hub.write("team/tasks/S1-T4/brief.md", body, tree)
+    commands = ("git commit -m brief", "git add -A && git commit -m brief", "git -C . commit -am brief")
+    for command in commands:
+        done = guard(hub, command, "session-D", tree)
+        assert done.returncode == 2 and "the brief of S1-T4 is not committed now" in done.stderr and "S1-T3 (it was merged by hand" in done.stderr
+    hub.commit("S1-T4: brief", tree)
+    done = guard(hub, "git push origin " + hub.branch_of("S1-T4"), "session-D", tree)
+    assert done.returncode == 2 and "the brief of S1-T4 is not pushed now" in done.stderr
+    delivery_accept(hub)
+    assert guard(hub, "git push origin " + hub.branch_of("S1-T4"), "session-D", tree).returncode == 0
+
+
+def delivery_accept(hub):
+    typed = hub.hook("author_command.py", {"hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command",
+                                           "command_name": "team-approve", "command_args": "PR 7", "session_id": "session-A"})
+    assert typed.returncode == 0 and "is accepted as it landed" in typed.stdout
+
+
+def test_a_later_brief_that_adds_uncertified_work_is_asked_as_well(hub):
+    by_hand(hub)
+    tree = dependent(hub)
+    fixtures.hold(tree, "session-D", "developer", "S1-T4")
+    push_brief(hub, tree)
+    assert guard(hub, "git commit -m work", "session-D", tree).returncode == 0
+    hub.write("team/tasks/S1-T4/brief-2.md", hub.brief("S1-T4").replace("inputs: []", "inputs: [team/tasks/S1-T3/report-1.md]"), tree)
+    done = guard(hub, "git commit -m brief-2", "session-D", tree)
+    assert done.returncode == 2 and "S1-T3 (it was merged by hand" in done.stderr
+
+
+def test_a_brief_that_is_there_already_is_asked_as_its_task_is_taken_up(hub):
+    """A fresh session, in a worktree that has the brief, or in one that does not and whose task's branch has it."""
+    by_hand(hub)
+    tree = dependent(hub, "S1-T3 report-1.md")
+    done = set_role(hub, "developer", "S1-T4", "session-D", tree)
+    assert done.returncode == 2 and "the task S1-T4 is not taken up now" in done.stderr and "S1-T3 (it was merged by hand" in done.stderr
+    push_brief(hub, tree)
+    other = hub.worktree("other", "somewhere-else")
+    assert not (other / "team/tasks/S1-T4").exists()
+    done = set_role(hub, "developer", "S1-T4", "session-E", other)
+    assert done.returncode == 2 and "S1-T3 (it was merged by hand" in done.stderr
+    assert set_role(hub, "reviewer", "S1-T4", "session-R", other).returncode == 0
+
+
+def test_the_bus_starts_no_owner_on_a_brief_that_names_uncertified_work(hub):
+    from status.server.bus_store import BusStore
+    by_hand(hub)
+    BusStore().acquire_cli_host(hub.root)
+    fixtures.hold(hub.records, "session-C", "coordinator", "records")
+    spawn = "python3 .claude/team/bus.py spawn --role %s --task S1-T4 --prompt go"
+    assert guard(hub, spawn % "developer").returncode == 0, "nobody has written the brief yet: it is asked as it is committed"
+    tree = dependent(hub, "S1-T3 report-1.md")
+    push_brief(hub, tree)
+    done = guard(hub, spawn % "developer")
+    assert done.returncode == 2 and "the task S1-T4 is not taken up now" in done.stderr
+    assert guard(hub, spawn % "reviewer").returncode == 0
+    fixtures.hold(hub.tree, "session-D", "developer", "S1-T3")
+    rotate = "python3 .claude/team/bus.py rotate --slot developer --reason stale"
+    assert guard(hub, rotate).returncode == 0 and guard(hub, rotate + " --task S1-T3").returncode == 0, "going on with its own task"
+    assert guard(hub, rotate + " --task S1-T4").returncode == 2
+
+
+def test_what_is_known_counts_where_the_default_branch_cannot_be_looked_at_in_time(hub, monkeypatch):
+    import time
+    import delivery
+    by_hand(hub)
+    monkeypatch.setenv("PATH", str(hub.bin) + os.pathsep + os.environ["PATH"])
+    with monkeypatch.context() as patch:
+        patch.setattr(delivery, "look_over", lambda *_, **__: time.sleep(30))
+        began = time.monotonic()
+        assert delivery.what_holds(hub.root, ["S1-T3"], seconds=1) == [] and time.monotonic() - began < 10
+    assert len(delivery.what_holds(hub.root, ["S1-T3"])) == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(delivery, "look_over", lambda *_, **__: time.sleep(30))
+        assert len(delivery.what_holds(hub.root, ["S1-T3"], seconds=1)) == 1
+    assert delivery.what_holds(hub.root, []) == []
 
 
 def test_a_session_that_the_server_started_is_asked_as_it_takes_the_task_up(hub):

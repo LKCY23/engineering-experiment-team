@@ -761,6 +761,9 @@ class Task:
     def exists(self):
         return bool(self.files)
 
+    def text(self, name):
+        return self._read(name)
+
     def record(self, name):
         return split_record(self._read(name))
 
@@ -991,6 +994,23 @@ def author_list(text):
         return None
     rows = table_rows(text.split(AUTHOR_LIST, 1)[1].split("\n## ", 1)[0])
     return [dict(zip(rows[0], row)) for row in rows[1:]] if rows else []
+
+
+def task_with_its_brief(root, tree, pmap, task_id):
+    """A task as a worktree holds it, or, where its brief is not there, as the task's branch has it: the remote's before
+    this computer's. A task whose brief nobody has written yet has no files."""
+    here = Task.in_worktree(tree, pmap, task_id)
+    if here.briefs():
+        return here
+    listed = git(root, "for-each-ref", "--format=%(refname)", "refs/remotes/" + pmap.remote, "refs/heads", check=False)
+    for start in ("refs/remotes/%s/" % pmap.remote, "refs/heads/"):
+        for ref in listed.split("\n"):
+            name = ref[len(start):] if ref.startswith(start) else ""
+            if task_of_branch(name) == task_id and not re.search(r"-w\d+$", name):
+                there = Task.at(root, pmap, task_id, ref)
+                if there.briefs():
+                    return there
+    return here
 
 
 def task_on_board(root, pmap, task_id):

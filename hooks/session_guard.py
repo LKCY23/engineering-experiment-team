@@ -4,7 +4,8 @@
 It runs before a tool that sends text to another session, starts one, schedules a prompt, or types on the computer. It
 refuses a text with a line that begins with a command of the team, in every session of the project: such a line must
 come from a person (docs/commands-and-modes.md, Section 6). In a role's session it also refuses the tools that act
-where no guard of the team reads what is done: the app's terminal, and the control of other programs.
+where no guard of the team reads what is done: the app's terminal, and the control of other programs. A session that was the
+team's and is so no more, or whose record is damaged, uses none of these tools.
 
 It reads Claude Code's hook input on standard input. To refuse, it writes the reason to standard error and exits with
 code 2; to allow, it exits with 0.
@@ -65,11 +66,12 @@ def decide(hook_input):
     if teamlib.bus_host_mode(root) == "cli" and tool in DESKTOP_SESSION_TOOLS:
         raise Refusal("%s is a Desktop session tool and is disabled while this project runs in `cli` host mode. "
                       "Use `python3 .claude/team/bus.py` instead" % tool)
-    if tool in DESKTOP_SESSION_TOOLS:
-        problem = slots.standing(root, hook_input.get("session_id", ""))
-        if problem:
-            raise Refusal(problem)
-    if tool.startswith(OUTSIDE) and not tool.endswith(("read_terminal", "list_terminal_tabs")):
+    if tool.endswith(("read_terminal", "list_terminal_tabs")):
+        return  # reading is open to every session
+    problem = slots.standing(root, hook_input.get("session_id", ""))
+    if problem:
+        raise Refusal(problem)
+    if tool.startswith(OUTSIDE):
         role, _ = teamlib.role_of(root, hook_input)
         if role:
             raise Refusal("%s acts where no guard of the team reads what is done, so no role uses it. Use Bash; a need that it "

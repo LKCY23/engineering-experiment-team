@@ -111,7 +111,7 @@ One session at a time holds a role on a task, on both hosts. A role marker is wh
 | States | `starting`, `active`, `released` (`retired` in releases before 0.25.0) |
 | Starting a session | The server reserves the slot, lets go of the lock, starts the session, and then confirms it. The lock is never held while a session starts: the new session's own hook takes it. A start that fails leaves the slot free |
 | Rotation | The old session is released before the new one is started, so two never hold one slot, whatever fails between |
-| A released session | May read and say what it knows. It never holds a slot again, under any role: new work takes a fresh session |
+| A released session | May read and say what it knows: of `git` and `gh` only what reads, no scheduled prompt, no terminal of the app, no worker of a role. The same holds for a session whose marker is missing or damaged, or was not seen by a hook yet. It never holds a slot again, under any role: new work takes a fresh session |
 | A session that ended | Still holds its slot, since it may be opened again. A session that goes on in the same worktree, as after `/clear` or a restart of the app, takes the slot over with `role.py set`, and the ended one is released |
 | Freeing a role by hand | The Coordinator: `role.py release <role> <task> "why"`, or `bus.py retire`. The Coordinator's own role: the author alone, with `/team-mode release coordinator` |
 | A change of the host | `cli-start` from the Desktop, and `cli-stop`, release every slot |

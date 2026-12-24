@@ -131,7 +131,10 @@ def test_gh_auth_status_only_reads(project):
     "gh api --method=PATCH repos/owner/project -F allow_merge_commit=true",
     "gh api repos/owner/project/issues/12/labels/needs-author -X DELETE",
     "gh ruleset delete 3",
-    "gh secret set TOKEN",
+    "gh secret set TOKEN", "gh -R owner/project secret set TOKEN", "gh secret -R owner/project set TOKEN", "gh variable --repo=owner/project delete X",
+    "gh api -XPUT repos/owner/project/pulls/12/merge", "gh api -X=PUT repos/owner/project/pulls/12/merge", "gh api -iXPUT repos/owner/project/pulls/12/merge",
+    "gh api repos/owner/project/pulls/12/merge -XPUT", "gh api -fname=x repos/owner/project/rulesets", "gh api -Fallow_merge_commit=true repos/owner/project",
+    "gh api repos/owner/project --input=x.json", "gh api -X GET -X DELETE repos/owner/project",
 ])
 def test_a_command_that_changes_the_repositorys_settings_is_refused(project, command):
     assert refused(bash(project, command), "author")
@@ -141,6 +144,9 @@ def test_a_command_that_changes_the_repositorys_settings_is_refused(project, com
     "gh api repos/owner/project", "gh api repos/owner/project/pulls/12/files --jq '.[].filename'",
     "gh api --method GET search/issues -f q=x", "gh repo view --json visibility", "gh ruleset list",
     "gh pr view 12 --json files", "gh pr checks 12", "gh pr create --draft --title 'S1-T3: x' --body-file -",
+    "gh -R owner/project pr view 12", "gh pr -R owner/project checks 12", "gh secret -R owner/project list", "gh api -XGET search/issues -f q=x",
+    "gh api -H 'X-HTTP: PUT' repos/owner/project", "gh api repos/owner/project -q .name", "gh pr comment 12 --body 'pr merge'",
+    "gh issue create --repo owner/project --title 'pr merge' --body x",
     "gh pr ready", "gh pr edit --body-file -", "gh pr edit 12 --add-label stage-1", "gh run view 99 --log",
 ])
 def test_reading_github_and_the_pull_request_commands_of_the_workflow_are_allowed(project, command):
@@ -155,6 +161,8 @@ def test_reading_github_and_the_pull_request_commands_of_the_workflow_are_allowe
     "gh pr edit --remove-label=needs-author",
     "gh issue edit 12 --remove-label needs-author",
     "gh label delete needs-author --yes",
+    "gh pr -R owner/project edit 12 --remove-label needs-author",
+    "gh -R owner/project label delete needs-author",
 ])
 def test_nobody_removes_the_label_of_a_reserved_pull_request(project, command):
     as_role(project, "coordinator", "records")
@@ -169,7 +177,11 @@ DELIVER = "python3 .claude/team/deliver.py 12 --head " + COMMIT
 
 @pytest.mark.parametrize("command", ["gh pr merge 12", "gh pr merge 12 --squash", "gh pr merge 12 --auto --squash",
                                      "gh pr merge 12 --squash --match-head-commit " + COMMIT, "gh pr merge 12 --admin --squash",
-                                     "cd src && gh pr merge 12 --auto --rebase", "gh pr merge --disable-auto 12"])
+                                     "cd src && gh pr merge 12 --auto --rebase", "gh pr merge --disable-auto 12",
+                                     "gh -R owner/project pr merge 12 --squash", "gh pr -R owner/project merge 12", "gh pr -Rowner/project merge 12",
+                                     "gh --repo owner/project pr merge 12", "gh --repo=owner/project pr merge 12", "gh pr --repo owner/project merge 12",
+                                     "gh pr --repo=owner/project merge 12", "gh pr -R=owner/project merge 12", "gh pr --squash=true merge 12",
+                                     "gh pr merge -R owner/project 12", "bash -c 'gh -R owner/project pr merge 12'"])
 @pytest.mark.parametrize("role", [None, "coordinator", "developer", "reviewer"])
 def test_nobody_merges_with_gh(project, role, command):
     project.fake_gh({})

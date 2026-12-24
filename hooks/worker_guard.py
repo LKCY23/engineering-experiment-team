@@ -47,13 +47,15 @@ def decide(hook_input):
         raise Refusal("a worker starts no workers. Say in your report what is still to be done; your role's "
                       "session decides whether it starts another worker")
     tool_input = hook_input.get("tool_input") or {}
-    why = teamlib.not_its_kind(role, tool_input.get("subagent_type"))
-    if why:
-        raise Refusal("this would start " + why)
-    if role and tool_input.get("isolation") == "worktree":
+    writes, kind = tool_input.get("isolation") == "worktree", tool_input.get("subagent_type")
+    if writes or teamlib.bare(kind) in teamlib.ROLES:  # a worker that only reads is open to a session that may only read
         problem = slots.standing(root, hook_input.get("session_id", ""))
         if problem:
             raise Refusal(problem)
+    why = teamlib.not_its_kind(role, kind)
+    if why:
+        raise Refusal("this would start " + why)
+    if role and writes:
         a_writing_worker(root, hook_input, role, task)
 
 

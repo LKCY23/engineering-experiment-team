@@ -18,6 +18,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -31,6 +32,7 @@ import teamlib
 SHA = re.compile(r"[0-9a-f]{40}")
 VIEW = ("number,title,state,isDraft,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeCommit")
 TICKETS = "deliveries"
+LOOK_WAIT = 40        # seconds that a guard gives the look at the default branch as work begins
 TICKET_LIFE = 60.0   # seconds between the guard that saw the command and the command itself
 QUIET = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1", "GIT_TERMINAL_PROMPT": "0"}
 
@@ -596,6 +598,32 @@ def audit(root, run=subprocess.run):
     with scratch(root, pmap) as place:
         look_over(root, place, place.default_tip(), run)
     return uncertified(root)
+
+
+@contextlib.contextmanager
+def _within(seconds):
+    """Give what runs inside a time to end in. Only the main thread can ask for this, as a hook's own program does."""
+    def late(*_):
+        raise Refused("it took longer than %d seconds" % seconds)
+    before = signal.signal(signal.SIGALRM, late)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+
+
+def what_holds(root, tasks, seconds=LOOK_WAIT):
+    """Why work that rests on these tasks does not begin now: one line for each that is not certified. The default branch is
+    looked at first, since a merge by hand tells nobody. Where that cannot be done in time, what is known already counts:
+    the delivery of the work looks again, and does not go on without."""
+    if not tasks:
+        return []
+    with contextlib.suppress(teamlib.TeamError):
+        with _within(seconds):
+            audit(root)
+    return holds(root, tasks)
 
 
 def look_over(root, place, tip, run=subprocess.run):

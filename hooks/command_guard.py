@@ -234,12 +234,7 @@ def check_role_set(call, arguments):
     if barred:
         raise Refusal("the task %s is not taken up now: %s" % (task, barred))
     here = call.project  # of this moment: a later `cd` in the same call does not move it
-    at_it = bool(marker) and marker.get("task") == task and marker.get("by") != "server"  # the server names a task before it is taken up
-    if role not in ("coordinator", "reviewer") and not at_it:
-        needed = teamlib.Task.in_worktree(here, call.pmap, task).follow_inputs(call.pmap)[1]
-        held = authorlib.holds(call.root, needed) if needed else []
-        if held:
-            raise Refusal("the task %s is not taken up now: it rests on work that is not certified: %s" % (task, "; ".join(held)))
+    check_what_it_rests_on(call, role, task, here)
     known = {"set_at": marker.get("set"), "slot": marker.get("slot")} if marker else {}
     try:
         slots.check_claim(here, call.session, role, task, here, **known)
@@ -253,6 +248,42 @@ def check_role_set(call, arguments):
             raise Refusal("no role is set: %s" % why)
         teamlib.write_marker(here, call.session, role, task)
     call.actions.append(take)
+
+
+def check_what_it_rests_on(call, role, task, tree):
+    """Nobody takes up a task whose brief names work that is not certified. Before there is a brief, nothing names it: then
+    the brief is asked as it is committed or pushed (`check_a_new_brief`)."""
+    if role in ("coordinator", "reviewer"):
+        return
+    refuse_what_is_held(call, teamlib.task_with_its_brief(call.root, tree, call.pmap, task), "the task %s is not taken up now" % task)
+
+
+def refuse_what_is_held(call, task, what):
+    needed = task.follow_inputs(call.pmap)[1]
+    if needed:
+        import delivery  # here and not above: it reads the whole check tool, and few commands need it
+        held = delivery.what_holds(call.root, needed)
+        if held:
+            raise Refusal("%s: it rests on work that is not certified: %s. Tell the Coordinator, and go on with other work"
+                          % (what, "; ".join(held)))
+
+
+def check_a_new_brief(call, subcommand, folder):
+    """A task begins with its brief: one that is new or changed is neither committed nor pushed while it names work that is
+    not certified. What was begun before goes on, and its delivery waits."""
+    if not call.role or call.role in ("coordinator", "reviewer") or not teamlib.TASK_ID.fullmatch(call.task or "") or call.may_be_text:
+        return
+    tree = teamlib.worktree_root(folder)
+    if tree is None:
+        return
+    if subcommand == "commit":
+        now, before = teamlib.Task.in_worktree(tree, call.pmap, call.task), "HEAD"
+    else:
+        branch = teamlib.git(tree, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+        now, before = teamlib.Task.at(tree, call.pmap, call.task, "HEAD"), "refs/remotes/%s/%s" % (call.pmap.remote, branch)
+    place = call.pmap.path("tasks") + "/" + call.task + "/"
+    if any(now.text(name).strip() != (teamlib.show(tree, before, place + name) or "").strip() for name in now.briefs()):
+        refuse_what_is_held(call, now, "the brief of %s is not %s now" % (call.task, "committed" if subcommand == "commit" else "pushed"))
 
 
 def check_release(call, arguments):
@@ -441,6 +472,7 @@ def check_bus(call, arguments):
                 barred = authorlib.mode(call.root).bars(task)
                 if barred:
                     raise Refusal("the task %s is not taken up now: %s" % (task, barred))
+                check_what_it_rests_on(call, role, task, call.project)
         elif sub == "rotate":
             slot = option_value(arguments[1:], "--slot")
             reason = option_value(arguments[1:], "--reason")
@@ -455,6 +487,9 @@ def check_bus(call, arguments):
                 barred = authorlib.mode(call.root).bars(task)
                 if barred:
                     raise Refusal("the task %s is not taken up now: %s" % (task, barred))
+                held = slots.load(call.root)["slots"].get(slot.strip().lower()) or {}
+                if held.get("task") != task:  # the fresh session gets another task, and does not go on with this one
+                    check_what_it_rests_on(call, held.get("role"), task, call.project)
         elif sub == "retire":
             slot = option_value(arguments[1:], "--slot")
             reason = option_value(arguments[1:], "--reason")
@@ -539,6 +574,44 @@ def option_value(words, *names):
     return None
 
 
+def gh_group(words):
+    """The group and the action of a `gh` command, `("pr", "merge")`, however it is written: `gh` takes `-R <repository>` and
+    `--repo` in front of either, and any option with its value after `=`. Whatever is not there is ""."""
+    found, following = [], iter(words[1:])
+    for word in following:
+        if word in ("-R", "--repo"):
+            next(following, None)
+        elif not word.startswith("-"):
+            found.append(word)
+            if len(found) == 2:
+                break
+    return tuple(found + ["", ""])[:2]
+
+
+# The options of `gh api` that take a value; those of one letter may stand in one word with it, and behind others: `-iXPUT`.
+_API_LETTERS = "HqtpXfF"
+_API_NAMES = ("--header", "--jq", "--template", "--preview", "--method", "--field", "--raw-field", "--input", "--hostname", "--cache")
+
+
+def api_changes(words):
+    """Whether a `gh api` command may change something on GitHub: by its method, or by the fields it sends without one."""
+    method, sends, following = "", False, iter(words[1:])
+    for word in following:
+        name, value = "", None
+        if word.startswith("--"):
+            name, equals, value = word.partition("=")
+            value = value if equals else next(following, "") if name in _API_NAMES else ""
+        elif word.startswith("-"):
+            place = next((place for place, letter in enumerate(word) if place and letter in _API_LETTERS), None)
+            if place:
+                name, value = "-" + word[place], word[place + 1:].removeprefix("=") or next(following, "")
+        if name in ("-X", "--method"):
+            method = value.upper()
+        elif name in ("-f", "-F", "--field", "--raw-field", "--input"):
+            sends = True
+    return method not in ("", "GET") or sends and method != "GET"
+
+
 def on_team_repository(call, words):
     team = call.pmap.data.get("team_repository") or ""
     return bool(team) and team != "TODO" and any(team in word for word in words)
@@ -565,11 +638,12 @@ def check_team_repository(call, words):
     refusal = ("the only thing done in the team repository is one issue for one approved request, opened by the "
                "Coordinator with `check.py --request <id> --issue-body | gh issue create --repo <team repository> ...`; "
                "the Coordinator also reads there, with `gh release view`, `gh release list` and `gh issue view`")
-    if os.path.basename(words[0]) == "gh" and tuple(words[1:3]) in READS_OF_THE_TEAM:
+    of_gh = gh_group(words) if os.path.basename(words[0]) == "gh" else ()
+    if of_gh in READS_OF_THE_TEAM:
         if call.role != "coordinator":
             raise Refusal("only the Coordinator reads the team repository; " + refusal + missing_role_note(call))
         return
-    if os.path.basename(words[0]) != "gh" or words[1:3] != ["issue", "create"]:
+    if of_gh != ("issue", "create"):
         raise Refusal("this command acts on the team repository; " + refusal)
     if call.role != "coordinator":
         raise Refusal("only the Coordinator files a request; " + refusal + missing_role_note(call))
@@ -768,8 +842,7 @@ def check_gh(call, words):
     if on_team_repository(call, words):
         check_team_repository(call, words)
         return
-    group = words[1]
-    action = words[2] if len(words) > 2 else ""
+    group, action = gh_group(words)
     if group == "auth" and (action != "status" or any(word in ("-t", "--show-token") for word in words)):
         raise Refusal("`gh auth` changes how this machine signs in to GitHub. Only the author does that")
     if group == "pr" and action == "merge":
@@ -785,10 +858,7 @@ def check_gh(call, words):
     if group in ("ruleset", "secret", "variable") and action not in ("list", "view", "check", "get", ""):
         raise Refusal("`gh %s %s` changes a setting of the repository. Only the author does that" % (group, action))
     if group == "api":
-        method = (option_value(words, "-X", "--method") or "").upper()
-        writes = any(word in ("-f", "-F", "--field", "--raw-field", "--input") or
-                     word.startswith(("--field=", "--raw-field=", "--input=")) for word in words)
-        if method not in ("", "GET") or (writes and method != "GET"):
+        if api_changes(words):
             raise Refusal("this `gh api` call changes something on GitHub. Settings, protection, rulesets, labels "
                           "and collaborators are the author's; use the `gh pr` and `gh issue` commands for the rest")
 
@@ -1529,10 +1599,41 @@ _GH_READS = ("view", "list", "status", "diff", "checks", "download", "watch", "g
 
 def only_reads_github(words):
     """Whether a `gh` command changes nothing on GitHub, as far as its words tell."""
-    if words[1:2] == ["api"]:
-        return not any(word in ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--input")
-                       or word.startswith(("--method=", "--field=", "--raw-field=", "--input=")) for word in words)
-    return len(words) < 3 or words[1] in ("auth", "search", "help") or words[2] in _GH_READS
+    group, action = gh_group(words)
+    if group == "api":
+        return not api_changes(words)
+    return not action or group in ("auth", "search", "help") or action in _GH_READS
+
+
+# The `git` commands that only read, for a session that may do no more. What is not here is refused to it: a list of what
+# changes something would have to name every one.
+_GIT_READS = ("annotate", "blame", "cat-file", "check-attr", "check-ignore", "cherry", "count-objects", "describe", "diff", "diff-files",
+              "diff-index", "diff-tree", "for-each-ref", "grep", "help", "log", "ls-files", "ls-remote", "ls-tree", "merge-base", "name-rev",
+              "range-diff", "rev-list", "rev-parse", "shortlog", "show", "show-branch", "show-ref", "status", "var", "version", "whatchanged")
+
+
+def only_reads_git(subcommand, rest):
+    """Whether a `git` command changes no file, no branch and no worktree, as far as its words tell."""
+    names = [word for word in rest if not word.startswith("-")]
+    if any(word.startswith("--output") for word in rest):
+        return False
+    if subcommand == "fetch":  # `main:other` moves a branch of this repository; without a colon only the remote's copies move
+        return not any(":" in word or word.startswith("+") for word in names) and not any(word.startswith("--refmap") for word in rest)
+    if subcommand == "branch":
+        return only_lists(rest)
+    if subcommand == "tag":
+        return not rest or rest[0] in ("-l", "--list")
+    if subcommand == "stash":
+        return rest[:1] in [[word] for word in STASH_READS]
+    if subcommand == "worktree":
+        return rest[:1] == ["list"]
+    if subcommand == "remote":
+        return not names or names[0] in ("show", "get-url")
+    if subcommand == "config":
+        return rest[:1] and rest[0] in ("--get", "--get-all", "--list", "-l", "get", "list")
+    if subcommand == "reflog":
+        return not names or names[0] == "show"
+    return subcommand is None or subcommand in _GIT_READS
 
 
 def check_standing(call):
@@ -1579,7 +1680,7 @@ def check(call, words, assignments):
         check_gh(call, words)
     elif program == "git":
         subcommand, rest, folder = git_subcommand(call, words)
-        if subcommand == "push" or subcommand in CHANGES:
+        if call.problem and not only_reads_git(subcommand, rest):
             check_standing(call)
         worker = bool(call.role) and bool(call.input.get("agent_id"))
         if worker:
@@ -1590,6 +1691,8 @@ def check(call, words, assignments):
             check_team_repository(call, words)
         elif subcommand == "push":
             check_push(call, rest, folder)
+        if subcommand in ("commit", "push"):
+            check_a_new_brief(call, subcommand, folder)
     for entry in call.pmap.commands("launch"):
         if runs(words, entry):
             check_standing(call)

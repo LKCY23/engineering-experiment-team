@@ -201,6 +201,78 @@ def test_a_session_with_a_damaged_marker_does_nothing_for_the_team_and_still_rea
     assert said in told.stdout, "the session is told, not only refused"
 
 
+HOW = ("released", "missing", "damaged", "unstamped")
+
+
+def that_may_only_read(project, how):
+    """A session of the team whose own state does not carry it any more."""
+    import slots
+    fixtures.hold(project.own, "session-1", "developer", "S1-T3")
+    if how == "released":
+        slots.release(project.root, "developer", "S1-T3", "a test")
+    elif how == "missing":
+        marker_file(project).unlink()
+    elif how == "damaged":
+        marker_file(project).write_text("{")
+    else:
+        teamlib.drop_marker(project.root, "session-1")
+        teamlib.write_marker(project.own, "session-1", "developer", "S1-T3", by="server")
+    return project
+
+
+CHANGING = ("git commit -m x", "git push origin s1/t3-work", "git stash", "git stash pop", "git stash drop", "git branch -D x", "git branch -m a b",
+            "git branch new", "git tag v9", "git tag -d v1", "git update-ref refs/heads/x HEAD", "git worktree add ../zz", "git worktree remove ../zz",
+            "git worktree remove --force ../zz", "git worktree move a b", "git fetch origin main:x", "git fetch origin +main", "git config user.name x",
+            "git symbolic-ref HEAD refs/heads/x", "git reflog expire --all", "git diff --output=src/model.py", "git remote add x y", "git -C . gc",
+            "git some-command-of-tomorrow")
+READING = ("git status", "git log -3 --stat", "git diff origin/main", "git show HEAD", "git branch", "git branch -a", "git stash list", "git worktree list",
+           "git fetch origin", "git fetch --prune origin main", "git tag", "git tag -l 'v*'", "git remote -v", "git config --get user.name", "git reflog",
+           "git rev-parse HEAD", "git -C . blame src/model.py", "git --version")
+
+
+@pytest.mark.parametrize("how", HOW)
+def test_a_session_that_may_only_read_changes_nothing_through_git(listed, how):
+    that_may_only_read(listed, how)
+    for command in CHANGING:
+        assert bash(listed, command, cwd=listed.own).returncode == 2, command
+    for command in READING:
+        done = bash(listed, command, cwd=listed.own)
+        assert done.returncode == 0, "%s: %s" % (command, done.stderr)
+    assert bash(listed, "gh -R owner/project pr view 7", cwd=listed.own).returncode == 0
+    assert bash(listed, "gh -R owner/project pr ready 7", cwd=listed.own).returncode == 2
+
+
+def test_a_session_outside_the_team_is_not_held_by_that_list(listed):
+    for command in CHANGING:
+        if not command.startswith(("git push", "git some")):
+            assert bash(listed, command, cwd=listed.root, session_id="nobody").returncode == 0, command
+
+
+@pytest.mark.parametrize("how", HOW)
+def test_a_session_that_may_only_read_acts_nowhere_and_starts_no_role(listed, how):
+    that_may_only_read(listed, how)
+
+    def use(tool):
+        return listed.hook("session_guard.py", {"tool_name": tool, "tool_input": {"text": "hello"}}, cwd=listed.own).returncode
+
+    def start(**fields):
+        return listed.hook("worker_guard.py", {"tool_name": "Agent", "tool_input": fields}, cwd=listed.own).returncode
+    for tool in ("mcp__terminal__run_in_terminal", "mcp__computer-use__left_click", "CronCreate", "ScheduleWakeup", "RemoteTrigger",
+                 "mcp__scheduled-tasks__create", "SendMessage"):
+        assert use(tool) == 2, tool
+    assert use("mcp__terminal__read_terminal") == 0
+    for fields in ({"subagent_type": "developer"}, {"subagent_type": "eet:developer"}, {"subagent_type": "general-purpose", "isolation": "worktree"}):
+        assert start(**fields) == 2, fields
+    assert start(subagent_type="Explore") == (2 if how == "damaged" else 0)
+
+
+def test_a_session_outside_the_team_schedules_and_starts_what_it_likes(listed):
+    for tool in ("CronCreate", "ScheduleWakeup", "mcp__terminal__run_in_terminal"):
+        assert listed.hook("session_guard.py", {"tool_name": tool, "tool_input": {}, "session_id": "nobody"}).returncode == 0
+    assert listed.hook("worker_guard.py", {"tool_name": "Agent", "session_id": "nobody",
+                                           "tool_input": {"subagent_type": "general-purpose", "isolation": "worktree"}}).returncode == 0
+
+
 def test_a_session_without_a_marker_is_the_author_s_own_as_before(listed):
     assert edit(listed, "src/model.py").returncode == 0
     assert bash(listed, "git commit -m x").returncode == 0
