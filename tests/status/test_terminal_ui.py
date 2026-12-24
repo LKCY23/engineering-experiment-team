@@ -16,9 +16,12 @@ import spec
 
 sys.path.insert(0, str(spec.ROOT))
 sys.path.insert(0, str(spec.ROOT / "tools"))
+import authorlib  # noqa: E402
 import installed  # noqa: E402
+import slots  # noqa: E402
 from status.server import terminal_ui, web  # noqa: E402
 from status.server.broker import ApprovalBroker  # noqa: E402
+from status.server.bus_store import BusAuthError  # noqa: E402
 from status.server.sdk_runtime import SDKRuntime  # noqa: E402
 
 
@@ -503,6 +506,20 @@ def test_release_cli_host_retires_slots_and_start_cli_host_heals_missing_worktre
         wt2 = Path(s2["coordinator"]["worktree"])
         sid2 = s2["coordinator"]["session_id"]
         assert sid2 != sid1 and wt2.is_dir()
+
+        # The Coordinator does not rotate itself; the author frees its role, and `cli-start` begins a fresh one
+        ticket = {"role": "coordinator", "session": sid2, "task": "records"}
+        with pytest.raises(BusAuthError, match="only the author frees it"):
+            runtime.handle_bus_command("p1", project.root, ticket, ["rotate", "--slot", "coordinator", "--reason", "compaction"])
+        assert slots.standing(project.root, sid2) is None or "have not seen" in slots.standing(project.root, sid2)
+        assert slots.of_session(slots.load(project.root), sid2)["status"] == "active"
+        authorlib.release_slots(project.root, "coordinator")
+        fresh = runtime.start_cli_host(
+            "p1", project.root, port=8765, driver="tui",
+            split_backend="ghostty", coord_pane_id="G-1",
+        )["coordinator"]
+        assert fresh["session_id"] != sid2 and fresh["status"] == "active"
+        wt2, sid2 = Path(fresh["worktree"]), fresh["session_id"]
 
         subprocess.run(["git", "-C", str(project.root), "worktree", "remove", "--force", str(wt2)], check=True)
         shutil.rmtree(wt2, ignore_errors=True)

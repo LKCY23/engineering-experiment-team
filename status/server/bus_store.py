@@ -549,8 +549,11 @@ class BusStore:
         main = teamlib.main_folder(root).resolve()
         with self._held(main):
             reg = self._load_registry(main)
-            self._check_circuit_and_rate(main, reg, ts)
             old = reg["slots"].get(sname)
+            if "coordinator" in (sname, (old or {}).get("role")) and not via_author:
+                raise BusAuthError("the Coordinator slot cannot be rotated by an agent call: only the author frees it, by typing "
+                                   "`/team-mode release coordinator`")
+            self._check_circuit_and_rate(main, reg, ts)
             if not old or old.get("status") != "active":
                 raise BusRoutingError("no active slot named %r to rotate" % sname)
             role_name = old["role"]

@@ -479,7 +479,11 @@ def check_bus(call, arguments):
             task = option_value(arguments[1:], "--task")
             if not slot or not reason:
                 raise Refusal("`bus.py rotate` requires `--slot <name>` and `--reason <compaction|failed|stale>`")
-            if task and slot != "coordinator":
+            held = slots.load(call.root)["slots"].get(slot.strip().lower()) or {}
+            if "coordinator" in (slot.strip().lower(), held.get("role")):
+                raise Refusal("the Coordinator slot cannot be rotated by an agent call: only the author frees it, by typing "
+                              "`/team-mode release coordinator`, and starts a fresh session")
+            if task:
                 if not teamlib.TASK_ID.fullmatch(task):
                     raise Refusal("%r is not a valid task id (expected S<stage>-T<number>)" % task)
                 if not teamlib.task_on_board(call.folder, call.pmap, task):
@@ -487,7 +491,6 @@ def check_bus(call, arguments):
                 barred = authorlib.mode(call.root).bars(task)
                 if barred:
                     raise Refusal("the task %s is not taken up now: %s" % (task, barred))
-                held = slots.load(call.root)["slots"].get(slot.strip().lower()) or {}
                 if held.get("task") != task:  # the fresh session gets another task, and does not go on with this one
                     check_what_it_rests_on(call, held.get("role"), task, call.project)
         elif sub == "retire":

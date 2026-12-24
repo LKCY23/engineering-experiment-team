@@ -111,7 +111,8 @@ def begun_under_another(root, hook_input):
         return None
     return "This session began under %s of the team, and the project holds %s now. Its guards are the new ones, and the texts it " \
            "has read are the old ones. Finish the step you are at; then tell the author that this session is to be started " \
-           "fresh (/clear, and the role again)." % (marker.get("team") or "an older release", has)
+           "fresh (/clear, %sand the role again)." % (marker.get("team") or "an older release", has,
+                                                      "`/team-mode release coordinator`, " if role == "coordinator" else "")
 
 
 def command_inside(prompt):

@@ -13,7 +13,8 @@ Modes:
   --mode bus-loop     Loopback fake Anthropic Messages SSE server + real `claude` CLI / SDK
                       3-session signaling bus loop (zero token cost): `cli-start` -> Coordinator
                       spawns Reviewer & Developer -> `bus.py send` relay -> unified `/status.json`
-                      readback -> `rotate` and the refusal of the old session -> `retire` -> `cli-stop`.
+                      readback -> `rotate`, the refusal of the old session and of a Coordinator that
+                      rotates itself -> `retire` -> `cli-stop`.
   --mode public-net   Tailscale `status --json`, `--reach public` (and optional `--public-origin`),
                       cookie + CSRF write pass, spoofed Origin 403 refusal.
   --mode real-smoke   Single bounded real-model prompt through `status.server` in a throwaway repo.
@@ -48,6 +49,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import teamlib  # noqa: E402
 from status.server import build, web  # noqa: E402
 from status.server.broker import ApprovalBroker  # noqa: E402
+from status.server.bus_store import BusAuthError  # noqa: E402
 from status.server.sdk_runtime import SDKRuntime  # noqa: E402
 
 
@@ -489,6 +491,21 @@ def verify_bus_loop():
                 assert not [e for e in n_ev1["events"] if e.get("type") == "error"], n_ev1
                 _run_bus(new_wt, new_sid, ["send", "--to", "reviewer", "--message", "S1-T1 goes on"])
                 print("  rotation & refusal of the old session OK (%s -> %s)" % (dev_sid, new_sid))
+
+                # The Coordinator rotates nobody of its own role: the guard refuses it, and the server too where no guard asked
+                _refused(coord_wt, coord_sid, "python3 .claude/team/bus.py rotate --slot coordinator --reason compaction",
+                         "cannot be rotated", "/team-mode release coordinator")
+                try:
+                    runtime.handle_bus_command("p1", proj.root, {"role": "coordinator", "session": coord_sid, "task": "records"},
+                                               ["rotate", "--slot", "coordinator", "--reason", "compaction"])
+                except BusAuthError as why:
+                    assert "only the author frees it" in str(why), why
+                else:
+                    raise AssertionError("the server rotated the Coordinator")
+                snap = json.loads(_run_bus(coord_wt, coord_sid, ["status", "--json"]))
+                kept = next(s for s in snap["slots"] if s["slot"] == "coordinator")
+                assert (kept["session_id"], kept["status"]) == (coord_sid, "active"), kept
+                print("  refusal to rotate the Coordinator OK")
 
                 # 7. Release worker slots and the CLI host lock cleanly
                 _run_bus(coord_wt, coord_sid, ["retire", "--slot", "developer", "--reason", "task-merged"])

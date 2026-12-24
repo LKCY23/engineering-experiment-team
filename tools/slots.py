@@ -7,7 +7,8 @@ status server write the same file from different processes, so every change is m
 
 A slot is `starting`, `active` or `released`. Three rules hold on both hosts:
 
-- one session holds a role on a task, and nobody takes a slot from a session that holds it;
+- one session holds a role on a task, and nobody takes a slot from a session that holds it. One that ended gives way to a
+  session that goes on in its worktree; the Coordinator's alone does not: only the author frees it;
 - a session that was released never holds a slot again, under any role: another has its work by then;
 - a registry that cannot be read is not an empty one: nothing is allowed and nothing is written until the author resets it.
 
@@ -265,11 +266,11 @@ def _why_not(registry, session, role, task, worktree, set_at=None, slot=None):
             return None  # the server reserved it for this very session
         raise Taken("a session is being started as %s at this moment" % _what(role, task))
     same_place = other.get("worktree") and os.path.realpath(str(other["worktree"])) == os.path.realpath(str(worktree))
-    if other.get("ended") and same_place:
+    if other.get("ended") and same_place and role != "coordinator":
         return other  # its session has ended, and this one goes on in its worktree, as after `/clear`
     raise Taken("another session is %s already (%s, since %s), and two never do the same work. %s" % (
         _what(role, task), str(other.get("session_id"))[:8], _stamp(other.get("created_at")),
-        "If that session is gone, the author frees the role by typing `/team-mode release coordinator`" if role == "coordinator" else
+        "Only the author frees the Coordinator's role, after `/clear` as well, by typing `/team-mode release coordinator`" if role == "coordinator" else
         "If that session is gone, the Coordinator frees the role: python3 .claude/team/role.py release %s %s \"why\"" % (role, task)))
 
 
@@ -301,7 +302,8 @@ def claim(folder, session, role, task, worktree, set_at=None, slot=None, now=Non
 
 
 def note_end(folder, session, now=None):
-    """A session has ended: it still holds its slot, and a session that goes on in its worktree may take it over."""
+    """A session has ended: it still holds its slot, and a session that goes on in its worktree may take it over, unless it is
+    the Coordinator's."""
     if of_session(load(folder), session) is None:
         return
     with change(folder) as registry:

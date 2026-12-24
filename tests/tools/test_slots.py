@@ -157,12 +157,32 @@ def test_the_coordinator_is_freed_by_the_author_alone(board):
 
 # --- a session that ended, and the one that goes on in its worktree ---
 
+def ends(board, session, tree, reason="clear"):
+    board.hook("status_recorder.py", {"hook_event_name": "SessionEnd", "reason": reason, "session_id": session}, cwd=tree)
+
+
 def test_after_clear_the_new_session_goes_on_in_the_worktree(board):
-    assert bash(board, SET % ("coordinator", "records"), "session-1", board.one).returncode == 0
-    assert refused(bash(board, SET % ("coordinator", "records"), "session-2", board.one), "another session is the Coordinator")
-    board.hook("status_recorder.py", {"hook_event_name": "SessionEnd", "reason": "clear", "session_id": "session-1"}, cwd=board.one)
+    assert bash(board, SET % ("developer", "S1-T3"), "session-1", board.one).returncode == 0
+    assert refused(bash(board, SET % ("developer", "S1-T3"), "session-2", board.one), "another session is the developer")
+    ends(board, "session-1", board.one)
     assert slots.standing(board.root, "session-1") is None, "an end alone gives nothing away: a session may be opened again"
-    assert refused(bash(board, SET % ("coordinator", "records"), "session-3", board.two), "another session is"), "another worktree"
+    assert refused(bash(board, SET % ("developer", "S1-T3"), "session-3", board.two), "another session is"), "another worktree"
+    assert bash(board, SET % ("developer", "S1-T3"), "session-2", board.one).returncode == 0
+    assert "was released" in slots.standing(board.root, "session-1")
+
+
+def test_nobody_takes_the_coordinator_s_role_over_and_the_author_frees_it(board):
+    assert bash(board, SET % ("coordinator", "records"), "session-1", board.one).returncode == 0
+    for reason in ("clear", "other"):
+        ends(board, "session-1", board.one, reason)
+        for command, tree in ((SET % ("coordinator", "records"), board.one),
+                              ("cd %s && %s" % (board.one, SET % ("coordinator", "records")), board.root)):
+            assert refused(bash(board, command, "session-2", tree), "/team-mode release coordinator", "after `/clear` as well")
+    assert slots.standing(board.root, "session-1") is None and teamlib.marker_state(board.root, "session-2")[0] == "missing"
+    board.hook("mode_line.py", {"hook_event_name": "SessionStart", "source": "resume", "session_id": "session-1"}, cwd=board.one)
+    assert bash(board, SET % ("coordinator", "records"), "session-1", board.one).returncode == 0, "opened again under its own id it goes on"
+    ends(board, "session-1", board.one)
+    assert typed(board, "release coordinator").returncode == 0
     assert bash(board, SET % ("coordinator", "records"), "session-2", board.one).returncode == 0
     assert "was released" in slots.standing(board.root, "session-1")
 

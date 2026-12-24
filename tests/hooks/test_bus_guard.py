@@ -107,6 +107,9 @@ def test_command_guard_bus_permissions_host_mode_and_ticket_staging(project):
         project.hook("command_guard.py", _bash("python3 .claude/team/bus.py retire --slot coordinator --reason done", session="session-coord"), cwd=coord_wt),
         "Coordinator slot cannot be retired",
     )
+    for words in ("--slot coordinator --reason compaction", "--slot=Coordinator --task S1-T1 --reason stale"):
+        rotated = project.hook("command_guard.py", _bash("python3 .claude/team/bus.py rotate " + words, session="session-coord"), cwd=coord_wt)
+        assert _refused(rotated, "Coordinator slot cannot be rotated", "/team-mode release coordinator")
     assert _refused(
         project.hook("command_guard.py", _bash("python3 .claude/team/bus.py spawn --role reviewer --task S9-T9", session="session-coord"), cwd=coord_wt),
         "not on the board",
