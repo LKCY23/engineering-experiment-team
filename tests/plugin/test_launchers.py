@@ -186,6 +186,43 @@ def test_a_released_session_is_resumed_with_its_guards(loaded):
     assert seen[0]["plugin_dir"] == str(ROOT)
 
 
+@pytest.mark.parametrize("released", [False, True])
+def test_a_session_that_lost_its_marker_is_resumed_with_its_guards_as_well(loaded, released):
+    fixtures.hold(loaded.own, "sess-d", "developer", "S1-T3")
+    if released:
+        slots.release(loaded.root, "developer", "S1-T3", "gone")
+    (teamlib.marker_dir(loaded.root) / "sess-d.json").unlink()
+    seen = []
+    turns(loaded, seen, session="sess-d")
+    assert (seen[0]["plugin_dir"], seen[0]["agent"]) == (str(ROOT), "eet:developer") and json.loads(seen[0]["settings"]) == {"env": ISOLATED}
+
+
+def test_one_whose_marker_is_damaged_gets_the_plugin_and_the_role_of_its_slot(loaded):
+    fixtures.hold(loaded.own, "sess-d", "developer", "S1-T3")
+    (teamlib.marker_dir(loaded.root) / "sess-d.json").write_text("{")
+    assert team_plugin.options_of_session(loaded.root, "sess-d")["agent"] == "eet:developer"
+
+
+def test_a_session_whose_role_nobody_knows_is_resumed_without_naming_an_agent(loaded, monkeypatch):
+    (teamlib.marker_dir(loaded.root)).mkdir(parents=True, exist_ok=True)
+    (teamlib.marker_dir(loaded.root) / "sess-d.json").write_text("{")
+    options = team_plugin.options_of_session(loaded.root, "sess-d")
+    assert options["agent"] is None and options["plugin_dir"] == str(ROOT)
+    monkeypatch.setattr(terminal_ui.native_sessions, "resolve_transcript_path", lambda *_: ROOT / "VERSION")
+    argv = terminal_ui.build_claude_tui_argv("claude", loaded.root, "sess-d", None, "x", plugin=options)
+    assert "--agent" not in argv and all(isinstance(word, str) for word in argv) and after(argv, "--plugin-dir") == str(ROOT)
+
+
+def test_the_page_resumes_no_role_with_another_release_than_the_project_uses(loaded, monkeypatch):
+    fixtures.hold(loaded.own, "sess-d", "developer", "S1-T3")
+    monkeypatch.setattr(installed, "chosen", lambda _: "0.1.0")
+    with pytest.raises(teamlib.TeamError, match="uses the release 0.1.0"):
+        team_plugin.options_of_session(loaded.root, "sess-d")
+    slots.release(loaded.root, "developer", "S1-T3", "gone")
+    assert team_plugin.options_of_session(loaded.root, "sess-d")["plugin_dir"] == str(ROOT), "a released one reads on"
+    assert team_plugin.options_of_session(loaded.root, "the-author-s-own") == {}
+
+
 def test_the_sdk_leaves_a_project_with_the_team_s_files_as_it_is(project):
     project.add_task("S1-T3")
     project.commit("board")

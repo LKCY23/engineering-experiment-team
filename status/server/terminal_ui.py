@@ -600,7 +600,7 @@ def build_claude_tui_argv(claude_bin, root, session_id, role, title, prompt="", 
     plugin = plugin or {}
     has_existing = bool(tpath is not None and tpath.is_file() and tpath.stat().st_size > 0)
     if has_existing:
-        argv = [str(claude_bin), "--resume", str(session_id)] + (["--agent", plugin["agent"]] if plugin else [])
+        argv = [str(claude_bin), "--resume", str(session_id)] + (["--agent", plugin["agent"]] if plugin.get("agent") else [])
     else:
         argv = [
             str(claude_bin),

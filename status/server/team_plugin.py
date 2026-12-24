@@ -65,12 +65,20 @@ def options_for(root, role):
 
 
 def options_of_session(root, session):
-    """The same for a session that is there: by its marker, also where it was released, so that the guards still hold it. {} for
-    an ordinary session, which the page may write to as well."""
-    state, marker = teamlib.marker_state(root, session)
-    if state == "missing":
+    """The same for a session that is there: by its marker, or by the slot that it holds or held, so that the guards still hold it
+    where it was released or its marker is gone. {} for an ordinary session, which the page may write to as well.
+
+    One that holds a slot goes on with the release that the project uses alone. A released one only reads, with any."""
+    if slots.never_the_team_s(root, session):
         return {}
-    return options_for(root, (marker or {}).get("role"))
+    try:
+        registry = slots.load(root)
+    except slots.Damaged:
+        registry = slots.empty()  # its marker is there, and the guards say what is wrong
+    held, marker = slots.of_session(registry, session), teamlib.marker_state(root, session)[1]
+    if held:
+        check_release(root)
+    return options_for(root, (marker or held or registry["released"].get(session) or {}).get("role"))
 
 
 def slot_to_resume(root, name):

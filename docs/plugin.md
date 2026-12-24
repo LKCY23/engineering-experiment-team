@@ -70,9 +70,9 @@ None of the team's agents, skills, hooks, texts or workflows is among them. It p
 | `--agent eet:<role>`, beside `--resume` as well | The role. For the SDK an agent does not make a session a new one: a session is new until its first turn |
 | `--settings` with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=0` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` under `env` | The author's own settings may turn agent teams on, and win over a plain variable. They do not win over `--settings` |
 
-`claude --resume <id>` alone gives a session none of that. The launchers and the server take `CLAUDE_CODE_PLUGIN_DIRS` out of their own environment, so that nothing they start gets the plugin by being started from there. An ordinary session that the page writes to gets no plugin, no agent and no settings.
+`claude --resume <id>` alone gives a session none of that. The launchers and the server take `CLAUDE_CODE_PLUGIN_DIRS` out of their own environment, so that nothing they start gets the plugin by being started from there. An ordinary session that the page writes to gets no plugin, no agent and no settings. A session is ordinary only where it has no marker and never had a slot: one that lost its marker is resumed with the plugin, and its guards then hold it.
 
-The server's release is the project's release, or `cli-start` and `resume` say which program to run. A server that runs from the clone, which moves from release to release, starts no session of a project with the plugin.
+The server's release is the project's release, or `cli-start`, `resume` and a message to a session that holds a role say which program to run. A server that runs from the clone, which moves from release to release, starts no session of a project with the plugin.
 
 No session runs what only the author runs: `team-status cli-start`, `cli-stop` or `resume`; `deploy.py setup`, `switch`, `install`, `update` or `remove`; `installed.py install` or `prune`; and `selfupdate.py`. A change of the host releases every role, a release is what holds the sessions, and an update merges by the author's word. Nor does a session run a hook of the team by hand: what it hands to one is made up, the author's word among it. The command guard refuses all of this, in a project with the team's files as well. `/team-update` and `/team-deploy` do their work in their own hooks.
 
