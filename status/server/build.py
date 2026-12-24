@@ -527,6 +527,10 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
                  "where": authorlib.to_accept(task, entry), "occasion": None, "asks": None, "session": None, "at": iso(entry.get("t")),
                  "pr": None, "ref_pr": entry["pr"] or None, "ref_pr_state": "merged", "url": None, "task": task, "role": None}
                 for task, entry in sorted(authorlib.uncertified(root).items())]
+    if authorlib.landed(root).get("unknown"):
+        waiting.append({"id": "uncertified-unknown", "kind": "decide", "title": authorlib.UNKNOWN, "where": "the Coordinator's session",
+                        "occasion": None, "asks": None, "session": None, "at": iso(now), "pr": None, "ref_pr": None, "ref_pr_state": None,
+                        "url": None, "task": None, "role": "coordinator"})
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
     happenings = []

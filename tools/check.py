@@ -1282,10 +1282,10 @@ def check_run_commit(project, report, task_id, this):
 
 def check_pr_tests(project, report, this, request):
     """Check 10 of --task: tests CI check on the pull request (when GitHub returned statusCheckRollup)."""
-    tests = project.pmap.delivery_checks[0]
-    rollup = request.get("statusCheckRollup")
-    if rollup is None:
-        return
+    names, rollup = project.pmap.delivery_checks, request.get("statusCheckRollup")
+    if rollup is None or not names:
+        return  # GitHub said nothing of checks, or the project map asks for none
+    tests = names[0]
     entries = [item for item in rollup if (item.get("name") or item.get("context")) == tests]
     tests_status = ""
     if entries:

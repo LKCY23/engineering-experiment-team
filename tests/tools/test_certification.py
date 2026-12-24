@@ -180,6 +180,16 @@ def test_the_coordinator_and_the_page_show_what_is_uncertified(hub, monkeypatch)
     assert not [item for item in build.project_record(hub.root, ask_github=False)["waiting"] if item["id"].startswith("uncertified-")]
 
 
+def test_a_record_of_what_landed_that_cannot_be_read_is_told_and_not_taken_for_an_empty_one(hub):
+    from status.server import build
+    uncertified(hub)
+    (authorlib.folder(hub.root) / "delivered.json").write_text("{broken")
+    told = hub.hook("mode_line.py", {"hook_event_name": "UserPromptSubmit", "session_id": "session-C"}, cwd=hub.records)
+    assert "nobody knows what is certified" in told.stdout and "deliver.py --audit" in told.stdout
+    assert "uncertified-unknown" in [item["id"] for item in build.project_record(hub.root, ask_github=False)["waiting"]]
+    assert audit(hub).returncode == 4, "read again from the default branch"
+
+
 @pytest.mark.parametrize("delivery, said", [
     ({"checks": ["project-tests"], "since": ""}, None), ({"checks": [], "since": "a" * 40}, None),
     ([], "`delivery` must be an object"), ({"checks": "tests"}, "`delivery.checks` must be a list of names"),

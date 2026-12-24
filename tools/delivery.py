@@ -210,7 +210,7 @@ def judge_checks(pull, names):
         state = pull.checks.get(name)
         if state == "SUCCESS":
             continue
-        if state in authorlib.ACTIVE_CODES or state in (None, "", "PENDING", "EXPECTED"):
+        if not state or state in authorlib.UNFINISHED_CODES:
             waiting.append("`%s` %s" % (name, "is not reported" if not state else "has not finished"))
         else:
             failed.append("`%s` says %s" % (name, state.lower()))
@@ -328,8 +328,8 @@ def _standing_lessons(place, pmap, pull, files):
 class Outcome:
     """What came of a delivery that reached the default branch."""
 
-    def __init__(self, pull, kind, task, commit, problem):
-        self.pull, self.kind, self.task, self.commit, self.problem = pull, kind, task, commit, problem
+    def __init__(self, pull, kind, tasks, commit, problem):
+        self.pull, self.kind, self.tasks, self.commit, self.problem = pull, kind, tasks, commit, problem
 
     @property
     def certified(self):
@@ -343,10 +343,11 @@ class Outcome:
                       "`/team-approve PR %d`" % (self.problem, self.pull.number)
 
 
-def message(root, pull, kind, task, reviewed, authority):
+def message(root, pull, kind, task, reviewed, authority, checks):
     """The squash commit: its title is the pull request's, and its fields say what the merge rests on."""
     fields = [("Kind", kind)] + ([("Task", task), ("Review", reviewed[0]), ("Reviewed-Commit", reviewed[1])] if task else [])
-    fields += [("Delivered-Head", pull.head), ("Authority", authority), ("Team-Version", teamlib.team_version(root))]
+    fields += [("Delivered-Head", pull.head), ("Checks", ", ".join(checks) or "none, by the project map"), ("Authority", authority),
+               ("Team-Version", teamlib.team_version(root))]
     return "%s (#%d)" % (pull.title, pull.number), "\n".join("%s: %s" % field for field in fields)
 
 
@@ -373,6 +374,9 @@ def deliver(root, number, head, by="coordinator", session="", still_mine=None, r
         raise Refused("a delivery names the whole commit, 40 characters")
     pmap = teamlib.ProjectMap.load(root)
     pull = look(root, number, run)
+    word = authorlib.approved_pulls(root).get(pull.number)
+    if word and (word != pull.head or pull.state == "CLOSED"):  # the author's word was for another commit, or for nothing any more
+        authorlib.drop_pull(root, pull.number)
     if pull.head != head:
         raise Refused("PR %d is at %s, and not at %s: it changed since it was looked at" % (pull.number, pull.head[:12], head[:12]))
     with scratch(root, pmap) as place:
@@ -435,7 +439,7 @@ def deliver(root, number, head, by="coordinator", session="", still_mine=None, r
         settled_against(place.default_tip())
         authority = "the author" if by == "author" else "the Coordinator, approved by the author" if approved else \
             "the Coordinator, by rule A3" if decided else "the Coordinator"
-        subject, body = message(root, pull, kind, task, reviewed, authority)
+        subject, body = message(root, pull, kind, task, reviewed, authority, rules.delivery_checks)
         done = authorlib._run_cmd(root, ["gh", "pr", "merge", str(pull.number), "--squash", "--match-head-commit", pull.head,
                                          "--subject", subject, "--body", body], run=run, timeout=180)
         after = _after_the_merge(root, number, run) if done.returncode == 0 else look(root, number, run)
@@ -463,13 +467,13 @@ def settle(root, place, pull, session=""):
                       % pull.number)
     place.default_tip()
     found = place.bring("refs/pull/%d/head" % pull.number)
-    kind, task, problem = judge_landed(place, pull.landed, pull.number, found.get("refs/pull/%d/head" % pull.number), pull.branch)
+    kind, tasks, problem = judge_landed(place, pull.landed, pull.number, found.get("refs/pull/%d/head" % pull.number), pull.branch)
     fields = fields_of(place.out("show", "-s", "--format=%B", pull.landed, check=False))
     if "rule A3" in fields.get("Authority", "") and not authorlib.was_decided(root, "A3", "PR %d" % pull.number):
         authorlib.decided(root, "A3", "PR %d" % pull.number, "\"%s\" at %s" % (pull.title, pull.head[:7]), session)
     authorlib.drop_pull(root, pull.number)
-    keep_landed(root, {pull.landed: landed_entry(pull.number, kind, task, problem)})
-    return Outcome(pull, kind, task, pull.landed, problem)
+    keep_landed(root, {pull.landed: landed_entry(pull.number, kind, tasks, problem)})
+    return Outcome(pull, kind, tasks, pull.landed, problem)
 
 
 def deliver_for_the_author(root, number, head, session="", run=subprocess.run):
@@ -494,53 +498,81 @@ def deliver_for_the_author(root, number, head, session="", run=subprocess.run):
 # what landed: certified, or not
 
 
+def kind_landed(place, files, branch):
+    """(what it was, the tasks whose folders it changed): by the files alone. A commit's own text says nothing here, since a
+    merge by hand carries whatever its author or its commits wrote."""
+    pmap = place.pmap
+    folders = task_folders(pmap, files)
+    records = pmap.writes("coordinator") + [pmap.data["paths"][name].rstrip("/") + "/**" for name in ("tasks", "archive")
+                                            if pmap.data.get("paths", {}).get(name)]
+    if branch == "records" and all(teamlib.matches_any(name, records) or teamlib.is_the_plan(pmap, name)
+                                   or teamlib.is_stage_note(pmap, name) for name in files):
+        return "records", []
+    if folders:
+        return "task", folders
+    return "deployment" if any(teamlib.is_deployed(name) or name == teamlib.LOCK_FILE for name in files) else "ordinary", []
+
+
 def judge_landed(place, commit, number, head, branch=None):
-    """(kind, task, why it is not certified or None) of a commit on the default branch that a pull request became."""
+    """(kind, tasks, why it is not certified or None) of a commit on the default branch that a pull request became."""
     pmap = place.pmap
     if place.git("merge-base", "--is-ancestor", commit, place.main, check=False).returncode != 0:
-        return "unknown", None, "its commit %s is not on %s" % (commit[:12], pmap.default_branch)
+        return "unknown", [], "its commit %s is not on %s" % (commit[:12], pmap.default_branch)
     parents = place.out("show", "-s", "--format=%P", commit).split()
+    kind, tasks = kind_landed(place, place.changed(parents[0], commit) if parents else [], branch)
     fields = fields_of(place.out("show", "-s", "--format=%B", commit))
-    files = place.changed(parents[0], commit) if parents else []
-    folders = task_folders(pmap, files)
-    kind = fields.get("Kind") or ("records" if branch == "records" else "task" if folders else "ordinary")
-    task = fields.get("Task") or (folders[0] if kind == "task" and folders else None)
     if not fields.get("Delivered-Head"):
-        return kind, task, "it was merged by hand, and not by a delivery of the team" if kind == "task" else None
+        return kind, tasks, "it was merged by hand, and not by a delivery of the team" if kind == "task" else None
     if len(parents) != 1:
-        return kind, task, "it did not land as one squash commit"
-    if kind == "task" and folders != [task]:
-        return kind, task, "the commit names %s, and changes the folder of %s" % (task, ", ".join(folders) or "no task")
+        return kind, tasks, "it did not land as one squash commit"
+    if kind == "task" and tasks != [fields.get("Task")]:
+        return kind, tasks, "the commit names %s, and changes the folder of %s" % (fields.get("Task") or "no task", ", ".join(tasks))
     if head != fields["Delivered-Head"]:
-        return kind, task, "its commit names %s as delivered, and the pull request is at %s" % (fields["Delivered-Head"][:12], str(head)[:12])
+        return kind, tasks, "its commit names %s as delivered, and the pull request is at %s" % (fields["Delivered-Head"][:12], str(head)[:12])
     if place.merged_tree(parents[0], head) != place.out("rev-parse", commit + "^{tree}"):
-        return kind, task, "what landed differs from what was checked and merged"
-    return kind, task, None
+        return kind, tasks, "what landed differs from what was checked and merged"
+    return kind, tasks, None
 
 
-def landed_entry(number, kind, task, problem):
-    return {"pr": number, "kind": kind, "task": task, "problem": problem}
+def landed_entry(number, kind, tasks, problem):
+    return {"pr": number, "kind": kind, "tasks": tasks, "problem": problem}
 
 
 landed, uncertified, holds = authorlib.landed, authorlib.uncertified, authorlib.holds  # read by the hooks and the page as well
 
 
-def keep_landed(root, entries, upto=None):
+def keep_landed(root, entries, upto=None, since=None):
+    """Add what was found out. A record that cannot be read is kept beside a new one, which is `unknown` until the default
+    branch was looked at from the beginning (`upto`)."""
     data = landed(root)
+    if data.pop("damaged", False):
+        place = authorlib.folder(root) / authorlib.LANDED
+        os.replace(place, place.with_name("delivered.damaged-%d.json" % int(time.time())))
     now = int(time.time())
     data["commits"].update({commit: dict(entry, t=now) for commit, entry in entries.items()})
     if upto:
-        data["upto"] = upto
+        data.update(upto=upto, since=since)
+        data.pop("unknown", None)
+    authorlib._write(root, authorlib.LANDED, data)
+
+
+def forget_before(root, place, start, tip):
+    """The project map names another beginning: what lies before it is nobody's question any more, and what lies after it is
+    looked at again."""
+    data = landed(root)
+    inside = set(place.out("rev-list", "--first-parent", (start + ".." if start else "") + tip).split("\n"))
+    data["commits"] = {commit: entry for commit, entry in data["commits"].items() if commit in inside}
+    data["upto"] = ""
     authorlib._write(root, authorlib.LANDED, data)
 
 
 def accept(root, what):
-    """The author takes a merged task as it landed, named by its pull request's number or by its id. The word is bound to the
-    commit. Returns the entry, or None where nothing of that name waits."""
+    """The author takes what one commit brought as it landed, named by its pull request's number or by a task's id. The word is
+    bound to the commit, with every task in it. Returns the entry, or None where nothing of that name waits."""
     for task, entry in uncertified(root).items():
         if what == task or (what and what == entry.get("pr")):
             data = landed(root)
-            data.setdefault("accepted", {})[entry["commit"]] = {"pr": entry.get("pr"), "task": task, "t": int(time.time())}
+            data.setdefault("accepted", {})[entry["commit"]] = {"pr": entry.get("pr"), "tasks": entry["tasks"], "t": int(time.time())}
             authorlib._write(root, authorlib.LANDED, data)
             return entry
     return None
@@ -568,8 +600,11 @@ def audit(root, run=subprocess.run):
 
 def look_over(root, place, tip, run=subprocess.run):
     """The audit's work, up to a commit of the default branch. What was looked at once is not asked for again."""
-    pmap, seen = place.pmap, landed(root)
-    start, upto = beginning(root, pmap, place), seen.get("upto") or ""
+    pmap, since = place.pmap, beginning(root, place.pmap, place)
+    if landed(root).get("upto") and landed(root).get("since") != since:
+        forget_before(root, place, since, tip)
+    seen = landed(root)
+    start, upto = since, seen.get("upto") or ""
     if upto and place.git("merge-base", "--is-ancestor", upto, tip, check=False).returncode == 0:
         start = upto
     listed = place.out("rev-list", "--first-parent", "--reverse", (start + ".." if start else "") + tip)
@@ -582,14 +617,12 @@ def look_over(root, place, tip, run=subprocess.run):
             continue  # none of the team's tasks: nobody's business here
         number = re.search(r"\(#(\d+)\)\s*$", text.split("\n", 1)[0])
         if not number:
-            kind, task, problem = judge_landed(place, commit, 0, None)
-            entries[commit] = landed_entry(0, kind, task, problem)
+            entries[commit] = landed_entry(0, *judge_landed(place, commit, 0, None))
             continue
         pull = look(root, int(number.group(1)), run)
         found = place.bring("refs/pull/%d/head" % pull.number).get("refs/pull/%d/head" % pull.number)
-        kind, task, problem = judge_landed(place, commit, pull.number, found, pull.branch)
-        entries[commit] = landed_entry(pull.number, kind, task, problem)
-    keep_landed(root, entries, tip)
+        entries[commit] = landed_entry(pull.number, *judge_landed(place, commit, pull.number, found, pull.branch))
+    keep_landed(root, entries, tip, since)
 
 
 # ---------------------------------------------------------------------------

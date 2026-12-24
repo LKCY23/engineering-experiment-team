@@ -425,21 +425,38 @@ LANDED = "delivered.json"  # what became of the team's merges (tools/delivery.py
 
 
 def landed(root):
-    """What is known of the merges so far: {commit: entry}, and up to which commit the default branch was looked at."""
-    data = _read(root, LANDED)
-    return data if isinstance(data.get("commits"), dict) else {"commits": {}, "upto": "", "accepted": {}}
+    """What is known of the merges so far: {commit: entry}, and up to which commit the default branch was looked at.
+
+    `unknown` says that nothing can be read from it about what is not there: the file is damaged, or it was, and the
+    default branch was not looked at since."""
+    try:
+        data = json.loads((folder(root) / LANDED).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"commits": {}, "upto": "", "accepted": {}}
+    except (OSError, ValueError):
+        data = None
+    if isinstance(data, dict) and isinstance(data.get("commits"), dict) and isinstance(data.get("accepted", {}), dict) \
+            and all(isinstance(entry, dict) for entry in data["commits"].values()):
+        return data
+    return {"commits": {}, "upto": "", "accepted": {}, "damaged": True, "unknown": True}
+
+
+UNKNOWN = ("the record of what landed (%s) could not be read, so nobody knows what is certified. "
+           "`python3 .claude/team/deliver.py --audit` reads it again from the default branch" % LANDED)
 
 
 def uncertified(root):
     """{task: entry with its commit} of the merged tasks that are neither certified nor accepted by the author."""
     data = landed(root)
     accepted = data.get("accepted") or {}
-    return {entry["task"]: dict(entry, commit=commit) for commit, entry in data["commits"].items()
-            if entry.get("kind") == "task" and entry.get("task") and entry.get("problem") and commit not in accepted}
+    return {task: dict(entry, task=task, commit=commit) for commit, entry in data["commits"].items()
+            if entry.get("kind") == "task" and entry.get("problem") and commit not in accepted for task in entry.get("tasks") or []}
 
 
 def holds(root, tasks):
     """Why work that rests on these tasks waits: one line for each of them that is not certified."""
+    if tasks and landed(root).get("unknown"):
+        return [UNKNOWN]
     known = uncertified(root)
     return ["%s (%s; the author accepts it with `%s`)" % (task, known[task]["problem"], to_accept(task, known[task])) for task in tasks if task in known]
 
@@ -568,33 +585,33 @@ def _gh(root, *args, run=subprocess.run, timeout=60):
 
 
 ACTIVE_CODES = ("IN_PROGRESS", "QUEUED", "REQUESTED", "WAITING")
-_TERMINAL_CODES = ("SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED")
+UNFINISHED_CODES = ACTIVE_CODES + ("PENDING", "EXPECTED")
+
+
+def _moment(value):
+    """A time of GitHub's as it can be compared. What has not happened yet is year 1 in its answer, and not nothing."""
+    text = str(value or "")
+    return "" if text.startswith("0001-") else text
 
 
 def check_states(rollup):
-    """{name: code} of GitHub's statusCheckRollup: the newest run of each check, a running one before an older result."""
+    """{name: code} of GitHub's statusCheckRollup. The run of a check that began last decides, whatever an older one said;
+    and while any run of it has not finished, the check has not."""
     grouped = {}
     for index, item in enumerate(rollup or []):
         name = item.get("name") or item.get("context") or ""
         if not name:
             continue
-        code = (item.get("conclusion") or item.get("state") or item.get("status") or "").upper()
-        completed = str(item.get("completedAt") or "")
-        started = str(item.get("startedAt") or "")
-        grouped.setdefault(name, []).append((completed, started, index, code))
-
-    raw = {}
-    for name, entries in grouped.items():
-        ordered = sorted(entries, key=lambda e: (e[0], e[1], e[2]))
-        active = [e for e in ordered if e[3] in ACTIVE_CODES]
-        terminal = [e for e in ordered if e[3] in _TERMINAL_CODES]
-        if active and (not terminal or not active[-1][0] or active[-1][:2] >= terminal[-1][:2]):
-            raw[name] = active[-1][3]
-        elif terminal:
-            raw[name] = terminal[-1][3]
-        else:
-            raw[name] = ordered[-1][3]
-    return raw
+        status = (item.get("status") or "").upper()
+        code = status if status and status != "COMPLETED" else (item.get("conclusion") or item.get("state") or status).upper()
+        ended = _moment(item.get("completedAt"))
+        grouped.setdefault(name, []).append((_moment(item.get("startedAt")) or ended, ended, index, code))
+    found = {}
+    for name, runs in grouped.items():
+        runs.sort()
+        unfinished = [run for run in runs if run[3] in UNFINISHED_CODES]
+        found[name] = (unfinished or runs)[-1][3]
+    return found
 
 
 def check_triad(rollup, names=teamlib.DELIVERY_CHECKS):

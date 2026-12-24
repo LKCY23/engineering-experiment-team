@@ -81,7 +81,7 @@ VERSION        CHANGELOG.md
 | `author_account`、`machine_account` | GitHub 登录名。机器账号只在 `machine` 模式下使用 |
 | `ci_tests` | 供 CI 使用的命令，运行那些既不需要许可证、也不需要 git 之外数据的测试 |
 | `config_tests` | 可选的 CI 测试命令：当拉取请求仅改动 `paths.configs` 下的非可执行文件（及非代码的记录）时替代 `ci_tests` 运行；留空则运行 `ci_tests` |
-| `delivery` | `checks`：团队交付所等待的 GitHub 检查名称，项目测试排在第一（为空时：`tests`、`team-check`、`review-gate`）。`since`：完整提交号；此后合并的每个任务都应由团队交付，手工合并的任务为未认证（为空时：带来 `.claude/team/delivery.py` 的那个提交） |
+| `delivery` | `checks`：团队交付所等待的 GitHub 检查名称，项目测试排在第一（没有该字段时：`tests`、`team-check`、`review-gate`；`[]`：不要求任何检查）。`since`：完整提交号；此后合并的每个任务都应由团队交付，手工合并的任务为未认证（为空时：带来 `.claude/team/delivery.py` 的那个提交） |
 | `commands` | `launch`：启动运行或向计算主机发送代码的命令，只允许在检出干净、且正是固定提交的启动工作树中运行（任务流程第 10 节）。`never`：始终被拒绝的命令 |
 | `compute` | 可选的远程计算配置：`host`（SSH 主机名）、`scratch`（该主机上按会话隔离的临时根目录，`HOME` 与 `TMPDIR` 置于其内）、`heavy`（除非发往 `host` 或通过 `launch` 启动否则在本地拒绝的模块或命令模式），以及 `host_tests`（`ci_tests` 跳过或未包含的测试，触及时在 `host` 上运行） |
 | `default_branch` | 拉取请求合并进去的分支 |

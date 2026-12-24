@@ -78,7 +78,7 @@ def refs(project):
 def test_a_passed_task_is_delivered_and_certified(hub):
     before = refs(hub)
     done = deliver(hub, session="session-C")
-    assert done.certified and (done.kind, done.task) == ("task", TASK) and "exactly what was checked" in done.line()
+    assert done.certified and (done.kind, done.tasks) == ("task", [TASK]) and "exactly what was checked" in done.line()
     assert refs(hub) == before, "no ref, no file and no worktree of the project changes"
     call = hub.hub.merges()[0]
     assert call.startswith("pr merge 7 --squash --match-head-commit %s --subject S1-T3: a task (#7)" % hub.head_7) and "--auto" not in call
@@ -512,3 +512,144 @@ def test_an_approval_is_for_one_commit(hub):
 
 def test_the_green_checks_of_the_fake_are_the_ones_a_delivery_waits_for():
     assert [check["name"] for check in GREEN] == list(teamlib.DELIVERY_CHECKS)
+
+
+# --- which run of a check counts ---
+
+BEGAN, LATER, NEVER = "2026-12-24T10:00:00Z", "2026-12-24T11:00:00Z", "0001-01-01T00:00:00Z"
+OLD = {"__typename": "CheckRun", "name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": BEGAN, "completedAt": "2026-12-24T10:05:00Z"}
+
+
+def ran(status, conclusion="", ended=NEVER, **fields):
+    return dict({"__typename": "CheckRun", "name": "tests", "status": status, "conclusion": conclusion, "startedAt": LATER, "completedAt": ended}, **fields)
+
+
+@pytest.mark.parametrize("newer, code, kind", [
+    (ran("IN_PROGRESS"), "IN_PROGRESS", delivery.Pending), (ran("QUEUED"), "QUEUED", delivery.Pending),  # as `gh` 2.107 shows them: with the year 1
+    (ran("IN_PROGRESS", ended=""), "IN_PROGRESS", delivery.Pending), (ran("PENDING"), "PENDING", delivery.Pending),
+    (ran("QUEUED", startedAt=NEVER), "QUEUED", delivery.Pending),
+    ({"__typename": "StatusContext", "context": "tests", "state": "PENDING", "startedAt": LATER}, "PENDING", delivery.Pending),
+    ({"__typename": "StatusContext", "context": "tests", "state": "EXPECTED", "startedAt": LATER}, "EXPECTED", delivery.Pending),
+    (ran("COMPLETED", "CANCELLED", "2026-12-24T11:01:00Z"), "CANCELLED", delivery.Refused),
+    (ran("COMPLETED", "STARTUP_FAILURE", "2026-12-24T11:01:00Z"), "STARTUP_FAILURE", delivery.Refused),
+    (ran("COMPLETED", "STALE", "2026-12-24T11:01:00Z"), "STALE", delivery.Refused),
+    (ran("COMPLETED", "FAILURE", "2026-12-24T11:01:00Z"), "FAILURE", delivery.Refused),
+])
+@pytest.mark.parametrize("turned", [False, True])
+def test_an_older_success_does_not_stand_for_a_newer_run(hub, newer, code, kind, turned):
+    runs = [newer, OLD] if turned else [OLD, newer]
+    assert authorlib.check_states(runs) == {"tests": code}
+    if not turned:
+        hub.hub.set(7, statusCheckRollup=runs + GREEN[1:])
+        refused(hub, "`tests`", kind=kind)
+
+
+def test_a_newer_success_stands_whatever_was_before(hub):
+    for older in (ran("COMPLETED", "CANCELLED", "2026-12-24T10:59:00Z", startedAt="2026-12-24T09:00:00Z"),
+                  ran("COMPLETED", "FAILURE", "2026-12-24T12:00:00Z", startedAt="2026-12-24T09:00:00Z")):  # it began first and ended last
+        assert authorlib.check_states([OLD, older]) == {"tests": "SUCCESS"}
+    hub.hub.set(7, statusCheckRollup=[older, OLD] + GREEN[1:])
+    assert deliver(hub).certified
+
+
+def test_a_map_that_asks_for_no_check_gets_none_and_one_that_does_not_say_gets_the_three(hub):
+    def names(**delivery_field):
+        return teamlib.ProjectMap(dict(hub.map(), **delivery_field), hub.root).delivery_checks
+    assert names(delivery={"checks": []}) == [] and names(delivery={"checks": ["a", "b"]}) == ["a", "b"]
+    for unsaid in ({}, {"checks": "tests"}, {"checks": [""]}):
+        assert names(delivery=unsaid) == list(teamlib.DELIVERY_CHECKS)
+    hub.hub.set(7, statusCheckRollup=[])
+    refused(hub, "`tests` is not reported", kind=delivery.Pending)
+    on_main(hub, "team/project.json", json.dumps(dict(hub.map(), delivery={"checks": [], "since": ""}), indent=2) + "\n")
+    assert deliver(hub).certified
+    assert delivery.fields_of(hub.git("--git-dir", hub.remote, "show", "-s", "--format=%B", "main"))["Checks"] == "none, by the project map"
+
+
+# --- what landed is judged by its files ---
+
+@pytest.mark.parametrize("text", ["Kind: code", "Kind: records", "Kind: ordinary\nTask: S9-T9", "* S1-T3: the work\n\nKind: code\n\n* S1-T3: report 1"])
+def test_the_text_of_a_merge_by_hand_hides_no_task_and_blames_no_other(hub, text):
+    hub.hub.merge_by_hand(7, body=text)
+    found = delivery.audit(hub.root)
+    assert list(found) == [TASK] and found[TASK]["pr"] == 7 and "merged by hand" in found[TASK]["problem"]
+
+
+def test_every_task_of_a_merge_by_hand_is_uncertified_and_accepted_with_it(hub):
+    tree = hub.worktree("two", "two/tasks")
+    for task in ("S1-T5", "S1-T6"):
+        hub.write("team/tasks/%s/brief.md" % task, hub.brief(task), tree)
+    hub.commit("two at once", tree)
+    hub.git("push", "-q", "origin", "two/tasks", cwd=tree)
+    hub.hub.open(8, "two/tasks", "two at once")
+    hub.hub.merge_by_hand(8)
+    found = delivery.audit(hub.root)
+    assert sorted(found) == ["S1-T5", "S1-T6"] and {entry["pr"] for entry in found.values()} == {8}
+    assert len(authorlib.holds(hub.root, ["S1-T5", "S1-T6", TASK])) == 2
+    assert delivery.accept(hub.root, 8)["tasks"] == ["S1-T5", "S1-T6"] and delivery.audit(hub.root) == {}
+
+
+def test_a_merge_by_hand_is_no_records_for_the_name_of_its_branch(hub):
+    tree = hub.worktree("quick", "quick")
+    hub.write("team/tasks/S1-T5/brief.md", hub.brief("S1-T5"), tree)
+    hub.git("add", "-A", cwd=tree)
+    hub.write("team/board.md", hub.read("team/board.md", tree) + "\n", tree)
+    hub.commit("Records: a task that was dropped", tree)
+    hub.git("push", "-q", "-f", "origin", "HEAD:records", cwd=tree)
+    hub.hub.open(8, "records", "Records: a task that was dropped")
+    hub.hub.merge_by_hand(8)
+    assert delivery.audit(hub.root) == {}, "the Coordinator's records, whoever merged them"
+    hub.git("fetch", "-q", "origin")
+    hub.git("reset", "-q", "--hard", "origin/main", cwd=tree)
+    hub.write("team/tasks/S1-T6/brief.md", hub.brief("S1-T6"), tree)
+    hub.write("src/model.py", "VALUE = 9\n", tree)
+    hub.commit("Records: and code", tree)
+    hub.git("push", "-q", "-f", "origin", "HEAD:records", cwd=tree)
+    hub.hub.open(9, "records", "Records: and code")
+    hub.hub.merge_by_hand(9)
+    assert list(delivery.audit(hub.root)) == ["S1-T6"]
+
+
+# --- the author's word, and the record of what landed ---
+
+def test_a_word_for_another_commit_is_dropped_and_a_mistyped_commit_costs_nothing(hub):
+    authorlib.approve_pull(hub.root, 7, hub.head_7)
+    refused(hub, "it changed since it was looked at", head="a" * 40)
+    assert authorlib.approved_pulls(hub.root) == {7: hub.head_7}, "the slip was in the command"
+    hub.write("src/model.py", "VALUE = 5\n", hub.tree)
+    hub.commit("S1-T3: later", hub.tree)
+    hub.git("push", "-q", cwd=hub.tree)
+    refused(hub, "it changed since it was looked at", head=hub.head_7)
+    assert authorlib.approved_pulls(hub.root) == {}
+
+
+def test_a_word_for_a_closed_pull_request_is_dropped(hub):
+    authorlib.approve_pull(hub.root, 7, hub.head_7)
+    data = hub.hub.head(7)
+    hub.git("push", "-q", "origin", "%s:refs/pull/7/head" % data, cwd=hub.tree)
+    hub.hub.set(7, state="CLOSED")
+    refused(hub, "PR 7 is closed")
+    assert authorlib.approved_pulls(hub.root) == {}
+
+
+@pytest.mark.parametrize("text", ["{broken", "[]", "{\"commits\": []}", "{\"commits\": {\"a\": 1}}"])
+def test_a_record_of_what_landed_that_cannot_be_read_is_not_an_empty_one(hub, text):
+    hub.hub.merge_by_hand(7)
+    delivery.audit(hub.root)
+    folder = authorlib.folder(hub.root)
+    (folder / "delivered.json").write_text(text)
+    assert "nobody knows what is certified" in authorlib.holds(hub.root, [TASK])[0] and authorlib.holds(hub.root, []) == []
+    delivery.keep_landed(hub.root, {"c" * 40: delivery.landed_entry(9, "ordinary", [], None)})
+    assert "nobody knows" in authorlib.holds(hub.root, [TASK])[0], "one more merge does not make it whole"
+    assert [path.read_text() for path in folder.glob("delivered.damaged-*.json")] == [text]
+    assert list(delivery.audit(hub.root)) == [TASK] and "merged by hand" in authorlib.holds(hub.root, [TASK])[0]
+
+
+def test_another_beginning_in_the_map_is_followed_both_ways(hub):
+    before = hub.git("rev-parse", "origin/main")
+    commit = hub.hub.merge_by_hand(7)
+    assert list(delivery.audit(hub.root)) == [TASK]
+
+    def since(where):
+        hub.write("team/project.json", json.dumps(dict(hub.map(), delivery={"checks": [], "since": where}), indent=2) + "\n")
+        return list(delivery.audit(hub.root))
+    assert since(commit) == [] and since(before) == [TASK]

@@ -384,10 +384,13 @@ class ProjectMap:
 
     @property
     def delivery_checks(self):
-        """GitHub's checks that a delivery of the team waits for. The first is the project's tests."""
+        """GitHub's checks that a delivery of the team waits for. The first is the project's tests. A map that names none
+        with `[]` asks for none; one that does not say, or says it in no form that can be read, gets the team's three."""
         names = self.delivery.get("checks")
-        named = [name for name in names if isinstance(name, str) and name.strip()] if isinstance(names, list) else []
-        return named or list(DELIVERY_CHECKS)
+        if not isinstance(names, list):
+            return list(DELIVERY_CHECKS)
+        named = [name for name in names if isinstance(name, str) and name.strip()]
+        return named if named or not names else list(DELIVERY_CHECKS)
 
     @property
     def delivery_since(self):

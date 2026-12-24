@@ -50,7 +50,8 @@ def to_enter(root, pmap):
 
 def not_certified(root):
     """The tasks that were merged past a delivery, or landed as something else: the author's to accept."""
-    return ["%s: %s. It belongs on the author's list, who accepts it with `%s`; tasks that name it as an input wait"
+    unknown = [authorlib.UNKNOWN] if authorlib.landed(root).get("unknown") else []
+    return unknown + ["%s: %s. It belongs on the author's list, who accepts it with `%s`; tasks that name it as an input wait"
             % (task, entry["problem"], authorlib.to_accept(task, entry)) for task, entry in sorted(authorlib.uncertified(root).items())]
 
 

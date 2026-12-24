@@ -160,9 +160,9 @@ class FakeGitHub:
         ref = "refs/heads/" + pull["headRefName"] if pull["state"] == "OPEN" else "refs/pull/%d/head" % number
         return fixtures.run(["git", "--git-dir", self.project.remote, "rev-parse", ref], self.project.base).stdout.strip()
 
-    def merge_by_hand(self, number):
-        """What the author's click on GitHub does: a squash commit whose text is the pull request's own."""
-        done = fixtures.run([self.project.bin / "gh", "pr", "merge", str(number), "--squash", "--match-head-commit", self.head(number)],
+    def merge_by_hand(self, number, body=""):
+        """What the author's click on GitHub does: a squash commit whose text is the pull request's own, or its commits'."""
+        done = fixtures.run([self.project.bin / "gh", "pr", "merge", str(number), "--squash", "--match-head-commit", self.head(number), "--body", body],
                             self.project.base)
         assert done.returncode == 0
         return self.pull(number)["mergeCommit"]["oid"]
