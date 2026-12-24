@@ -433,7 +433,7 @@ ai-drafted: true
 | 文献回答 | `references/answers/Q-<n>.md` | 文献管理员 | 知识 | 应问题而写 | 提问的角色 |
 | 配置 | `configs/<experiment>.<ext>` | 实验员 | 冻结后为机器写入 | 在正式运行之前连同哈希值一起冻结 | 审查者，在审计中 |
 | 运行记录 | `runs/<run-id>.json` | 运行器，而非某个角色 | 机器写入 | 运行启动时和结束时 | 审查者，在审计中 |
-| 表格和图 | `results/<stage>/tables/`、`figures/` | 分析师的脚本 | 派生 | 运行取回之后 | 审查者：在干净的检出中重新生成 |
+| 表格和图 | `results/<stage>/tables/`、`figures/` | 分析师的脚本 | 派生 | 运行取回之后 | 审查者：在干净的检出中重新生成。每个旁边都有其来源文件，含校验和 `output_sha256` 与 `script_sha256` |
 | 阶段说明 | `results/<stage>/NOTE.md` | 分析师 | 知识 | 表格之后 | 审查者 |
 | 审计 | `results/<stage>/AUDIT.md` | 审查者 | 工作项 | 在该阶段的任何数字被使用之前 | 协调者阅读；作者在关口 3 |
 | 被取代的文件 | `archive/<date>_<name>` | 任何人，通过复制 | 冻结 | 文件被替换时 | 检查工具：`archive/` 下没有任何变化 |

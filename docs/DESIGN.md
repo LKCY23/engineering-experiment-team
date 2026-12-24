@@ -433,7 +433,7 @@ Paths are defaults. The project map can point any of them at a file the project 
 | Literature answers | `references/answers/Q-<n>.md` | Librarian | Knowledge | On a question | The asking role |
 | Configuration | `configs/<experiment>.<ext>` | Experimenter | Machine-written once frozen | Frozen with a hash before the runs that count | Reviewer, in the audit |
 | Run record | `runs/<run-id>.json` | The runner, not a role | Machine-written | At launch and at the end of a run | Reviewer, in the audit |
-| Tables and figures | `results/<stage>/tables/`, `figures/` | The Analyst's script | Derived | After the runs are pulled | Reviewer: made again in a clean checkout |
+| Tables and figures | `results/<stage>/tables/`, `figures/` | The Analyst's script | Derived | After the runs are pulled | Reviewer: made again in a clean checkout. Beside each lies its provenance, with the checksums `output_sha256` and `script_sha256` |
 | Stage note | `results/<stage>/NOTE.md` | Analyst | Knowledge | After the tables | Reviewer |
 | Audit | `results/<stage>/AUDIT.md` | Reviewer | Work item | Before any number of the stage is used | Coordinator reads it; the author at gate 3 |
 | Superseded files | `archive/<date>_<name>` | Anyone, by copying | Frozen | When a file is replaced | The check tool: nothing under `archive/` changes |

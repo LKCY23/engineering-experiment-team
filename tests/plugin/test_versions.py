@@ -350,6 +350,45 @@ def test_a_new_project_is_set_up_without_a_file_of_the_team(both, tmp_path):
     assert git(project, "log", "--oneline").count("\n") == 0, "nothing is committed"
 
 
+PROJECT_CI = (".github/workflows/project-ci.yml", "ci/integrity.py", "ci/integrity.json")
+
+
+def test_a_new_project_gets_checks_of_its_own_that_name_nothing_of_the_team(both, tmp_path):
+    project = new_project(tmp_path)
+    done = setup(project)
+    for path in PROJECT_CI:
+        assert (project / path).read_bytes() == (ROOT / "templates/project-ci" / path).read_bytes(), path
+        assert ".claude" not in (project / path).read_text() and "team/" not in (project / path).read_text()
+    assert "names no test command yet" in done.stdout
+    data = json.loads((project / "team/project.json").read_text())
+    assert "ci/**" in data["reserved"]["R1"] and not [path for path in snapshot(project) if "team-ci" in path]
+
+
+@pytest.mark.parametrize("path", PROJECT_CI)
+def test_setup_never_writes_over_a_check_of_the_project(both, tmp_path, path):
+    project = new_project(tmp_path, files={path: "mine\n"})
+    for _ in range(2):
+        assert setup(project).returncode == 0
+        git(project, "add", "-A")
+        git(project, "commit", "-q", "--allow-empty", "-m", "set up")
+        assert (project / path).read_text() == "mine\n"
+        assert all((project / other).is_file() for other in PROJECT_CI)
+
+
+def test_the_workflow_runs_on_the_project_s_own_default_branch(both, tmp_path):
+    project = new_project(tmp_path)
+    git(project, "branch", "-m", "trunk")
+    setup(project)
+    import yaml
+    assert yaml.safe_load((project / PROJECT_CI[0]).read_text())[True]["push"] == {"branches": ["trunk"]}
+
+
+def test_neither_an_installation_nor_an_update_of_the_files_writes_the_project_s_checks(team, tmp_path):
+    project = new_project(tmp_path)
+    assert team.deploy("install", project).returncode == 0
+    assert not [path for path in snapshot(project) if path in PROJECT_CI]
+
+
 def test_a_second_setup_changes_nothing_but_adds_what_the_map_asks_for(both, tmp_path):
     project = new_project(tmp_path, files={".claude/settings.json": '{"permissions": {"deny": ["Read(./mine/**)"]}, "model": "x"}\n',
                                            "plan/research-plan.md": "# mine\n"})

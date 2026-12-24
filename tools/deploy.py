@@ -996,7 +996,20 @@ def map_for_the_plugin(release, project):
     data = dict({"record_format": teamlib.RECORD_FORMAT}, **data)
     data["guarded"] = [path for path in data["guarded"] if path != LOCK]
     data["delivery"]["checks"] = list(PROJECT_CHECKS)
+    data["reserved"]["R1"].insert(2, "ci/**")  # what decides whether a pull request passes is the author's to merge
     return data, notes
+
+
+def checks_of_the_project(release, pmap):
+    """The checks that the project owns from now on: its workflow, and the integrity check with its one configuration. They name
+    nothing of the team, and a project may take them out again (docs/project-ci.md)."""
+    files = {name: release.read("templates/project-ci/" + name) for name in
+             (".github/workflows/project-ci.yml", "ci/integrity.py", "ci/integrity.json")}
+    branch = str(pmap.get("default_branch") or "main")
+    workflow = files[".github/workflows/project-ci.yml"].decode("utf-8")
+    files[".github/workflows/project-ci.yml"] = workflow.replace("branches: [main]", "branches: [%s]" % json.dumps(branch) if branch != "main" else
+                                                                 "branches: [main]").encode("utf-8")
+    return files
 
 
 def plan_setup(project, release):
@@ -1010,11 +1023,14 @@ def plan_setup(project, release):
         plan.notes.extend(found)
     else:
         plan.add("keep", MAP, "the project's own")
-    for path, data in sorted(project_files(release, project, pmap).items()):
-        if (project.root / path).exists():
+    for path, data in sorted(dict(project_files(release, project, pmap), **checks_of_the_project(release, pmap)).items()):
+        if os.path.lexists(project.root / path):
             plan.add("keep", path, "the project's own")
         else:
             plan.add("create", path, "from the template", data)
+    if any(action == "create" and path.endswith("project-ci.yml") for action, path, _, _ in plan.actions):
+        plan.notes.append(".github/workflows/project-ci.yml names no test command yet, and `project-tests` fails until it does. The two checks "
+                          "can be required by GitHub once both have reported on a pull request")
     rules = deny_rules(pmap, project.root)
     if rules:
         settings = Settings(project.text(SETTINGS))

@@ -29,8 +29,10 @@ ci/            team-ci.yml, team-ci-check.yml, team-ci-default.yml
 tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
-               models.json
+               models.json  project-ci
 VERSION        CHANGELOG.md
+bin/           eet
+.claude-plugin/  plugin.json
 ```
 
 `write_guard.py` 同时承担设计中的受管文件守卫（`docs/DESIGN_ZH.md` 第 4.3 节）：两者判断的都是编辑。`teamlib.py` 存放钩子和工具共用的代码：项目映射、角色标记、路径模式和记录文件头。所有被部署的东西都运行于 Python 3.12 或更高版本，只使用标准库。

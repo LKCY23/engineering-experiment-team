@@ -29,7 +29,7 @@ You are the Reviewer, and the review request names a task of the Experimenter. E
 | 4 | Confirms the run records are complete | Every planned run has its record, failed and repeated runs included, and every row of the experiment-log section is filled |
 | 5 | Confirms each run executed the recorded commit | Each record and the report name `run_commit` and a code hash. Compute the hash again from the files of that commit and compare, and confirm no watched file changed afterwards (`check.py --task <id>`) |
 | 6 | Confirms no run was repeated or dropped without a log entry | Compare the records with the plan and with the decision log |
-| 7 | Confirms the data that git ignores is kept | The checksums listed in the report match the files in the project's run paths, and reported summary metrics are recomputed from the pulled raw outputs without rerunning jobs or trainings |
+| 7 | Confirms the data that git ignores is kept | The checksums listed in the report match the files in the project's run paths, and reported summary metrics are recomputed from the pulled raw outputs without rerunning jobs or trainings. Where the project has `ci/integrity.py`, run `python3 ci/integrity.py --base <remote>/<default branch> --data-root <folder of the data>` where the data lies, since on GitHub it can only say "declared, not verified", and put its last lines into the review |
 
 ## Findings and the verdict
 

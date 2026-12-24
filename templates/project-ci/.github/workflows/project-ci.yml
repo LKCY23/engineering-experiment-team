@@ -1,0 +1,64 @@
+# The project's own checks of a pull request. This file, ci/integrity.py and ci/integrity.json belong to the project: change them
+# as it needs. They were written once and nothing overwrites them.
+#
+# Both jobs run on every pull request, with no filter of paths and no condition that skips them there, so that a branch
+# protection can require them by their names: GitHub reports a job that skips itself as passed.
+#
+# `edited` is not among the types: a new title or text of a pull request would otherwise cancel a run of the tests that is
+# under way, or start another one.
+name: project-ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+# A newer push to a pull request replaces the older run. On the default branch every commit keeps its own.
+concurrency:
+  group: project-ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # "true" leaves the tests out while a pull request is a draft. The job then fails, and never passes: nothing was tested. It runs
+  # as soon as the pull request is marked ready for review.
+  DEFER_TESTS_ON_DRAFTS: "false"
+
+jobs:
+  project-tests:
+    name: project-tests
+    # The repository variable PROJECT_CI_RUNNER names another runner, such as one of the project's own.
+    runs-on: ${{ vars.PROJECT_CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - name: Hold a draft back
+        if: github.event.pull_request.draft && env.DEFER_TESTS_ON_DRAFTS == 'true'
+        run: |
+          echo "::error title=project-tests::The tests wait until this pull request is ready for review. Nothing was tested, so this does not pass."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Run the project's tests
+        run: |
+          # The project's test commands stand here, in place of these lines. Until they do, the job fails: an empty one would pass.
+          echo "::error title=project-tests::.github/workflows/project-ci.yml names no test command yet."
+          exit 1
+
+  project-integrity:
+    name: project-integrity
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0  # the commits that provenance files name are looked for in the whole history
+      - name: Check what this pull request adds and changes
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: python3 ci/integrity.py --base "refs/remotes/origin/$BASE_REF" --head HEAD

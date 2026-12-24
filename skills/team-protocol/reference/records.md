@@ -125,9 +125,23 @@ Tables are under `<results>/<stage>/tables/` and figures under `<results>/<stage
 {
   "script": "results/stage-1/analysis/table_success.py",
   "commit": "4f2c9e1",
-  "runs": ["r-0001", "r-0002", "r-0003"]
+  "runs": ["r-0001", "r-0002", "r-0003"],
+  "output_sha256": "8c1f0f0a5f2e6b0f3d5c4a1b9e7d2c6f8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d",
+  "script_sha256": "1b2a3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
 }
 ```
+
+| Field | Contains |
+|---|---|
+| `script` | The script, as a path of the repository. Commit it before you make the output |
+| `commit` | The commit at which the script made it |
+| `runs` | The runs it rests on, by id |
+| `output_sha256` | The checksum of the output, as `shasum -a 256 <file>` prints it. Write the file with the script that makes the output, so that nobody copies it by hand |
+| `script_sha256` | The checksum of the script. It is the same at that commit and now: where the script changes, the output is made again |
+| `output` | Only where the file is named without the output's ending and several outputs have that name: the one it speaks of |
+| `source_pr` | Only where a squash merge left the commit out: the number of the pull request that keeps it |
+
+A project may have its own check of these files, `ci/integrity.py`, which its workflow runs on every pull request. It asks for the two checksums in every output that a pull request adds or changes. One that was there before and is not touched stays as it is. Further keys are allowed.
 
 `team check` confirms that every table and figure has this file, and that each run it names has its record (in `<runs>/`, in `<runs>/SHA256SUMS`, or in a task's `<runs>/<task>.sha256`).
 

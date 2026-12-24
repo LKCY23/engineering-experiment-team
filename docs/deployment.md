@@ -29,8 +29,10 @@ ci/            team-ci.yml, team-ci-check.yml, team-ci-default.yml
 tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
-               models.json
+               models.json  project-ci
 VERSION        CHANGELOG.md
+bin/           eet
+.claude-plugin/  plugin.json
 ```
 
 `write_guard.py` also holds the managed-file guard of the design (Section 4.3 of `docs/DESIGN.md`): both judge edits. `teamlib.py` holds the code that the hooks and the tools share: the project map, the role markers, path patterns and record headers. Everything that is deployed runs on Python 3.12 or later, with the standard library only.
