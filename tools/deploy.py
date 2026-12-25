@@ -97,9 +97,9 @@ OTHER_WORDS = (
      "it then has a worktree of its own, the environment of your session, and the team with it. Where the project's main folder is not "
      "trusted in the app, the app makes no worktree and starts it in your folder without a question; it cannot set its role there, and the "
      "author opens the main folder in the app once and trusts it. "
-     "For a worktree that is there already, start it with `use_worktree: false` and the project's team environment under `preset`. It begins "
-     "with `cd <worktree> && eet role set <role> <task>`, and puts that `cd` before every later command as well: the app sets its shell back "
-     "to the folder it was started in. ", ""),
+     "For a worktree that is there already, start it with `use_worktree: false`: it stands in your folder and has the environment of "
+     "your session. It begins with `cd <worktree> && eet role set <role> <task>`, and puts `cd <worktree> &&` before every later shell command "
+     "as well, since the app sets its shell back to your folder. ", ""),
 )
 
 

@@ -157,6 +157,13 @@ def _same_place(one, other):
         return os.path.realpath(str(one)) == os.path.realpath(str(other))
 
 
+def _written_out(worktree):
+    """A worktree's path as the registry holds it: in full, since other processes that read it stand in other folders."""
+    if not str(worktree or "").strip():
+        raise SlotError("the session's worktree is not known, so it takes no role")
+    return os.path.abspath(str(worktree))
+
+
 def in_worktree(registry, worktree, now=None):
     """The slots that are held in this worktree. More than one stands there only in a record of an earlier release."""
     return [record for record in live(registry, now) if _same_place(record.get("worktree"), worktree)]
@@ -214,13 +221,13 @@ def _reserved(registry, name, token):
 
 def confirm(folder, name, token, session, worktree, now=None):
     """The session that a slot was reserved for has started."""
-    now = time.time() if now is None else now
+    now, worktree = time.time() if now is None else now, _written_out(worktree)
     with change(folder) as registry:
         record = _reserved(registry, name, token)
         if record is None or record.get("session_id") not in (None, session):
             raise Gone("the slot %s was given up while its session started: the session is not in use" % name)
         _refuse_a_shared_worktree(registry, worktree, [record], now)
-        record.update(status=ACTIVE, session_id=session, worktree=str(worktree), updated_at=round(float(now), 3))
+        record.update(status=ACTIVE, session_id=session, worktree=worktree, updated_at=round(float(now), 3))
         record.pop("token", None)
         return dict(record)
 
@@ -255,7 +262,7 @@ def _refuse_a_shared_worktree(registry, worktree, apart, now=None):
                             _how_to_free(there.get("role"), there.get("task"), worktree)))
 
 
-def _why_not(registry, session, role, task, worktree, set_at=None, slot=None):
+def _why_not(registry, session, role, task, worktree, set_at=None, slot=None, now=None):
     """(the slot that this claim ends, or None); raises where the slot is not this session's to take."""
     gone = registry["released"].get(session)
     if gone:
@@ -267,30 +274,33 @@ def _why_not(registry, session, role, task, worktree, set_at=None, slot=None):
     mine = of_session(registry, session)
     if mine is not None and mine.get("role") != role:
         raise Taken("this session is %s. One session holds one role" % _what(mine.get("role"), mine.get("task")))
-    other, ended = holder(registry, role, task), None
+    if mine is not None and not _same_place(mine.get("worktree"), worktree):
+        raise Taken("this session is %s in the worktree %s, and stays there, for another task as well. %s is for a session of its own" % (
+            _what(role, mine.get("task")), mine.get("worktree"), worktree))
+    other, ended = holder(registry, role, task, now), None
     if other is not None and other is not mine:
         if other.get("status") == STARTING and not other.get("session_id"):
             if not slot or slot != other.get("slot"):  # else the server reserved it for this very session
                 raise Taken("a session is being started as %s at this moment" % _what(role, task))
-        elif other.get("ended") and role != "coordinator" and _same_place(other.get("worktree"), worktree):
-            ended = other  # its session has ended, and this one goes on in its worktree, as after `/clear`
+        elif mine is None and not slot and other.get("ended") and role != "coordinator" and _same_place(other.get("worktree"), worktree):
+            ended = other  # its session has ended, and this one, which holds nothing yet, goes on in its worktree, as after `/clear`
         else:
             raise Taken("another session is %s already (%s, since %s), and two never do the same work. %s" % (
                 _what(role, task), str(other.get("session_id"))[:8], _stamp(other.get("created_at")), _how_to_free(role, task, worktree)))
-    _refuse_a_shared_worktree(registry, worktree, [mine, other])
+    _refuse_a_shared_worktree(registry, worktree, [mine, other], now)
     return ended
 
 
-def check_claim(folder, session, role, task, worktree, set_at=None, slot=None):
+def check_claim(folder, session, role, task, worktree, set_at=None, slot=None, now=None):
     """Raise where `claim` would, and change nothing."""
-    _why_not(load(folder), session, role, task, worktree, set_at, slot)
+    _why_not(load(folder), session, role, task, _written_out(worktree), set_at, slot, now)
 
 
 def claim(folder, session, role, task, worktree, set_at=None, slot=None, now=None):
-    """Make a session the holder of a role on a task. A holder that takes up another task moves there."""
-    now = time.time() if now is None else now
+    """Make a session the holder of a role on a task. A holder may take up another task, in the worktree it is in."""
+    now, worktree = time.time() if now is None else now, _written_out(worktree)
     with change(folder) as registry:
-        ended = _why_not(registry, session, role, task, worktree, set_at, slot)
+        ended = _why_not(registry, session, role, task, worktree, set_at, slot, now)
         if ended is not None:
             let_go(registry, ended, "its session ended, and another goes on in its worktree", now)
         record = of_session(registry, session)
@@ -303,7 +313,7 @@ def claim(folder, session, role, task, worktree, set_at=None, slot=None, now=Non
                 record = {"slot": name, "title": "", "turns": 0, "created_at": round(float(now), 3), "status": ACTIVE,
                           "host": teamlib.bus_host_mode(folder)}
                 registry["slots"][name] = record
-        record.update(role=role, task=task, session_id=session, worktree=str(worktree), updated_at=round(float(now), 3))
+        record.update(role=role, task=task, session_id=session, worktree=worktree, updated_at=round(float(now), 3))
         record.pop("ended", None)
         return dict(record)
 

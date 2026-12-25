@@ -107,7 +107,7 @@ One session at a time holds a role on a task, on both hosts. A role marker is wh
 
 | Point | Rule |
 |---|---|
-| One worktree for each session | Two sessions that hold a slot never stand in one worktree, whatever their roles and tasks are. `role.py set` is refused in a worktree where another session holds a slot, also where that session has ended: only a session of the same role on the same task takes that over (below). A session that takes up another task stays where it is |
+| One worktree for each session | Two sessions that hold a slot never stand in one worktree, whatever their roles and tasks are. `role.py set` is refused in a worktree where another session holds a slot, also where that session has ended: only a session of the same role on the same task takes that over (below). A session that holds a role stays in its worktree, for another task as well: elsewhere `role.py set` is refused |
 | Who writes it | The status server, and the command guard of every session as it sees `role.py set`. A Desktop session claims its slot with no server running. Every change is made under a lock of the operating system (`registry.lock`); reading takes none, since the file is replaced whole |
 | States | `starting`, `active`, `released` (`retired` in releases before 0.25.0) |
 | Starting a session | The server reserves the slot, lets go of the lock, starts the session, and then confirms it. The lock is never held while a session starts: the new session's own hook takes it. A start that fails leaves the slot free |

@@ -1779,7 +1779,9 @@ Trigger:    the author ran Phase 2 in the desktop app with a throwaway project. 
 Found:      the app makes a worktree from the project's main folder, and only where that folder is trusted. The author had
             trusted the worktree of `records` alone. The app asks nothing then, and tells the calling session afterwards
 Decision:   (1) two sessions that hold a slot never stand in one worktree, whatever their roles are. One whose session has ended
-            still counts, and only its own role on its own task goes on there. (2) A role is started without `cwd`, always.
+            still counts, and only its own role on its own task goes on there. A holder stays in its worktree.
+            (2) A role is started without `cwd`, always, and needs no `preset`: it has the environment of the session that
+            starts it.
             (3) The main folder is trusted in the app first: `deploy.py setup` says so
 Changes:    tools/{slots,deploy}.py, hooks/session_guard.py, status/server/sdk_runtime.py, skills/, docs/plugin.md,
             docs/session-bus.md (`_ZH.md`), docs/task-workflow.md (`_ZH.md`), docs/dependencies.md

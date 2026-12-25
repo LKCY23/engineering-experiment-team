@@ -14,17 +14,18 @@ def coordinator(loaded):
     return loaded
 
 
-@pytest.mark.parametrize("fields", [{"use_worktree": True}, {}, {"cwd": ""}, {"use_worktree": False, "preset": "a study, the team"}])
+@pytest.mark.parametrize("fields", [{"use_worktree": True}, {}, {"cwd": ""}, {"cwd": None}, {"use_worktree": False}, {"use_worktree": False, "preset": "a study, the team"}])
 def test_a_session_that_gets_the_environment_is_started(coordinator, fields):
     assert coordinator.call(START, cwd=coordinator.here, prompt="You are the Reviewer", inputs=fields) == ""
 
 
-@pytest.mark.parametrize("fields", [{"cwd": "/a/tree"}, {"cwd": "/a/tree", "preset": "a study, the team"}, {"cwd": "/a/tree", "use_worktree": True}])
+@pytest.mark.parametrize("fields", [{"cwd": "/a/tree"}, {"cwd": "/a/tree", "preset": "a study, the team"}, {"cwd": "/a/tree", "use_worktree": True},
+                                    {"cwd": " "}, {"cwd": 0}, {"cwd": ["/a/tree"]}])
 def test_no_session_is_started_in_a_named_folder(coordinator, fields):
     """The app itself refuses `preset` beside `cwd`, so the guard never asks for it."""
     said = coordinator.call(START, cwd=coordinator.here, prompt="You are the Reviewer", inputs=fields)
     assert "neither the team's plugin nor its guards" in said and "`use_worktree: true`" in said and "preset" not in said
-    assert "`cd <worktree> && eet role set <role> <task>`" in said
+    assert "`cd <worktree> && eet role set <role> <task>`" in said and "before every later shell command" in said
 
 
 def test_a_session_that_landed_in_the_coordinator_s_worktree_gets_no_role(coordinator):

@@ -60,12 +60,12 @@ def starts_without_the_plugin(tool, tool_input):
     """Why a session that is started in the app would not have the plugin, or None. The app hands the environment of this session on
     to one in this project, also in a new worktree. A folder that is named makes it a session of another place, which has none, and
     the app refuses a call that names an environment beside it."""
-    if not teamlib.as_plugin() or tool != "mcp__ccd_session__start_session" or not str(tool_input.get("cwd") or "").strip():
+    if not teamlib.as_plugin() or tool != "mcp__ccd_session__start_session" or tool_input.get("cwd") in (None, ""):
         return None
     return ("a session that is started with `cwd` does not get the environment of this one, so it would have neither the team's plugin nor "
             "its guards, and the app takes no environment beside `cwd`. Start it without `cwd` and with `use_worktree: true`. For a worktree that "
-            "is there already, start it without `cwd`, with `use_worktree: false`, and have it begin with "
-            "`cd <worktree> && eet role set <role> <task>`")
+            "is there already, start it without `cwd` and with `use_worktree: false`: it begins with `cd <worktree> && eet role set <role> <task>`, and "
+            "puts `cd <worktree> &&` before every later shell command as well")
 
 
 def decide(hook_input):

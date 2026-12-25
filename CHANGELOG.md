@@ -29,8 +29,8 @@ After the independent review (D-77), the first two in every project that is upda
 
 After the trial in the desktop app (D-78), the first in every project that is updated as well:
 
-- **One worktree for each session (`tools/slots.py`):** no role is set in a worktree where another session holds one, whatever the roles and tasks are. The app starts a session in the folder of the one that started it where it cannot make a worktree.
-- **The app makes a worktree only where the project's main folder is trusted.** `deploy.py setup` and `docs/plugin.md` say so. A role in a worktree that is there already begins with `cd <worktree> && eet role set …`; the app takes no `preset` beside `cwd`.
+- **One worktree for each session (`tools/slots.py`):** no role is set in a worktree where another session holds one, whatever the roles and tasks are, and a session that holds one stays in its worktree. The app starts a session in the folder of the one that started it where it cannot make a worktree.
+- **The app makes a worktree only where the project's main folder is trusted.** `deploy.py setup` and `docs/plugin.md` say so. A role in a worktree that is there already begins with `cd <worktree> && eet role set …`; it needs no `preset`.
 
 ## 0.25.0, not yet released
 

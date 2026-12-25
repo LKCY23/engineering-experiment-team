@@ -126,7 +126,7 @@ def test_two_sessions_never_hold_a_role_in_one_worktree(board, first, second):
         ends(board, "session-1", board.one)
     assert teamlib.marker_state(board.root, "session-2")[0] == "missing" and slots.standing(board.root, "session-1") is None
     assert bash(board, SET % second, "session-2", board.two).returncode == 0, "in its own it is given"
-    assert refused(bash(board, SET % first, "session-1", board.two), "two sessions never work in one"), "a holder does not move in with another"
+    assert refused(bash(board, SET % first, "session-1", board.two), "stays there"), "a holder does not move in with another"
     assert len(slots.live(slots.load(board.root))) == 2
 
 
@@ -135,6 +135,62 @@ def test_a_worktree_is_free_once_its_role_is(board):
     slots.release(board.root, "developer", "S1-T3", "done")
     assert bash(board, SET % ("developer", "S1-T4"), "session-2", board.one).returncode == 0
     assert bash(board, SET % ("developer", "S1-T3"), "session-2", board.one).returncode == 0, "its holder takes up another task there"
+
+
+@pytest.mark.parametrize("role, tasks", [("developer", ("S1-T3", "S1-T4")), ("coordinator", ("records", "records"))])
+def test_a_holder_stays_in_its_worktree(board, role, tasks):
+    assert bash(board, SET % (role, tasks[0]), "session-1", board.one).returncode == 0
+    before = slots.place(board.root).read_text()
+    assert refused(bash(board, "cd %s && %s" % (board.two, SET % (role, tasks[1])), "session-1", board.one), "stays there", str(board.one))
+    assert slots.place(board.root).read_text() == before and teamlib.read_marker(board.root, "session-1")["folder"] == str(board.one)
+
+
+def test_a_holder_takes_over_no_slot_of_a_session_that_ended(board):
+    """Neither in that one's worktree, nor where a release of before left both in one."""
+    assert bash(board, SET % ("developer", "S1-T3"), "session-1", board.one).returncode == 0
+    assert bash(board, SET % ("developer", "S1-T4"), "session-2", board.two).returncode == 0
+    ends(board, "session-2", board.two)
+    assert refused(bash(board, SET % ("developer", "S1-T4"), "session-1", board.two), "stays there")
+    with slots.change(board.root) as registry:
+        slots.of_session(registry, "session-2")["worktree"] = str(board.one)
+    assert refused(bash(board, SET % ("developer", "S1-T4"), "session-1", board.one), "another session is the developer on S1-T4")
+    assert "session-2" not in slots.load(board.root)["released"]
+
+
+def test_a_start_of_the_server_takes_over_no_slot_of_a_session_that_ended(board):
+    """What is asked before the start and what is asked as it is confirmed must say the same."""
+    slots.claim(board.root, "session-1", "developer", "S1-T3", board.one)
+    slots.note_end(board.root, "session-1")
+    with pytest.raises(slots.Taken):
+        slots.check_claim(board.root, "session-2", "developer", "S1-T3", board.one, slot="developer-2")
+    slots.check_claim(board.root, "session-2", "developer", "S1-T3", board.one)
+
+
+def test_a_worktree_is_kept_in_full_and_never_empty(board, monkeypatch):
+    monkeypatch.chdir(board.one)
+    assert slots.claim(board.root, "session-1", "developer", "S1-T3", ".")["worktree"] == str(board.one)
+    with slots.change(board.root) as registry:
+        token = slots.reserve(registry, "reviewer", "reviewer", "S1-T3")
+    monkeypatch.chdir(board.two)
+    slots.check_claim(board.root, "session-2", "analyst", "S1-T3", ".")
+    for blank in ("", "  ", None):
+        for act in (lambda: slots.claim(board.root, "session-2", "analyst", "S1-T3", blank),
+                    lambda: slots.check_claim(board.root, "session-2", "analyst", "S1-T3", blank),
+                    lambda: slots.confirm(board.root, "reviewer", token, "session-2", blank)):
+            with pytest.raises(slots.SlotError, match="worktree is not known"):
+                act()
+    assert slots.confirm(board.root, "reviewer", token, "session-2", ".")["worktree"] == str(board.two)
+
+
+def test_the_time_that_is_given_is_the_one_that_counts(board):
+    with slots.change(board.root) as registry:
+        slots.reserve(registry, "developer", "developer", "S1-T3", now=1000.0, worktree=str(board.one))
+    for task in ("S1-T3", "S1-T4"):  # the same work, and the same worktree
+        with pytest.raises(slots.Taken):
+            slots.check_claim(board.root, "session-2", "developer", task, board.one, now=1001.0)
+        with pytest.raises(slots.Taken):
+            slots.claim(board.root, "session-2", "developer", task, board.one, now=1001.0)
+        slots.check_claim(board.root, "session-2", "developer", task, board.one, now=1001.0 + slots.RESERVATION_WAIT)
 
 
 def test_a_worktree_is_the_same_however_it_is_written(board, tmp_path):

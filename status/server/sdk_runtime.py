@@ -879,18 +879,20 @@ class SDKRuntime:
         wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree, slot_name=slot_name)
         session_id = str(uuid.uuid4())
         task_name = "records" if role_name == "coordinator" else (task or "records")
-        if slot_name is not None:  # the slot is reserved, and only now is it known where: nothing is started in another one's worktree
-            try:
-                slots.check_claim(wt, session_id, role_name, task_name, wt, slot=slot_name)
-            except slots.SlotError as error:
-                raise ValueError(str(error)) from error
-        teamlib.write_marker(wt, session_id, role_name, task_name, by="server", slot=slot_name)
-        if slot_name is None:  # started from the page, and not by the bus, which reserved a slot before this
+        # The slot comes first: a session that does not get one leaves no marker.
+        if slot_name is not None:  # the bus reserved it, confirms it, and answers a `SlotError`; only now is it known where
+            slots.check_claim(wt, session_id, role_name, task_name, wt, slot=slot_name)
+        else:  # started from the page
             try:
                 slots.claim(wt, session_id, role_name, task_name, wt)
             except slots.SlotError as error:
-                teamlib.drop_marker(wt, session_id)
                 raise ValueError(str(error)) from error
+        try:
+            teamlib.write_marker(wt, session_id, role_name, task_name, by="server", slot=slot_name)
+        except BaseException:
+            if slot_name is None:
+                slots.release(wt, role_name, task_name, "its marker could not be written", held_by=session_id)
+            raise
 
         session_title = str(title or ("%s · %s" % (slot_name or role_name, task_name)))
         status_dir = build.status_folder(root)
