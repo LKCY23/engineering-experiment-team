@@ -122,8 +122,41 @@ Two things hold in every session that has the plugin. No text that a tool sends 
 
 So held-out data is closed to an ordinary session by the project's deny rules alone. They hold Claude Code's own tools and the shell commands that it recognises, and not a script that opens the file (`docs/protection.md`, Section 5).
 
-A project that holds the team's files itself loads the team into every session, and with the plugin beside them every hook would run twice. There the plugin says so once and sets no role, and a session with a role does nothing. The author's commands are carried out by the project's own copy, once; under the plugin's name they are refused. A worktree on an old branch counts as well, and so do settings that still name the team's hooks. Without the plugin such a project works as it did: its rules hold every session, as before. It is moved to the plugin in steps of its own, which are not built yet.
+A project that holds the team's files itself loads the team into every session, and with the plugin beside them every hook would run twice. There the plugin says so once and sets no role, and a session with a role does nothing. The author's commands are carried out by the project's own copy, once; under the plugin's name they are refused. A worktree on an old branch counts as well, and so do settings that still name the team's hooks. Without the plugin such a project works as it did: its rules hold every session, as before. It is moved to the plugin over the bridge (Section 7).
 
-## 7. Going back
+## 7. The bridge: a project that holds the team's files
+
+Such a project goes over to the plugin in one pull request. After it the project's sessions load the team as a plugin, and an ordinary session has nothing of the team. Only what GitHub runs stays, so that the three required checks go on reporting until the project has checks of its own (`docs/project-ci.md`).
+
+| Part | After the bridge |
+|---|---|
+| The team's files under `.claude/agents/`, `.claude/skills/team-*` and `.claude/hooks/team/`, and its tools in `.claude/team/` but three | Gone: the plugin has them. Agents and skills of the project's own stay |
+| `.claude/settings.json` | The team's hooks, variables and settings leave. The `Read(...)` deny rules on the sealed paths stay, the project's own from now on. What the project wrote itself is untouched |
+| The team's block in `CLAUDE.md` | Gone |
+| The team's block in `.github/CODEOWNERS` | With one account it is gone. Where the team has an account of its own it stays: GitHub holds that account to it, and no hook does so in its place |
+| `.claude/team/check.py`, `teamlib.py`, `authorlib.py`, and `.github/workflows/team-ci*.yml` | Stay, in the form of this release. They load nothing into a session |
+| `team/deploy-lock.json` | Names these files alone, and says `"bridge": true` |
+| The project map, the board, the logs and every other record | Untouched. The map's `reserved` and `guarded` hold as before, and so does the label `needs-author` |
+
+`deploy.py bridge` writes this. It runs from an installed release, and refuses where a file of the team was edited by hand, where the settings name a hook of the team that the lock does not hold, where the project is ahead of the release or of another major version, and where a file it would write holds an unsaved change. With `--show` it only says what it would do.
+
+| Step | Who | What |
+|---|---|---|
+| 1 | Author | The faults that `check.py` finds on the default branch are put right first. The release is installed (Section 2) |
+| 2 | Author | On a branch, in a worktree of its own: `python3 <versions/version>/tools/deploy.py bridge --project <worktree>`. Then a commit, and a pull request whose title begins with "Team: ". The check tool that is merged judges it, whichever release that is |
+| 3 | Author | Before the merge **every** session of Claude Code in the project is closed, the author's own as well: a session whose hook files are gone has its tool calls stopped |
+| 4 | Author | The merge, and `git pull --ff-only` in the main folder. Then `deploy.py switch --project <main folder> --to v<version>`, which also says how a session of the team is started |
+| 5 | Every role | An open branch merges the default branch before the team goes on in it. Until then no role is set there: the old files would load the team a second time |
+
+| Afterwards | Rule |
+|---|---|
+| Which release | Two things have one: the sessions, by `switch` or `/team-update`, without a pull request; and GitHub's three files, which stay as they are until `bridge` of a later release renews them in a pull request. A role is not held back where worktrees differ in them |
+| Which merges are looked at | A project that had no `delivery.py` before begins with the merge of the bridge. What was merged earlier went through no delivery, and needs none |
+| An ordinary pull request | A fault that lies in the team's records already is a warning in `team-check`, and fails nothing (`docs/task-workflow.md`, Section 13.3) |
+| The files come back | An old branch may bring them. `team-check` and `status` say so, `install` and `update` refuse to put them back, and the plugin does nothing beside them |
+| Back again | The team's sessions are closed, and the pull request of the bridge is reverted |
+| The end | Once GitHub requires the project's own checks, `deploy.py remove` takes the three files, the workflows and the lock |
+
+## 8. Going back
 
 A project that no longer wants the team closes the team's sessions. Nothing in it loads the team, so there is nothing to take out: its records are plain files, and its checks in GitHub are its own. The environment in the app and the folder `projects/<id>` can go. `deploy.py install` puts the team's files into the project again once that folder's link is gone.

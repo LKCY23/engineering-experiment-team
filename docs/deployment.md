@@ -174,6 +174,7 @@ Every role may also write the files of its own task folder; that rule is built i
 | `files` | For each of the team's files, its path and a SHA-256 checksum |
 | `settings_entries` | The hook entries, permission rules and settings the script added to `.claude/settings.json`, word for word. Under `created`, what it had to make for them: the file itself, or a list inside it, so that a removal takes exactly those away again |
 | `claude_md_block` | A checksum of the marked block |
+| `bridge` | Only in a project whose sessions load the team as a plugin: `true`. The lock then names the files that GitHub's checks run, and neither entries nor a block (`docs/plugin.md`, Section 7) |
 
 ```json
 {
@@ -299,6 +300,7 @@ The commands:
 | `install` | Copies the team's files; a file of the project that has the name of one of them is replaced, and `plan` shows that beforehand. Merges the settings fragment. Inserts the block. Creates those of the project's files that are missing, and drafts the project map. Writes the lock | A lock already exists |
 | `status` | Recomputes every checksum and compares it with the lock. Reports the deployed version against this repository's version, any of the team's files that was edited by hand or is missing, any of the team's entries that is gone from a shared file, and gaps in the project map. Notes a main folder whose lock differs from this worktree's, or from the default branch's as last fetched, a local settings file that sets the team's variable otherwise, and a `.scratch/` or a `.claude/worktrees/` that git does not ignore: the roles keep trial outputs in the first, and Claude Code makes a worker's worktree in the second, which `git add -A` in the main folder would otherwise put into a commit as a link | Never. It ends with code 2 if it found a difference. Gaps in the project map are listed and do not change the code |
 | `update` | Replaces each of the team's files whose checksum still equals the lock. Deletes those that the new version no longer has. Swaps the team's entries and block in the shared files. Rewrites the lock | One of the team's files was edited by hand. It names the files and changes nothing. Or the release crosses a major version and `--migrate` is not given: it then shows the migration note |
+| `bridge` | Brings a project that holds the team's files over to the plugin: they leave, but for those that GitHub's checks run, and so do the team's entries and block. The deny rules on the sealed paths stay, as the project's own. `--show` writes nothing. It runs from an installed release, and takes the files from there (`docs/plugin.md`, Section 7) | One of the team's files was edited by hand; the settings name a hook of the team that the lock does not hold; the project's release is a later one, or of another major version |
 | `remove` | Deletes the team's files, the team's entries and block in the shared files, and the lock. Leaves all of the project's files and every record | One of the team's files was edited by hand |
 
 `install` and `update` take `--to <tag>`, naming the release. Without it they take the newest release. A commit that carries no release tag is refused.

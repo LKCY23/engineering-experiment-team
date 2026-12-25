@@ -298,6 +298,126 @@ def test_at_the_first_deployment_the_tool_of_the_pull_request_is_used(project):
     assert "the deployment pull request of the branch team-install" in output
 
 
+def posted(project):
+    """The state and the text that the review gate gave the commit."""
+    calls = [re.fullmatch(r"api repos/owner/project/statuses/0123456789abcdef -f state=(\w+) -f context=review-gate -f description=(.*)", call)
+             for call in project.gh_calls() if "/statuses/" in call]
+    assert len(calls) == 1
+    return calls[0].groups()
+
+
+def test_without_the_check_tool_the_review_gate_fails(project):
+    """It said `success` once, where the copy from the default branch was missing: nothing had been looked for."""
+    tree = passed(project)
+    project.fake_gh({"api": ""})
+    for place in (project.root, tree):
+        project.git("rm", "-q", ".claude/team/check.py", cwd=place)
+        project.commit("the tool is gone", cwd=place)
+    project.git("push", "-q", "origin", "main")
+    done = dict(run_job(project, "team-check", tree, "s1/t2-work", TITLE, body_of(project, tree)))
+    assert done["Take the check tool from the default branch"].returncode != 0 and done["team check"].returncode != 0
+    assert done["Report the review gate"].returncode == 0, "the status is given, and says no"
+    assert posted(project) == ("failure", "The team's check tool is missing, so no review could be looked for")
+
+
+def test_a_pull_request_brings_no_check_tool_where_the_merged_one_was_taken_away(project):
+    tree = passed(project)
+    project.fake_gh({"api": ""})
+    project.git("rm", "-q", ".claude/team/check.py")
+    project.commit("the tool is gone")
+    project.git("push", "-q", "origin", "main")
+    project.write(".claude/team/check.py", "print('state=success')  # --review-gate\n", cwd=tree)
+    project.commit("a tool of my own", cwd=tree)
+    done = dict(run_job(project, "team-check", tree, "s1/t2-work", TITLE, body_of(project, tree)))
+    assert "holds the team's lock and not its check tool" in done["Take the check tool from the default branch"].stderr
+    assert posted(project)[0] == "failure" and done["team check"].returncode != 0
+
+
+@pytest.mark.parametrize("tool, says", [("import sys  # --review-gate\nsys.exit(3)\n", "failed"), ("# --review-gate\n", "gave no answer")])
+def test_a_check_tool_that_breaks_or_says_nothing_is_no_pass(project, tool, says):
+    tree = passed(project)
+    project.fake_gh({"api": ""})
+    project.write(".claude/team/check.py", tool)
+    project.commit("a broken tool")
+    project.git("push", "-q", "origin", "main")
+    done = dict(run_job(project, "team-check", tree, "s1/t2-work", TITLE, ""))
+    assert done["Report the review gate"].returncode == 0
+    assert posted(project)[0] == "failure" and says in posted(project)[1]
+
+
+def test_the_default_branch_fails_without_the_check_tool(project):
+    with_ci_tests(project, "true")
+    project.git("rm", "-q", ".claude/team/check.py")
+    project.commit("the tool is gone")
+    name, code, _ = last(run_job(project, "default-branch", project.root, "main"))
+    assert name == "team check" and code != 0
+
+
+# --- a pull request that is none of the team's ---
+
+def broken_records(project, **files):
+    """The default branch holds faults in the team's records, and an ordinary branch leaves it there."""
+    project.add_task("S1-T9", state="passed")
+    project.write("team/tasks/S1-T9/brief.md", "no header\n")
+    project.commit("records with faults")
+    project.git("push", "-q", "origin", "main")
+    tree = project.worktree("mine", "my-own-work")
+    for path, text in (files or {"src/model.py": "VALUE = 9\n"}).items():
+        project.write(path, text, cwd=tree)
+    project.commit("my own work", cwd=tree)
+    return tree
+
+
+def test_faults_in_the_team_s_records_only_warn_on_an_ordinary_pull_request(project):
+    tree = broken_records(project)
+    name, code, said = last(run_job(project, "team-check", tree, "my-own-work", "My own work"))
+    assert name == "team check" and code == 0, said
+    assert "[!]  1  " in said and "warning: " in said and "with a warning" in said and "does not hold it" in said
+    assert "[ ]" not in said and "::warning" not in said, "the marks for GitHub's page are for GitHub"
+
+
+def test_github_shows_the_warnings_on_the_pull_request(project):
+    tree = broken_records(project)
+    done = project.tool("check.py", "--ci", cwd=tree, env={"GITHUB_EVENT_NAME": "pull_request", "GITHUB_HEAD_REF": "my-own-work", "GITHUB_ACTIONS": "true"})
+    assert done.returncode == 0 and "::warning title=team records::check 1: " in done.stdout
+
+
+@pytest.mark.parametrize("path, text", [("team/board.md", "# Board\n"), ("team/tasks/S1-T9/brief.md", "still no header\n"), ("team/project.json", None),
+                                        ("plan/decision-log.md", None), (".claude/team/check.py", "print('fine')\n")])
+def test_a_pull_request_that_changes_what_is_the_team_s_is_held_as_before(project, path, text):
+    tree = broken_records(project)
+    project.write(path, text if text is not None else project.read(path, cwd=tree) + "\n", cwd=tree)
+    project.commit("and the team's", cwd=tree)
+    _, code, said = last(run_job(project, "team-check", tree, "my-own-work", "My own work"))
+    assert code != 0 and "[!]" not in said
+
+
+@pytest.mark.parametrize("branch, title", [("records", "Records: the board"), ("s1/t9-work", "S1-T9: a task")])
+def test_the_team_s_own_pull_requests_are_held_as_before(project, branch, title):
+    broken_records(project)
+    tree = project.worktree("team", branch)
+    project.write("src/model.py", "VALUE = 8\n", cwd=tree)
+    project.commit("work", cwd=tree)
+    _, code, said = last(run_job(project, "team-check", tree, branch, title))
+    assert code != 0 and "[!]" not in said
+
+
+def test_what_an_ordinary_pull_request_does_itself_still_fails(project):
+    """A table without its provenance, and a change in the archive, are its own doing and no fault of the records."""
+    project.write("archive/old.txt", "old\n")
+    project.commit("an archive")
+    project.git("push", "-q", "origin", "main")
+    tree = broken_records(project, **{"results/s1/tables/t.csv": "1\n", "archive/old.txt": "new\n"})
+    _, code, said = last(run_job(project, "team-check", tree, "my-own-work", "My own work"))
+    assert code != 0 and "[ ]  4  " in said and "[ ]  6  " in said and "[!]  1  " in said
+
+
+def test_the_default_branch_is_still_held_to_its_records(project):
+    broken_records(project)
+    done = project.tool("check.py", "--ci", env={"GITHUB_EVENT_NAME": "push"})
+    assert done.returncode == 2 and "[!]" not in done.stdout
+
+
 def test_the_default_branch_is_checked_on_a_push_to_it(project):
     project.fake_gh({})
     done = run_job(project, "default-branch", project.root, "")

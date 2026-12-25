@@ -43,8 +43,15 @@ jobs:
       - name: Take the check tool from the default branch
         run: |
           # A pull request is checked by the tool that is already merged, not by its own copy.
-          # Only the first deployment has no merged copy yet.
+          # Only the first deployment has no merged copy yet. Where the lock is merged and the tool is not, somebody
+          # took it away: a pull request is then not checked by whatever it brings itself.
           mkdir -p "$RUNNER_TEMP/team"
+          if git cat-file -e "origin/$DEFAULT_BRANCH:team/deploy-lock.json" 2>/dev/null \
+            && ! git cat-file -e "origin/$DEFAULT_BRANCH:.claude/team/check.py" 2>/dev/null; then
+            echo "The default branch holds the team's lock and not its check tool, so nothing can be checked." >&2
+            echo "The author restores .claude/team/check.py there, with the required checks taken off for that one merge." >&2
+            exit 1
+          fi
           for name in check.py teamlib.py authorlib.py; do
             git show "origin/$DEFAULT_BRANCH:.claude/team/$name" > "$RUNNER_TEMP/team/$name" 2>/dev/null \
               || cp ".claude/team/$name" "$RUNNER_TEMP/team/$name"
@@ -69,13 +76,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if grep -q -- '--review-gate' "$RUNNER_TEMP/team/check.py"; then
-            gate_out="$(python3 "$RUNNER_TEMP/team/check.py" --review-gate)"
-            state="$(printf '%s\n' "$gate_out" | sed -n 's/^state=//p' | head -n 1)"
-            desc="$(printf '%s\n' "$gate_out" | sed -n 's/^description=//p' | head -n 1)"
-          else
+          # Whatever cannot be asked has not passed: without the check tool nobody knows whether a review is there.
+          tool="$RUNNER_TEMP/team/check.py"
+          state="failure"
+          if [ ! -s "$tool" ]; then
+            desc="The team's check tool is missing, so no review could be looked for"
+          elif ! grep -q -- '--review-gate' "$tool"; then
             state="success"
             desc="Updating from a release before review-gate"
+          elif gate_out="$(python3 "$RUNNER_TEMP/team/check.py" --review-gate)"; then
+            state="$(printf '%s\n' "$gate_out" | sed -n 's/^state=//p' | head -n 1)"
+            desc="$(printf '%s\n' "$gate_out" | sed -n 's/^description=//p' | head -n 1)"
+            if [ -z "$state" ]; then
+              state="failure"
+              desc="The team's check tool gave no answer"
+            fi
+          else
+            desc="The team's check tool failed, so no review could be looked for"
           fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
             -f state="$state" -f context="review-gate" -f description="$desc" >/dev/null

@@ -111,22 +111,49 @@ def loaded_version():
     return "none"
 
 
-def tracked_installation(folder):
-    """The folder that holds the team as files of the project, this worktree or the project's main folder; or None."""
-    places = [Path(folder)]
+def loads_the_team(place):
+    """Whether what lies in this one folder loads the team into a session: its hooks, its skills, or settings that name them."""
+    if any((Path(place) / name).is_file() for name in TRACKED):
+        return True
     try:
-        places += [place for place in (worktree_root(folder), main_folder(folder)) if place is not None]
+        return ".claude/hooks/team/" in (Path(place) / ".claude/settings.json").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def _places_of(folder):
+    """A folder, its worktree, and the project's main folder."""
+    try:
+        return [Path(folder)] + [place for place in (worktree_root(folder), main_folder(folder)) if place is not None]
     except TeamError:
-        pass  # no repository: only the folder itself can hold it
-    for place in places:
-        if any((place / name).is_file() for name in TRACKED):
-            return place
-        try:
-            if ".claude/hooks/team/" in (place / ".claude/settings.json").read_text(encoding="utf-8", errors="replace"):
-                return place
-        except OSError:
-            pass
-    return None
+        return [Path(folder)]  # no repository: only the folder itself can hold something
+
+
+def tracked_installation(folder):
+    """The folder that holds the team as files of the project, this worktree or the project's main folder; or None. The checks that
+    a bridged project keeps for GitHub load nothing into a session, so they are no such installation."""
+    return next((place for place in _places_of(folder) if loads_the_team(place)), None)
+
+
+def lock_of(place):
+    """What the lock of one folder says: {} where there is none, or none that can be read."""
+    try:
+        found = json.loads((Path(place) / LOCK_FILE).read_text(encoding="utf-8"))
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def bridged(place):
+    """Whether the lock of one folder is that of a bridge: the project's sessions load the team as a plugin, and of the team's files
+    it keeps only the checks that GitHub runs (docs/plugin.md, Section 7)."""
+    return lock_of(place).get("bridge") is True
+
+
+def holds_the_team(place):
+    """Whether the sessions of a project get the team from the project's own files, or would if these were whole. False where they
+    load it as a plugin, behind a bridge or without one."""
+    return tracked_installation(place) is not None or (Path(place) / LOCK_FILE).is_file() and not bridged(place)
 
 
 def call_of(tool, folder=None):
@@ -280,16 +307,12 @@ def team_differences(root):
     main = main_folder(root).resolve()
     if main == root:
         return []
+    if any(bridged(place) for place in (root, main)):
+        # The plugin holds the sessions, and takes nothing from either folder. One that still loads the team is on the other side.
+        return [LOCK_FILE] if any(loads_the_team(place) for place in (root, main)) else []
     locked = [(place / LOCK_FILE).is_file() for place in (root, main)]
     if not all(locked):
         return [LOCK_FILE] if any(locked) else []
-
-    def lock_of(place):
-        try:
-            found = json.loads((place / LOCK_FILE).read_text(encoding="utf-8"))
-            return found if isinstance(found, dict) else {}
-        except (OSError, ValueError):
-            return {}
 
     def content(path):
         return path.read_bytes() if path.is_file() else None
@@ -322,8 +345,8 @@ def holds_entries(place, entries):
 
 def team_version(place):
     """The team version that a folder's lock names. Where the project does not hold the team, the version of the plugin that
-    this code belongs to. "none" where a lock is missing or cannot be read beside the team's files."""
-    if as_plugin():
+    this code belongs to, behind a bridge as well. "none" where a lock is missing or cannot be read beside the team's files."""
+    if as_plugin() or bridged(place) and not loads_the_team(place):
         return loaded_version()
     try:
         return str(json.loads((Path(place) / LOCK_FILE).read_text(encoding="utf-8"))["team_version"])
@@ -1492,6 +1515,10 @@ def other_version(marker):
 def beside_the_files(folder):
     """Why the plugin takes nothing up in a project that holds the team's files as well, or None."""
     there = tracked_installation(folder) if as_plugin() else None
+    if there and any(bridged(place) for place in _places_of(folder)):
+        return ("this project loads the team as the plugin %s, and %s still holds the team's own files from before that. Nothing is done for the "
+                "team until it has the default branch: in a worktree merge it (`git merge origin/<default branch>`), and in the project's main "
+                "folder the author runs `git pull --ff-only`. Then start a fresh session" % (PLUGIN, there))
     return there and ("the team is loaded twice in this session: as the plugin %s, and from the files that %s holds, so every hook of it would "
                       "run twice. Open the project from its plain folder: its own copy of the team works there as before" % (PLUGIN, there))
 

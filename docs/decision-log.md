@@ -1789,3 +1789,22 @@ Not taken:  a hook that reads the app's list of trusted folders before a start: 
             without it
 Evidence:   tests/tools/test_slots.py; tests/plugin/test_desktop.py; docs/dependencies.md, rows 96 and 97
 ```
+
+```
+D-79 · 2026-12-25 · The team's boundary, Phase 3: a bridge for a project that holds the team's files · class 3 · decided by the author
+Trigger:    0.26.0 is published, and a project that holds the team's files has no way to the plugin. Its ordinary sessions go on
+            being held by the team, and its ordinary pull requests by faults in the team's records
+Decision:   (1) `deploy.py bridge`: one pull request takes the agents, skills, hooks, settings, tools and the block in CLAUDE.md
+            out. The three files that GitHub's checks take, and the workflows, stay until the project has checks of its own. The
+            deny rules on the sealed paths become the project's. The lock says `bridge`, and such a project is one of the
+            plugin's in everything. (2) `review-gate` says `failure` where the check tool is missing, breaks or gives no answer;
+            before, a missing tool passed. (3) On a pull request that changes nothing of the team's, faults in the team's
+            records only warn. (4) Merges are looked at from the bridge on, where there was no delivery before
+Changes:    tools/{deploy,teamlib,installed,selfupdate,delivery,check}.py, hooks/command_guard.py, ci/team-ci-check.yml,
+            docs/plugin.md, docs/deployment.md (`_ZH.md`), docs/task-workflow.md (`_ZH.md`)
+Not taken:  taking the code owners out where the team has an account of its own: no hook takes the place of what GitHub holds;
+            an open door for a pull request that repairs a missing check tool: the author takes the required checks off for it;
+            warnings on a pull request that changes a record as well
+Evidence:   tests/plugin/test_bridge.py, with a project that 0.24.0 itself wrote and judged; tests/ci/test_team_ci.py. No real
+            project was brought over yet
+```

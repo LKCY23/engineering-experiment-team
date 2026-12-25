@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """The team's plugin in the real `claude`, on the command line and through the SDK, with a stand-in for the model.
 
-    uv run --offline python scripts/verify_plugin_cli.py [--plugin <folder of an installed release>] [--keep]
+    uv run --offline python scripts/verify_plugin_cli.py [--plugin <folder of an installed release>] [--bridged] [--keep]
 
 Nothing of this computer's own is used or changed: the home folder, Claude Code's configuration, the team's installation, the
 status server's folder and the project lie in a temporary folder, and the only address that is called is a server on this
 computer that answers in the model's place. That one does what a prompt says: `RUN: <command>` is a call of the shell, and
 `WORKER: <json>` starts a worker. What Claude Code, the plugin's hooks and `eet` make of it is real, and costs nothing.
+
+With `--bridged` the project held the team's files before, and `deploy.py bridge` took them out (docs/plugin.md, Section 7).
 
 It starts Claude Code, so the test suite never runs it (docs/plugin.md, Section 4).
 """
@@ -95,7 +97,7 @@ class StandIn(BaseHTTPRequestHandler):
 
 
 class Trial:
-    def __init__(self, base, plugin, claude, url):
+    def __init__(self, base, plugin, claude, url, bridged=False):
         self.base, self.plugin, self.claude = Path(base), Path(plugin), claude
         sys.path[:0] = [str(self.plugin), str(self.plugin / "tools"), str(ROOT / "tests"), str(ROOT / "tests" / "plugin")]
         from _plugin import Loaded
@@ -111,7 +113,7 @@ class Trial:
                           TEAM_DESKTOP_SESSIONS_DIR=str(self.base / "desktop"), ANTHROPIC_BASE_URL=url, ANTHROPIC_API_KEY="sk-ant-a-stand-in",
                           DISABLE_TELEMETRY="1", DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", GIT_CONFIG_GLOBAL="/dev/null")
         os.environ["PATH"] = os.path.dirname(claude) + os.pathsep + os.environ["PATH"]
-        self.project = Loaded(self.base)
+        self.project = over_the_bridge(self.base) if bridged else Loaded(self.base)
         self.project.add_task("S1-T1")
         self.project.commit("board")
         self.project.git("push", "-q", "origin", "main")
@@ -126,6 +128,24 @@ class Trial:
         except ValueError:
             raise AssertionError("claude said no JSON (%d): %s %s" % (done.returncode, done.stdout[-800:], done.stderr[-800:]))
         return data["session_id"], data["result"]
+
+
+def over_the_bridge(base):
+    """A project that held the team's files, hooks and settings, after the bridge."""
+    import deploy
+    import teamlib
+    from _plugin import Loaded
+    from fixtures import Project
+
+    class Held(Loaded):
+        copy_deployed_files = Project.copy_deployed_files
+    project = Held(base)
+    assert teamlib.tracked_installation(project.root) == project.root
+    folder = deploy.Project(project.root)
+    deploy.carry_out(folder, deploy.plan_bridge(folder, deploy.OwnFiles(), {"tag": "v" + teamlib.loaded_version(), "commit": "0" * 40}))
+    assert teamlib.bridged(project.root) and (project.root / ".claude/team/check.py").is_file() and not (project.root / ".claude/hooks").exists()
+    project.commit("over the bridge")
+    return project
 
 
 def expect(said, *words, refused=False):
@@ -325,6 +345,7 @@ def through_the_server(trial):
 def main(argv=None):
     parse = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parse.add_argument("--plugin", default=str(ROOT), help="the folder of the plugin; this repository otherwise")
+    parse.add_argument("--bridged", action="store_true", help="in a project that held the team's files before")
     parse.add_argument("--keep", action="store_true", help="leave the temporary folder")
     args = parse.parse_args(argv)
     if os.environ.get("TEAM_FORBID_LIVE_CLAUDE") == "1":
@@ -339,7 +360,7 @@ def main(argv=None):
     threading.Thread(target=stand_in.serve_forever, daemon=True).start()
     base = Path(tempfile.mkdtemp(prefix="eet-plugin-")).resolve()
     try:
-        trial = Trial(base, Path(args.plugin).resolve(), claude, "http://127.0.0.1:%d" % stand_in.server_address[1])
+        trial = Trial(base, Path(args.plugin).resolve(), claude, "http://127.0.0.1:%d" % stand_in.server_address[1], args.bridged)
         import teamlib
         (teamlib.common_dir(trial.root) / teamlib.STATUS_FOLDER).mkdir()
         print("[plugin] %s, %s, plugin %s" % (subprocess.run([claude, "--version"], capture_output=True, text=True).stdout.strip(), base, args.plugin))

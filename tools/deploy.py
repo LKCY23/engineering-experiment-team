@@ -4,14 +4,16 @@ checks, updates or removes that copy.
 
     deploy.py setup   --project <path>                 the project's own files for the plugin: none of the team's is among them
     deploy.py switch  --project <path> --to <tag>      the release that the project's sessions load
+    deploy.py bridge  --project <path> [--show]        a project that holds the team's files, over to the plugin
     deploy.py plan    --project <path> [--to <tag>] [--migrate]
     deploy.py install --project <path> [--to <tag>]
     deploy.py status  --project <path>
     deploy.py update  --project <path> [--to <tag>] [--migrate]
     deploy.py remove  --project <path>
 
-`setup` and `switch` are for a project whose sessions load the team as a plugin (docs/plugin.md, Section 3). They take what
-they write from the release that this script lies in. The other commands are for a project that holds the team's files itself
+`setup` and `switch` are for a project whose sessions load the team as a plugin (docs/plugin.md, Section 3), and `bridge`
+brings one there that holds the team's files (its Section 7). They take what they write from the release that this script
+lies in. The other commands are for a project that holds the team's files itself
 (docs/deployment.md): they read them from a release tag in git, never from the working folder. The script is not copied into
 a project. It never commits, never pushes and never uses the network.
 
@@ -864,6 +866,9 @@ def plan_update(project, release, migrate):
     lock = project.lock()
     if lock is None:
         raise Refused("the team is not deployed here: there is no %s. Use `install`" % LOCK)
+    if is_bridged(lock):
+        raise Refused("this project loads the team as a plugin, and an update would put the team's files back beside it. `switch` puts it on "
+                      "another release, and `bridge` of that release renews the checks that GitHub runs. Nothing is changed")
     edited, _ = edited_by_hand(project, lock)
     if edited:
         raise Refused("these files of the team were edited by hand, so nothing is changed: %s. A deployed file is "
@@ -995,10 +1000,162 @@ PROJECT_CHECKS = ["project-tests", "project-integrity"]
 def here_as_plugin(project):
     """Refuse a project that holds the team's files itself: with the plugin beside them every hook would run twice."""
     import teamlib
-    there = teamlib.tracked_installation(project.root)
-    if project.lock() is not None or there:
-        raise Refused("%s holds the team's files itself, and the plugin does not run beside them. A project like this is moved over in "
-                      "steps of its own (docs/plugin.md, Section 6). Nothing is changed" % (there or project.root))
+    project.lock()  # one that cannot be read is said as such
+    if teamlib.holds_the_team(project.root):
+        raise Refused("%s holds the team's files itself, and the plugin does not run beside them. A project like this is brought over with "
+                      "`bridge` first, and its main folder then gets the merged state (docs/plugin.md, Section 7). Nothing is changed"
+                      % (teamlib.tracked_installation(project.root) or project.root))
+
+
+# --- the bridge: a project that holds the team's files, over to the plugin (docs/plugin.md, Section 7)
+
+# What GitHub's checks run: the workflows, and the files that they take from the default branch. They load nothing into a session.
+FOR_GITHUB = ("check.py", "teamlib.py", "authorlib.py")
+
+
+def is_bridged(lock):
+    return isinstance(lock, dict) and lock.get("bridge") is True
+
+
+def the_installed_release():
+    """The release that this script lies in, as its installation recorded it. Its files go into a project, so it must be one that
+    was published and is whole, and no working folder."""
+    import installed
+    number = version_text(OwnFiles().version)
+    try:
+        if TEAM != installed.version_folder(number).resolve():
+            raise installed.Missing("%s is no installed release" % TEAM)
+        return OwnFiles(), installed.manifest(installed.usable(number))
+    except installed.Missing as why:
+        raise Refused("`bridge` runs from an installed release (docs/plugin.md, Section 2): %s. Nothing is changed" % why)
+
+
+def files_for_github():
+    """The files that a bridged project keeps, of the release that this script lies in: path mapped to content."""
+    files = {".claude/team/" + name: (TEAM / "tools" / name).read_bytes() for name in FOR_GITHUB}
+    files.update({".github/workflows/" + path.name: path.read_bytes() for path in sorted((TEAM / "ci").glob("team-ci*.yml"))})
+    return files
+
+
+def settings_over_the_bridge(plan, project, pmap, lock):
+    """The settings without the team's hooks, variables and settings. The deny rules on the sealed paths stay where they are, as
+    the project's own from now on: the lock names none of them any more."""
+    entries, rules = lock.get("settings_entries") or no_entries(), deny_rules(pmap, project.root)
+    settings = Settings(project.text(SETTINGS))
+    settings.take_out(dict(entries, deny=[rule for rule in entries.get("deny", []) if rule not in rules]))
+    if rules:
+        settings.add({"permissions": {"deny": rules}})
+    text = settings.render(created_by_script="file" in entries.get("created", []) or not settings.existed)
+    if text is not None and ".claude/hooks/team/" in text:
+        raise Refused("%s names the team's hooks in entries that the lock does not hold, so they were put there or changed by hand. Take them "
+                      "out first: an entry whose file is gone would stop every tool call. Nothing is changed" % SETTINGS)
+    if text == project.text(SETTINGS):
+        plan.add("keep", SETTINGS, "nothing of the team's is in it; %d deny rules for the sealed paths" % len(rules))
+    elif text is None:
+        plan.add("delete", SETTINGS, "the script made it, and nothing else is in it")
+    else:
+        plan.add("merge" if settings.existed else "create", SETTINGS, "the team's hooks and settings leave; %d deny rules for the sealed paths "
+                 "stay, the project's own from now on" % len(rules), text.encode("utf-8"))
+
+
+def owners_over_the_bridge(plan, project, release, pmap):
+    """The code owners of the reserved paths. Where the team works under an account of its own, GitHub holds it to them, and
+    no hook does that in its place: they stay. With one account they say nothing."""
+    current = project.text(CODEOWNERS)
+    if pmap.get("github_identity") == "machine":
+        new = put_block(current, owners_block(release, pmap), OWNERS, CODEOWNERS)
+        if new == current:
+            plan.add("keep", CODEOWNERS, "the code owners stay: GitHub holds the team's account to them")
+        else:
+            plan.add("merge" if current is not None else "create", CODEOWNERS, "the code owners stay: GitHub holds the team's account to them",
+                     new.encode("utf-8"))
+    elif current is not None and span(current, OWNERS, CODEOWNERS):
+        new = drop_block(current, OWNERS, CODEOWNERS)
+        plan.add("merge" if new is not None else "delete", CODEOWNERS, "single-account mode: the team's block is taken out",
+                 None if new is None else new.encode("utf-8"))
+
+
+def who_names_what_leaves(project, pmap, leaving):
+    """The project's own files that name one that leaves. The records say what was, and are not asked."""
+    names = sorted(path for path in leaving if path.startswith((".claude/team/", ".claude/hooks/team/", ".github/")))
+    if not names:
+        return []
+    records = {"team"} | {str(path).split("/", 1)[0] for key, path in (pmap.get("paths") or {}).items() if key in ("plan", "decision_log", "archive")}
+    found = git(project.root, "grep", "-l", "-z", "-F", *[part for name in names for part in ("-e", name)], check=False) or b""
+    return [name for name in found.decode("utf-8").split("\0") if name and name not in leaving and name not in (SETTINGS, CLAUDE_MD)
+            and name.split("/", 1)[0] not in records and not name.startswith((".claude/team/", ".github/workflows/team-ci"))]
+
+
+def plan_bridge(project, release, source):
+    """A project that holds the team's files, over to the plugin; or one that is there already, with the checks of this release."""
+    import teamlib
+    lock, pmap = project.lock(), project.map()
+    if lock is None:
+        raise Refused("the team's files are not deployed here: there is no %s, so there is nothing to bring over. A project that begins "
+                      "with the plugin takes `setup`" % LOCK)
+    if pmap is None:
+        raise Refused("%s is missing. Restore it from git; nothing is changed" % MAP)
+    edited, _ = edited_by_hand(project, lock)
+    if edited:
+        raise Refused("these files of the team were edited by hand, so nothing is changed: %s. Restore them from git, and bring the change to "
+                      "the team repository" % ", ".join(edited))
+    number, deployed = version_text(release.version), tuple(int(part) for part in str(lock.get("team_version", "0.0.0")).split("."))
+    if deployed > release.version or deployed[0] != release.version[0]:
+        raise Refused("the project holds the release %s of the team, and this is %s. The bridge leads to the same release or a later one, and "
+                      "across no major version: `update` goes first. Nothing is changed" % (version_text(deployed), number))
+    if teamlib.record_format(project.root) != teamlib.RECORD_FORMAT:
+        raise Refused("the project's records have the form %s, and the release %s reads the form %d. Nothing is changed"
+                      % (teamlib.record_format(project.root), number, teamlib.RECORD_FORMAT))
+    plan, files = Plan("bring %s over to the plugin, release %s" % (project.root, number)), files_for_github()
+    for path, data in files.items():
+        current = project.read(path)
+        plan.add("create" if current is None else "keep" if current == data else "replace", path, "GitHub's checks run it", data)
+    leaving = [path for path in sorted(lock.get("files", {})) if path not in files and project.exists(path)]
+    for path in leaving:
+        plan.add("delete", path, "the plugin has it")
+    left = [path for path in teamlib.TRACKED if path not in leaving and project.exists(path)]
+    if left:
+        raise Refused("%s is here, and the lock does not name it. It loads the team into every session of the project: take it out first. "
+                      "Nothing is changed" % ", ".join(left))
+    settings_over_the_bridge(plan, project, pmap, lock)
+    current = project.text(CLAUDE_MD)
+    if current is not None and span(current, BLOCK, CLAUDE_MD):
+        new = drop_block(current, BLOCK, CLAUDE_MD)
+        plan.add("merge" if new is not None else "delete", CLAUDE_MD, "the team's block is taken out", None if new is None else new.encode("utf-8"))
+    owners_over_the_bridge(plan, project, release, pmap)
+    new = {"bridge": True, "team_version": number, "source_tag": source["tag"], "source_commit": source["commit"],
+           "deployed_on": datetime.date.today().isoformat(), "files": {path: checksum(data) for path, data in sorted(files.items())},
+           "settings_entries": no_entries(), "claude_md_block": ""}
+    same = is_bridged(lock) and dict(new, deployed_on=lock.get("deployed_on")) == lock
+    plan.add("keep" if same else "replace", LOCK, "it names what stays, and that this is a bridge", None if same else lock_bytes(new))
+    named = who_names_what_leaves(project, pmap, leaving)
+    if named:
+        plan.notes.append("these files of the project name a file that leaves: %s" % ", ".join(named[:8] + ["and %d more" % (len(named) - 8)] * (len(named) > 8)))
+    plan.lines = ["Command:         bridge",
+                  "Team version:    %s, to the plugin of %s" % (lock.get("team_version"), number),
+                  "Team's files:    %d leave, %d stay for GitHub's checks" % (len(leaving), len(files)),
+                  "Shared files:    " + shared_summary(plan)]
+    return plan
+
+
+def command_bridge(project, options):
+    release, source = the_installed_release()
+    plan = plan_bridge(project, release, source)
+    if options.show:
+        sys.stdout.write(plan.render())
+        return 0
+    carry_out(project, plan)
+    main, number = main_folder(project.root), version_text(release.version)
+    sys.stdout.write("\n".join(plan.lines + ["note: " + note for note in plan.notes + ignored_notes(project)] + [
+        "Nothing is committed. Then, in this order:",
+        "  1. Commit it, and open a pull request whose title begins with \"Team: \".",
+        "  2. Before it is merged, close every session of Claude Code in the project, the author's own as well: a session whose hook",
+        "     files are gone has its tool calls stopped.",
+        "  3. Merge it, and bring the main folder up to date: git -C %s pull --ff-only" % shlex.quote(str(main)),
+        "  4. Put the project on this release: python3 %s switch --project %s --to v%s" % (shlex.quote(str(TEAM / "tools/deploy.py")),
+                                                                                             shlex.quote(str(main)), number),
+        "  5. Each open branch merges the default branch before the team goes on in it."]) + "\n")
+    return 0
 
 
 def map_for_the_plugin(release, project):
@@ -1114,21 +1271,41 @@ def command_setup(project, options):
 def command_switch(project, options):
     if not options.to:
         raise Refused("`switch` names the release: --to v<number>.<number>.<number>")
+    import installed
     here_as_plugin(project)
-    sys.stdout.write(put_on(project, options.to) + "\n")
+    first = installed.chosen(main_folder(project.root)) is None
+    sys.stdout.write("\n".join([put_on(project, options.to)] + (how_to_start(project) if first else [])) + "\n")
     return 0
 
 
-def status_of_the_plugin(project):
-    """`status` for a project without the team's files."""
+def of_the_bridge(project, lock, pmap):
+    """What `status` says of a bridge: (its lines, what is not as it should be)."""
+    import teamlib
+    edited, missing = edited_by_hand(project, lock)
+    wrong = ["edited by hand: " + path for path in edited] + ["missing: " + path for path in missing]
+    if teamlib.loads_the_team(project.root):
+        wrong.append("this folder holds the team's hooks or skills again, beside the plugin: run `bridge`")
+    if block_of(project.text(CLAUDE_MD), BLOCK, CLAUDE_MD) is not None:
+        wrong.append("%s holds the team's block again: run `bridge`" % CLAUDE_MD)
+    if pmap.get("github_identity") == "machine" and block_of(project.text(CODEOWNERS), OWNERS, CODEOWNERS) != owners_block(OwnFiles(), pmap):
+        wrong.append("the block in %s does not match `reserved`: run `bridge`" % CODEOWNERS)
+    return ["GitHub's checks: of %s, %d files" % (lock.get("team_version"), len(lock.get("files", {})))], wrong
+
+
+def status_of_the_plugin(project, lock=None):
+    """`status` for a project whose sessions load the plugin. `lock` is that of a bridge."""
     import installed
     pmap, chosen = project.map(), installed.chosen(main_folder(project.root))
     todo, absent, missing = map_gaps(OwnFiles(), project, pmap)
-    settings = Settings(project.text(SETTINGS))
+    settings, again = Settings(project.text(SETTINGS)), "bridge" if lock else "setup"
     open_ones = settings.gone(dict(no_entries(), deny=deny_rules(pmap, project.root)))
-    lines = ["Team version:    %s, as a plugin" % (chosen or "none chosen: run `setup` or `switch`"),
-             "Project map:     %s" % ("; ".join(["fields to fill: " + ", ".join(todo)] * bool(todo) + ["records that do not exist: " + ", ".join(missing)] * bool(missing)) or "complete")]
-    lines += ["  difference: %s no longer holds %s: run `setup`" % (SETTINGS, rule) for rule in open_ones]
+    bridge, wrong = of_the_bridge(project, lock, pmap) if lock else ([], [])
+    lines = ["Team version:    %s, as a plugin" % (chosen or ("none chosen: run `switch` once the main folder has the merged bridge" if lock else
+                                                             "none chosen: run `setup` or `switch`"))] + bridge
+    lines += ["Project map:     %s" % ("; ".join(["fields to fill: " + ", ".join(todo)] * bool(todo) + ["records that do not exist: " + ", ".join(missing)] * bool(missing)) or "complete")]
+    lines += ["  difference: %s no longer holds %s: run `%s`" % (SETTINGS, rule, again) for rule in open_ones]
+    lines += ["  difference: " + one for one in wrong]
+    open_ones += wrong
     try:
         installed.usable(chosen) if chosen else None
     except installed.Missing as why:
@@ -1137,7 +1314,7 @@ def status_of_the_plugin(project):
     lines += ["note: " + note for note in ignored_notes(project)]
     lines.append("status:          %s" % ("%d differences" % len(open_ones) if open_ones else "no difference"))
     sys.stdout.write("\n".join(lines) + "\n")
-    return 2 if open_ones or not chosen else 0
+    return 2 if open_ones or not chosen and not lock else 0
 
 
 # ---------------------------------------------------------------------------
@@ -1207,6 +1384,8 @@ def command_remove(project, options):
 
 def command_status(project, options):
     lock = project.lock()
+    if is_bridged(lock) and project.map() is not None:
+        return status_of_the_plugin(project, lock)
     if lock is None and project.map() is not None:
         import teamlib
         if not teamlib.tracked_installation(project.root):
@@ -1308,7 +1487,8 @@ def command_status(project, options):
 
 
 COMMANDS = {"plan": command_plan, "install": command_install, "status": command_status,
-            "update": command_update, "remove": command_remove, "setup": command_setup, "switch": command_switch}
+            "update": command_update, "remove": command_remove, "setup": command_setup, "switch": command_switch,
+            "bridge": command_bridge}
 
 
 def parser():
@@ -1316,6 +1496,7 @@ def parser():
     parse.add_argument("command", choices=sorted(COMMANDS))
     parse.add_argument("--project", required=True, metavar="PATH", help="the top folder of the project's repository")
     parse.add_argument("--to", metavar="TAG", help="the release to install, update or switch to; for the first two the newest one otherwise")
+    parse.add_argument("--show", action="store_true", help="with bridge: say what it would do, and write nothing")
     parse.add_argument("--migrate", action="store_true", help="with update: cross a major version, after reading its note")
     return parse
 
@@ -1327,6 +1508,9 @@ def main(arguments):
         return 1
     if options.migrate and options.command not in ("plan", "update"):
         sys.stderr.write("[team deploy] --migrate goes with update\n")
+        return 1
+    if options.show and options.command != "bridge":
+        sys.stderr.write("[team deploy] --show goes with bridge\n")
         return 1
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:

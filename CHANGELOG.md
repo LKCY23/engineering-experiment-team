@@ -2,6 +2,18 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.27.0, not yet released
+
+Phase 3 of the boundary work (D-79): a project that holds the team's files goes over to the plugin in one pull request. Until it does, everything there works as before.
+
+**After the update** nothing is to be done. `docs/plugin.md`, Section 7, says how a project is brought over, and in which order: every session of Claude Code in it is closed before the pull request is merged.
+
+- **The bridge (`tools/deploy.py bridge`):** the agents, skills, hooks, settings, tools and the block in `CLAUDE.md` leave. The three files that GitHub's checks take, the workflows and a lock that names them stay until the project has checks of its own. The deny rules on the sealed paths become the project's. `--show` writes nothing. It runs from an installed release, and from 0.24.0 on no update has to go before it.
+- **A bridged project is one of the plugin's (`tools/teamlib.py`, `tools/installed.py`, `tools/selfupdate.py`):** `setup`, `switch`, `status` and `/team-update` take it as such. `install` and `update` do not put the files back. A worktree or a main folder that still holds them sets no role until it has the default branch.
+- **`review-gate` fails closed (`ci/team-ci-check.yml`):** where the check tool is missing, breaks or gives no answer it says `failure`. A missing tool passed before. Where the default branch has the lock and not the tool, a pull request is not checked by the one that it brings.
+- **An ordinary pull request (`tools/check.py --ci`)** that changes nothing of the team's is not held by faults in the team's records: they are warnings there, on GitHub's page as well. What it does itself still fails, and so does every fault on a pull request of the team's and on the default branch.
+- **What was merged before the bridge (`tools/delivery.py`)** in a project without `delivery.py` is not looked at for a delivery.
+
 ## 0.26.0, 25 Dec 2026
 
 This release holds 0.25.0 as well, which was not published by itself. Issues closed since 0.24.0: none. Issue 163, the boundary work, stays open until its last phase.

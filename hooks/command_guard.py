@@ -603,7 +603,7 @@ def check_names(words, root):
 # word (`selfupdate.py`, `after_merge.py`: with any words). The commands /team-update and /team-deploy run them from their hooks.
 _ALWAYS = None
 _AUTHORS_PROGRAMS = {"team-status": ("cli-start", "cli-stop", "resume"), "status.server": ("cli-start", "cli-stop", "resume"),
-                     "deploy.py": ("setup", "switch", "install", "update", "remove"), "installed.py": ("install", "prune"),
+                     "deploy.py": ("setup", "bridge", "switch", "install", "update", "remove"), "installed.py": ("install", "prune"),
                      "selfupdate.py": _ALWAYS, "after_merge.py": _ALWAYS}
 # The file that lies beside each, by which a script of the project's own with the same name is told from the team's.
 _BESIDE = {"deploy.py": "teamlib.py", "installed.py": "teamlib.py", "selfupdate.py": "teamlib.py", "after_merge.py": "act.py"}

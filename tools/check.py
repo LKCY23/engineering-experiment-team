@@ -68,6 +68,7 @@ class Report:
         self.title = title
         self.checks = checks
         self.failures = {number: [] for number, _ in checks}
+        self.warnings = {number: [] for number, _ in checks}  # what is wrong, and does not hold this pull request
         self.notes = []
 
     def fail(self, number, message):
@@ -76,21 +77,29 @@ class Report:
     def note(self, message):
         self.notes.append(message)
 
+    def only_warn(self, numbers):
+        """What these checks found is said, and fails nothing."""
+        for number in numbers:
+            self.warnings[number] += self.failures[number]
+            self.failures[number] = []
+
     @property
     def passed(self):
-        return sum(1 for number, _ in self.checks if not self.failures[number])
+        return sum(1 for number, _ in self.checks if not self.failures[number] and not self.warnings[number])
 
     def ok(self):
-        return self.passed == len(self.checks)
+        return not any(self.failures.values())
 
     def summary(self):
-        return "%d of %d passed" % (self.passed, len(self.checks))
+        warned = sum(1 for number, _ in self.checks if self.warnings[number] and not self.failures[number])
+        return "%d of %d passed" % (self.passed, len(self.checks)) + (", %d with a warning" % warned if warned else "")
 
     def render(self):
         lines = [self.title]
         for number, text in self.checks:
-            lines.append("  [%s] %2d  %s" % (" " if self.failures[number] else "x", number, text))
+            lines.append("  [%s] %2d  %s" % (" " if self.failures[number] else "!" if self.warnings[number] else "x", number, text))
             lines.extend("          " + message for message in self.failures[number])
+            lines.extend("          warning: " + message for message in self.warnings[number])
         lines.extend("  note: " + note for note in self.notes)
         lines.append(self.summary())
         return "\n".join(lines) + "\n"
@@ -876,6 +885,9 @@ def check_lock(project, report):
     except ValueError:
         report.fail(8, "%s is not valid JSON" % teamlib.LOCK_FILE)
         return
+    if teamlib.bridged(project.root) and teamlib.loads_the_team(project.root):
+        report.fail(8, "this project loads the team as a plugin, and the team's own hooks or skills are here again: beside the plugin every "
+                       "hook would run twice. Merge the default branch, and take them out")
     for name, expected in sorted(files.items()):
         target = project.root / name
         if not target.is_file():
@@ -1665,10 +1677,40 @@ def other_pull_request(project, branch):
     return report
 
 
+# The checks that judge what the team's records say, and not what the pull request does. The other three do: the logs and the
+# archive against the default branch (4), the files of a task (5), and what a table or a figure rests on (6).
+OF_THE_RECORDS = (1, 2, 3, 7, 8, 9, 10, 11)
+
+
+def of_the_team(project, names):
+    """Those of a list of files that belong to the team's records, to its files in the project, or to what governs them."""
+    paths = project.pmap.data.get("paths") or {}
+    patterns = ["team/**"]
+    for key in ("board", "delegations", "decision_log", "experiment_log", "plan"):
+        patterns += [str(paths[key])] if paths.get(key) else []
+    for key, inside in (("tasks", "**"), ("changes", "**"), ("lessons", "**"), ("requests", "**"), ("results", "*/NOTE.md"),
+                        ("results", "*/AUDIT.md"), ("math", "*/statement.md"), ("references", "cards/**"), ("references", "answers/**"),
+                        ("references", "index.md")):
+        patterns += [str(paths[key]).rstrip("/") + "/" + inside] if paths.get(key) else []
+    return [name for name in names if teamlib.is_deployed(name) or teamlib.matches_any(name, patterns) or teamlib.is_the_plan(project.pmap, name)]
+
+
+def warn_of_the_records(project, report):
+    """An ordinary pull request, which changes nothing of the team's, is not held by a fault that lies in its records already."""
+    report.only_warn(OF_THE_RECORDS)
+    found = ["check %d: %s" % (number, message) for number in OF_THE_RECORDS for message in report.warnings[number]]
+    if found:
+        report.note("this pull request changes none of the team's records, so what is wrong in them does not hold it. The Coordinator puts "
+                    "it right in a records pull request")
+    if os.environ.get("GITHUB_ACTIONS") == "true":  # GitHub shows these on the pull request
+        for message in found[:10]:
+            sys.stdout.write("::warning title=team records::%s\n" % message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
+
+
 def command_ci(project):
     event = os.environ.get("GITHUB_EVENT_NAME", "")
     branch = current_branch(project)
-    reports = []
+    reports, whole = [], None
     if event.startswith("pull_request") or (not event and branch and branch != project.pmap.default_branch):
         task_id = teamlib.task_of_branch(branch) if branch else None
         if task_id:
@@ -1676,7 +1718,11 @@ def command_ci(project):
             reports.append(gate_faults(project, task_id))
         else:
             reports.append(other_pull_request(project, branch))
-    reports.append(team_check(project))
+            changed = changed_files(project)
+            if branch and branch != "records" and changed and not of_the_team(project, changed):
+                whole = team_check(project)
+                warn_of_the_records(project, whole)
+    reports.append(whole or team_check(project))
     sys.stdout.write("\n".join(report.render() for report in reports))
     return 0 if all(report.ok() for report in reports) else 2
 
