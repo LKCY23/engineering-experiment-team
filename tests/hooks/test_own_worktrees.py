@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -24,7 +25,7 @@ def two(project):
     for name in ("dev", "exp", "agent-a1"):
         project.git("worktree", "add", "-q", "-b", name, trees / name, "origin/main")
     project.dev, project.exp, project.worker = trees / "dev", trees / "exp", trees / "agent-a1"
-    teamlib.write_marker(project.dev, "session-D", "developer", "S1-T3")
+    fixtures.hold(project.dev, "session-D", "developer", "S1-T3")
     teamlib.write_worker(project.dev, {"agent": "a1", "kind": "developer", "session": "session-D", "role": "developer", "task": "S1-T3",
                                        "folder": str(project.dev), "worktree": str(project.worker), "branch": "agent-a1",
                                        "from": "dev", "on_branch": True, "runs": 1})
@@ -70,7 +71,7 @@ def test_a_role_edits_in_the_worktree_of_its_own_worker(two):
 
 def test_a_worker_of_an_earlier_session_belongs_to_the_worktree(two):
     """After `/clear` the session has another id, and `check.py --workers` still lists the worker."""
-    teamlib.write_marker(two.dev, "session-after-clear", "developer", "S1-T3")
+    fixtures.hold(two.dev, "session-after-clear", "developer", "S1-T3")
     assert allowed(edit(two, two.worker / "src/model.py", session="session-after-clear"))
     assert allowed(bash(two, "git -C {worker} checkout -- . && git worktree remove {worker}", session="session-after-clear"))
 

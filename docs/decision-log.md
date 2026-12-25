@@ -1690,3 +1690,102 @@ Not taken:  job-level `if: !github.event.pull_request.draft` on `tests` (GitHub 
 Evidence:   ci/{team-ci.yml,team-ci-check.yml,team-ci-default.yml}; tests/ci/test_team_ci.py; tests/deploy/test_deploy.py;
             tests/tools/test_check_task.py
 ```
+
+```
+D-75 · 2026-12-24 · The team's boundary, Phase 1: hardened identity, one holder for each role, and guarded deliveries · class 3 · decided by the author
+Trigger:    using the team for a part of a project held the ordinary work in the same repository as well. Reading the code
+            showed on the way: a released session could still push and send; a marker cut short let its session pass as an
+            outsider; and a task that was not reviewed merged under a branch name that no task has
+Decision:   the author approved three principles. The team is installed and versioned outside the project, and only a
+            session that is chosen for it loads it. Independent review is mandatory for the team's own work, and no rule
+            for the project's other merges. Checks of scientific integrity are optional parts of their own, which a project
+            takes or leaves. Decision 6 of the design (`docs/DESIGN.md`, Section 9.4) holds until the first of them is
+            built. How that is done, and in which steps, is proposed and not decided: a plugin, the way over from the
+            tracked files, the project's own CI. The author approved Phase 1, which hardens what is there and moves nothing:
+            (1) one reading of the plugin's names and the bare ones; markers that are whole or not there; a damaged marker
+            allows nothing. (2) `tools/slots.py`: one session holds a role on a task, on both hosts; a released session does
+            not come back. (3) `tools/delivery.py` and `tools/deliver.py`: every merge of the team is checked, made at one
+            commit without `--auto`, and compared with what landed; a ticket binds it to the session, the slot, the pull
+            request and the commit. (4) A task that was merged by hand is uncertified, and what rests on it waits.
+            After an independent review of Phase 1 the author approved four corrections: the newest run of a check decides,
+            and what landed is judged by its files; the guards read `gh` and `git` as these programs do, and a task does
+            not begin on uncertified work; only the author frees the Coordinator's role, after `/clear` as well; the page
+            and the hooks accept in one way, and the Coordinator is reminded to log what was accepted
+Changes:    tools/{slots,delivery,deliver,teamlib,authorlib,check,role,deploy,selfupdate}.py, hooks/*.py, status/server/,
+            author/skills/team-deploy/, agents/coordinator.md, skills/{team-coordinate,team-protocol,team-mode,team-approve}/,
+            templates/project.json, docs/session-bus.md (`_ZH.md`), docs/task-workflow.md (`_ZH.md`), docs/deployment.md
+            (`_ZH.md`), docs/commands-and-modes.md, docs/dependencies.md
+Not taken:  records of assignments, runs or enrolment beside the slot; a branch of its own for the team's state; tasks without
+            a stage; holding ordinary pull requests by the team's records; a lock that is held while a session starts;
+            asking for GitHub's `mergeable`, which it works out later: the delivery computes the merge itself
+Evidence:   tests/tools/{test_slots.py,test_delivery.py,test_delivery_rules.py,test_certification.py};
+            tests/hooks/test_names_and_markers.py; tests/ci/test_three_files.py; docs/dependencies.md, rows 91 and 92
+```
+
+```
+D-76 · 2026-12-24 · The team's boundary, Phase 2: the team as a plugin, and checks that the project owns · class 3 · decided by the author
+Trigger:    the first principle of D-75: the team is installed and versioned outside the project, and only a session that is
+            chosen for it loads it. After the independent review of Phase 1 the author ordered Phase 2, in six parts
+Decision:   (1) this repository is the plugin `eet`: manifest, `hooks/hooks.json`, `bin/eet`; one text of the roles and skills,
+            which `deploy.py` turns into the words of a project that holds the files. (2) A release has a folder that is
+            never changed; a link says which one a project uses, and moves only while nobody holds a role; every hook
+            compares the loaded release with the marker's; a release is taken away by hand alone; one release of the
+            server on a computer; `record_format` numbers the form of the records. (3) The launchers and the SDK give the
+            plugin, the agent and `--settings` on every start and resume, and an ordinary session nothing; no agent starts
+            or stops the host. (4) In the app `cwd` needs `preset`, agent teams are refused, and a role counts once it holds
+            its slot. (5) `templates/project-ci/`: written once, the project's own, one form for every project; a rule that
+            is not configured does nothing, and a configuration that is not understood fails. (6) A session with the
+            plugin that never had a role is told so once and is held by nothing but the rule on typed commands; beside a
+            project's own copy of the team the plugin takes nothing up
+Changes:    .claude-plugin/, bin/, hooks/, agents/, skills/, tools/{teamlib,slots,installed,deploy,selfupdate,role,bus,check,
+            delivery}.py, status/server/, templates/project-ci/, scripts/verify_plugin_cli.py, docs/plugin.md,
+            docs/project-ci.md, docs/session-bus.md (`_ZH.md`), docs/deployment.md (`_ZH.md`), docs/DESIGN.md (`_ZH.md`),
+            docs/dependencies.md
+Not taken:  lifting the rules on ordinary sessions in a project that holds the team's files: it is moved over first, in a
+            later phase; holding an ordinary session to the sealed paths by a hook: the project's deny rules do that; a
+            plugin loaded from the clone that an update moves
+Evidence:   tests/plugin/; tests/templates/test_project_ci.py; scripts/verify_plugin_cli.py with Claude Code 2.1.355. The
+            desktop app was not tried: what it does with an environment was read from it
+```
+
+```
+D-77 · 2026-12-25 · The team's boundary, Phase 2 after its review: whose call it is, and what a list of checksums is for · class 3 · decided by the author
+Trigger:    the independent review of D-76 found twelve faults, and the trials of them two more: a session's shell that went to a
+            folder outside left the command guard behind, and a hook that was run by hand with a made-up input did what the
+            author alone may order. Both are in projects that hold the team's files as well
+Decision:   (1) A call is judged by the project that knows the session: the one it stands in, or the one it was started in. A
+            session that was started as `eet:<role>` is none of the author's own, and reads until it has set the role. (2) No
+            session runs a hook of the team by hand, nor what updates, installs or removes the team. (1) and (2) hold in every
+            project. (3) `eet role set` is a call of its own. (4) The server goes by the slot where a marker is missing.
+            (5) An installed release is whole, and closed for writing. (6) An output is judged where what vouches for it changed.
+            (7) A line of a list of checksums is checked when it is written, and not when a file in git that it names changes
+            later: it says what was there at that time. What must stay is kept by `archive.paths`. A bare name in a list is a
+            file beside it
+Changes:    hooks/, tools/{slots,teamlib,installed,deploy}.py, status/server/{team_plugin,terminal_ui,build}.py,
+            templates/project-ci/, scripts/verify_plugin_cli.py, docs/plugin.md, docs/project-ci.md, docs/protection.md
+            (`_ZH.md`), docs/DESIGN.md (`_ZH.md`), docs/deployment.md (`_ZH.md`), docs/dependencies.md
+Not taken:  comparing every list with the files in git at each pull request: it asks for old evidence to be rewritten, and a
+            change on purpose rewrites the line as well; judging a list that was only moved
+Evidence:   tests/plugin/; tests/hooks/test_command_guard.py; tests/templates/test_project_ci.py; docs/dependencies.md, row 95;
+            scripts/verify_plugin_cli.py with Claude Code 2.1.355. A session of the app that was not started as an agent of the
+            plugin, and has not set its role, is held by the project's deny rules alone
+```
+
+```
+D-78 · 2026-12-25 · The team's boundary, Phase 2 after the trial in the app: one worktree for each session · class 3 · decided by the author
+Trigger:    the author ran Phase 2 in the desktop app with a throwaway project. 22 of 23 points held. The app refused `preset`
+            beside `cwd`, which the guard had asked for. A role that was started with `use_worktree: true` landed in the
+            Coordinator's worktree, and the team gave it its role there: only role and task were compared
+Found:      the app makes a worktree from the project's main folder, and only where that folder is trusted. The author had
+            trusted the worktree of `records` alone. The app asks nothing then, and tells the calling session afterwards
+Decision:   (1) two sessions that hold a slot never stand in one worktree, whatever their roles are. One whose session has ended
+            still counts, and only its own role on its own task goes on there. A holder stays in its worktree.
+            (2) A role is started without `cwd`, always, and needs no `preset`: it has the environment of the session that
+            starts it.
+            (3) The main folder is trusted in the app first: `deploy.py setup` says so
+Changes:    tools/{slots,deploy}.py, hooks/session_guard.py, status/server/sdk_runtime.py, skills/, docs/plugin.md,
+            docs/session-bus.md (`_ZH.md`), docs/task-workflow.md (`_ZH.md`), docs/dependencies.md
+Not taken:  a hook that reads the app's list of trusted folders before a start: the list is Claude Code's own file, and (1) holds
+            without it
+Evidence:   tests/tools/test_slots.py; tests/plugin/test_desktop.py; docs/dependencies.md, rows 96 and 97
+```

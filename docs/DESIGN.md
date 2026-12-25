@@ -433,7 +433,7 @@ Paths are defaults. The project map can point any of them at a file the project 
 | Literature answers | `references/answers/Q-<n>.md` | Librarian | Knowledge | On a question | The asking role |
 | Configuration | `configs/<experiment>.<ext>` | Experimenter | Machine-written once frozen | Frozen with a hash before the runs that count | Reviewer, in the audit |
 | Run record | `runs/<run-id>.json` | The runner, not a role | Machine-written | At launch and at the end of a run | Reviewer, in the audit |
-| Tables and figures | `results/<stage>/tables/`, `figures/` | The Analyst's script | Derived | After the runs are pulled | Reviewer: made again in a clean checkout |
+| Tables and figures | `results/<stage>/tables/`, `figures/` | The Analyst's script | Derived | After the runs are pulled | Reviewer: made again in a clean checkout. Beside each lies its provenance, with the checksums `output_sha256` and `script_sha256` |
 | Stage note | `results/<stage>/NOTE.md` | Analyst | Knowledge | After the tables | Reviewer |
 | Audit | `results/<stage>/AUDIT.md` | Reviewer | Work item | Before any number of the stage is used | Coordinator reads it; the author at gate 3 |
 | Superseded files | `archive/<date>_<name>` | Anyone, by copying | Frozen | When a file is replaced | The check tool: nothing under `archive/` changes |
@@ -566,6 +566,8 @@ The author's experiment repository already has a plan, a decision log and an exp
 ## 10. Layout of this repository
 
 ```
+.claude-plugin/    plugin.json
+bin/               eet
 agents/            coordinator.md  developer.md  experimenter.md  reviewer.md
                    mathematician.md  librarian.md  analyst.md
 skills/
@@ -578,19 +580,21 @@ skills/
   team-worker-parallel/ SKILL.md
   team-review-*/   SKILL.md each, for code, runs, results, math and card
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
-                   lessons.py  status_recorder.py  status_bridge.py
-                   settings-fragment.json
+                   lessons.py  status_recorder.py  status_bridge.py  author_command.py
+                   autopilot_guard.py  session_guard.py  mode_line.py
+                   hooks.json  settings-fragment.json
 ci/                team-ci.yml, team-ci-check.yml, team-ci-default.yml
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
-                   CLAUDE.block.md  CODEOWNERS.block
-tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  teamlib.py  authorlib.py  installed.py
+                   CLAUDE.block.md  CODEOWNERS.block  project-ci/
+tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 status/            the status tool: server/ in Python and ui/, the page; run from here, deployed nowhere
 author/            the author's own commands, team-deploy and team-dashboard; deployed nowhere
 tests/             tests of the hooks, the tools and the deployment, with their fixtures
 migrations/        one note for each major release
 docs/              DESIGN.md and the seven part designs, each with its _ZH version
                    decision-log.md  dependencies.md  coordination.md  status.md  commands-and-modes.md
+                   plugin.md  project-ci.md
 .github/workflows/ the repository's own CI
 VERSION  CHANGELOG.md  README.md
 ```
@@ -678,7 +682,7 @@ A small, real experiment with a known answer, in a repository of its own, so tha
 | List | Items |
 |---|---|
 | This design, Section 13 | 13 |
-| Task workflow, Section 13.7 | 4 |
+| Task workflow, Section 13.8 | 4 |
 | Models design, Section 8 | 3 |
 | Learning design, Section 10 | 4 |
 

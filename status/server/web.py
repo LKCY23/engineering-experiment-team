@@ -1132,7 +1132,7 @@ def _default_api_dispatch(status, broker=None, runtime=None, run=subprocess.run)
                     )
                 except ValueError as error:
                     msg = str(error)
-                    code = 409 if msg.startswith(("head_oid_mismatch", "pr_not_open")) else 400
+                    code = 409 if msg.startswith(("head_oid_mismatch", "pr_not_open", "not_delivered")) else 400
                     return code, {"error": msg}
                 except build.teamlib.TeamError as error:
                     return 502, {"error": str(error)}

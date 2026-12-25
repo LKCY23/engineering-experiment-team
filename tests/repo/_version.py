@@ -1,13 +1,14 @@
 """The version rules of this repository (maintenance design, Sections 5 and 6)."""
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import tomllib
 from pathlib import Path
 
 # A change under one of these folders changes what a project receives.
-WATCHED = ("agents/", "skills/", "hooks/", "tools/", "templates/", "ci/")
+WATCHED = ("agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "bin/", ".claude-plugin/")
 
 _VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 
@@ -20,7 +21,7 @@ def parse(text: str) -> tuple[int, int, int]:
 
 
 def file_problems(root: Path) -> list[str]:
-    """What is wrong with VERSION, pyproject.toml and CHANGELOG.md, read as files."""
+    """What is wrong with VERSION, pyproject.toml, the plugin's manifest and CHANGELOG.md, read as files."""
     problems: list[str] = []
     text = (root / "VERSION").read_text(encoding="utf-8")
     try:
@@ -31,6 +32,9 @@ def file_problems(root: Path) -> list[str]:
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     if project["version"] != version:
         problems.append(f"pyproject.toml says {project['version']}, VERSION says {version}")
+    manifest = root / ".claude-plugin" / "plugin.json"
+    if manifest.is_file() and json.loads(manifest.read_text(encoding="utf-8")).get("version") != version:
+        problems.append(f".claude-plugin/plugin.json does not say {version}, as VERSION does")
     headings = re.findall(r"^## (\S+)", (root / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
     if version not in [heading.rstrip(",") for heading in headings]:
         problems.append(f"CHANGELOG.md has no entry for {version}")

@@ -65,6 +65,7 @@ def first_line(text, limit=200):
 
 def record(hook_input, folder):
     """Write one event of a session into the status folder of its project."""
+    import teamlib
     event = hook_input.get("hook_event_name")
     session = str(hook_input.get("session_id") or "")
     if event not in KEPT or not session:
@@ -72,7 +73,7 @@ def record(hook_input, folder):
     line = {"at": round(time.time(), 3), "event": event, "session": session, "cwd": hook_input.get("cwd")}
     if hook_input.get("agent_id"):
         line["agent"] = hook_input["agent_id"]
-        line["agent_type"] = hook_input.get("agent_type") or ""
+        line["agent_type"] = teamlib.bare(hook_input.get("agent_type"))
     for key in KEPT[event]:
         if hook_input.get(key) not in (None, ""):
             line[key] = str(hook_input[key])[:300]
@@ -108,11 +109,19 @@ def record(hook_input, folder):
 
 
 def main():
+    import slots
     import teamlib
     hook_input = teamlib.read_hook_input()
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if root is None:
         return  # not a project of the team
+    if hook_input.get("hook_event_name") == "SessionEnd" and not hook_input.get("agent_id"):
+        try:
+            slots.note_end(root, str(hook_input.get("session_id") or ""))
+        except Exception:  # noqa: BLE001, S110 - the slot is then freed by hand, and the event is recorded all the same
+            pass
+    if slots.ordinary(root, hook_input):
+        return  # it is none of the team's: what it does is on no page
     folder = teamlib.common_dir(root) / FOLDER
     if not folder.is_dir():
         return  # the author has not turned the status tool on for this project

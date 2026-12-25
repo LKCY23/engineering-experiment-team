@@ -24,13 +24,15 @@ skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                lessons.py  status_recorder.py  status_bridge.py  author_command.py
                autopilot_guard.py  session_guard.py  mode_line.py
-               settings-fragment.json
+               hooks.json  settings-fragment.json
 ci/            team-ci.yml, team-ci-check.yml, team-ci-default.yml
-tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  teamlib.py  authorlib.py  installed.py
+tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
-               models.json
+               models.json  project-ci
 VERSION        CHANGELOG.md
+bin/           eet
+.claude-plugin/  plugin.json
 ```
 
 `write_guard.py` also holds the managed-file guard of the design (Section 4.3 of `docs/DESIGN.md`): both judge edits. `teamlib.py` holds the code that the hooks and the tools share: the project map, the role markers, path patterns and record headers. Everything that is deployed runs on Python 3.12 or later, with the standard library only.
@@ -45,7 +47,7 @@ VERSION        CHANGELOG.md
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | The team's |
 | `ci/team-ci-check.yml` | `.github/workflows/team-ci-check.yml` | The team's |
 | `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | The team's |
-| `tools/check.py`, `tools/role.py`, `tools/bus.py`, `tools/teamlib.py`, `tools/authorlib.py`, `tools/installed.py`, `VERSION` | `.claude/team/` | The team's |
+| `tools/check.py`, `tools/role.py`, `tools/bus.py`, `tools/slots.py`, `tools/delivery.py`, `tools/deliver.py`, `tools/teamlib.py`, `tools/authorlib.py`, `tools/installed.py`, `VERSION` | `.claude/team/` | The team's |
 | `hooks/settings-fragment.json` | Entries inside `.claude/settings.json` | Shared |
 | `templates/CLAUDE.block.md` | One marked block inside `CLAUDE.md` | Shared |
 | `templates/CODEOWNERS.block` | One marked block inside `.github/CODEOWNERS`, in machine-account mode only | Shared |
@@ -81,6 +83,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `author_account`, `machine_account` | The GitHub login names. The machine account is used only in `machine` mode |
 | `ci_tests` | The command that runs, for CI, the tests that need no licence and no data outside git |
 | `config_tests` | Optional CI test command run instead of `ci_tests` when a pull request changes only non-executable files under `paths.configs` (and non-code records); empty runs `ci_tests` |
+| `delivery` | `checks`: the names of GitHub's checks that a delivery of the team waits for, the project's tests first (without the field: `tests`, `team-check`, `review-gate`; `[]`: none). `since`: a whole commit; every task merged after it is expected to have been delivered by the team, and one merged by hand is uncertified (empty: the commit that brought `.claude/team/delivery.py`) |
 | `commands` | `launch`: the commands that launch runs or send code to a compute host, allowed only in a launch worktree whose checkout is clean and is the pinned commit (task workflow, Section 10). `never`: commands that are always refused |
 | `compute` | Optional remote compute configuration: `host` (SSH host name), `scratch` (per-session scratch root on that host, where `HOME` and `TMPDIR` are placed), `heavy` (module or command patterns refused locally unless sent to `host` or run through `launch`), and `host_tests` (tests that `ci_tests` skips or leaves out, run on `host` when touched) |
 | `default_branch` | The branch that pull requests go into |
@@ -140,6 +143,7 @@ At installation the script drafts this file. It looks for files the project alre
   "machine_account": "",
   "ci_tests": "",
   "config_tests": "",
+  "delivery": {"checks": ["tests", "team-check", "review-gate"], "since": ""},
   "commands": {"launch": [], "never": []},
   "compute": {"host": "", "scratch": "", "heavy": [], "host_tests": []},
   "default_branch": "main",
@@ -203,7 +207,7 @@ The fragment, in outline:
       {"matcher": "Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/write_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/write_guard.py; python3 \"$H\""}]},
       {"matcher": "Read|Bash", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/sealed_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/sealed_guard.py; python3 \"$H\""}]},
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/command_guard.py; python3 \"$H\""}]},
-      {"matcher": "Agent|Task", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_guard.py; python3 \"$H\""}]},
+      {"matcher": "Agent|Task|TeamCreate|TeamDelete", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_guard.py; python3 \"$H\""}]},
       {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_life.py; python3 \"$H\""}]},
       {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/autopilot_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/autopilot_guard.py; python3 \"$H\""}]},
       {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_bridge.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_bridge.py; python3 \"$H\"", "timeout": 600}]},

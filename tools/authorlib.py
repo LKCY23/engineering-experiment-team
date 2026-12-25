@@ -47,9 +47,13 @@ def _read(root, name):
 def _write(root, name, data):
     place = folder(root)
     place.mkdir(parents=True, exist_ok=True)
-    partial = place / (name + ".partial")
-    partial.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(partial, place / name)
+    teamlib.write_whole(place / name, json.dumps(data, ensure_ascii=False, indent=1))
+
+
+def changing(root):
+    """Held around what reads a file of the author's record, changes it and writes it back: a hook, the page and a delivery
+    may do so at one moment."""
+    return teamlib.locked(folder(root) / "record.lock")
 
 
 def _append(root, name, entry):
@@ -254,6 +258,34 @@ def clear_reserved(root, classes=None):
     return updated
 
 
+def release_words(words):
+    """What the words after `/team-mode release` name: ("all", None) or (role, task). ValueError where they name nothing."""
+    parts = [teamlib.bare(word) for word in words.split()]
+    if parts == ["all"]:
+        return "all", None
+    if parts == ["coordinator"]:
+        return "coordinator", "records"
+    if len(parts) == 2 and parts[0] in teamlib.ROLES and TASK_ID.fullmatch(parts[1]):
+        return parts[0], parts[1]
+    raise ValueError("`/team-mode release` takes `coordinator`, a role and its task such as `developer S1-T3`, or `all`")
+
+
+def release_slots(root, words):
+    """The author frees a role, or every role, whoever holds it. Returns lines for the author."""
+    import slots  # here and not above: CI runs this file without it
+    role, task = release_words(words)
+    if role != "all":
+        freed = slots.release(root, role, task, "the author freed it")
+        return ["Freed: %s%s. The session %s changes nothing for the team any more, and a fresh session can set the role."
+                % ("the " + role, "" if role == "coordinator" else " on " + task, str(freed.get("session_id"))[:8])]
+    freed, kept = slots.reset(root, "the author freed every role")
+    if kept is not None:
+        return ["The record of who holds which role could not be read. It is kept as %s, and a new one is begun." % kept.name,
+                "Every session of the team is to be started fresh: none that set its role before now is let in again."]
+    return ["Freed: %s. These sessions change nothing for the team any more, and fresh ones can set the roles."
+            % (", ".join("%s on %s" % (one.get("role"), one.get("task")) for one in freed) or "nothing, since no role was held")]
+
+
 def stage_pending(root, kind, session, payload):
     """Hold a validated role.py command until role.py itself runs (two-phase commit against host refusals)."""
     _write(root, "pending-%s.json" % kind, {"session": session, "payload": payload, "t": time.time()})
@@ -364,9 +396,99 @@ def _sum(text):
 
 
 def approve_delegation(root, number, text):
-    data = _read(root, "approvals.json")
-    data.setdefault("delegations", {})[number] = _sum(text)
-    _write(root, "approvals.json", data)
+    with changing(root):
+        data = _read(root, "approvals.json")
+        data.setdefault("delegations", {})[number] = _sum(text)
+        _write(root, "approvals.json", data)
+
+
+def approve_pull(root, number, head):
+    """The author's word for a pull request at one commit. A later commit is another matter, and has no word."""
+    with changing(root):
+        data = _read(root, "approvals.json")
+        data.setdefault("pulls", {})[str(int(number))] = {"head": head, "t": int(time.time())}
+        _write(root, "approvals.json", data)
+
+
+def approved_pull(root, number, head):
+    entry = (_read(root, "approvals.json").get("pulls") or {}).get(str(int(number))) or {}
+    return bool(head) and entry.get("head") == head
+
+
+def approved_pulls(root):
+    """{number: head} of what the author approved and what is not merged yet, as far as this computer knows."""
+    found = _read(root, "approvals.json").get("pulls") or {}
+    return {int(number): entry.get("head", "") for number, entry in found.items() if number.isdigit() and isinstance(entry, dict)}
+
+
+def drop_pull(root, number, head=None):
+    """Take the author's word for a pull request back: whatever it was for, or only where it was for the commit `head`."""
+    with changing(root):
+        data = _read(root, "approvals.json")
+        entry = (data.get("pulls") or {}).get(str(int(number)))
+        if entry is not None and (head is None or entry.get("head") == head):
+            del data["pulls"][str(int(number))]
+            _write(root, "approvals.json", data)
+
+
+LANDED = "delivered.json"  # what became of the team's merges (tools/delivery.py writes it)
+
+
+def landed(root):
+    """What is known of the merges so far: {commit: entry}, and up to which commit the default branch was looked at.
+
+    `unknown` says that nothing can be read from it about what is not there: the file is damaged, or it was, and the
+    default branch was not looked at since."""
+    try:
+        data = json.loads((folder(root) / LANDED).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"commits": {}, "upto": "", "accepted": {}}
+    except (OSError, ValueError):
+        data = None
+    if isinstance(data, dict) and isinstance(data.get("commits"), dict) and isinstance(data.get("accepted", {}), dict) \
+            and all(isinstance(entry, dict) for entry in data["commits"].values()):
+        return data
+    return {"commits": {}, "upto": "", "accepted": {}, "damaged": True, "unknown": True}
+
+
+UNKNOWN = ("the record of what landed (%s) could not be read, so nobody knows what is certified. "
+           "`deliver.py --audit` reads it again from the default branch" % LANDED)
+
+
+def uncertified(root):
+    """{task: entry with its commit} of the merged tasks that are neither certified nor accepted by the author."""
+    data = landed(root)
+    accepted = data.get("accepted") or {}
+    return {task: dict(entry, task=task, commit=commit) for commit, entry in data["commits"].items()
+            if entry.get("kind") == "task" and entry.get("problem") and commit not in accepted for task in entry.get("tasks") or []}
+
+
+def holds(root, tasks):
+    """Why work that rests on these tasks waits: one line for each of them that is not certified."""
+    if tasks and landed(root).get("unknown"):
+        return [UNKNOWN]
+    known = uncertified(root)
+    return ["%s (%s; the author accepts it with `%s`)" % (task, known[task]["problem"], to_accept(task, known[task])) for task in tasks if task in known]
+
+
+def not_logged(root):
+    """{commit: entry} of what the author accepted as it landed, and the decision log is not known to name yet."""
+    return {commit: entry for commit, entry in (landed(root).get("accepted") or {}).items() if not entry.get("logged")}
+
+
+def keep_logged(root, commits):
+    with changing(root):
+        data = landed(root)
+        known = [commit for commit in commits if commit in (data.get("accepted") or {})]
+        if known and not data.get("damaged"):
+            for commit in known:
+                data["accepted"][commit]["logged"] = True
+            _write(root, LANDED, data)
+
+
+def to_accept(task, entry):
+    """What the author types to take a task as it landed: by its pull request, or by its id where none brought it."""
+    return "/team-approve PR %d" % entry["pr"] if entry.get("pr") else "/team-approve " + task
 
 
 def set_workers(root, number, typed):
@@ -462,14 +584,14 @@ def was_told_autopilot(root, session):
 def tell(root, session, autopilot):
     if not session or was_told_autopilot(root, session) == autopilot:
         return
-    known = [name for name in _read(root, "told.json").get("autopilot", []) if name != session]
-    _write(root, "told.json", {"autopilot": known + [session] if autopilot else known})
+    with changing(root):
+        known = [name for name in _read(root, "told.json").get("autopilot", []) if name != session]
+        _write(root, "told.json", {"autopilot": known + [session] if autopilot else known})
 
 
 # ---------------------------------------------------------------------------
 # shared pull-request, delegation and mode control actions (1.0 control plane)
 
-CHECK_TRIAD = ("tests", "team-check", "review-gate")
 FETCH_WAIT = 20
 
 
@@ -488,50 +610,48 @@ def _gh(root, *args, run=subprocess.run, timeout=60):
     return done.stdout
 
 
-def check_triad(rollup):
-    """Normalise GitHub statusCheckRollup into the three required team checks (`tests`, `team-check`, `review-gate`)."""
-    active_codes = ("IN_PROGRESS", "QUEUED", "REQUESTED", "WAITING")
-    terminal_codes = ("SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED")
+ACTIVE_CODES = ("IN_PROGRESS", "QUEUED", "REQUESTED", "WAITING")
+UNFINISHED_CODES = ACTIVE_CODES + ("PENDING", "EXPECTED")
+
+
+def _moment(value):
+    """A time of GitHub's as it can be compared. What has not happened yet is year 1 in its answer, and not nothing."""
+    text = str(value or "")
+    return "" if text.startswith("0001-") else text
+
+
+def check_states(rollup):
+    """{name: code} of GitHub's statusCheckRollup. The run of a check that began last decides, whatever an older one said;
+    and while any run of it has not finished, the check has not."""
     grouped = {}
     for index, item in enumerate(rollup or []):
         name = item.get("name") or item.get("context") or ""
         if not name:
             continue
-        code = (item.get("conclusion") or item.get("state") or item.get("status") or "").upper()
-        completed = str(item.get("completedAt") or "")
-        started = str(item.get("startedAt") or "")
-        grouped.setdefault(name, []).append((completed, started, index, code))
+        status = (item.get("status") or "").upper()
+        code = status if status and status != "COMPLETED" else (item.get("conclusion") or item.get("state") or status).upper()
+        ended = _moment(item.get("completedAt"))
+        grouped.setdefault(name, []).append((_moment(item.get("startedAt")) or ended, ended, index, code))
+    found = {}
+    for name, runs in grouped.items():
+        runs.sort()
+        unfinished = [run for run in runs if run[3] in UNFINISHED_CODES]
+        found[name] = (unfinished or runs)[-1][3]
+    return found
 
-    raw = {}
-    for name, entries in grouped.items():
-        ordered = sorted(entries, key=lambda e: (e[0], e[1], e[2]))
-        active = [e for e in ordered if e[3] in active_codes]
-        terminal = [e for e in ordered if e[3] in terminal_codes]
-        if active and (not terminal or not active[-1][0] or active[-1][:2] >= terminal[-1][:2]):
-            raw[name] = active[-1][3]
-        elif terminal:
-            raw[name] = terminal[-1][3]
-        else:
-            raw[name] = ordered[-1][3]
+
+def check_triad(rollup, names=teamlib.DELIVERY_CHECKS):
+    """The checks that a delivery waits for, as the page shows them. One that GitHub does not show is pending."""
+    raw = check_states(rollup)
 
     def map_state(code):
         if code in ("SUCCESS", "NEUTRAL", "SKIPPED"):
             return "passing"
         if code in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"):
             return "failing"
-        if code in active_codes:
-            return "running"
-        return "pending"
+        return "running" if code in ACTIVE_CODES else "pending"
 
-    out = []
-    for name in CHECK_TRIAD:
-        if name in raw:
-            out.append({"name": name, "state": map_state(raw[name])})
-        elif name == "review-gate" and raw.get("tests") == "SUCCESS" and raw.get("team-check") == "SUCCESS":
-            out.append({"name": name, "state": "passing"})
-        else:
-            out.append({"name": name, "state": "pending"})
-    return out
+    return [{"name": name, "state": map_state(raw.get(name, ""))} for name in names]
 
 
 def _local_pr_numstat(root, base_oid, head_oid):
@@ -623,7 +743,7 @@ def inspect_pr(root, number, run=subprocess.run):
         "body": data.get("body") or "",
         "files": files,
         "reserved_classes": sorted(classes),
-        "checks": check_triad(data.get("statusCheckRollup") or []),
+        "checks": check_triad(data.get("statusCheckRollup") or [], reserved_map.delivery_checks),
         "comments": comments,
     }
 
@@ -650,15 +770,17 @@ def merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboar
     reserved = detail["reserved_classes"]
     if reserved and not confirm_reserved:
         raise ValueError("confirm_reserved_required: PR %d touches reserved classes (%s)" % (number, ", ".join(reserved)))
-    _gh(root, "pr", "merge", str(number), "--squash", "--auto", "--match-head-commit", expected_oid, run=run)
-    new_state = json.loads(_gh(root, "pr", "view", str(number), "--json", "state", run=run)).get("state", "OPEN")
-    summary = "PR %d at %s (%s): %s" % (
-        number, expected_oid[:7], ", ".join(reserved) or "no reserved path",
-        "merged" if new_state == "MERGED" else "approved for auto-merge",
-    )
+    import delivery  # here and not above: CI runs this file without it
+    try:
+        said, outcome = delivery.deliver_for_the_author(root, number, expected_oid, session=session, run=run)
+    except teamlib.TeamError as error:
+        typed(root, session, "merge PR %d @ %s" % (number, expected_oid[:7]), "refused: " + str(error)[:300], via=actor)
+        raise ValueError("not_delivered: PR %d was not merged: %s" % (number, error)) from error
+    new_state = "MERGED" if outcome is not None else "OPEN"
+    summary = "PR %d at %s (%s): %s" % (number, expected_oid[:7], ", ".join(reserved) or "no reserved path", said)
     typed(root, session, "merge PR %d @ %s" % (number, expected_oid[:7]), summary, via=actor)
     return {"number": number, "head_oid": expected_oid, "state": new_state, "merged": new_state == "MERGED",
-            "reserved_classes": reserved, "summary": summary}
+            "certified": outcome.certified if outcome is not None else None, "reserved_classes": reserved, "summary": summary}
 
 
 def comment_pr(root, number, body="", close=False, actor="dashboard", session="", run=subprocess.run):

@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 
 import pytest
 
 import spec
+from github import GREEN, FakeGitHub
 
 sys.path.insert(0, str(spec.ROOT))
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -69,6 +71,17 @@ def test_inspect_pr_diff_truncation_and_reserved_classification(project):
     assert detail["diff_truncated"] is True and "[diff truncated]" in detail["diff"]
 
 
+def _open_pull(project, monkeypatch, files, checks=GREEN):
+    monkeypatch.setenv("PATH", str(project.bin) + os.pathsep + os.environ["PATH"])
+    tree = project.worktree("proposal", "s1-rules")
+    for name in files:
+        project.write(name, "changed\n", tree)
+    project.commit("Touch rules", tree)
+    project.git("push", "-q", "origin", "s1-rules", cwd=tree)
+    hub = FakeGitHub(project)
+    return hub, hub.open(56, "s1-rules", "Touch rules", checks=checks)
+
+
 def test_merge_pr_enforces_head_oid_pinning_and_reserved_confirmation_and_audits(project, tmp_path, monkeypatch):
     monkeypatch.setenv(web.HOME, str(tmp_path / "status_home"))
     projects = web.Projects()
@@ -76,28 +89,32 @@ def test_merge_pr_enforces_head_oid_pinning_and_reserved_confirmation_and_audits
     status = web.Status(projects, ask_github=False)
     status.record()
     assert status._record is not None
-
-    pr = {
-        "number": 56, "title": "Touch rules", "state": "OPEN", "isDraft": False,
-        "headRefOid": "1111222233334444", "headRefName": "s1/t9-rules", "url": "https://example.invalid/pr/56",
-        "body": "", "files": [{"path": "CLAUDE.md", "additions": 1, "deletions": 0}],
-        "comments": [], "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS"}, {"name": "team-check", "conclusion": "SUCCESS"}],
-    }
-    runner, calls = _fake_gh_runner(pr)
+    hub, head = _open_pull(project, monkeypatch, ["CLAUDE.md"])
 
     with pytest.raises(ValueError, match="head_oid_mismatch"):
-        actions.merge_pr(project.root, 56, "deadbeef", confirm_reserved=True, status=status, run=runner)
-
+        actions.merge_pr(project.root, 56, "deadbeef", confirm_reserved=True, status=status)
     with pytest.raises(ValueError, match="confirm_reserved_required"):
-        actions.merge_pr(project.root, 56, "1111222233334444", confirm_reserved=False, status=status, run=runner)
+        actions.merge_pr(project.root, 56, head, confirm_reserved=False, status=status)
+    assert hub.merges() == [] and authorlib.approved_pulls(project.root) == {}
 
-    res = actions.merge_pr(project.root, 56, "1111222233334444", confirm_reserved=True, status=status, run=runner)
-    assert res["merged"] is True and res["reserved_classes"] == ["R1"]
+    res = actions.merge_pr(project.root, 56, head, confirm_reserved=True, status=status)
+    assert res["merged"] is True and res["certified"] is True and res["reserved_classes"] == ["R1"]
     assert status._record is None, "status cache invalidated immediately after merge"
-    assert any("--match-head-commit" in cmd and "1111222233334444" in cmd for cmd in calls)
-
+    call, = hub.merges()
+    assert "--match-head-commit " + head in call and "--auto" not in call
     entries = authorlib.commands(project.root)
     assert entries[-1]["via"] == "dashboard" and "merge PR 56" in entries[-1]["typed"]
+
+
+def test_merge_pr_keeps_the_approval_while_a_check_runs_and_says_why_it_is_refused(project, monkeypatch):
+    hub, head = _open_pull(project, monkeypatch, ["src/model.py"], checks=[])
+    res = actions.merge_pr(project.root, 56, head)
+    assert res["merged"] is False and res["state"] == "OPEN" and "not merged yet" in res["summary"]
+    assert authorlib.approved_pulls(project.root) == {56: head}
+    hub.set(56, statusCheckRollup=[dict(GREEN[0], conclusion="FAILURE")] + GREEN[1:])
+    with pytest.raises(ValueError, match="not_delivered: PR 56 was not merged: a check has not passed: `tests` says failure"):
+        actions.merge_pr(project.root, 56, head)
+    assert authorlib.approved_pulls(project.root) == {} and hub.merges() == []
 
 
 def test_comment_pr_and_delegation_approval_and_mode_switch_and_worker_limit(project):

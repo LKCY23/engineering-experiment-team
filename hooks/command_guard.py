@@ -28,14 +28,17 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         sys.path.insert(0, os.path.abspath(_folder))
         break
 
+import contextlib  # noqa: E402
 import fnmatch  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
 import shlex  # noqa: E402
 import subprocess  # noqa: E402
+import types  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -143,6 +146,14 @@ def _unwrap(words):
     return [(words, assignments)]
 
 
+def as_the_file(words):
+    """`eet role set ...` as the call of the file that it runs. Every rule below reads a tool of the team by its file."""
+    for index, word in enumerate(words[:-1]):
+        if os.path.basename(word) == "eet" and words[index + 1] in teamlib.TOOLS and os.path.basename(words[0]) not in _READERS:
+            return words[:index] + ["python3", str(teamlib.OWN / (words[index + 1] + ".py"))] + words[index + 2:]
+    return words
+
+
 def without_redirections(words):
     """The words of a simple command without its redirections and their targets."""
     kept, skip = [], False
@@ -164,8 +175,12 @@ class Call:
         self.root = root
         self.pmap = pmap
         self.folder = folder
-        self.role, self.task = teamlib.role_of(root, hook_input)
         self.session = hook_input.get("session_id", "")
+        self.problem = slots.standing(root, self.session, slots.started_as(hook_input))  # why this session does nothing for the team now
+        try:
+            self.role, self.task = teamlib.role_of(root, hook_input)
+        except Refusal:
+            self.role = self.task = None  # a damaged marker, which is the problem: reading goes on all the same
         self.actions = []
         self.line = []
         self.sure = True        # whether `folder` is where the next command acts, as far as the text tells
@@ -189,10 +204,15 @@ def role_set_arguments(words):
     return None
 
 
+# In the plugin the command stands alone: the role holds from the next call on, so what stands behind it, or before it in the same
+# line, would run in a session that is one of the team's already and was judged as none, or would keep the role from being set.
+_ROLE_SET = re.compile(r"""(?:cd[ ]+(?:'[^'\n]*'|"[^"$`\\\n]*"|[^\s'"$`;&|<>(){}*?\\]+)[ ]*&&[ ]*)?(?:command[ ]+)?(?:[\w./~-]*/)?eet[ ]+role[ ]+set[ ]+[\w:-]+[ ]+[\w-]+""")
+
+
 def check_role_set(call, arguments):
     if len(arguments) != 2:
         raise Refusal("`role.py set` takes a role and a task id: role.py set <role> <task id>")
-    role, task = arguments
+    role, task = teamlib.bare(arguments[0]), arguments[1]
     if role not in teamlib.ROLES:
         raise Refusal("%r is not a role of the team. The roles are: %s" % (role, ", ".join(teamlib.ROLES)))
     if call.input.get("agent_id"):
@@ -200,13 +220,29 @@ def check_role_set(call, arguments):
                       "Nothing is wrong: go on with your work")
     if not call.session:
         raise Refusal("the hook input names no session, so the role cannot be recorded")
-    if teamlib.is_main_folder(call.folder):
+    if teamlib.as_plugin() and not _ROLE_SET.fullmatch(str((call.input.get("tool_input") or {}).get("command") or "").strip()):
+        raise Refusal("a role is set by a call of its own: `eet role set %s %s`, with nothing before it but `cd <your worktree> &&`, and "
+                      "nothing behind it. Then go on in the next call" % (role, task))
+    here = teamlib.project_root(call.folder)  # of this moment: a later `cd` in the same call does not move it
+    if here is None:
+        raise Refusal("no role is set: %s lies in no project of the team. A role is set in the session's own worktree of the project" % call.folder)
+    if teamlib.is_main_folder(here):
         raise Refusal("this is the project's main folder, and every role's session works in a worktree of its own, "
                       "the Coordinator's included: start this session in its own worktree and set the role there")
-    unlike = teamlib.unlike_the_main_folder(call.project)
+    begun = os.environ.get("CLAUDE_PROJECT_DIR")
+    if not all(teamlib.same_repository(here, place) for place in [call.root] + ([begun] if begun else [])):
+        raise Refusal("no role is set: this session was started outside the project that %s belongs to, and its rules would not follow it. "
+                      "Start a session in a worktree of that project, and set the role there" % here)
+    started = slots.started_as(call.input)
+    if started and started != role:
+        raise Refusal("this session was started as the %s, and it sets no other role. The %s needs a session of its own" % (started, role))
+    state, marker = teamlib.marker_state(call.root, call.session)
+    if state == "damaged":
+        raise Refusal(teamlib.DAMAGED)
+    check_release_of(call, marker)
+    unlike = teamlib.unlike_the_main_folder(here)
     if unlike:
         raise Refusal("no role is set: " + unlike)
-    marker = teamlib.read_marker(call.root, call.session)
     if marker and marker.get("role") != role:
         raise Refusal("this session is the %s. One session holds one role; a second role needs its own session"
                       % marker.get("role"))
@@ -226,8 +262,97 @@ def check_role_set(call, arguments):
     barred = authorlib.mode(call.root).bars(task)
     if barred:
         raise Refusal("the task %s is not taken up now: %s" % (task, barred))
-    here = call.project  # of this moment: a later `cd` in the same call does not move it
-    call.actions.append(lambda: teamlib.write_marker(here, call.session, role, task))
+    check_what_it_rests_on(call, role, task, here)
+    known = {"set_at": marker.get("set"), "slot": marker.get("slot")} if marker else {}
+    try:
+        slots.check_claim(here, call.session, role, task, here, **known)
+    except slots.SlotError as why:
+        raise Refusal("no role is set: %s" % why)
+
+    def take():
+        try:
+            slots.claim(here, call.session, role, task, here, **known)
+        except slots.SlotError as why:  # another session was faster by a moment
+            raise Refusal("no role is set: %s" % why)
+        teamlib.write_marker(here, call.session, role, task)
+        if teamlib.as_plugin():
+            with contextlib.suppress(OSError, teamlib.TeamError):  # it keeps a release from being taken away, and holds up no role
+                import installed
+                installed.remember(teamlib.main_folder(here))
+    call.actions.append(take)
+
+
+def check_release_of(call, marker):
+    """A role is taken up with one release: the one the session began with, that the project uses, and that reads its records."""
+    if not teamlib.as_plugin():
+        return
+    why = teamlib.beside_the_files(call.root) or (teamlib.other_version(marker) if marker else None)
+    if why:
+        raise Refusal("no role is set: " + why)
+    import installed
+    wanted, loaded = installed.chosen(teamlib.main_folder(call.root)), teamlib.loaded_version()
+    if wanted and wanted != loaded:
+        raise Refusal("no role is set: this project uses the release %s of the team, and this session has %s. The author starts the "
+                      "session again: with `team-status` in a terminal, or from the project's team environment in the app" % (wanted, loaded))
+    if call.pmap.record_format != teamlib.RECORD_FORMAT:
+        raise Refusal("no role is set: the project's records have the form %s, and the release %s of the team reads the form %d"
+                      % (call.pmap.record_format, loaded, teamlib.RECORD_FORMAT))
+
+
+def check_what_it_rests_on(call, role, task, tree):
+    """Nobody takes up a task whose brief names work that is not certified. Before there is a brief, nothing names it: then
+    the brief is asked as it is committed or pushed (`check_a_new_brief`)."""
+    if role in ("coordinator", "reviewer"):
+        return
+    refuse_what_is_held(call, teamlib.task_with_its_brief(call.root, tree, call.pmap, task), "the task %s is not taken up now" % task)
+
+
+def refuse_what_is_held(call, task, what):
+    needed = task.follow_inputs(call.pmap)[1]
+    if needed:
+        import delivery  # here and not above: it reads the whole check tool, and few commands need it
+        held = delivery.what_holds(call.root, needed)
+        if held:
+            raise Refusal("%s: it rests on work that is not certified: %s. Tell the Coordinator, and go on with other work"
+                          % (what, "; ".join(held)))
+
+
+def check_a_new_brief(call, subcommand, folder):
+    """A task begins with its brief: one that is new or changed is neither committed nor pushed while it names work that is
+    not certified. What was begun before goes on, and its delivery waits."""
+    if not call.role or call.role in ("coordinator", "reviewer") or not teamlib.TASK_ID.fullmatch(call.task or "") or call.may_be_text:
+        return
+    tree = teamlib.worktree_root(folder)
+    if tree is None:
+        return
+    if subcommand == "commit":
+        now, before = teamlib.Task.in_worktree(tree, call.pmap, call.task), "HEAD"
+    else:
+        branch = teamlib.git(tree, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+        now, before = teamlib.Task.at(tree, call.pmap, call.task, "HEAD"), "refs/remotes/%s/%s" % (call.pmap.remote, branch)
+    place = call.pmap.path("tasks") + "/" + call.task + "/"
+    if any(now.text(name).strip() != (teamlib.show(tree, before, place + name) or "").strip() for name in now.briefs()):
+        refuse_what_is_held(call, now, "the brief of %s is not %s now" % (call.task, "committed" if subcommand == "commit" else "pushed"))
+
+
+def check_release(call, arguments):
+    """The Coordinator frees a role whose session is gone or stopped, so that another session can take the work over."""
+    if call.role != "coordinator" or call.input.get("agent_id"):
+        raise Refusal("only the Coordinator's session frees a role" + missing_role_note(call))
+    if len(arguments) != 3 or len(arguments[2].split()) < 2:
+        raise Refusal("`role.py release` takes the role, the task and in quotes why: role.py release developer S1-T3 \"its session "
+                      "was closed\"")
+    role, task, why = teamlib.bare(arguments[0]), arguments[1], arguments[2]
+    if role == "coordinator":
+        raise Refusal("only the author frees the Coordinator's role, by typing `/team-mode release coordinator`")
+    try:
+        held = slots.holder(slots.load(call.root), role, task)
+    except slots.SlotError as problem:
+        raise Refusal(str(problem))
+    if held is None:
+        raise Refusal("nobody holds the %s on %s now" % (role, task))
+    call.actions.append(lambda: authorlib.stage_pending(
+        call.root, "release", call.session, {"role": role, "task": task, "why": why, "holder": held.get("session_id")}))
 
 
 # ---------------------------------------------------------------------------
@@ -248,12 +373,12 @@ def missing_role_note(call):
         return ""
     if teamlib.is_main_folder(call.folder):
         return (" (this session has no role recorded, and its working directory is the project's main folder; "
-                "switch to your role's worktree and run `python3 .claude/team/role.py set <role> <task>`)")
+                "switch to your role's worktree and run `%s set <role> <task>`)" % teamlib.call_of("role", call.root))
     prev = teamlib.latest_marker_for_folder(call.root, call.project)
     if prev:
         return (" (this session has no role recorded — if the app moved or restarted the session, restore it with "
-                "`python3 .claude/team/role.py set %s %s`)" % (prev.get("role"), prev.get("task")))
-    return " (this session has no role recorded; set it in your worktree with `python3 .claude/team/role.py set <role> <task>`)"
+                "`%s set %s %s`)" % (teamlib.call_of("role", call.root), prev.get("role"), prev.get("task")))
+    return " (this session has no role recorded; set it in your worktree with `%s set <role> <task>`)" % teamlib.call_of("role", call.root)
 
 
 def check_decided(call, arguments):
@@ -346,8 +471,6 @@ def check_approval_reading(call, arguments):
 # ---------------------------------------------------------------------------
 # bus.py: caller identity and role permissions verified here before loopback dispatch
 
-_BUS_COMMAND_INJECTION = re.compile(r"(?m)^[\s>*`\"'-]*/team-[a-z]")
-
 
 def bus_arguments(words):
     """The words after `bus.py`, or None if the command does not invoke `bus.py`."""
@@ -361,13 +484,13 @@ def check_bus(call, arguments):
     if call.input.get("agent_id"):
         raise Refusal("a worker uses no cross-session bus command; report back to your parent session instead")
     if not call.role:
-        raise Refusal("set a role before using `bus.py`: python3 .claude/team/role.py set <role> <task>"
+        raise Refusal("set a role before using `bus.py`: %s set <role> <task>" % teamlib.call_of("role", call.root)
                       + missing_role_note(call))
     if teamlib.is_main_folder(call.folder):
         raise Refusal("this is the project's main folder, and role sessions run `bus.py` only from linked worktrees")
     if teamlib.bus_host_mode(call.root) != "cli":
         raise Refusal("this project is not in `cli` host mode; cross-session `bus.py` commands run only when `cli` mode is active")
-    if any(_BUS_COMMAND_INJECTION.search(arg) for arg in arguments):
+    if any(teamlib.begins_with_a_command(arg) for arg in arguments):
         raise Refusal("a bus message holds a line beginning with `/team-`, and only a person types team commands")
     sub = arguments[0] if arguments else ""
     if sub in ("-h", "--help") or (
@@ -381,7 +504,7 @@ def check_bus(call, arguments):
         if call.role != "coordinator":
             raise Refusal("only the Coordinator session may run `bus.py %s`" % sub)
         if sub == "spawn":
-            role = option_value(arguments[1:], "--role")
+            role = teamlib.bare(option_value(arguments[1:], "--role"))
             task = option_value(arguments[1:], "--task")
             if role not in teamlib.ROLES:
                 raise Refusal("%r is not a role of the team. The roles are: %s" % (role, ", ".join(teamlib.ROLES)))
@@ -398,13 +521,18 @@ def check_bus(call, arguments):
                 barred = authorlib.mode(call.root).bars(task)
                 if barred:
                     raise Refusal("the task %s is not taken up now: %s" % (task, barred))
+                check_what_it_rests_on(call, role, task, call.project)
         elif sub == "rotate":
             slot = option_value(arguments[1:], "--slot")
             reason = option_value(arguments[1:], "--reason")
             task = option_value(arguments[1:], "--task")
             if not slot or not reason:
                 raise Refusal("`bus.py rotate` requires `--slot <name>` and `--reason <compaction|failed|stale>`")
-            if task and slot != "coordinator":
+            held = slots.load(call.root)["slots"].get(slot.strip().lower()) or {}
+            if "coordinator" in (slot.strip().lower(), held.get("role")):
+                raise Refusal("the Coordinator slot cannot be rotated by an agent call: only the author frees it, by typing "
+                              "`/team-mode release coordinator`, and starts a fresh session")
+            if task:
                 if not teamlib.TASK_ID.fullmatch(task):
                     raise Refusal("%r is not a valid task id (expected S<stage>-T<number>)" % task)
                 if not teamlib.task_on_board(call.folder, call.pmap, task):
@@ -412,6 +540,8 @@ def check_bus(call, arguments):
                 barred = authorlib.mode(call.root).bars(task)
                 if barred:
                     raise Refusal("the task %s is not taken up now: %s" % (task, barred))
+                if held.get("task") != task:  # the fresh session gets another task, and does not go on with this one
+                    check_what_it_rests_on(call, held.get("role"), task, call.project)
         elif sub == "retire":
             slot = option_value(arguments[1:], "--slot")
             reason = option_value(arguments[1:], "--reason")
@@ -450,13 +580,13 @@ def runs(words, entry):
 _MODEL_VARIABLE = re.compile(r"CLAUDE_CODE_(EFFORT_LEVEL|SUBAGENT_EFFORT|SUBAGENT_MODEL)|ANTHROPIC_(DEFAULT_)?[A-Z_]*MODEL")
 
 
-def check_names(words):
+def check_names(words, root):
     """No command names what the hooks keep in the git folder, in a here-document either."""
     for word in words:
         if teamlib.MARKER_FOLDER in word:
             raise Refusal("the command names the folder of the role markers, which no command reads or writes. A role is "
                           "set with `role.py set`. The report that the team kept of a worker is printed by "
-                          "`python3 .claude/team/check.py --workers <worker id>`")
+                          "`%s --workers <worker id>`" % teamlib.call_of("check", root))
         if teamlib.AUTHOR_FOLDER in word:
             raise Refusal("the command names the folder that holds what the author typed, which no command reads or "
                           "writes")
@@ -465,17 +595,101 @@ def check_names(words):
                           "command reads or writes")
         if teamlib.BUS_FOLDER in word:
             raise Refusal("the command names the folder that holds the signaling bus records and tickets, which no "
-                          "command reads or writes directly. Use `python3 .claude/team/bus.py`")
+                          "command reads or writes directly. Use `%s`" % teamlib.call_of("bus", root))
+
+
+# What only the author runs, of the team's own programs: a host that is started or stopped releases every role, the Coordinator's
+# with them; a release that is put in, switched or taken away changes what holds the sessions; and an update merges by the author's
+# word (`selfupdate.py`, `after_merge.py`: with any words). The commands /team-update and /team-deploy run them from their hooks.
+_ALWAYS = None
+_AUTHORS_PROGRAMS = {"team-status": ("cli-start", "cli-stop", "resume"), "status.server": ("cli-start", "cli-stop", "resume"),
+                     "deploy.py": ("setup", "switch", "install", "update", "remove"), "installed.py": ("install", "prune"),
+                     "selfupdate.py": _ALWAYS, "after_merge.py": _ALWAYS}
+# The file that lies beside each, by which a script of the project's own with the same name is told from the team's.
+_BESIDE = {"deploy.py": "teamlib.py", "installed.py": "teamlib.py", "selfupdate.py": "teamlib.py", "after_merge.py": "act.py"}
+
+
+_MODULE = re.compile(r"-[bBdEiIOPqsSuvx]*m(\w+(?:\.\w+)*)?")  # `-m`, also behind other options and joined to its module, as in `-Bmtools.deploy`
+
+
+def files_named(words, folder):
+    """(where it stands, the file or folder it names, whether that is surely the one) of each word of a command.
+
+    `python3 -m tools.deploy` names one as well. It is not sure where the shell puts something in place of a variable, nor of a
+    module that does not lie in this folder: Python then finds it by its own path.
+    """
+    expected = False  # whether the word is the module of the `-m` before it
+    for index, word in enumerate(words):
+        option = _MODULE.fullmatch(word) if index and not expected else None
+        module = option.group(1) if option else word if expected and re.fullmatch(r"\w+(\.\w+)*", word) else None
+        expected = bool(option) and not option.group(1)
+        path = os.path.normpath(os.path.join(os.path.abspath(str(folder)), os.path.expanduser(module.replace(".", "/") if module else word)))
+        sure = "$" not in path and "`" not in path and (not module or os.path.isfile(path + ".py") or os.path.isdir(path))
+        yield index, path + ".py" if module and not os.path.isdir(path) else path, sure
+
+
+def runs_a_hook(words, folder):
+    """The hook of the team that a command runs, or None. Claude Code runs them, with what happened; what a command hands to one is
+    made up, and to some of them that is the author's word."""
+    if not words or os.path.basename(words[0]) in _READERS:
+        return None
+    for _, path, sure in files_named(words, folder):
+        place, name = os.path.split(os.path.realpath(path))
+        if name.endswith(".py") and os.path.isfile(path) and (
+                os.path.isfile(os.path.join(place, "command_guard.py")) and os.path.isfile(os.path.join(place, "author_command.py"))
+                or name == "act.py" and os.path.isfile(os.path.join(place, "after_merge.py"))):
+            return name
+        if not sure and ("hooks/" in path or name == "author_command.py") and os.path.isfile(os.path.join(_HERE, name)):
+            return name
+        if not sure and path.endswith("team-deploy/act.py"):
+            return name
+    return None
+
+
+def author_s_program(words, folder):
+    """The program and the word of a command that only the author runs, or None."""
+    if not words or os.path.basename(words[0]) in _READERS:
+        return None
+    for index, path, sure in files_named(words, folder):
+        name = os.path.basename(path)
+        if re.search(r"/status/server(\.py|/__main__\.py)?$", path):
+            name = "status.server"  # as a module, as a folder that Python runs, or as the file in it
+        if name in _BESIDE and sure and not os.path.isfile(os.path.join(os.path.dirname(os.path.realpath(path)), _BESIDE[name])):
+            continue  # a script of the project's own by that name
+        if name in _AUTHORS_PROGRAMS and _AUTHORS_PROGRAMS[name] is _ALWAYS:
+            return name
+        found = next((following for following in words[index + 1:] if following in _AUTHORS_PROGRAMS.get(name, ())), None)
+        if found:
+            return "%s %s" % (name, found)
+    return None
+
+
+def types_a_command(words):
+    """Whether a command starts Claude Code with a command of the author's in its words."""
+    return bool(words) and os.path.basename(words[0]) == "claude" and any(teamlib.bare(word.strip()).startswith("/team-") for word in words[1:])
+
+
+def check_the_author_s(words, folder):
+    """What no session runs, wherever it stands, also where no project of the team is."""
+    hook = runs_a_hook(words, folder)
+    if hook:
+        raise Refusal("`%s` is a hook of the team, which Claude Code runs and no session does. What a command hands to it is made up, and "
+                      "the author's word is not made up. The author types a command of theirs in a session" % hook)
+    named = author_s_program(words, folder)
+    if named:
+        raise Refusal("`%s` is the author's to run, in a terminal of their own: it takes roles from the sessions that hold them, changes the "
+                      "release that holds them, or merges by the author's word. Say what you need, and go on without it" % named)
+    if types_a_command(words):
+        raise Refusal("a command of the team is typed by a person, in a session, and by no program")
 
 
 def check_for_everyone(call, words, assignments):
-    if words and os.path.basename(words[0]) == "claude" and any(re.match(r"\s*/team-", word) for word in words[1:]):
-        raise Refusal("a command of the team is typed by a person, in a session, and by no program")
+    check_the_author_s(words, call.folder)
     for name, _ in assignments:
         if _MODEL_VARIABLE.fullmatch(name):
             raise Refusal("the command sets %s. Model and effort are set through the team's model policy and "
                           "Claude Code's own settings, which only the author changes" % name)
-    check_names(words)
+    check_names(words, call.root)
     for entry in call.pmap.commands("never"):
         if runs(words, entry):
             raise Refusal("`%s` is on the project's list of commands that are never run" % entry)
@@ -494,6 +708,44 @@ def option_value(words, *names):
             if word.startswith(name + "="):
                 return word[len(name) + 1:]
     return None
+
+
+def gh_group(words):
+    """The group and the action of a `gh` command, `("pr", "merge")`, however it is written: `gh` takes `-R <repository>` and
+    `--repo` in front of either, and any option with its value after `=`. Whatever is not there is ""."""
+    found, following = [], iter(words[1:])
+    for word in following:
+        if word in ("-R", "--repo"):
+            next(following, None)
+        elif not word.startswith("-"):
+            found.append(word)
+            if len(found) == 2:
+                break
+    return tuple(found + ["", ""])[:2]
+
+
+# The options of `gh api` that take a value; those of one letter may stand in one word with it, and behind others: `-iXPUT`.
+_API_LETTERS = "HqtpXfF"
+_API_NAMES = ("--header", "--jq", "--template", "--preview", "--method", "--field", "--raw-field", "--input", "--hostname", "--cache")
+
+
+def api_changes(words):
+    """Whether a `gh api` command may change something on GitHub: by its method, or by the fields it sends without one."""
+    method, sends, following = "", False, iter(words[1:])
+    for word in following:
+        name, value = "", None
+        if word.startswith("--"):
+            name, equals, value = word.partition("=")
+            value = value if equals else next(following, "") if name in _API_NAMES else ""
+        elif word.startswith("-"):
+            place = next((place for place, letter in enumerate(word) if place and letter in _API_LETTERS), None)
+            if place:
+                name, value = "-" + word[place], word[place + 1:].removeprefix("=") or next(following, "")
+        if name in ("-X", "--method"):
+            method = value.upper()
+        elif name in ("-f", "-F", "--field", "--raw-field", "--input"):
+            sends = True
+    return method not in ("", "GET") or sends and method != "GET"
 
 
 def on_team_repository(call, words):
@@ -522,11 +774,12 @@ def check_team_repository(call, words):
     refusal = ("the only thing done in the team repository is one issue for one approved request, opened by the "
                "Coordinator with `check.py --request <id> --issue-body | gh issue create --repo <team repository> ...`; "
                "the Coordinator also reads there, with `gh release view`, `gh release list` and `gh issue view`")
-    if os.path.basename(words[0]) == "gh" and tuple(words[1:3]) in READS_OF_THE_TEAM:
+    of_gh = gh_group(words) if os.path.basename(words[0]) == "gh" else ()
+    if of_gh in READS_OF_THE_TEAM:
         if call.role != "coordinator":
             raise Refusal("only the Coordinator reads the team repository; " + refusal + missing_role_note(call))
         return
-    if os.path.basename(words[0]) != "gh" or words[1:3] != ["issue", "create"]:
+    if of_gh != ("issue", "create"):
         raise Refusal("this command acts on the team repository; " + refusal)
     if call.role != "coordinator":
         raise Refusal("only the Coordinator files a request; " + refusal + missing_role_note(call))
@@ -580,73 +833,6 @@ def ask_gh(call, *arguments):
         raise Refusal("the guard could not ask GitHub (gh %s: %s), so it refuses"
                       % (" ".join(arguments), done.stderr.strip() or "exit code %d" % done.returncode))
     return done.stdout
-
-
-def check_delegations(call, number, reserved):
-    """A pull request that changes the delegations file: the author's, where it does more than propose, withdraw, or
-    put in force what the author approved."""
-    path = reserved.path("delegations")
-    head = ask_gh(call, "pr", "view", *(number + ["--json", "headRefOid", "--jq", ".headRefOid"])).strip()
-    after = ask_gh(call, "api", "repos/{owner}/{repo}/contents/%s?ref=%s" % (path, head),
-                   "-H", "Accept: application/vnd.github.raw+json")
-    before = teamlib.show(call.root, call.pmap.default_ref(), path) or ""
-    found = teamlib.delegation_edits(before, after, lambda text: authorlib.approved(call.root, text))
-    if found:
-        raise Refusal("this pull request is reserved: in the delegations file, %s. The author merges it. Put it on the "
-                      "author's list: /team-approve G-<number> approves an entry" % "; ".join(found[:6]))
-
-
-def check_open_in_autopilot(call, words, number, files, reserved, touched):
-    """Rule A3 (autopilot) or standing allow-reserved (manual): the Coordinator merges a reserved pull request.
-    What waits is what touches a hard limit (R1, R4, sealed), what the project map keeps waiting, and in manual mode
-    a `records` pull request that changes the research plan. The commit is named and the merge is recorded."""
-    kept = authorlib.autopilot_of(reserved).get("wait", [])
-    closed = [name for name in files if teamlib.matches_any(name, reserved.sealed) or reserved.reserved_classes(name)
-              and (set(authorlib.NEVER_AUTOPILOT) & set(reserved.reserved_classes(name)) or teamlib.matches_any(name, kept))]
-    why = "it changes %s" % "; ".join(touched[:8])
-    current = authorlib.mode(call.root)
-    why_not = current.rule("A3", reserved)
-    classes = {group for name in files for group in reserved.reserved_classes(name)}
-    manual_standing = not current.autopilot and bool(current.allowed_reserved) and classes <= set(current.allowed_reserved)
-    if closed or (why_not and not manual_standing):
-        raise Refusal("this pull request is reserved: %s. The author merges it%s. Put it on the author's "
-                      "list with its classes and the log entries it rests on"
-                      % (why, " in every mode, because of %s" % ", ".join(sorted(closed)[:4]) if closed else ": " + why_not))
-    commit = option_value(words, "--match-head-commit")
-    pull = json.loads(ask_gh(call, "pr", "view", *(number + ["--json", "number,title,headRefOid,headRefName"])))
-    if manual_standing and pull.get("headRefName") == "records" and any(teamlib.is_the_plan(reserved, name) for name in files):
-        raise Refusal("this pull request is reserved: %s. In manual mode a `records` pull request that changes the "
-                      "research plan waits for the author" % why)
-    head = pull.get("headRefOid", "")
-    if not commit or commit != head:
-        raise Refusal("this pull request is reserved: %s. You merge it at exactly the commit that "
-                      "the review passed: add --match-head-commit %s" % (why, head))
-    note = " (manual allow-reserved)" if manual_standing else ""
-    call.actions.append(lambda: authorlib.decided(
-        call.root, "A3", "PR %s" % pull.get("number"),
-        "\"%s\" at %s%s; it changes %s" % (pull.get("title"), head[:7], note, "; ".join(touched[:4])), call.session))
-
-
-def check_standing_lessons(call, number, files, reserved):
-    """A pull request that touches author-owned `standing` entries in a lessons file waits for the author's merge."""
-    try:
-        lessons_dir = reserved.path("lessons")
-    except teamlib.TeamError:
-        return
-    touched = [name for name in files if name.startswith(lessons_dir + "/") and name.endswith(".md")]
-    if not touched:
-        return
-    head = ask_gh(call, "pr", "view", *(number + ["--json", "headRefOid", "--jq", ".headRefOid"])).strip()
-    problems = []
-    for path in touched:
-        after = ask_gh(call, "api", "repos/{owner}/{repo}/contents/%s?ref=%s" % (path, head),
-                       "-H", "Accept: application/vnd.github.raw+json")
-        before = teamlib.show(call.root, call.pmap.default_ref(), path) or ""
-        for item in teamlib.standing_lesson_edits(before, after):
-            problems.append("%s: %s" % (path, item))
-    if problems:
-        raise Refusal("this pull request is reserved: %s. Standing lessons are the author's rules, so the author "
-                      "merges it in every mode. Put it on the author's list" % "; ".join(problems[:4]))
 
 
 _FULL_SHA = re.compile(r"[0-9a-f]{40}")
@@ -735,33 +921,48 @@ def pr_changed_files(call, pr_args):
     return local_files
 
 
-def check_merge(call, words):
-    refusal = ("No role merges a pull request. The one exception: the Coordinator switches on auto-merge with "
-               "`gh pr merge <number> --auto --squash`, for a pull request that touches no reserved path, and in "
-               "autopilot for a reserved one as well")
-    if call.role != "coordinator":
-        raise Refusal(refusal + missing_role_note(call))
-    if "--auto" not in words or "--squash" not in words:
-        raise Refusal(refusal)
-    if any(word in words for word in ("--admin", "--merge", "--rebase", "--disable-auto")):
-        raise Refusal(refusal)
-    commit = option_value(words, "--match-head-commit")
-    named = [word for word in words[3:] if not word.startswith("-") and word != commit]
-    files = pr_changed_files(call, named[:1])
-    reserved = teamlib.ProjectMap.at(call.root, call.pmap.default_ref())
-    touched = sorted({name + " (" + ", ".join(classes) + ")" for name in files
-                      for classes in [reserved.reserved_classes(name)] if classes})
-    if touched:
-        check_open_in_autopilot(call, words, named[:1], files, reserved, touched)
-    if reserved.data.get("paths", {}).get("delegations") in files:
-        check_delegations(call, named[:1], reserved)
-    check_standing_lessons(call, named[:1], files, reserved)
-    notes = [name for name in files if teamlib.is_stage_note(reserved, name)]
-    if notes:
-        head = ask_gh(call, "pr", "view", *(named[:1] + ["--json", "headRefName", "--jq", ".headRefName"])).strip()
-        if head == "records":
-            raise Refusal("this pull request is reserved: it sets a stage note to accepted (%s), and the author's "
-                          "merge is the acceptance. Put it on the author's list" % ", ".join(notes[:3]))
+def check_merge(call):
+    """Nobody merges with `gh` in a session of the project: what a merge rests on is checked by the delivery alone."""
+    raise Refusal("No role merges a pull request with `gh`, and no session does. The Coordinator delivers one of the team's, as a call "
+                  "of its own: `" + teamlib.call_of("deliver", call.root) + " <number> --head <commit>`. It checks the review, GitHub's checks and "
+                  "what is reserved, merges at exactly that commit, and compares what landed. The author approves with "
+                  "`/team-approve PR <number>`, or merges on GitHub" + (missing_role_note(call) if call.role != "coordinator" else ""))
+
+
+# ---------------------------------------------------------------------------
+# deliver.py: the session that calls is known here, and gets one ticket for one pull request at one commit
+
+_DELIVER = re.compile(r"(?:python3 \.claude/team/deliver\.py|eet deliver) (?:(?P<audit>--audit)|(?P<number>[1-9]\d*) --head (?P<head>[0-9a-f]{40}))")
+
+
+def names_deliver(call, words):
+    """Whether a command runs the team's `deliver.py`, by any path to it. A script of the project's own by that name is not it."""
+    def is_it(word):
+        path = os.path.normpath(os.path.join(str(call.folder), word))
+        return path.endswith("/.claude/team/deliver.py") or os.path.basename(path) == "deliver.py" and os.path.isfile(
+            os.path.join(os.path.dirname(path), "delivery.py")) and os.path.isfile(os.path.join(os.path.dirname(path), "teamlib.py"))
+    return os.path.basename(words[0]) not in _READERS and any(is_it(word) for word in words)
+
+
+def check_deliver(call):
+    """The command stands alone and as it is written: what a shell puts in place of a variable is not what was read here."""
+    command = ((call.input.get("tool_input") or {}).get("command") or "").strip()
+    match = _DELIVER.fullmatch(command)
+    if not match:
+        raise Refusal("a delivery is a call of its own, with nothing before or behind it, no variable, and the whole commit of 40 "
+                      "characters: %s <number> --head <commit>, from the top folder of your worktree" % teamlib.call_of("deliver", call.root))
+    if call.role != "coordinator" or call.input.get("agent_id"):
+        raise Refusal("only the Coordinator's session delivers a pull request, and no worker of it" + missing_role_note(call))
+    if match.group("audit"):
+        return
+    import delivery  # here and not above: it reads the whole check tool, and few commands need it
+
+    def stage():
+        try:
+            delivery.stage_ticket(call.root, call.session, int(match.group("number")), match.group("head"))
+        except teamlib.TeamError as why:
+            raise Refusal(str(why))
+    call.actions.append(stage)
 
 
 def check_accept_note(call):
@@ -780,12 +981,11 @@ def check_gh(call, words):
     if on_team_repository(call, words):
         check_team_repository(call, words)
         return
-    group = words[1]
-    action = words[2] if len(words) > 2 else ""
+    group, action = gh_group(words)
     if group == "auth" and (action != "status" or any(word in ("-t", "--show-token") for word in words)):
         raise Refusal("`gh auth` changes how this machine signs in to GitHub. Only the author does that")
     if group == "pr" and action == "merge":
-        check_merge(call, words)
+        check_merge(call)
     if group in ("pr", "issue") and action == "edit":
         removed = option_value(words, "--remove-label") or ""
         if "needs-author" in removed.split(","):
@@ -797,10 +997,7 @@ def check_gh(call, words):
     if group in ("ruleset", "secret", "variable") and action not in ("list", "view", "check", "get", ""):
         raise Refusal("`gh %s %s` changes a setting of the repository. Only the author does that" % (group, action))
     if group == "api":
-        method = (option_value(words, "-X", "--method") or "").upper()
-        writes = any(word in ("-f", "-F", "--field", "--raw-field", "--input") or
-                     word.startswith(("--field=", "--raw-field=", "--input=")) for word in words)
-        if method not in ("", "GET") or (writes and method != "GET"):
+        if api_changes(words):
             raise Refusal("this `gh api` call changes something on GitHub. Settings, protection, rulesets, labels "
                           "and collaborators are the author's; use the `gh pr` and `gh issue` commands for the rest")
 
@@ -1027,8 +1224,9 @@ def check_another_s_part(call, words):
         if there:
             raise Refusal("`git %s` would change %s, which is %s. A role changes files only in its own worktree; reading there "
                           "is open. What has to change there goes to the Coordinator. Where it is your worktree, set your role "
-                          "in it first: python3 .claude/team/role.py set <role> <task>"
-                          % (subcommand, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree"))
+                          "in it first: %s set <role> <task>"
+                          % (subcommand, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree",
+                             teamlib.call_of("role", call.root)))
 
 
 BRANCH_FILTERS = ("--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
@@ -1091,7 +1289,7 @@ def check_a_worker_s_branches(call, subcommand, rest):
                          if there else "That branch is `%s`" % own if own else "You work on the branch you were given"))
     if subcommand == "worktree" and rest[:1] != ["list"]:
         raise Refusal("`git worktree %s`: a worker adds, moves and removes no worktree. Its session closes the "
-                      "worker's own, with the commands that `python3 .claude/team/check.py --workers` prints"
+                      "worker's own, with the commands that `check.py --workers` prints"
                       % " ".join(rest[:1]))
 
 
@@ -1536,6 +1734,54 @@ def check_compute_line(call, raw_command):
 # ---------------------------------------------------------------------------
 
 
+_GH_READS = ("view", "list", "status", "diff", "checks", "download", "watch", "get", "check")
+
+
+def only_reads_github(words):
+    """Whether a `gh` command changes nothing on GitHub, as far as its words tell."""
+    group, action = gh_group(words)
+    if group == "api":
+        return not api_changes(words)
+    return not action or group in ("auth", "search", "help") or action in _GH_READS
+
+
+# The `git` commands that only read, for a session that may do no more. What is not here is refused to it: a list of what
+# changes something would have to name every one.
+_GIT_READS = ("annotate", "blame", "cat-file", "check-attr", "check-ignore", "cherry", "count-objects", "describe", "diff", "diff-files",
+              "diff-index", "diff-tree", "for-each-ref", "grep", "help", "log", "ls-files", "ls-remote", "ls-tree", "merge-base", "name-rev",
+              "range-diff", "rev-list", "rev-parse", "shortlog", "show", "show-branch", "show-ref", "status", "var", "version", "whatchanged")
+
+
+def only_reads_git(subcommand, rest):
+    """Whether a `git` command changes no file, no branch and no worktree, as far as its words tell."""
+    names = [word for word in rest if not word.startswith("-")]
+    if any(word.startswith("--output") for word in rest):
+        return False
+    if subcommand == "fetch":  # `main:other` moves a branch of this repository; without a colon only the remote's copies move
+        return not any(":" in word or word.startswith("+") for word in names) and not any(word.startswith("--refmap") for word in rest)
+    if subcommand == "branch":
+        return only_lists(rest)
+    if subcommand == "tag":
+        return not rest or rest[0] in ("-l", "--list")
+    if subcommand == "stash":
+        return rest[:1] in [[word] for word in STASH_READS]
+    if subcommand == "worktree":
+        return rest[:1] == ["list"]
+    if subcommand == "remote":
+        return not names or names[0] in ("show", "get-url")
+    if subcommand == "config":
+        return rest[:1] and rest[0] in ("--get", "--get-all", "--list", "-l", "get", "list")
+    if subcommand == "reflog":
+        return not names or names[0] == "show"
+    return subcommand is None or subcommand in _GIT_READS
+
+
+def check_standing(call):
+    """A session whose own state does not carry it changes nothing for the team: it may read, and no more."""
+    if call.problem:
+        raise Refusal(call.problem)
+
+
 def check(call, words, assignments):
     check_for_everyone(call, words, assignments)  # every word, a redirection's target included
     words = without_redirections(words)
@@ -1545,26 +1791,37 @@ def check(call, words, assignments):
     if arguments is not None:
         check_role_set(call, arguments)
         return
-    for subcommand, judge in (("decided", check_decided), ("mode-reading", check_mode_reading),
+    for subcommand, judge in (("release", check_release), ("decided", check_decided), ("mode-reading", check_mode_reading),
                               ("approval-reading", check_approval_reading)):
         arguments = role_arguments(words, subcommand)
         if arguments is not None:
+            check_standing(call)
             judge(call, arguments)
             return
     arguments = bus_arguments(words)
     if arguments is not None:
+        check_standing(call)
         check_bus(call, arguments)
+        return
+    if names_deliver(call, words):
+        check_standing(call)
+        check_deliver(call)
         return
     if any(os.path.basename(word) == "check.py" for word in words) and \
             any(word == "--accept-note" or word.startswith("--accept-note=") for word in words):
+        check_standing(call)
         check_accept_note(call)
     if call.role and call.input.get("agent_id") and any(os.path.basename(word) == "check.py" for word in words):
         check_a_kept_report(call, words)
     program = os.path.basename(words[0])
     if program == "gh":
+        if not only_reads_github(words):
+            check_standing(call)
         check_gh(call, words)
     elif program == "git":
         subcommand, rest, folder = git_subcommand(call, words)
+        if call.problem and not only_reads_git(subcommand, rest):
+            check_standing(call)
         worker = bool(call.role) and bool(call.input.get("agent_id"))
         if worker:
             check_a_worker_s_branches(call, subcommand, rest)
@@ -1574,8 +1831,11 @@ def check(call, words, assignments):
             check_team_repository(call, words)
         elif subcommand == "push":
             check_push(call, rest, folder)
+        if subcommand in ("commit", "push"):
+            check_a_new_brief(call, subcommand, folder)
     for entry in call.pmap.commands("launch"):
         if runs(words, entry):
+            check_standing(call)
             check_launch(call, entry, words)
 
 
@@ -1632,20 +1892,43 @@ def placed_commands(call, parts):
                 call.sure = False
 
 
+def of_the_team(words, folder):
+    """Whether a command runs a program of the team, or a command of the author's: all that is judged of an ordinary session."""
+    if not words or os.path.basename(words[0]) in _READERS:
+        return False
+    if author_s_program(words, folder) or runs_a_hook(words, folder) or types_a_command(words):
+        return True
+    return any(os.path.basename(word) in [tool + ".py" for tool in teamlib.TOOLS] and os.path.isfile(
+        os.path.join(os.path.dirname(os.path.join(str(folder), word)), "teamlib.py")) for word in words)
+
+
 def decide(hook_input):
     command = (hook_input.get("tool_input") or {}).get("command") or ""
     folder = hook_input.get("cwd") or os.getcwd()
-    root = teamlib.project_root(folder)
-    if root is None:
-        return  # not a project of the team
+    root = slots.project_of(hook_input)
+    if root is None:  # neither this folder nor the one that the session was started in is a project of the team
+        if teamlib.as_plugin():
+            place = types.SimpleNamespace(folder=folder, sure=True, line=[])
+            for words, _ in placed_commands(place, scoped_commands(without_heredocs(command)[0])):
+                check_the_author_s(words, place.folder)
+        return
     pmap = teamlib.map_for(root, hook_input)
-    teamlib.check_kind(root, hook_input)
+    if not slots.ordinary(root, hook_input):
+        teamlib.check_kind(root, hook_input)
     call = Call(hook_input, root, pmap, folder)
     line, texts = without_heredocs(command)
+    parts = [(as_the_file(part[0]), part[1]) if isinstance(part, tuple) else part for part in scoped_commands(line)]
+    if slots.ordinary(root, hook_input):  # its commands are its own: what is left is what makes it one of the team's
+        for words, assignments in placed_commands(call, parts):
+            if of_the_team(words, call.folder):
+                check(call, words, assignments)
+        for action in call.actions:
+            action()
+        return
     for text in texts:
-        check_names(text.split())
+        check_names(text.split(), root)
     call.may_be_text = bool(re.search(r"(?<!<)<<(?!<)", line))  # one whose end was not found
-    for words, assignments in placed_commands(call, scoped_commands(line)):
+    for words, assignments in placed_commands(call, parts):
         check(call, words, assignments)
     check_compute_line(call, command)
     for action in call.actions:

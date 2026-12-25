@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 TEAM = HERE.parents[2]
 STEPS = ("look", "prepare", "open", "merge", "settings", "finish")
 DEPLOY = TEAM / "tools" / "deploy.py"
+sys.path.insert(0, str(TEAM / "tools"))
 
 
 class Stop(Exception):
@@ -107,9 +108,13 @@ def newest_release():
 
 
 def required_checks(project):
+    """The checks that a delivery waits for, by the project's map; `review-gate` came with 0.16.0."""
+    import teamlib
+    raw = git(project.main, "show", project.ref + ":team/project.json", check=False)
+    names = teamlib.ProjectMap(json.loads(raw) if raw else {}, project.main).delivery_checks
     if project.installed and version(project.installed) < (0, 16, 0):
-        return ("tests", "team-check")
-    return ("tests", "team-check", "review-gate")
+        names = [name for name in names if name != "review-gate"]
+    return tuple(names)
 
 
 def settings_differences(project):
@@ -275,12 +280,16 @@ def open_pull_request(project, words, typed):
     url = opened[0]["url"] if opened else project.gh("pr", "create", "--head", branch, "--base", project.base, "--title", title,
                                                      "--body", body[:60000]).split("\n")[-1]
     number = url.rstrip("/").rsplit("/", 1)[-1]
-    log = open(place.parent / (place.name + " after-merge.log"), "a", encoding="utf-8")
-    with log:
-        subprocess.Popen([sys.executable, str(HERE / "after_merge.py"), str(project.main), number,
+    wait_for_the_merge(project, place, number)
+    return ["PR %s is open: %s" % (number, url), "After the merge the main folder is brought up to date by itself; this waits up to a day."]
+
+
+def wait_for_the_merge(project, place, number):
+    """In the background: deliver it once the author approved it and its checks have passed, then bring the main folder up to date."""
+    with open(place.parent / (place.name + " after-merge.log"), "a", encoding="utf-8") as log:
+        subprocess.Popen([sys.executable, str(HERE / "after_merge.py"), str(project.main), str(number),
                           "--wait", os.environ.get("TEAM_DEPLOY_WAIT", "86400")],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, cwd=str(TEAM))
-    return ["PR %s is open: %s" % (number, url), "After the merge the main folder is brought up to date by itself; this waits up to a day."]
 
 
 def merge(project, words, typed):
@@ -291,10 +300,15 @@ def merge(project, words, typed):
         raise Stop("%d pull requests of a deployment are open; merge the right one on GitHub" % len(pulls))
     number = pulls[0]["number"]
     commit = json.loads(project.gh("pr", "view", str(number), "--json", "headRefOid"))["headRefOid"]
-    project.gh("pr", "merge", str(number), "--squash", "--auto", "--match-head-commit", commit)
-    state = json.loads(project.gh("pr", "view", str(number), "--json", "state"))["state"]
-    return ["PR %d \"%s\" at %s: %s" % (number, pulls[0]["title"], commit[:7], "merged" if state == "MERGED"
-                                        else "GitHub merges it once its checks are green")]
+    import delivery
+    import teamlib
+    try:
+        said, outcome = delivery.deliver_for_the_author(project.main, number, commit)
+    except teamlib.TeamError as why:
+        raise Stop("PR %d was not merged: %s" % (number, why))
+    if outcome is None:  # the wait that began with `open` may have ended by now
+        wait_for_the_merge(project, project.worktree(release_of(project)), number)
+    return ["PR %d \"%s\" at %s: %s" % (number, pulls[0]["title"], commit[:7], said)]
 
 
 def settings(project, words, typed):
@@ -359,14 +373,14 @@ def what_was_typed(hook_input):
     try:
         with open(hook_input.get("transcript_path") or "", encoding="utf-8", errors="replace") as handle:
             for line in handle:
-                if "<command-name>/team-deploy</command-name>" not in line:
+                if not re.search(r"<command-name>/(?:eet:)?team-deploy</command-name>", line):
                     continue
                 entry = json.loads(line)
                 content = (entry.get("message") or {}).get("content")
                 if isinstance(content, list):
                     content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
                 if entry.get("type") == "user" and not entry.get("isMeta") and isinstance(content, str) \
-                        and content.lstrip().startswith("<command-message>team-deploy</command-message>"):
+                        and re.match(r"\s*<command-message>(?:eet:)?team-deploy</command-message>", content):
                     match = re.search(r"<command-args>(.*?)</command-args>", content, re.S)
                     found = match.group(1) if match else ""
     except (OSError, ValueError):

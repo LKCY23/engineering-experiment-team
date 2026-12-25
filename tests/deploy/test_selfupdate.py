@@ -8,7 +8,9 @@ import time
 
 import pytest
 
+import fixtures
 import spec
+from github import GREEN, FakeGitHub
 
 from _installed import Installed
 from _team import Team, git
@@ -42,11 +44,14 @@ class Place:
         self.team.release(version, dict({"CHANGELOG.md": CHANGES, "skills/team-review-card/SKILL.md":
                                          self.team.read("skills/team-review-card/SKILL.md") + "\nA line of %s.\n" % version}, **changes))
 
-    def gh(self, latest="v0.2.0", merged="MERGED", merge="", **answers):
-        self.project.fake_gh(dict({
-            "api repos/owner/team/releases/latest": latest + "\n", "release download": [1, ""], "pr list": "[]",
-            "pr create": "https://example.invalid/pull/7\n", "pr merge": merge, "pr view 7 --json state,baseRefName":
-            json.dumps({"state": "OPEN", "baseRefName": "main"}), "pr view 7 --json state": json.dumps({"state": merged})}, **answers))
+    def gh(self, latest="v0.2.0", checks=None, **answers):
+        """GitHub: the team's releases as fixed answers, and the project's pull requests as they are."""
+        if not hasattr(self, "hub"):
+            self.hub = FakeGitHub(self.project)
+            self.hub.opens(statusCheckRollup=GREEN)
+        self.hub.answer(**dict({"api repos/owner/team/releases/latest": latest + "\n", "release download": [1, ""]}, **answers))
+        if checks is not None:
+            self.hub.opens(statusCheckRollup=checks)
 
     def env(self, **more):
         return dict({"HOME": str(self.home), "TEAM_INSTALLED": str(self.copy), "TEAM_SOURCE": str(self.team.root),
@@ -86,9 +91,10 @@ def test_one_command_goes_the_whole_way(place):
     assert "Update from 0.1.0 to 0.2.0: PR 7" in text and "11 of 11 passed" in text and "PR 7: merged" in text, text
     assert json.loads((place.worktree / "team" / "deploy-lock.json").read_text())["team_version"] == "0.2.0"
     assert "A line of 0.2.0." in (place.worktree / ".claude/skills/team-review-card/SKILL.md").read_text()
-    assert "team/update-0.2.0" in git(place.project.root, "ls-remote", "--heads", "origin")
+    assert "refs/pull/7/head" in git(place.project.root, "ls-remote", "origin")
     commit = git(place.worktree, "rev-parse", "HEAD")
-    assert place.calls("pr merge") == ["pr merge 7 --squash --auto --match-head-commit " + commit]
+    call, = place.calls("pr merge")
+    assert call.startswith("pr merge 7 --squash --match-head-commit " + commit) and "--auto" not in call
     assert before == (git(place.project.root, "status", "--porcelain"), git(place.project.root, "rev-parse", "HEAD")), \
         "the project's folder is not touched before the merge"
     assert "The new thing." in (place.project.base / "gh.log").read_text() and "The first." not in (place.project.base / "gh.log").read_text()
@@ -166,21 +172,50 @@ def test_a_change_of_a_record_format_waits_for_the_word_migrate(place):
 
 
 def test_a_merge_that_github_refuses_leaves_the_pull_request_open(place):
-    place.gh(merge=[1, ""])
+    place.hub.opens(merge="refused")
     text = place.said()
-    assert "needs the author" in text and "could not be merged" in text and "PR 7" in text
+    assert "needs the author" in text and "could not be merged" in text and "base branch policy" in text and "PR 7" in text
+    assert authorlib.approved_pulls(place.project.root) == {}
+
+
+def log_of(place, words):
+    path = place.worktree.parent / "main 0.2.0.log"
+    for _ in range(200):
+        log = path.read_text() if path.exists() else ""
+        if words in log:
+            return log
+        time.sleep(0.1)
+    raise AssertionError("%r does not come: %s" % (words, log))
 
 
 def test_after_the_merge_the_folder_follows_and_the_worktree_is_taken_away(place):
-    place.gh(**{"pr view 7 --json state,baseRefName": json.dumps({"state": "MERGED", "baseRefName": "main"})})
     place.said()
-    for _ in range(100):
-        log = (place.worktree.parent / "main 0.2.0.log").read_text()
-        if "is taken away" in log:
-            break
-        time.sleep(0.1)
-    assert not place.worktree.exists() and "is taken away" in log and "is up to date" in log, log
+    log = log_of(place, "is taken away")
+    assert not place.worktree.exists() and "is up to date" in log, log
     assert "team/update-0.2.0" not in git(place.project.root, "branch", "--list", "team/*")
+
+
+def test_an_update_whose_checks_have_not_passed_is_delivered_by_the_wait(place):
+    """The author types one command and goes: nobody has to come back once GitHub's checks are done."""
+    place.gh(checks=[])
+    text = place.said(TEAM_DEPLOY_WAIT="30", TEAM_DEPLOY_EVERY="0.2")
+    assert "PR 7: approved at this commit, and not merged yet" in text and "`tests` is not reported" in text
+    assert place.calls("pr merge") == []
+    place.hub.set(7, statusCheckRollup=GREEN)
+    log = log_of(place, "is taken away")
+    assert "Pull request 7 at" in log and ": merged." in log and len(place.calls("pr merge")) == 1
+
+
+def test_a_push_after_the_command_ends_the_approval_of_the_wait(place):
+    place.gh(checks=[])
+    place.said(TEAM_DEPLOY_WAIT="2", TEAM_DEPLOY_EVERY="0.2")
+    (place.worktree / "src" / "more.py").write_text("x = 1\n")
+    git(place.worktree, "add", "-A")
+    git(place.worktree, "commit", "-q", "-m", "somebody else's commit")
+    git(place.worktree, "push", "-q", "origin", "team/update-0.2.0")
+    place.hub.set(7, statusCheckRollup=GREEN)
+    log_of(place, "is not merged yet")
+    assert place.calls("pr merge") == []
 
 
 def test_the_author_s_own_commands_come_from_the_copy_then(place):
@@ -203,8 +238,8 @@ def test_the_page_comes_with_the_release(place):
         archive.addfile(info, io.BytesIO(b"page"))
     (place.base / "page.tar.gz").write_bytes(data.getvalue())
     script = place.project.bin / "gh"
-    script.write_text(script.read_text().replace("answers = json.load", "\nif sys.argv[1:3] == ['release', 'download']:\n"
-                                                 "    sys.stdout.buffer.write(open(%r, 'rb').read()); sys.exit(0)\nanswers = json.load"
+    script.write_text(script.read_text().replace("data = json.load", "\nif sys.argv[1:3] == ['release', 'download']:\n"
+                                                 "    sys.stdout.buffer.write(open(%r, 'rb').read()); sys.exit(0)\ndata = json.load"
                                                  % str(place.base / "page.tar.gz"), 1))
     assert "the page did not come" not in place.said("show").lower()
     dist = place.copy / "status" / "ui" / "dist"
@@ -236,9 +271,9 @@ def test_a_new_session_hears_of_a_newer_release_and_waits_for_nothing(place):
         time.sleep(0.1)
     answer = told(place, "SessionStart")
     assert "0.2.0 of the team is available, and this project has 0.1.0" in context(answer) and "/team-update" in answer["systemMessage"]
-    teamlib.write_marker(place.project.root, "session-D", "developer", "S1-T1")
+    fixtures.hold(place.project.root, "session-D", "developer", "S1-T1")
     assert told(place, "SessionStart", "session-D") == {}, "a role that does not speak with the author hears nothing"
-    teamlib.write_marker(place.project.root, "session-C", "coordinator", "records")
+    fixtures.hold(place.project.root, "session-C", "coordinator", "records")
     assert "0.2.0" in context(told(place, "SessionStart", "session-C"))
     authorlib.keep_newest(place.project.root, "v0.1.0")
     assert told(place, "SessionStart") == {}
@@ -246,7 +281,7 @@ def test_a_new_session_hears_of_a_newer_release_and_waits_for_nothing(place):
 
 def test_a_session_that_began_under_another_release_says_so(place):
     root = place.project.root
-    teamlib.write_marker(root, "session-D", "developer", "S1-T1")
+    fixtures.hold(root, "session-D", "developer", "S1-T1")
     assert context(told(place, session="session-D")) == ""
     # A patch release that changes only CI or another role's skills does not ask developer to restart.
     lock_data = json.loads(place.project.read("team/deploy-lock.json"))
@@ -259,16 +294,16 @@ def test_a_session_that_began_under_another_release_says_so(place):
     lock_data["files"][".claude/agents/developer.md"] = "sha256:changed-dev"
     place.project.write("team/deploy-lock.json", json.dumps(lock_data, indent=2) + "\n")
     assert "began under 0.1.0" in context(told(place, session="session-D")) and "started fresh" in context(told(place, session="session-D"))
-    teamlib.write_marker(root, "session-D", "developer", "S1-T2")
+    fixtures.hold(root, "session-D", "developer", "S1-T2")
     assert "began under 0.1.0" in context(told(place, session="session-D")), "a new task does not make an old session new"
-    teamlib.write_marker(root, "session-E", "developer", "S1-T2")
+    fixtures.hold(root, "session-E", "developer", "S1-T2")
     assert context(told(place, session="session-E")) == ""
 
 
 def test_legacy_marker_without_texts_resolves_historical_lock(place):
     root = place.project.root
+    fixtures.hold(root, "session-L", "developer", "S1-T1")
     marker_path = teamlib._marker_path(root, "session-L")
-    marker_path.parent.mkdir(parents=True, exist_ok=True)
     marker_path.write_text(json.dumps({
         "session": "session-L", "role": "developer", "task": "S1-T1",
         "folder": str(root), "set": 1, "team": "0.1.0",

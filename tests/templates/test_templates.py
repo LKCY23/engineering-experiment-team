@@ -17,10 +17,10 @@ def template(name: str) -> str:
     return (TEMPLATES / name).read_text(encoding="utf-8")
 
 
-def test_exactly_the_ten_templates_exist():
+def test_exactly_these_templates_exist():
     assert sorted(path.name for path in TEMPLATES.iterdir()) == sorted([
         "project.json", "board.md", "delegations.md", "research-plan.md", "decision-log.md",
-        "experiment-log.md", "lessons.md", "models.json", "CLAUDE.block.md", "CODEOWNERS.block"])
+        "experiment-log.md", "lessons.md", "models.json", "CLAUDE.block.md", "CODEOWNERS.block", "project-ci"])
 
 
 def test_the_source_tree_of_the_deployment_design_names_the_same_templates():

@@ -101,7 +101,22 @@
 - 启动 `cli` 模式前会检查 `team-status/events.jsonl`，若存在处于 `working` 或 `waiting` 的 `desktop` 会话则拒绝启动；待全部 `desktop` 会话处于 `idle` 或 `ended` 时，跨阶段切入 `cli` 模式即可干净接续（或显式传入 `--switch-host`）。
 - 当 `host_mode` 为 `cli` 且守护进程在线时，`hooks/session_guard.py` 与 `hooks/command_guard.py` 会拦截未注册的旧 Desktop 会话调用桌面专属跨会话工具，避免双端撞车。
 
-### 3.2 逻辑寻址注册表（`<git-common-dir>/team-bus/registry.json`）
+### 3.2 槽位：谁持有哪个角色（`<git-common-dir>/team-bus/registry.json`）
+
+在两种宿主上，一个任务的一个角色同一时刻只由一个会话持有。角色标记是会话自称的身份，槽位是团队认可的身份；只有两者一致时，守卫才允许角色会话编辑、提交、推送、发消息、启动写入型 worker 或交付（`tools/slots.py`、`slots.standing`）。
+
+| 要点 | 规则 |
+|---|---|
+| 一个会话一个工作树 | 两个持有槽位的会话绝不处在同一工作树中，无论角色和任务是什么。若另一个会话在该工作树中持有槽位，`role.py set` 会被拒绝，即使那个会话已经结束：只有同一角色、同一任务的会话可以接管（见下）。持有角色的会话留在自己的工作树中，改做另一项任务时也一样：在别处 `role.py set` 会被拒绝 |
+| 谁来写 | 状态服务器，以及每个会话的命令守卫（在看到 `role.py set` 时）。Desktop 会话无需服务器即可占用槽位。每次改动都在操作系统锁（`registry.lock`）内进行；读取不加锁，因为文件是整体替换的 |
+| 状态 | `starting`、`active`、`released`（0.25.0 之前的版本写作 `retired`） |
+| 启动会话 | 服务器先预留槽位，放开锁，启动会话，然后确认。启动会话期间绝不持锁：新会话自己的钩子要取这把锁。启动失败则槽位空出 |
+| 轮换 | 先释放旧会话，再启动新会话，因此无论中途哪里失败，都不会有两个会话持有同一槽位 |
+| 已释放的会话 | 可以读取并说明它所知道的：`git` 与 `gh` 只限读取的命令，不得安排定时提示、使用应用的终端或启动角色的工作者。标记缺失、损坏或尚未被钩子看到的会话同样如此。它不再以任何角色持有槽位：新工作使用全新会话 |
+| 已结束的会话 | 仍持有槽位，因为它可能被重新打开。在同一工作树中继续的会话（例如 `/clear` 或应用重启之后）用 `role.py set` 接管槽位，已结束的会话随即被释放。协调者的槽位不可接管：`/clear` 之后，或应用被强制结束时，作者须先输入 `/team-mode release coordinator`。应用以原有编号重新打开的会话两者都不需要 |
+| 手动空出角色 | 协调者：`role.py release <role> <task> "why"` 或 `bus.py retire`。协调者自己的角色只能由作者空出：`/team-mode release coordinator`；`bus.py rotate` 与 `bus.py retire` 会拒绝它。在命令行模式下，随后由 `cli-start` 启动新的协调者 |
+| 更换宿主 | 从 Desktop 执行 `cli-start`，以及执行 `cli-stop`，都会释放所有槽位 |
+| 无法读取的注册表 | 不等于空注册表。团队会话不再为团队做任何事，团队之外的会话不受限制，也没有任何程序覆盖它。`/team-mode release all` 把它另存并新建一份，在此之前设置过角色的会话都不再被接纳 |
 
 角色之间按逻辑角色、槽位或任务号寻址，不再传递 Desktop 私有的 `local_<id>` 标识：
 
@@ -115,6 +130,7 @@
       "task": "records",
       "worktree": "/path/to/project/.claude/worktrees/coordinator-records",
       "title": "coordinator · records",
+      "host": "cli",
       "status": "active",
       "turns": 14,
       "created_at": 1796742010.0
@@ -128,8 +144,12 @@
       "title": "developer · S1-T2",
       "status": "active",
       "turns": 3,
+      "host": "cli",
       "created_at": 1796742100.0
     }
+  },
+  "released": {
+    "5b0c...": {"slot": "developer", "role": "developer", "task": "S1-T2", "at": 1796742090.0, "reason": "rotated: compaction"}
   }
 }
 ```
@@ -146,6 +166,7 @@
 # 作者入口命令（`team-status`，经 `uv sync` 可编辑安装）：启动（默认 `tui` 或 `--headless`）或释放 CLI 宿主模式
 team-status cli-start <project> [--prompt "<pointer>"] [--split [auto|ghostty|iterm|tmux|none]] [--no-split] [--headless] [--switch-host]
 team-status cli-stop <project>
+team-status resume <slot> [--project <folder>]
 
 # 任意已注册角色：向搭档会话发送仅含文件指针的信令
 python3 .claude/team/bus.py send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
@@ -208,7 +229,7 @@ dead_letter -> escalated（自动向协调者入队告警；若协调者自身�
 | 维度 | 模式 A：`tui`（交互多窗格默认） | 模式 B：`headless`（无窗口后台模式） |
 |---|---|---|
 | 底层机制 | 每个终端分屏直接运行原生交互式 `claude` CLI TUI（支持 iTerm2、Ghostty 1.3+ 或 `tmux`），`spawn` 自动拆窗，`send` 在目标空闲时自动投递 | 在 `status.server` 内无窗口后台运行，内部由 `ClaudeSDKClient`（`--output-format stream-json` 管道）驱动 |
-| 终端 CLI 可观测性 | 每个分屏即 100% 原生 Claude Code CLI 界面（原生权限确认、Diff、斜杠命令补全与 `claude --resume <会话ID>`） | 处于 `idle` 时支持 `claude --resume <会话ID>` 完整原生界面；运行中通过 `/team-dashboard` 实时观察与发信 |
+| 终端 CLI 可观测性 | 每个分屏即 100% 原生 Claude Code CLI 界面（原生权限确认、Diff、斜杠命令补全与 `team-status resume <slot>`） | 处于 `idle` 时支持 `team-status resume <slot>` 完整原生界面；运行中通过 `/team-dashboard` 实时观察与发信 |
 | `/team-dashboard` 可观测性 | 经由共享 `.jsonl` 与 `hooks/status_recorder.py` 完全同步（本地 TUI 提示零延迟绕过 `status_bridge.py`） | 实时 Token 级流式展示、远程发信与 `ApprovalBroker` 权限/`AskUserQuestion` 审批 |
 | 启用策略 | 交互终端下执行 `team-status cli-start` 默认启用，提供原生多窗格 CLI 体验 | 通过 `--headless` / `--detach` 启用，或在无交互终端执行 `cli-start` 时自动选用 |
 

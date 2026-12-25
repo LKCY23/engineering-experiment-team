@@ -6,6 +6,9 @@ worker that writes is started only where the task's brief allows it, within the 
 that the author sets (docs/DESIGN.md, Section 5.7). A worker of another role's kind would follow another
 role's file inside this session, and the work of two roles would be done by one.
 
+Nor does a role's session make a teammate of Claude Code's own agent teams: a teammate is another whole session, which has no
+role, no brief and no slot, and which nobody reviews.
+
 The guards give such a worker no rights of that role in any case: they judge every
 call by the role its session set. This hook refuses the start, so that the session
 reads why at once.
@@ -33,23 +36,48 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
         sys.path.insert(0, os.path.abspath(_folder))
         break
 
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
 
+def makes_a_teammate(hook_input):
+    """Whether a call belongs to Claude Code's own agent teams. The command line turns them off for the team's sessions; the app
+    has no setting that wins over the author's own, and there a worker with a name would be a teammate."""
+    tool, tool_input = hook_input.get("tool_name") or "", hook_input.get("tool_input") or {}
+    if tool.startswith("Team") or tool_input.get("team_name"):
+        return True
+    on = str(os.environ.get("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS") or "0").strip().lower() not in ("0", "false", "no", "off")
+    return bool(on and tool_input.get("name"))
+
+
 def decide(hook_input):
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    root = slots.project_of(hook_input)
     if root is None:
         return  # not a project of the team
+    if slots.ordinary(root, hook_input):
+        return  # its workers are its own
     role, task = teamlib.role_of(root, hook_input)
     if role and hook_input.get("agent_id"):
         raise Refusal("a worker starts no workers. Say in your report what is still to be done; your role's "
                       "session decides whether it starts another worker")
+    started = slots.started_as(hook_input)
+    problem = slots.standing(root, hook_input.get("session_id", ""), started)
+    if role is None and problem and (started or makes_a_teammate(hook_input)):
+        raise Refusal(problem)  # of a session that has set no role yet, a worker's own calls would look like an ordinary session's
+    if role and makes_a_teammate(hook_input):
+        raise Refusal("this would use Claude Code's own agent teams, and no role does. A teammate has no role, no brief and no slot. For "
+                      "wide reading start a worker of your own kind, without `name` and `team_name`; work for another role goes through "
+                      "the Coordinator")
     tool_input = hook_input.get("tool_input") or {}
-    why = teamlib.not_its_kind(role, tool_input.get("subagent_type"))
+    writes, kind = tool_input.get("isolation") == "worktree", tool_input.get("subagent_type")
+    if writes or teamlib.bare(kind) in teamlib.ROLES:  # a worker that only reads is open to a session that may only read
+        if problem:
+            raise Refusal(problem)
+    why = teamlib.not_its_kind(role, kind)
     if why:
         raise Refusal("this would start " + why)
-    if role and tool_input.get("isolation") == "worktree":
+    if role and writes:
         a_writing_worker(root, hook_input, role, task)
 
 
@@ -71,9 +99,9 @@ def a_writing_worker(root, hook_input, role, task):
     running = [record for record in teamlib.workers_of(root)
                if record.get("worktree") and record.get("task") == task and not record.get("ended")]
     if len(running) >= allowed:
-        raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended (`python3 .claude/team/check.py "
+        raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended (`%s "
                       "--workers` lists them). Wait for one to end, or do the piece in your session"
-                      % (task, allowed, "" if allowed == 1 else "s", len(running), "is" if len(running) == 1 else "are"))
+                      % (task, allowed, "" if allowed == 1 else "s", len(running), "is" if len(running) == 1 else "are", teamlib.call_of("check", root)))
 
 
 if __name__ == "__main__":

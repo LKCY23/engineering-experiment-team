@@ -42,7 +42,7 @@ Because the work and these four records travel on one branch, merging the pull r
 
 git lets a branch be checked out in one worktree only. So the Reviewer works on a detached checkout and pushes its review commit to the task's branch, and the owner pulls before its next round.
 
-Each session says who it is with one command when it takes up a task: `python3 .claude/team/role.py set <role> <task id>`. The role belongs to the session, not to the folder, because more than one session can work in one folder: a sub-session can be started in its role's folder, and the author can open a session in any folder.
+Each session says who it is with one command when it takes up a task: `python3 .claude/team/role.py set <role> <task id>`. The role belongs to the session, not to the folder: the author can open a session in any folder. Two sessions that hold a role never stand in one worktree, so a sub-session has one of its own.
 
 | Point | Rule |
 |---|---|
@@ -52,6 +52,7 @@ Each session says who it is with one command when it takes up a task: `python3 .
 | A session that set no role | Has none, wherever it works. It is the author's own session, or a session outside the team |
 | A subagent | Has the role and the task of the session that started it, whatever kind it was started as. One of another role's kind is refused: the worker guard refuses its start, and the other guards every write and every command of it |
 | A new task | `role.py set` again; the new role and task replace the old |
+| One holder | One session at a time holds a role on a task (`docs/session-bus.md`, Section 3.2). `role.py set` is refused where another session holds it; the refusal names who frees it. A session that was released may read, and changes nothing for the team any more |
 | A forked session | Is a new session, and has no role until it sets one |
 
 ## 4. The baton
@@ -81,8 +82,8 @@ The board repeats the holder for the reader. The folder is what counts.
 | 9 | Owner (or Coordinator on re-review) | Delivers the review request to the Reviewer's session: the task id, the branch, the kind of work, and the owner's session | in review |
 | 10 | Reviewer | Sets its role with `role.py set`. Fetches, and checks out the tip, detached. Loads the configuration for the kind of work and inspects `git diff` first. Does the diff-driven outer check. Commits `review-<n>.md`, refreshes the pull request's body, pushes the review to the task's branch, and sends round-1 "changes requested" directly to the owner, or sends "pass", round-2 "changes requested" (rule E1), "blocked", non-empty `Not checked` or a dispute to the Coordinator | changes requested, or passed |
 | 11 | Owner, on "changes requested" | Pulls. Answers every finding. The next round starts at step 6. There are at most three rounds | in progress |
-| 12 | Coordinator, on "pass" | As in Section 13.5: not reserved, switches on auto-merge; reserved, puts the pull request on the author's list, with the log entries it rests on | passed |
-| 13 | GitHub, or the author | Merges: GitHub for a pull request that is not reserved, the author for one that is (Section 13.4) | merged |
+| 12 | Coordinator, on "pass" | As in Section 13.5: not reserved, delivers it; reserved, puts the pull request on the author's list, with the log entries it rests on | passed |
+| 13 | The delivery, or the author | Merges: the Coordinator's delivery for a pull request that is not reserved, the author's approval for one that is (Section 13.4) | merged |
 | 14 | Coordinator | Completes the board and the logs | closed |
 
 The owner then starts its next task on a fresh branch, cut from the new tip of the default branch.
@@ -332,10 +333,10 @@ After a squash merge git sees no merge, and the remote branch is gone. A branch,
 
 | Way | Which pull requests | What happens after the Reviewer's pass |
 |---|---|---|
-| Automatic | Every pull request that touches no reserved path | The Coordinator switches on auto-merge. GitHub merges as soon as the required checks pass |
+| Automatic | Every pull request that touches no reserved path | The Coordinator delivers it with `deliver.py` once its checks have passed |
 | Reserved | Every pull request that touches a reserved path (Section 13.2) | The author decides, as in Section 13.4. In manual mode, classes opened with `/team-mode allow-reserved` (except `records` changes to the plan) may be merged by the Coordinator; in autopilot, with one account for all, the Coordinator merges it at the commit that was reviewed, and the merge is listed for the author's review; R1 and R4 wait |
 
-Either way, nothing is merged before the Reviewer's pass, because the required commit status `review-gate` (Section 13.3) stays pending until the review of the newest commit says "pass".
+Either way, no work of the team is merged before the Reviewer's pass: the delivery checks it for every pull request that changes a task's folder, whatever its branch is called (Section 13.7), and the commit status `review-gate` (Section 13.3) shows it on GitHub. This is a promise about the team's own deliveries. A pull request of anybody else is judged by the project's checks and by the author.
 
 ### 13.2 The reserved paths
 
@@ -377,7 +378,7 @@ The project map's field `github_identity` says how the agents sign in to GitHub.
 | | Single account (`single`) | Machine account (`machine`) |
 |---|---|---|
 | Who the agents act as | The author's own account | A machine account, a collaborator with write access. The author's account is the only admin |
-| An automatic pull request | The Coordinator switches on auto-merge; GitHub merges when the required checks pass | The same |
+| An automatic pull request | The Coordinator delivers it once its checks have passed | The same |
 | A reserved pull request | The author merges it by hand, with the squash button | The author approves it on its review page; GitHub then merges by itself |
 | What stops an agent from merging a reserved pull request | The command guard only | GitHub: CODEOWNERS assigns every reserved path to the author, and the default branch requires the code owner's review. The command guard as well |
 | What stops an agent from changing the protection | The command guard only | GitHub: the machine account is not an admin |
@@ -388,7 +389,7 @@ In both modes the command guard refuses the following:
 
 | Refused | Exception |
 |---|---|
-| `gh pr merge` | The Coordinator, for a pull request that touches no reserved path, with `--auto --squash`, or for a reserved class permitted by autopilot (A3) or `/team-mode allow-reserved` (excluding R1, R4, sealed paths, `autopilot.wait`, and `records` plan edits in manual mode). The guard decides this itself: it reads the changed files from GitHub and matches them against `reserved` on the default branch |
+| `gh pr merge` | None. The Coordinator delivers with `python3 .claude/team/deliver.py <number> --head <commit>` (Section 13.7), as a call of its own: the guard gives that session one ticket for that pull request at that commit |
 | Removing the label `needs-author` | None |
 | `gh api` calls and `gh repo edit` that change settings, protection, rulesets or collaborators | None |
 | `gh auth` commands | None |
@@ -404,9 +405,9 @@ Switching from single to machine: an R1 pull request that changes `github_identi
 |---|---|---|
 | 1 | Reviewer | Commits the review with the verdict "pass", and pushes it |
 | 2 | GitHub | Runs CI on that commit |
-| 3 | Coordinator | Not reserved: runs `gh pr merge <number> --auto --squash`. Reserved: puts the pull request on the author's list, with its classes and log entries, and tells the author |
-| 4 | GitHub, or the author | Not reserved: GitHub merges when `tests`, `team-check` and `review-gate` pass. If a check fails, nothing is merged, and the Coordinator sends the task back to its owner. Reserved, single mode: the author merges with the squash button (or the Coordinator where `/team-mode allow-reserved` or autopilot A3 permits it). Reserved, machine mode: the author approves the review, and GitHub merges when the checks pass |
-| 5 | Coordinator | Confirms the merge, and starts the closing of Section 12 |
+| 3 | Coordinator | Waits until the checks have passed. Not reserved: runs `python3 .claude/team/deliver.py <number> --head <commit>`. Reserved: puts the pull request on the author's list, with its classes and log entries, and tells the author |
+| 4 | The delivery, or the author | Not reserved: the delivery checks and merges as Section 13.7 says. What it refuses goes back to its owner. Reserved, single mode: the author approves with `/team-approve PR <number>` (or the Coordinator delivers where `/team-mode allow-reserved` or autopilot A3 permits it). Reserved, machine mode: the author approves the review on GitHub, and the delivery follows |
+| 5 | Coordinator | Reads whether the merge is certified, and starts the closing of Section 12 |
 
 At the close of each stage the Coordinator runs `check.py --reserved-merges <stage>`, which lists every merge of the stage that touched a reserved path. The author sees the list at the stage review, so nothing reserved reaches the default branch unseen. The first stage begins with the commit that deployed the team: an earlier commit belongs to no stage, whatever its title says.
 
@@ -424,7 +425,27 @@ The author changes these on GitHub; no agent may.
 | Default branch: review from code owners required | Off | On, with no further approval required |
 | Collaborators | None | The machine account, with write access |
 
-### 13.7 Not verified
+### 13.7 What a delivery checks
+
+`tools/delivery.py` brings every pull request of the team to the default branch: for the Coordinator's `deliver.py`, for the author's `/team-approve` and the page, and for an update of the team.
+
+| Step | What is checked |
+|---|---|
+| The ticket | `deliver.py` runs as a call of its own, with the number and the whole commit written out. The command guard gives the session that holds the Coordinator's slot one ticket for them, good once and for 60 seconds. The slot is looked at again right before the merge. The author's own commands need no ticket |
+| What it is | A task: it changes one task's folder. Records: the branch is `records`, and every file is one of the Coordinator's. Anything else the Coordinator delivers only with the author's approval |
+| The review | The newest review says "pass", names the commit before it, and is the last commit of the pull request. The checks of `check.py --task` pass |
+| GitHub's checks | Every name in `delivery.checks` of the project map has passed: the run of it that began last, whatever an older one said, and no run of it still goes on. One that is missing or has not finished stops the delivery, and is named. An empty list, `[]`, asks for none, and the commit's text says so |
+| What is reserved | As Section 13.4 says, by the map of the default branch. An approval that the author gave for this pull request at this commit opens it. A further commit ends the approval |
+| The default branch | Where it changed a file of the pull request since the branch was cut, by either name of a renamed one, or a path that the brief names under `inputs`, the work goes back for a new review. Any other movement leaves the review standing, if the merge is clean: the delivery computes it with `git merge-tree` on the default branch as it is at that moment, once more right before the merge, and does not ask for GitHub's `mergeable`, which GitHub works out later and may not know yet. GitHub itself refuses a merge that it blocks. An input outside git cannot be watched |
+| What it rests on | No task that the brief names as an input is uncertified. The command guard asks the same as the work begins, and looks at the default branch for it: at `role.py set` and `bus.py spawn` where the brief is there already, and else as the brief is first committed or pushed. A session that is at work already goes on, and its delivery waits |
+| The merge | Squash, at exactly the commit that was checked (`--match-head-commit`). The commit's text names the task, the review, the reviewed commit, the delivered head, whose word it was, and the team's version |
+| What landed | `git merge-tree` of the default branch before the merge and the delivered commit gives the tree that landed. Git 2.38 or later is needed |
+
+All of this is read in a scratch repository: no branch, file or worktree of the project changes. A delivery that was interrupted after the merge is run again, and merges nothing twice. GitHub's checks ran on the pull request's own commit: how two changes work together shows in the checks of the default branch after the merge.
+
+A task that was merged by hand, or that did not land as it was checked, is uncertified. What a commit is goes by the files it changed, with every task among them, and never by its text. `deliver.py --audit` finds such tasks, from the commit that `delivery.since` names; where that changes, it looks again from there. A record of this that cannot be read (`delivered.json`) counts as not known: what names a task as an input waits until the audit has read the default branch again. Tasks that name one as an input wait, and nothing else does, until the author accepts it with `/team-approve PR <number>`, in any session or on the page. The Coordinator is reminded of it until an entry of the decision log names the commit.
+
+### 13.8 Not verified
 
 | # | Assumption | If it fails |
 |---|---|---|
@@ -449,7 +470,8 @@ The trial tried these on 30 Nov 2026; its results, item by item, are in `docs/de
 | In a task folder, only the Reviewer writes `review-*.md`, and only the owner writes `brief.md`, `report-*.md` and `inner-*.md` | The write guard |
 | Only the holder pushes | The command guard refuses a push to a task's branch from a role that is not the holder |
 | Nothing reaches the default branch except by a pull request that passed the required checks | The protection of the default branch (Section 13.6) |
-| A reserved pull request is merged only by the author | The command guard; in machine mode also GitHub's code-owner review (Section 13.4) |
+| No work of the team lands without the Reviewer's pass, and what lands is what was checked | The delivery (Section 13.7); `deliver.py --audit` for what was merged past it |
+| A reserved pull request is merged only by the author | The delivery (Section 13.7), and the command guard, which refuses `gh pr merge`; in machine mode also GitHub's code-owner review (Section 13.4) |
 | The pull request is complete | `team check`, run by the owner before each hand-over and by the Reviewer in each outer check |
 
 What `team check` verifies for a task:

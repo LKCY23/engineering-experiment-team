@@ -33,6 +33,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
 
 import re  # noqa: E402
 
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -60,7 +61,7 @@ def for_everyone(path, pmap):
                 teamlib.MARKER_FOLDER: "It is a role marker: a role is set with `role.py set`",
                 teamlib.AUTHOR_FOLDER: "It holds what the author typed",
                 teamlib.STATUS_FOLDER: "It holds the status tool's session records",
-                teamlib.BUS_FOLDER: "It holds the signaling bus records: use `python3 .claude/team/bus.py`"}[folder]))
+                teamlib.BUS_FOLDER: "It holds the signaling bus records: use `%s`" % teamlib.call_of("bus", pmap.root)}[folder]))
     if teamlib.is_deployed(path):
         raise Refusal("%s is one of the team's deployed files. It is never edited in a project: a fault in it, "
                       "or an improvement, goes to the Coordinator as a request to the team" % path)
@@ -144,10 +145,15 @@ def decide(hook_input):
     # A path that runs through a symbolic link is judged under the name that was written and
     # under the name of the file it leads to. Outside every project of the team there is nothing to judge.
     for root, path in teamlib.places(target):
+        if slots.ordinary(root, hook_input):
+            continue  # it has the plugin and no role: what it writes is its own matter
         pmap = teamlib.map_for(root, hook_input)
         for_everyone(path, pmap)
         teamlib.check_kind(root, hook_input)
         role, task_id = teamlib.role_of(root, hook_input)
+        problem = slots.standing(root, hook_input.get("session_id", ""), slots.started_as(hook_input))
+        if problem:
+            raise Refusal("%s is not edited: %s" % (path, problem))
         if role is not None:
             for_a_worker(path, root, hook_input)
         if role is not None and not hook_input.get("agent_id"):
@@ -157,9 +163,9 @@ def decide(hook_input):
                 recorded_hint = (" (your session's recorded worktree is %s)" % recorded_folder) if recorded_folder else ""
                 raise Refusal("%s lies in %s, which is %s%s. A role edits project files only in its own worktree; reading there "
                               "is open. What has to change there goes to the Coordinator. Where it is your worktree, set your role in "
-                              "it first: python3 .claude/team/role.py set <role> <task>"
+                              "it first: %s set <role> <task>"
                               % (path, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree",
-                                 recorded_hint))
+                                 recorded_hint, teamlib.call_of("role", root)))
         if role is not None:  # a session outside the team is held only by the rules for everyone
             for_a_role(path, role, task_id, root, pmap)
 

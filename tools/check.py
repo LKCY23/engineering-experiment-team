@@ -378,9 +378,28 @@ def brief_predates_compute(project, task_id, brief_name):
     return not bool(earlier.compute_host)
 
 
+def delivery_map_problems(pmap):
+    """A slip in `delivery` would change what a merge waits for, so each field has one form."""
+    raw = pmap.data.get("delivery")
+    if raw is None:
+        return []
+    if not isinstance(raw, dict):
+        return ["team/project.json: `delivery` must be an object"]
+    problems, names = [], raw.get("checks", [])
+    if not isinstance(names, list) or any(not isinstance(name, str) or not name.strip() for name in names):
+        problems.append("team/project.json: `delivery.checks` must be a list of names")
+    since = raw.get("since", "")
+    if not isinstance(since, str) or (since and not re.fullmatch(r"[0-9a-f]{40}", since)):
+        problems.append("team/project.json: `delivery.since` must be a whole commit of 40 characters, or empty")
+    unknown = sorted(set(raw) - {"checks", "since"})
+    if unknown:
+        problems.append("team/project.json: unknown fields under `delivery`: %s" % ", ".join(unknown))
+    return problems
+
+
 def compute_map_problems(pmap):
-    """Structural problems in `compute` and `config_tests` of `team/project.json`, when present."""
-    problems = []
+    """Structural problems in `compute`, `config_tests` and `delivery` of `team/project.json`, when present."""
+    problems = delivery_map_problems(pmap)
     if "config_tests" in pmap.data and not isinstance(pmap.data.get("config_tests"), str):
         problems.append("team/project.json: `config_tests` must be a string")
     if "compute" not in pmap.data:
@@ -702,6 +721,18 @@ def changed_outside(project, this):
             and not new_in_archive(project, name)]
 
 
+def outside_the_records(project, names):
+    """Those of a list of files that are none of the Coordinator's records, on the branch `records`."""
+    pmap = project.pmap
+    allowed = pmap.writes("coordinator") + [pmap.path("tasks") + "/**"]
+    return [name for name in names
+            if not teamlib.matches_any(name, allowed)
+            and not teamlib.is_the_plan(pmap, name)  # a change that was decided; its pull request is reserved
+            and not new_in_archive(project, name)  # what the change supersedes; check 4 holds what the archive already has
+            # The author accepted the note: its status alone, set by `--accept-note`; the pull request is reserved.
+            and not (teamlib.is_stage_note(pmap, name) and only_accepted(project, name))]
+
+
 def check_changed_files(project, report):
     branch = current_branch(project)
     task_id = teamlib.task_of_branch(branch) if branch else None
@@ -714,15 +745,7 @@ def check_changed_files(project, report):
             report.fail(5, "%s is outside the brief's `may_write`, the folders of the %s, and the task folder of %s"
                         % (name, this.brief().get("owner"), task_id))
     elif branch == "records":
-        pmap = project.pmap
-        allowed = pmap.writes("coordinator") + [pmap.path("tasks") + "/**"]
-        for name in changed_files(project):
-            if teamlib.matches_any(name, allowed) or teamlib.is_the_plan(pmap, name):
-                continue  # the plan: a change that was decided, applied by the Coordinator; its pull request is reserved
-            if new_in_archive(project, name):
-                continue  # a new copy of what the change supersedes; check 4 holds what the archive already has
-            if teamlib.is_stage_note(pmap, name) and only_accepted(project, name):
-                continue  # the author accepted the note: its status alone, set by `--accept-note`; the pull request is reserved
+        for name in outside_the_records(project, changed_files(project)):
             report.fail(5, "%s is not one of the Coordinator's records, and this is the branch `records`" % name)
     else:
         report.note("check 5: this checkout is neither a task's branch nor `records`, so no brief limits its files")
@@ -845,8 +868,8 @@ def check_lock(project, report):
             report.fail(8, "there is no %s, but %d of the team's files are here (first: %s): the lock was removed "
                            "by hand, or a removal is not complete" % (teamlib.LOCK_FILE, len(left), left[0]))
         else:
-            report.note("check 8: there is no %s and none of the team's files: the team is removed in this checkout"
-                        % teamlib.LOCK_FILE)
+            report.note("check 8: this checkout holds none of the team's files and no %s: the team is removed in this checkout, "
+                        "or loaded as a plugin" % teamlib.LOCK_FILE)
         return
     try:
         files = json.loads(read(path)).get("files", {})
@@ -906,7 +929,7 @@ def check_autopilot(project, report, entry):
     elif authorlib.kept(project.root) and not authorlib.was_decided(project.root, rule, entry["id"]):
         # Only the author's computer holds the record; on GitHub the fields alone are read.
         report.fail(10, "rights check 2: %s was decided in autopilot and is not on the list for the author's "
-                        "review: python3 .claude/team/role.py decided %s %s \"...\"" % (entry["id"], rule, entry["id"]))
+                        "review: %s decided %s %s \"...\"" % (entry["id"], teamlib.call_of("role", project.root), rule, entry["id"]))
 
 
 def check_decisions(project, report, closing):
@@ -1259,10 +1282,11 @@ def check_run_commit(project, report, task_id, this):
 
 def check_pr_tests(project, report, this, request):
     """Check 10 of --task: tests CI check on the pull request (when GitHub returned statusCheckRollup)."""
-    rollup = request.get("statusCheckRollup")
-    if rollup is None:
-        return
-    entries = [item for item in rollup if (item.get("name") or item.get("context")) == "tests"]
+    names, rollup = project.pmap.delivery_checks, request.get("statusCheckRollup")
+    if rollup is None or not names:
+        return  # GitHub said nothing of checks, or the project map asks for none
+    tests = names[0]
+    entries = [item for item in rollup if (item.get("name") or item.get("context")) == tests]
     tests_status = ""
     if entries:
         ordered = sorted(entries, key=lambda item: (item.get("completedAt") or item.get("startedAt") or ""))
@@ -1274,7 +1298,7 @@ def check_pr_tests(project, report, this, request):
             decided = [s for s in statuses if s not in ("CANCELLED", "SKIPPED", "")]
             tests_status = decided[-1] if decided else statuses[-1]
     if tests_status in _FAIL_CONCLUSIONS:
-        report.fail(10, "the pull request's `tests` check failed (%s)" % tests_status.lower())
+        report.fail(10, "the pull request's `%s` check failed (%s)" % (tests, tests_status.lower()))
         return
     if this.state() == "passed":
         if request.get("isDraft"):
@@ -1288,8 +1312,8 @@ def check_pr_tests(project, report, this, request):
         if pr_head and not head.startswith(pr_head) and (not reviewed or not pr_head.startswith(reviewed)):
             report.fail(10, "the pull request's head %s does not match the reviewed commit %s" % (pr_head[:12], reviewed[:12]))
         if tests_status != "SUCCESS":
-            report.fail(10, "before a verdict of pass, the pull request's `tests` check must have passed (found %s)"
-                            % (tests_status.lower() or "missing"))
+            report.fail(10, "before a verdict of pass, the pull request's `%s` check must have passed (found %s)"
+                            % (tests, tests_status.lower() or "missing"))
 
 
 def round_order_problems(project, this):
@@ -1968,7 +1992,7 @@ def command_workers(project):
                 if left else "nothing left that is not merged into this checkout"))
         if teamlib.worker_report(project.root, record["agent"]).is_file():
             # The file lies beside the role markers, which no command of a session may name: the tool prints it.
-            lines.append("      report    kept by the team: python3 .claude/team/check.py --workers %s" % record["agent"])
+            lines.append("      report    kept by the team: %s --workers %s" % (teamlib.call_of("check", project.root), record["agent"]))
         if worker["there"] and not ended:
             lines.append("      It has not ended. Wait for its report.")
             continue
@@ -2227,7 +2251,7 @@ def command_records(project):
              "  git switch -C records --no-track %s" % default]
     if replay:
         lines.append("  git cherry-pick " + " ".join(commit[:12] for commit in replay))
-    lines.append("  python3 .claude/team/check.py")
+    lines.append("  " + teamlib.call_of("check", project.root))
     if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/remotes/" + there):
         if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", there, old):
             raise teamlib.TeamError("%s holds commits that this worktree does not have. Bring them in first: "
@@ -2254,15 +2278,18 @@ def stage_named(title):
 
 
 def deployed_from(project):
-    """The first commit of the default branch that holds the lock: the team's work begins there.
+    """The first commit of the default branch that holds the lock, or in a project that never held the team's files the
+    project map: the team's work begins there.
 
-    None where no commit of the default branch holds it; the whole history then counts, as in a
+    None where no commit of the default branch holds either; the whole history then counts, as in a
     project that began with the team.
     """
-    listed = teamlib.git(project.root, "rev-list", "--first-parent", "--reverse", project.pmap.default_ref(),
-                         "--", teamlib.LOCK_FILE, check=False)
-    commits = [line for line in (listed or "").split("\n") if line]
-    return commits[0] if commits else None
+    for name in (teamlib.LOCK_FILE, teamlib.MAP_FILE):
+        listed = teamlib.git(project.root, "rev-list", "--first-parent", "--reverse", project.pmap.default_ref(), "--", name, check=False)
+        commits = [line for line in (listed or "").split("\n") if line]
+        if commits:
+            return commits[0]
+    return None
 
 
 def stage_history(project):

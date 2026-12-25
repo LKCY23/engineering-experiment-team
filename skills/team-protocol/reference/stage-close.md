@@ -6,14 +6,14 @@ Run by the Coordinator, with every role doing its part. A stage is not closed wh
 
 | # | What | Who | How it is shown |
 |---|---|---|---|
-| 1 | Every task of the stage is closed or dropped | Coordinator | The board; `python3 .claude/team/check.py` |
+| 1 | Every task of the stage is closed or dropped | Coordinator | The board; `eet check` |
 | 2 | Both logs are complete: every run has its row, every problem its decision | Coordinator | The experiment log's sections of the stage |
 | 3 | The stage note has its audit, and the audit's verdict is "pass" | Analyst, Reviewer | The note and the audit under the results folder |
 | 4 | Every class 2 entry, every delegated choice and every decision taken in autopilot is listed for the author | Coordinator | The list of Section 2 |
-| 5 | The merges that touched a reserved path are listed | Coordinator | `python3 .claude/team/check.py --reserved-merges <stage>` |
-| 6 | Each role has made its leave check and sent its proposals for lessons | Every role | `python3 .claude/team/check.py --leave` |
+| 5 | The merges that touched a reserved path are listed | Coordinator | `eet check --reserved-merges <stage>` |
+| 6 | Each role has made its leave check and sent its proposals for lessons | Every role | `eet check --leave` |
 | 7 | The lessons are reviewed: new ones verified and entered, unused ones flagged, requests to the team drafted | Coordinator | The lessons files and the requests folder |
-| 8 | The learning report is made | Coordinator | `python3 .claude/team/check.py --learning-report` |
+| 8 | The learning report is made | Coordinator | `eet check --learning-report` |
 | 9 | Raises of the model policy are proposed, where the same rule raised the same kind of work more than once | Coordinator | A change to the policy file, for the author |
 | 10 | Superseded files are in the archive folder | Every role | `team check`: nothing under the archive changed |
 | 11 | Every worktree is closed or still needed. The role markers stay: they lie in git's own folder and name only their sessions | Coordinator | `git worktree list` |
@@ -36,7 +36,7 @@ Run by the Coordinator, with every role doing its part. A stage is not closed wh
 
 | # | Step |
 |---|---|
-| 1 | The Coordinator writes the log entry with the author's marks and decisions, in the author's words. `python3 .claude/team/check.py --closing` then confirms that no class 2 entry and no delegated choice is left unmarked |
-| 2 | The statuses change: lessons to active or rejected, requests to approved or withheld. Where the author accepted the stage note, the Coordinator sets it to accepted with `python3 .claude/team/check.py --accept-note <stage folder>`, on `records`: the tool changes that one line, and only once the audit has passed. Nobody edits the line by hand |
+| 1 | The Coordinator writes the log entry with the author's marks and decisions, in the author's words. `eet check --closing` then confirms that no class 2 entry and no delegated choice is left unmarked |
+| 2 | The statuses change: lessons to active or rejected, requests to approved or withheld. Where the author accepted the stage note, the Coordinator sets it to accepted with `eet check --accept-note <stage folder>`, on `records`: the tool changes that one line, and only once the audit has passed. Nobody edits the line by hand |
 | 3 | Approved requests are filed in the team repository, one issue each |
 | 4 | The records pull request merges: by itself, or by the author where it is reserved, as it is when it carries an accepted note. The stage is closed on the board |

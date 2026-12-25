@@ -16,9 +16,12 @@ import spec
 
 sys.path.insert(0, str(spec.ROOT))
 sys.path.insert(0, str(spec.ROOT / "tools"))
+import authorlib  # noqa: E402
 import installed  # noqa: E402
+import slots  # noqa: E402
 from status.server import terminal_ui, web  # noqa: E402
 from status.server.broker import ApprovalBroker  # noqa: E402
+from status.server.bus_store import BusAuthError  # noqa: E402
 from status.server.sdk_runtime import SDKRuntime  # noqa: E402
 
 
@@ -224,7 +227,8 @@ def test_cli_help_hides_internal_and_retired_surfaces_and_headless_flag_works(pr
 
     exec_called = []
     monkeypatch.setattr(terminal_ui, "exec_claude_tui", lambda *a, **kw: exec_called.append((a, kw)) or 0)
-    monkeypatch.setattr(cli_main.background, "running", lambda: {"pid": os.getpid(), "port": port, "reach": "local"})
+    monkeypatch.setattr(cli_main.background, "running", lambda: {"pid": os.getpid(), "port": port, "reach": "local",
+                                                               "version": cli_main.background.version()})
     try:
         rc = cli_main.main(["cli-start", str(project.root), "--headless", "--port", str(port)])
         out = capsys.readouterr().out
@@ -338,6 +342,7 @@ def test_tui_driver_spawns_splits_sends_when_ready_and_retires(project, tmp_path
             events.append(("close", target_id))
 
     runtime = SDKRuntime(
+        watchdog_poll_s=3600,  # this test asks for each delivery itself: the watchdog, every two seconds, may be faster
         broker=ApprovalBroker(),
         splitter_factory=lambda backend, tmux_socket=None: FakeTUISplitter(backend, tmux_socket=tmux_socket),
     )
@@ -488,10 +493,10 @@ def test_release_cli_host_retires_slots_and_start_cli_host_heals_missing_worktre
         sid1 = s1["coordinator"]["session_id"]
         assert wt1.is_dir()
 
-        # 1. `stop_cli_host` (`release_cli_host`) retires all active slots so next `cli-start` starts fresh
+        # 1. `stop_cli_host` (`release_cli_host`) releases all active slots so next `cli-start` starts fresh
         runtime.stop_cli_host("p1", project.root)
         snap_after_stop = runtime.bus.status_snapshot(project.root)
-        assert all(slot["status"] == "retired" for slot in snap_after_stop["slots"])
+        assert all(slot["status"] == "released" for slot in snap_after_stop["slots"])
 
         # 2. Even if someone manually removes `.claude/worktrees/coordinator-records` while active,
         # `start_cli_host` retires the missing-worktree slot and recreates the worktree cleanly
@@ -502,6 +507,20 @@ def test_release_cli_host_retires_slots_and_start_cli_host_heals_missing_worktre
         wt2 = Path(s2["coordinator"]["worktree"])
         sid2 = s2["coordinator"]["session_id"]
         assert sid2 != sid1 and wt2.is_dir()
+
+        # The Coordinator does not rotate itself; the author frees its role, and `cli-start` begins a fresh one
+        ticket = {"role": "coordinator", "session": sid2, "task": "records"}
+        with pytest.raises(BusAuthError, match="only the author frees it"):
+            runtime.handle_bus_command("p1", project.root, ticket, ["rotate", "--slot", "coordinator", "--reason", "compaction"])
+        assert slots.standing(project.root, sid2) is None or "have not seen" in slots.standing(project.root, sid2)
+        assert slots.of_session(slots.load(project.root), sid2)["status"] == "active"
+        authorlib.release_slots(project.root, "coordinator")
+        fresh = runtime.start_cli_host(
+            "p1", project.root, port=8765, driver="tui",
+            split_backend="ghostty", coord_pane_id="G-1",
+        )["coordinator"]
+        assert fresh["session_id"] != sid2 and fresh["status"] == "active"
+        wt2, sid2 = Path(fresh["worktree"]), fresh["session_id"]
 
         subprocess.run(["git", "-C", str(project.root), "worktree", "remove", "--force", str(wt2)], check=True)
         shutil.rmtree(wt2, ignore_errors=True)

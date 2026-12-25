@@ -41,7 +41,7 @@ Never on the owner's own claim that something worked, on anything the roles read
 | The statuses | `standing`, `provisional`, `active`, `promoted`, `retired`, `rejected`. A retired or rejected entry gives its date and reason; a promoted one the team version |
 | A standing rule | A `standing` entry is an author-owned standing rule (`Verified: Author, <date>`, citing its decision-log entry): only the author's merge puts it in force or retires it, it is read from the default branch even when `learning` is `off`, it is never flagged unused, and you never decide against it in autopilot |
 
-The form of an entry is in `reference/records.md` of the skill `team-protocol`. An entry in effect stands under "In effect"; every other entry under "Promoted, retired and rejected".
+The form of an entry is in `reference/records.md` of the skill `eet:team-protocol`. An entry in effect stands under "In effect"; every other entry under "Promoted, retired and rejected".
 
 ## 3. A request to the team
 
@@ -50,7 +50,7 @@ A role finds a fault in a team file, or a lesson would help every project. The t
 | # | Step | Who | When |
 |---|---|---|---|
 | 1 | Propose | A role, to you | When it finds a fault in a team file, or proposes a lesson with the scope `team` |
-| 2 | Draft | You | Write `TR-<number>.md` in the requests folder, in the form of `reference/records.md` of the skill `team-protocol`, with the status `drafted` |
+| 2 | Draft | You | Write `TR-<number>.md` in the requests folder, in the form of `reference/records.md` of the skill `eet:team-protocol`, with the status `drafted` |
 | 3 | Approve | Author | Only when `request_filing` in the project map is `manual`: at the stage review, or at once for a fault that blocks work |
 | 4 | File | You | Open the issue from the screened request (or the approved request under `manual`), and record its number |
 | 5 | Settle | The team repository | Takes it up as a change, or closes it with a reason |
@@ -59,7 +59,7 @@ A role finds a fault in a team file, or a lesson would help every project. The t
 Filing, once the request is `drafted` (default `request_filing: "auto"`) or `approved` (`request_filing: "manual"`):
 
 ```
-python3 .claude/team/check.py --request TR-3 --issue-body > .scratch/issue-body.md && test -s .scratch/issue-body.md && gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file .scratch/issue-body.md
+eet check --request TR-3 --issue-body > .scratch/issue-body.md && test -s .scratch/issue-body.md && gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file .scratch/issue-body.md
 ```
 
 Take the repository from `team_repository` in the project map, the title from the request, and the label from its kind: `lesson`, `fault` or `improvement`. Read the created issue back with `gh issue view <number> --repo <team_repository>` to confirm its body is non-empty, then write the issue's number into the request, set its status to `filed`, and log it. This is the only thing you may do in the team repository: one issue for one approved request, once.

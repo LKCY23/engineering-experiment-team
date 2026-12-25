@@ -2,6 +2,57 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.26.0, 25 Dec 2026
+
+This release holds 0.25.0 as well, which was not published by itself. Issues closed since 0.24.0: none. Issue 163, the boundary work, stays open until its last phase.
+
+Phase 2 of the boundary work (D-76): the team as a plugin, for the sessions that are started with it and no other. A project that holds the team's files itself is updated and works as before, and its ordinary sessions are held as before: it is moved in a later release. A new project can begin with the plugin.
+
+**After the update** nothing is to be done in a project that holds the files. `docs/plugin.md` says how a new project begins, and how the sessions of each host are started.
+
+- **The plugin `eet` (`.claude-plugin/`, `hooks/hooks.json`, `bin/eet`):** the roles, the skills and every hook, loaded into one session. `eet role`, `eet bus`, `eet check` and `eet deliver` run the tools. The texts of the roles and skills name them, load `eet:team-protocol` themselves, and stop where the shell does not find `eet`; `deploy.py` writes them into a project with the names that hold there.
+- **Releases side by side (`tools/installed.py`, `tools/deploy.py`, `tools/selfupdate.py`):** each release has a folder that is never changed. A project is put on one by a link, only while nobody holds a role in it. A session whose marker names another release than the loaded one changes nothing. A release is taken away by hand, and not while anything refers to it. One release of the status server runs on a computer.
+- **A new project (`deploy.py setup`):** gets the project's own files and none of the team's.
+- **The command line (`status/server/`):** starts and resumes every session of a role with the plugin, its agent, and settings that keep agent teams and auto memory off. `team-status resume <slot>` replaces `claude --resume`. An ordinary session gets nothing. No session starts or stops the host.
+- **The desktop app:** a role's session is started without `cwd`, or it is refused; no role uses agent teams; `eet role holders` shows whether a session took up its role.
+- **Checks that the project owns (`templates/project-ci/`, `docs/project-ci.md`):** a workflow with `project-tests` and `project-integrity`, and a script that judges provenance, checksums and the archive by one configuration. Nothing overwrites them.
+- **A provenance file** has two more fields, `output_sha256` and `script_sha256`, and may have `output` and `source_pr`. Files that are there stay as they are.
+- **An ordinary session with the plugin** is told once that it has no role, and nothing holds it. The plugin does nothing beside a project's own copy of the team.
+- **New in the project map:** `record_format`, the form of the project's records. A map without it has the form 1.
+
+After the independent review (D-77), the first two in every project that is updated, with the team's files as well:
+
+- **A session keeps its rules wherever its shell goes (every hook, `tools/slots.py`):** in a folder outside the project, and in another project, whatever lies there, the project counts that it was started in. A `cd` left the command guard behind before. A role is set in a worktree of that project alone.
+- **What no session runs (`hooks/command_guard.py`):** a hook of the team by hand, since what it is handed is made up, the author's word among it; `selfupdate.py`; and `deploy.py` with `install`, `update` or `remove`. `/team-update` and `/team-deploy` do it in their own hooks, as before.
+- **A session that was started as a role** reads and sets that role and no other, and does nothing else until then. `eet role set` is a call of its own.
+- **A session whose marker is missing** is resumed with the plugin and its guards, and uses no agent teams. A message from the page to a role of another release is refused at once.
+- **An installed release** is closed for writing. It is not installed without its Python environment, and a page that did not come is fetched by installing again. The status page names the release that the project uses.
+- **`ci/integrity.py`** judges an output where what vouches for it changed, by a rename as well, and a file that became a link. A bare name in a list is a file beside the list. `project-integrity` runs on `PROJECT_CI_LIGHT_RUNNER`, else on `PROJECT_CI_RUNNER`.
+
+After the trial in the desktop app (D-78), the first in every project that is updated as well:
+
+- **One worktree for each session (`tools/slots.py`):** no role is set in a worktree where another session holds one, whatever the roles and tasks are, and a session that holds one stays in its worktree. The app starts a session in the folder of the one that started it where it cannot make a worktree.
+- **The app makes a worktree only where the project's main folder is trusted.** `deploy.py setup` and `docs/plugin.md` say so. A role in a worktree that is there already begins with `cd <worktree> && eet role set …`; it needs no `preset`.
+
+## 0.25.0, 25 Dec 2026
+
+Phase 1 of the boundary work (D-75): the team's identity, slots and merges are hardened where the team is installed today. Nothing moves out of a project yet, and ordinary sessions are held as before.
+
+**After the update** every session of a role sets its role again: a marker alone carries nothing any more. The Coordinator waits for the checks (`gh pr checks <n> --watch`) and delivers; GitHub's auto-merge is not used.
+
+- **One reading of names (`tools/teamlib.py`, every hook, `status/server/`):** `eet:<role>` and `/eet:team-*`, as the coming plugin writes them, are read as `<role>` and `/team-*` in every guard, hook, bus text check and author command.
+- **Markers that fail closed (`tools/teamlib.py`, `hooks/mode_line.py`):** a marker is written whole or not at all. A damaged one is told apart from a missing one: that session may read, and does nothing for the team. A marker that the status server wrote counts once a hook of that session has seen it.
+- **One holder for each role on each task (`tools/slots.py`, `status/server/bus_store.py`):** the registry of the bus is now the shared record of who holds which role, changed under a lock between processes and claimed by a Desktop session with no server. A slot is reserved, the lock is let go, the session starts, and then it is confirmed. A rotation releases the old session first, and a released session never holds a slot again. A registry that cannot be read allows nothing and is never written over. A change of the host releases every slot.
+- **Freeing a role:** `role.py release <role> <task> "why"` for the Coordinator; `/team-mode release <coordinator | role task | all>` for the author. A session that goes on in the worktree of one that ended, as after `/clear`, takes its slot over; the Coordinator's is freed by the author alone, and `bus.py rotate` does not rotate it.
+- **The delivery (`tools/delivery.py`, `tools/deliver.py`):** every merge of the team is checked, merged at one commit without `--auto`, and compared with what landed. What a pull request is goes by what it changes: an unreviewed task is refused under any branch name, and the Coordinator delivers tasks and its records alone. A check has passed when the run of it that began last has, and none still goes on. The review stands while the default branch changes neither the files of the pull request nor the brief's `inputs`. `deliver.py` needs a ticket that the command guard gives the Coordinator's session, good once and for 60 seconds. `gh pr merge` is refused in every session.
+- **The author's word:** `/team-approve PR <n>`, the page, `/team-deploy merge` and `/team-update` are bound to the pull request at its commit. The word is kept while a check runs, and a further commit ends it.
+- **The author's record (`tools/authorlib.py`):** approvals and landings are written whole and changed under a lock between processes. The page accepts a task as the typed command does, looking at the default branch first, and the Coordinator is reminded (`To log:`) until the decision log names the commit.
+- **Certified or not:** a task that was merged by hand, or landed as something else, is uncertified. `deliver.py --audit` finds it, the Coordinator and the page show it, and tasks that name it as an input wait until the author accepts it. What landed is judged by the files it changed, never by the commit's text, and a record of it that cannot be read counts as not known.
+- **A task does not begin on uncertified work (`hooks/command_guard.py`, `tools/delivery.py`):** `role.py set` and `bus.py spawn` ask it of a brief that is there already, and the first commit or push of a new or changed brief asks it on both hosts. The guard looks at the default branch for it, for 40 seconds at most.
+- **A session that is the team's no more only reads:** one that was released, or whose marker is missing, damaged or not seen by a hook, gets the reading commands of `git` and `gh` and no others, schedules nothing, uses no terminal of the app and starts no worker of a role.
+- **`gh` however it is written (`hooks/command_guard.py`):** `gh -R <repo> pr merge`, `gh pr --repo=<repo> merge`, `gh api -XPUT` and their like are read as what they are. They passed the guard before.
+- **New in the project map:** `delivery`, with `checks` (the checks a delivery waits for) and `since` (from which commit merges are looked at). Without it the team's three checks and the commit that brought `delivery.py` hold; `"checks": []` asks for none.
+
 ## 0.24.0, 14 Dec 2026
 
 Provenance, hand-over, input-tracking, and CI runner fixes (issues 141, 142, 143, 144):

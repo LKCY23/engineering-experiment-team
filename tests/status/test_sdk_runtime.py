@@ -175,6 +175,44 @@ def test_start_session_enforces_linked_worktree_never_main_folder(project):
         runtime.close()
 
 
+def test_a_start_in_another_session_s_worktree_starts_nothing_and_leaves_nothing(project):
+    """The bus says so as a conflict and frees the slot that it had reserved; the page gets the reason. Neither leaves a marker."""
+    import slots
+    from status.server.bus_store import BusConflictError
+    clients = []
+    runtime = SDKRuntime(broker=ApprovalBroker(), client_factory=lambda o: clients.append(o) or FakeSDKClient(o, delay=0.02))
+    try:
+        tree = project.worktree("taken", "s1/t3-work")
+        runtime.bus.acquire_cli_host(project.root)
+        slots.claim(project.root, "session-N", "coordinator", "records", tree)
+
+        def start(role, task, title=None, slot_name=None):
+            return runtime.start_session("p1", project.root, role, task=task, title=title, slot_name=slot_name, worktree=str(tree))
+        with pytest.raises(BusConflictError, match="two sessions never work in one"):
+            runtime.bus.spawn_slot(project.root, "coordinator", "developer", "S1-T4", start)
+        with pytest.raises(ValueError, match="two sessions never work in one"):
+            runtime.start_session("p1", project.root, "developer", "S1-T4", "Begin", "op-page", worktree=str(tree))
+        assert [record["session_id"] for record in slots.live(slots.load(project.root))] == ["session-N"]
+        assert not list(teamlib.marker_dir(project.root).glob("*.json")) and clients == []
+    finally:
+        runtime.close()
+
+
+def test_a_start_whose_marker_is_not_written_holds_no_slot(project, monkeypatch):
+    import slots
+    runtime = SDKRuntime(broker=ApprovalBroker(), client_factory=lambda o: FakeSDKClient(o, delay=0.02))
+
+    def fails(*_, **__):
+        raise OSError("the disk is full")
+    monkeypatch.setattr(teamlib, "write_marker", fails)
+    try:
+        with pytest.raises(OSError):
+            runtime.start_session("p1", project.root, "developer", "S1-T4", "Begin", "op-full")
+        assert slots.live(slots.load(project.root)) == []
+    finally:
+        runtime.close()
+
+
 def test_find_claude_cli_discovers_nvm_and_desktop_fallbacks(tmp_path, monkeypatch):
     import status.server.sdk_runtime as sr
 

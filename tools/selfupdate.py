@@ -6,9 +6,12 @@
 It runs from the installed copy of the release that it updates to (tools/installed.py), so the newest release's own rules
 do the work, whatever the project holds. It is started by the hook of the project that the author typed the command in,
 and is not copied into a project. Order: what would change; a worktree on a branch of its own, beside the project's
-folder; `deploy.py update`; the checks; commit, push, pull request; the merge at exactly that commit once GitHub's checks
-are green; then, in the background, the main folder. It stops before the pull request where a check fails, where the map
+folder; `deploy.py update`; the checks; commit, push, pull request; the delivery at exactly that commit once GitHub's checks
+have passed; then, in the background, the main folder. It stops before the pull request where a check fails, where the map
 needs the author, or where the release changes a record format.
+
+A project that loads the team as a plugin holds none of its files, so nothing of it changes: the release is there already,
+in a folder of its own, and the project is put on it (`installed.switch`), only while nobody holds a role in it.
 
 Exit codes: 0 done, or nothing to do; 3 it needs the author; 2 it could not be done. Nothing reaches the project on 2 and 3.
 """
@@ -25,6 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TEAM = HERE.parent
 DEPLOY = HERE / "deploy.py"
+sys.path.insert(0, str(HERE))
 AFTER = TEAM / "author" / "skills" / "team-deploy" / "after_merge.py"
 NEEDS_THE_AUTHOR, NOT_DONE = 3, 2
 
@@ -56,7 +60,7 @@ def number(text):
 
 class Project:
     def __init__(self, folder):
-        self.main = Path(git(folder, "worktree", "list", "--porcelain").split("\n")[0].split(" ", 1)[1])
+        self.main = main_folder_of(folder)
         remotes = git(self.main, "remote").split()
         if not remotes:
             raise Stop("%s has no remote" % self.main)
@@ -82,6 +86,49 @@ def changes(project, tag):
         if match and number(project.has) < number(match.group(1)) <= number(tag):
             found.append(part.strip())
     return "\n\n".join(found)
+
+
+def main_folder_of(folder):
+    return Path(git(folder, "worktree", "list", "--porcelain").split("\n")[0].split(" ", 1)[1])
+
+
+def by_the_plugin(folder):
+    """Whether the team is no part of this project's files: it has a project map, and neither a lock nor the team's files."""
+    import teamlib
+    return (folder / teamlib.MAP_FILE).is_file() and not (folder / teamlib.LOCK_FILE).is_file() and not teamlib.tracked_installation(folder)
+
+
+class OnThePlugin:
+    """A project whose sessions load the team as a plugin."""
+
+    def __init__(self, folder):
+        import installed
+        self.main = folder
+        self.has = installed.chosen(folder) or "0.0.0"
+
+
+def put_on(project, tag, show):
+    """Another release for a project that holds none of the team's files. Nothing is committed, and no pull request is opened."""
+    import installed
+    now = "no release yet" if project.has == "0.0.0" else project.has
+    if number(tag) == number(project.has):
+        print("The project uses %s, which is the newest release." % project.has)
+        return 0
+    if number(tag) < number(project.has):
+        raise Stop("the project uses %s, which is newer than %s. `deploy.py switch` puts it on an older one" % (project.has, tag))
+    notes = changes(project, tag) if project.has != "0.0.0" else ""
+    if show:
+        print("The project uses %s; %s is there. What it brings:\n\n%s" % (now, tag, notes))
+        return 0
+    try:
+        said = installed.switch(project.main, tag)
+    except installed.Missing as why:
+        raise Stop(str(why), NEEDS_THE_AUTHOR)
+    lines = [said, "Nothing in the project changed. Sessions of the team that are started from now on have the new release. In a terminal "
+             "`team-status cli-start` starts them; in the app the project's team environment does."]
+    lines += ["Your command %s now comes from this release." % name for name in installed.links(TEAM)]
+    print("\n".join(lines + (["What it brings:", "", notes] if notes else [])))
+    return 0
 
 
 def place_of(project, tag):
@@ -147,13 +194,21 @@ def pull_request(project, place, branch, tag, notes, proved):
 
 
 def merge(project, place, pull):
-    """Merge exactly this commit, now or once the checks are green: what came of it."""
-    commit = git(place, "rev-parse", "HEAD")
-    done = run("gh", "pr", "merge", pull, "--squash", "--auto", "--match-head-commit", commit, cwd=project.main, check=False)
-    if done.returncode != 0:
-        return False, "it could not be merged: " + (done.stderr or done.stdout).strip()[-300:]
-    state = json.loads(project.gh("pr", "view", str(pull), "--json", "state"))["state"]
-    return True, "merged" if state == "MERGED" else "GitHub merges it once its checks are green"
+    """Deliver exactly this commit, which the author's command stands behind: now, or by the wait that follows (`follow`)."""
+    import delivery
+    import teamlib
+    try:
+        said, _ = delivery.deliver_for_the_author(project.main, pull, git(place, "rev-parse", "HEAD"))
+    except teamlib.TeamError as why:
+        return False, "it could not be merged: %s" % str(why)[-600:]
+    return True, said
+
+
+def required_checks(project):
+    """What a delivery waits for: the names that the project's map on the default branch gives."""
+    import teamlib
+    raw = git(project.main, "show", project.ref + ":team/project.json", check=False)
+    return teamlib.ProjectMap(json.loads(raw) if raw else {}, project.main).delivery_checks
 
 
 def follow(project, place, branch, pull):
@@ -161,7 +216,7 @@ def follow(project, place, branch, pull):
     place.parent.mkdir(parents=True, exist_ok=True)
     with open(place.parent / (place.name + ".log"), "a", encoding="utf-8") as log:
         subprocess.Popen([sys.executable, "-u", str(AFTER), str(project.main), str(pull), "--remote", project.remote, "--wait",
-                          os.environ.get("TEAM_DEPLOY_WAIT", "86400"), "--take-away", str(place), "--branch", branch],
+                          os.environ.get("TEAM_DEPLOY_WAIT", "86400"), "--every", os.environ.get("TEAM_DEPLOY_EVERY", "30"), "--take-away", str(place), "--branch", branch],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, cwd=str(TEAM))
 
 
@@ -174,7 +229,10 @@ def main(argv=None):
     parse.add_argument("--no-merge", action="store_true", help="stop at the open pull request")
     args = parse.parse_args(argv)
     try:
-        project, tag = Project(args.project), "v" + args.to.lstrip("v")
+        tag, folder = "v" + args.to.lstrip("v"), main_folder_of(args.project)
+        if by_the_plugin(folder):
+            return put_on(OnThePlugin(folder), tag, args.show)
+        project = Project(args.project)
         if number(tag) == number(project.has):
             print("The project holds %s, which is the newest release." % project.has)
             return 0
@@ -204,9 +262,10 @@ def main(argv=None):
         except ValueError:
             prot = {}
         contexts = (prot.get("required_status_checks") or {}).get("contexts")
-        if isinstance(contexts, list) and "review-gate" not in contexts:
-            lines.append("Branch protection on %s does not yet require `review-gate`: type `/team-deploy settings` to add it."
-                         % project.base)
+        missing = [name for name in required_checks(project) if name not in contexts] if isinstance(contexts, list) else []
+        if missing:
+            lines.append("Branch protection on %s does not yet require %s: type `/team-deploy settings` to add it."
+                         % (project.base, ", ".join("`%s`" % name for name in missing)))
         lines.append("What it brings is written in the pull request.")
         print("\n".join(lines))
         return 0 if merged or args.no_merge else NEEDS_THE_AUTHOR

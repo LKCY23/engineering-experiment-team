@@ -14,7 +14,10 @@ import pytest
 from pathlib import Path
 
 import spec
-from _team import ROLES, Team, clean_environment, commit, git, new_project, snapshot
+from _team import ROLES, Team, clean_environment, commit, git, new_project, snapshot  # noqa: E402
+
+sys.path.insert(0, str(spec.ROOT / "tools"))
+from deploy import as_tracked  # noqa: E402
 
 LOCK = "team/deploy-lock.json"
 SETTINGS = ".claude/settings.json"
@@ -124,7 +127,7 @@ def test_case_1_the_copies_are_the_files_of_the_release_and_the_lock_holds_their
     assert lock["team_version"] == "0.1.0" and lock["source_tag"] == "v0.1.0"
     assert lock["source_commit"] == git(team.root, "rev-parse", "v0.1.0")
     assert re.fullmatch(r"\d{4}-\d\d-\d\d", lock["deployed_on"])
-    assert (project / ".claude/agents/developer.md").read_bytes() == (team.root / "agents/developer.md").read_bytes()
+    assert (project / ".claude/agents/developer.md").read_text() == as_tracked(team.read("agents/developer.md")), "with the names it has here"
     assert (project / ".claude/hooks/team/write_guard.py").read_bytes() == (team.root / "hooks/write_guard.py").read_bytes()
     for name in ("team-ci.yml", "team-ci-check.yml", "team-ci-default.yml"):
         assert (project / ".github/workflows" / name).read_bytes() == (team.root / "ci" / name).read_bytes(), name
@@ -653,7 +656,7 @@ def test_machine_mode_without_the_author_s_account_is_refused(team, project):
 
 
 def test_case_12_the_files_of_the_tag_are_deployed_whatever_the_working_folder_holds(team, project):
-    released = team.read("agents/developer.md")
+    released = as_tracked(team.read("agents/developer.md"))
     team.write("agents/developer.md", "half an edit, not committed\n")
     team.write("agents/intern.md", "a file that is in no release\n")
     (team.root / "hooks/lessons.py").unlink()
@@ -1066,7 +1069,7 @@ def test_the_script_uses_only_the_standard_library_and_no_network():
         elif isinstance(node, ast.ImportFrom):
             imported.add(node.module.split(".")[0])
     assert imported <= {"__future__", "sys", "argparse", "datetime", "fnmatch", "hashlib", "json", "os", "re",
-                        "shlex", "subprocess", "pathlib"}
+                        "shlex", "subprocess", "pathlib", "teamlib", "installed"}, "and the team's own files beside it"
     for word in ("urllib", "http", "socket", "requests", "commit", "push", "fetch", "pull", "clone"):
         calls = re.findall(r"git\([^)]*\"%s\"" % word, source)
         assert not calls, "the script never runs git %s" % word

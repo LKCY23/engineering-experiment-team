@@ -20,7 +20,7 @@ ROLES = ("coordinator", "developer", "experimenter", "reviewer", "mathematician"
 def clean_environment():
     """This process's environment without what a CI machine or a git hook sets for itself."""
     return {key: value for key, value in os.environ.items()
-            if not key.startswith(("GITHUB_", "RUNNER_", "GIT_")) and key != "CI"}
+            if not key.startswith(("GITHUB_", "RUNNER_", "GIT_")) and key not in ("CI", "CLAUDE_PROJECT_DIR")}
 
 
 def run(args, cwd, check=True, input=None, env=None):
@@ -29,6 +29,26 @@ def run(args, cwd, check=True, input=None, env=None):
     if check and done.returncode != 0:
         raise AssertionError("%s failed in %s:\n%s\n%s" % (args, cwd, done.stdout, done.stderr))
     return done
+
+
+def hold(folder, session, role, task):
+    """Make a session what a role's session is after `role.py set`: it has the marker, and it holds the slot.
+
+    A test that begins in the middle of the work uses this. Whoever held the slot before is released, as after a rotation.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import slots
+    import teamlib
+    with slots.change(folder) as registry:
+        registry["released"].pop(session, None)
+        other, mine = slots.holder(registry, role, task), slots.of_session(registry, session)
+        if other is not None and other is not mine:
+            slots.let_go(registry, other, "a test put another session there")
+        if mine is None:
+            name = slots.free_name(registry, role)
+            mine = registry["slots"][name] = {"slot": name, "status": slots.ACTIVE, "host": "desktop", "created_at": 1.0, "turns": 0}
+        mine.update(session_id=session, role=role, task=task, worktree=str(folder))
+    teamlib.write_marker(folder, session, role, task)
 
 
 BRIEF = """---
@@ -206,18 +226,20 @@ class Project:
 
     def copy_deployed_files(self, cwd=None):
         """The team's files, as a deployment puts them into a project, with the lock."""
-        for name in ("authorlib.py", "bus.py", "installed.py", "check.py", "role.py", "teamlib.py"):
+        for name in ("authorlib.py", "bus.py", "installed.py", "check.py", "deliver.py", "delivery.py", "role.py", "slots.py", "teamlib.py"):
             if (ROOT / "tools" / name).exists():
                 self.write(".claude/team/" + name, (ROOT / "tools" / name).read_text(encoding="utf-8"), cwd)
         self.write(".claude/team/VERSION", (ROOT / "VERSION").read_text(encoding="utf-8"), cwd)
         for path in sorted((ROOT / "hooks").glob("*.py")):
             self.write(".claude/hooks/team/" + path.name, path.read_text(encoding="utf-8"), cwd)
+        sys.path.insert(0, str(ROOT / "tools"))
+        from deploy import as_tracked
         for path in sorted((ROOT / "agents").glob("*.md")):
-            self.write(".claude/agents/" + path.name, path.read_text(encoding="utf-8"), cwd)
+            self.write(".claude/agents/" + path.name, as_tracked(path.read_text(encoding="utf-8")), cwd)
         for path in sorted((ROOT / "skills").rglob("*")):
             if path.is_file() and path.name != ".gitkeep" and "__pycache__" not in path.parts:
                 self.write(".claude/skills/" + path.relative_to(ROOT / "skills").as_posix(),
-                           path.read_text(encoding="utf-8"), cwd)
+                           as_tracked(path.read_text(encoding="utf-8")), cwd)
         for source in sorted((ROOT / "ci").glob("team-ci*.yml")):
             self.write(".github/workflows/" + source.name, source.read_text(encoding="utf-8"), cwd)
         self.write_lock(cwd)

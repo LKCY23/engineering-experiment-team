@@ -32,6 +32,7 @@ import re  # noqa: E402
 import subprocess  # noqa: E402
 
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
 
@@ -47,8 +48,36 @@ def to_enter(root, pmap):
     return found
 
 
+def to_log(root, pmap):
+    """What the author accepted as it landed, wherever they typed it, until an entry of the decision log names the commit."""
+    waiting = authorlib.not_logged(root)
+    if not waiting:
+        return []
+    path = pmap.path("decision_log")
+    kept = "\n".join(teamlib.show(root, ref, path) or "" for ref in (pmap.remote + "/records", pmap.default_ref()))
+    here = teamlib.project_root(root) / path
+    now = here.read_text(encoding="utf-8", errors="replace") if here.is_file() else ""
+    authorlib.keep_logged(root, [commit for commit in waiting if commit[:7] in kept])
+    return ["the author accepted %s as it landed at %s%s: log that decision with its reason, and name %s in the entry"
+            % (", ".join(entry.get("tasks") or []), commit[:7], " (PR %d)" % entry["pr"] if entry.get("pr") else "", commit[:7])
+            for commit, entry in sorted(waiting.items(), key=lambda one: one[1].get("t", 0)) if commit[:7] not in kept + now]
+
+
+def not_certified(root):
+    """The tasks that were merged past a delivery, or landed as something else: the author's to accept."""
+    unknown = [authorlib.UNKNOWN] if authorlib.landed(root).get("unknown") else []
+    return unknown + ["%s: %s. It belongs on the author's list, who accepts it with `%s`; tasks that name it as an input wait"
+            % (task, entry["problem"], authorlib.to_accept(task, entry)) for task, entry in sorted(authorlib.uncertified(root).items())]
+
+
+def to_deliver(root):
+    """What the author approved and this computer has not seen merged: the Coordinator delivers it."""
+    return ["PR %d is approved by the author at %s: once its checks have passed, `%s %d --head %s`"
+            % (number, head[:7], teamlib.call_of("deliver", root), number, head) for number, head in sorted(authorlib.approved_pulls(root).items())]
+
+
 HEAD = "[Engineering Experiment Team] "
-INSIDE = re.compile(r"(?<![\w/`~.-])/(team-(?:mode|approve|update|worker-parallel|dashboard|deploy|coordinate))\b")
+INSIDE = re.compile(r"(?<![\w/`~.-])/((?:eet:)?team-(?:mode|approve|update|worker-parallel|dashboard|deploy|coordinate))\b")
 
 
 def number(text):
@@ -97,7 +126,8 @@ def begun_under_another(root, hook_input):
         return None
     return "This session began under %s of the team, and the project holds %s now. Its guards are the new ones, and the texts it " \
            "has read are the old ones. Finish the step you are at; then tell the author that this session is to be started " \
-           "fresh (/clear, and the role again)." % (marker.get("team") or "an older release", has)
+           "fresh (/clear, %sand the role again)." % (marker.get("team") or "an older release", has,
+                                                      "`/team-mode release coordinator`, " if role == "coordinator" else "")
 
 
 def command_inside(prompt):
@@ -112,12 +142,47 @@ def command_inside(prompt):
            "them to type it alone, as a message of its own, and do not act as if it had run." % match.group(1)
 
 
+def without_a_role(hook_input, root):
+    """The one word that a session gets which has the plugin and no role: once, as it begins. Nothing else is said to it, and
+    nothing holds it."""
+    if hook_input.get("hook_event_name") != "SessionStart" or hook_input.get("source") not in (None, "startup", "clear"):
+        return
+    twice = root and teamlib.beside_the_files(root)
+    if twice:
+        text = shown = twice[0].upper() + twice[1:] + "."
+    elif root is None:
+        text = shown = ("The team's plugin is loaded here, and this folder is no project of the team, so it does nothing. A project is set up "
+                        "with `deploy.py setup` (docs/plugin.md of the team).")
+    else:
+        shown = ("The team's plugin is loaded in this session, which has no role: nothing restricts it, and nothing that it does is reviewed or "
+                 "delivered by the team. For ordinary work open the project from its plain folder.")
+        text = shown + " If you were started as a role of the team, run `eet role set <role> <task id>` before anything else. Otherwise tell " \
+                       "the author this once, in one line, and go on."
+    answer = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": HEAD + text}}
+    if shown:
+        answer["systemMessage"] = shown
+    print(json.dumps(answer, ensure_ascii=False))
+
+
 def main():
     hook_input = teamlib.read_hook_input()
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
-    if root is None or hook_input.get("agent_id"):
+    root = slots.project_of(hook_input)
+    if hook_input.get("agent_id"):
+        return
+    if teamlib.as_plugin() and (root is None or slots.ordinary(root, hook_input)):
+        without_a_role(hook_input, root)
+        return
+    if root is None:
         return
     event = hook_input.get("hook_event_name") or "UserPromptSubmit"
+    session = hook_input.get("session_id", "")
+    teamlib.stamp_marker(root, session)
+    problem = slots.standing(root, session, slots.started_as(hook_input))
+    if problem is None:
+        slots.note_return(root, session)
+    if problem:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": HEAD + problem}}, ensure_ascii=False))
+        return
     role, _ = teamlib.role_of(root, hook_input)
     pmap = teamlib.ProjectMap.load(root)
     lines, shown = [], None
@@ -152,15 +217,15 @@ def role_lines(root, hook_input, role, pmap):
     if teamlib.bus_host_mode(root) == "cli":
         if role == "coordinator":
             lines.append(
-                "Transport: cli (`python3 .claude/team/bus.py`). Commands: "
+                "Transport: cli (`" + teamlib.call_of("bus", root) + "`). Commands: "
                 "`bus.py spawn --role <role> --task <S#-T#> [--slot <name>] --prompt \"...\"`; "
                 "`bus.py send --to <role_or_slot> [--task <id>] --message \"...\"`; "
                 "`bus.py rotate --slot <name> [--task <id>] --reason <compaction|failed|stale> [--prompt \"...\"]`; "
                 "`bus.py retire --slot <name> --reason \"...\"`; `bus.py status`."
             )
         else:
-            lines.append("Transport: cli (`python3 .claude/team/bus.py`). Send hand-overs and messages with "
-                         "`python3 .claude/team/bus.py send --to <role_or_slot> [--task <id>] --message \"...\"`.")
+            lines.append("Transport: cli (`{0}`). Send hand-overs and messages with "
+                         "`{0} send --to <role_or_slot> [--task <id>] --message \"...\"`.".format(teamlib.call_of("bus", root)))
     lines += [line for line in [begun_under_another(root, hook_input)] if line]
     marker = teamlib.read_marker(root, session) or {}
     recorded_folder = marker.get("folder") or ""
@@ -172,6 +237,9 @@ def role_lines(root, hook_input, role, pmap):
                      "switch back to your worktree before editing or committing." % (role, recorded_folder))
     if role == "coordinator":
         lines += ["To enter: " + line for line in to_enter(root, pmap)]
+        lines += ["To log: " + line for line in to_log(root, pmap)]
+        lines += ["To deliver: " + line for line in to_deliver(root)]
+        lines += ["Uncertified: " + line for line in not_certified(root)]
     return lines
 
 

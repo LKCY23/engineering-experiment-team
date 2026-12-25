@@ -12,7 +12,10 @@ import urllib.request
 from pathlib import Path
 
 from . import build
-from .web import home
+from .team_plugin import keep_to_itself
+from .web import Projects, home
+
+import slots  # noqa: E402 - `build` puts the tools on the path
 
 TEAM = Path(__file__).resolve().parents[2]
 WAIT = 45  # seconds a server has to answer, or to end
@@ -28,6 +31,43 @@ def log_file():
 
 def version():
     return (TEAM / "VERSION").read_text(encoding="utf-8").strip()
+
+
+def in_the_way(folders=None):
+    """The roles that are held in the listed projects by sessions that belong to the running server's release: those that it
+    started itself, and every one of a project that loads the team as a plugin. While there is one, no server of another
+    release takes its place. A session of the app in a project that holds the team's files has its own copy of the hooks, and
+    does not count."""
+    found = []
+    for folder in Projects().folders() if folders is None else folders:
+        if not Path(folder).is_dir():
+            continue
+        try:
+            held = slots.live(slots.load(folder))
+        except slots.Damaged:
+            found.append("%s: its record of who holds which role cannot be read" % folder)
+            continue
+        except build.teamlib.TeamError:
+            continue  # no repository any more
+        own_copy = build.teamlib.tracked_installation(folder) is not None
+        found += ["%s: %s on %s" % (Path(folder).name, slot.get("role"), slot.get("task")) for slot in held
+                  if not (own_copy and slot.get("host") == "desktop")]
+    return found
+
+
+def give_way(found):
+    """End a server of another release, so that this one starts. Refused while roles are held: there is one release of the
+    server on a computer, and its sessions would lose the hooks that they began with."""
+    if found is None or found.get("version") == version():
+        return False
+    held = in_the_way()
+    if held:
+        raise build.teamlib.TeamError(
+            "the status server that runs is of the release %s, and this is %s. It is not replaced while roles are held: %s. Close those "
+            "sessions and free the roles (`/team-mode release all`, or `team-status cli-stop <project>` for a project on the command "
+            "line), and start it again" % (found.get("version") or "unknown", version(), "; ".join(held[:6])))
+    stop()
+    return True
 
 
 def answers(port):
@@ -78,8 +118,10 @@ def start(port, reach, ask_github=True, public_origin=None, allow_lan_writes=Fal
         command += ["--public-origin", public_origin]
     if allow_lan_writes:
         command.append("--allow-lan-writes")
+    environment = dict(os.environ)
+    keep_to_itself(environment)
     try:
-        process = subprocess.Popen(command + ([] if ask_github else ["--no-github"]), cwd=str(TEAM), stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(command + ([] if ask_github else ["--no-github"]), cwd=str(TEAM), env=environment, stdin=subprocess.DEVNULL,
                                    stdout=log, stderr=log, start_new_session=True)
     finally:
         os.close(log)

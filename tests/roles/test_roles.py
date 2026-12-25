@@ -1,10 +1,14 @@
 """The seven role files say what the design says of each role (implementation plan, P1-6)."""
 import re
+import sys
 
 import pytest
 import yaml
 
 import spec
+
+sys.path.insert(0, str(spec.ROOT / "tools"))
+from deploy import as_tracked  # noqa: E402
 
 AGENTS = spec.ROOT / "agents"
 DESIGN = spec.document("DESIGN.md")
@@ -13,7 +17,7 @@ POSITIONS = {row[0].strip("*").lower(): row for row in spec.table(spec.section(D
 
 
 def role_file(name):
-    text = (AGENTS / f"{name}.md").read_text(encoding="utf-8")
+    text = as_tracked((AGENTS / f"{name}.md").read_text(encoding="utf-8"))
     end = text.index("\n---\n", 4)
     return yaml.safe_load(text[4:end]), text[end + 5:]
 

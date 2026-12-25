@@ -24,13 +24,15 @@ skills/        team-protocol/  team-coordinate/  team-mode/  team-approve/  team
 hooks/         write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                lessons.py  status_recorder.py  status_bridge.py  author_command.py
                autopilot_guard.py  session_guard.py  mode_line.py
-               settings-fragment.json
+               hooks.json  settings-fragment.json
 ci/            team-ci.yml, team-ci-check.yml, team-ci-default.yml
-tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  teamlib.py  authorlib.py  installed.py
+tools/         deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  CLAUDE.block.md  CODEOWNERS.block  lessons.md
-               models.json
+               models.json  project-ci
 VERSION        CHANGELOG.md
+bin/           eet
+.claude-plugin/  plugin.json
 ```
 
 `write_guard.py` 同时承担设计中的受管文件守卫（`docs/DESIGN_ZH.md` 第 4.3 节）：两者判断的都是编辑。`teamlib.py` 存放钩子和工具共用的代码：项目映射、角色标记、路径模式和记录文件头。所有被部署的东西都运行于 Python 3.12 或更高版本，只使用标准库。
@@ -45,7 +47,7 @@ VERSION        CHANGELOG.md
 | `ci/team-ci.yml` | `.github/workflows/team-ci.yml` | 团队的 |
 | `ci/team-ci-check.yml` | `.github/workflows/team-ci-check.yml` | 团队的 |
 | `ci/team-ci-default.yml` | `.github/workflows/team-ci-default.yml` | 团队的 |
-| `tools/check.py`、`tools/role.py`、`tools/bus.py`、`tools/teamlib.py`、`tools/authorlib.py`、`tools/installed.py`、`VERSION` | `.claude/team/` | 团队的 |
+| `tools/check.py`、`tools/role.py`、`tools/bus.py`、`tools/slots.py`、`tools/delivery.py`、`tools/deliver.py`、`tools/teamlib.py`、`tools/authorlib.py`、`tools/installed.py`、`VERSION` | `.claude/team/` | 团队的 |
 | `hooks/settings-fragment.json` | `.claude/settings.json` 中的若干条目 | 共享 |
 | `templates/CLAUDE.block.md` | `CLAUDE.md` 中一个带标记的文本块 | 共享 |
 | `templates/CODEOWNERS.block` | `.github/CODEOWNERS` 中一个带标记的文本块，只在机器账号模式下 | 共享 |
@@ -81,6 +83,7 @@ VERSION        CHANGELOG.md
 | `author_account`、`machine_account` | GitHub 登录名。机器账号只在 `machine` 模式下使用 |
 | `ci_tests` | 供 CI 使用的命令，运行那些既不需要许可证、也不需要 git 之外数据的测试 |
 | `config_tests` | 可选的 CI 测试命令：当拉取请求仅改动 `paths.configs` 下的非可执行文件（及非代码的记录）时替代 `ci_tests` 运行；留空则运行 `ci_tests` |
+| `delivery` | `checks`：团队交付所等待的 GitHub 检查名称，项目测试排在第一（没有该字段时：`tests`、`team-check`、`review-gate`；`[]`：不要求任何检查）。`since`：完整提交号；此后合并的每个任务都应由团队交付，手工合并的任务为未认证（为空时：带来 `.claude/team/delivery.py` 的那个提交） |
 | `commands` | `launch`：启动运行或向计算主机发送代码的命令，只允许在检出干净、且正是固定提交的启动工作树中运行（任务流程第 10 节）。`never`：始终被拒绝的命令 |
 | `compute` | 可选的远程计算配置：`host`（SSH 主机名）、`scratch`（该主机上按会话隔离的临时根目录，`HOME` 与 `TMPDIR` 置于其内）、`heavy`（除非发往 `host` 或通过 `launch` 启动否则在本地拒绝的模块或命令模式），以及 `host_tests`（`ci_tests` 跳过或未包含的测试，触及时在 `host` 上运行） |
 | `default_branch` | 拉取请求合并进去的分支 |
@@ -140,6 +143,7 @@ VERSION        CHANGELOG.md
   "machine_account": "",
   "ci_tests": "",
   "config_tests": "",
+  "delivery": {"checks": ["tests", "team-check", "review-gate"], "since": ""},
   "commands": {"launch": [], "never": []},
   "compute": {"host": "", "scratch": "", "heavy": [], "host_tests": []},
   "default_branch": "main",
@@ -203,7 +207,7 @@ VERSION        CHANGELOG.md
       {"matcher": "Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/write_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/write_guard.py; python3 \"$H\""}]},
       {"matcher": "Read|Bash", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/sealed_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/sealed_guard.py; python3 \"$H\""}]},
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/command_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/command_guard.py; python3 \"$H\""}]},
-      {"matcher": "Agent|Task", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_guard.py; python3 \"$H\""}]},
+      {"matcher": "Agent|Task|TeamCreate|TeamDelete", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_guard.py; python3 \"$H\""}]},
       {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/worker_life.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/worker_life.py; python3 \"$H\""}]},
       {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/autopilot_guard.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/autopilot_guard.py; python3 \"$H\""}]},
       {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "H=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/status_bridge.py; [ -f \"$H\" ] || H=<main folder>/.claude/hooks/team/status_bridge.py; python3 \"$H\"", "timeout": 600}]},

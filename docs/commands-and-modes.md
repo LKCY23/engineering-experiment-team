@@ -42,7 +42,7 @@ D-33 rested on "a hook sees no word of the author". That was true of the events 
 
 **What the hook does, each time:** checks the form; acts; writes one line into the author's record (time, session, the line as typed, the result); and hands the session a short text to show. Where the form is wrong it says the right forms and changes nothing. Where it fails it says so, and nothing has changed.
 
-**The author's record** is `<git folder>/team-author/`: `commands.jsonl` and `mode.json`. It lies beside the role markers. The write guard closes it to the edit tools, and the command guard refuses a command that names its folder, also in a here-document. A script that builds the name can write it (`docs/protection.md`, Section 7), so `/team-mode manual` lists what it holds as typed in autopilot. Only the hooks are to write it. A missing or unreadable `mode.json` means **manual**.
+**The author's record** is `<git folder>/team-author/`: `commands.jsonl` and `mode.json`, the author's approvals (`approvals.json`), what became of the team's merges (`delivered.json`), and small files beside them. It lies beside the role markers. The write guard closes it to the edit tools, and the command guard refuses a command that names its folder, also in a here-document. A script that builds the name can write it (`docs/protection.md`, Section 7), so `/team-mode manual` lists what it holds as typed in autopilot. It is written by the hooks, by the team's own tools for what a hook let through (`role.py`, `deliver.py`), and by the status page and `/team-update` for what the author does there; each write is whole, and approvals and landings are changed under a lock. A missing or unreadable `mode.json` means **manual**.
 
 ## 3. What changes in both modes
 
@@ -99,7 +99,7 @@ Why this is in the design: until 0.11.0 the third hard limit named "a download",
 
 ### 4.3 What the author reviews
 
-Each decision is a class 3 log entry with the field `Autopilot`, the rule, and every option that was not taken with the reason, written before anything is done about it. `python3 .claude/team/role.py decided A4 D-325 "..."` puts it on the list that `/team-mode manual` shows; a merge on a reserved path is put there by the guard. When the mode is manual again, each is confirmed or overridden. An override opens a task to redo the work, as at a stage's close today. **This is the price of the mode:** what was built on an overridden choice is done again.
+Each decision is a class 3 log entry with the field `Autopilot`, the rule, and every option that was not taken with the reason, written before anything is done about it. `python3 .claude/team/role.py decided A4 D-325 "..."` puts it on the list that `/team-mode manual` shows; a merge on a reserved path is put there by the delivery (`tools/delivery.py`). When the mode is manual again, each is confirmed or overridden. An override opens a task to redo the work, as at a stage's close today. **This is the price of the mode:** what was built on an overridden choice is done again.
 
 A frozen item is never edited in place: a change is a new version, and every run says which version it used. A stage note is accepted and a lesson becomes active at the author's review of the stage; no work waits for either. In autopilot the command guard refuses `check.py --accept-note`: an accepted note makes the records pull request reserved, and every record after it would wait for the author's merge.
 
@@ -113,6 +113,7 @@ A frozen item is never edited in place: a change is a new version, and every run
 | `/team-mode manual` | Takes back at once. Shows what was merged, what was decided, what the record holds as typed in between, what waits. GitHub gets 20 seconds: where it cannot be reached, the report says so and names the merges this computer last saw. Typed again, it shows the same report |
 | `/team-mode allow-reserved <class...>` | Grants standing manual-mode permission for the Coordinator to merge reserved pull requests whose classes all lie in the allowed set (`R2`, `R3`, `R5`, `R6`; never `R1`, `R4`, sealed paths, `autopilot.wait`, or `records` edits to the plan). Stored in `mode.json` (`allowed_reserved`) and preserved across `manual` and `autopilot` switches |
 | `/team-mode clear-reserved [<class...>]` | Revokes the named standing manual-mode classes, or clears all of them when none are named |
+| `/team-mode release <coordinator \| role task \| all>` | Frees a role whose session is gone, so that a fresh session can set it (`docs/session-bus.md`, Section 3.2). The mode stays as it is |
 | Anything else after the command | Refused, and nothing changes. The words of the releases before 0.15.0, `away` and `here`, are refused as well |
 
 Typed in the Coordinator's session, `autopilot` also lets that session go on in the same turn: it reads the board, starts the role sessions that the remaining stages of the plan need, and sets its hourly check (Section 8). Typed elsewhere, the mode holds at once, and the answer says which sessions are missing.
@@ -177,7 +178,7 @@ The Reviewer's checks of the work stay what they are: a task still needs its pas
 |---|---|
 | `author_command.py` (new; `UserPromptExpansion`) | Carries out the typed commands |
 | Write guard, command guard | Close the author's record (`team-author`), role markers (`team-roles`) and status records/secrets (`team-status`) to every session's edit tools, and to commands that name them |
-| Command guard, merge check | Reads the mode. Autopilot: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `autopilot.wait`; the merge is recorded; `check.py --accept-note` is refused (Section 4.3). Manual: the Coordinator may also merge a reserved pull request whose classes are all in `allowed_reserved` (set by `/team-mode allow-reserved`), except R1, R4, sealed paths, `autopilot.wait`, and `records` edits to the plan. The delegations rule of Section 3 |
+| The delivery (`tools/delivery.py`), and the command guard | The guard refuses `gh pr merge` and gives the Coordinator's session the ticket for a delivery (`docs/task-workflow.md`, Section 13.7); the delivery judges what is reserved. It reads the mode. Autopilot: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `autopilot.wait`; the merge is recorded; the guard refuses `check.py --accept-note` (Section 4.3). Manual: the Coordinator may also merge a reserved pull request whose classes are all in `allowed_reserved` (set by `/team-mode allow-reserved`), except R1, R4, sealed paths, `autopilot.wait`, and `records` edits to the plan. The delegations rule of Section 3 |
 | Question guard (on `AskUserQuestion` and on the app's closing box, role sessions) | Autopilot: refuses, and says that the Coordinator decides. A closing box without a question passes. Tried for the dialog on the path the app uses: refused, the session went on. Not tried in the app: the closing box |
 | Permission guard (new; on `PermissionRequest`, role sessions) | Autopilot: refuses the request, so that no session hangs on a question nobody answers. A role is told that the Coordinator decides; the Coordinator, that it decides itself. Not tried |
 | Status bridge (`status_bridge.py`; `PreToolUse` `AskUserQuestion\|mcp__ccd_turn__wrap_up` and `PermissionRequest`) | Manual mode: forwards desktop-started permissions and questions to `127.0.0.1` `/api/internal/wait` when the status server is running; exits `0` immediately in autopilot or on timeout/unreachable so the native local prompt appears |
@@ -229,7 +230,7 @@ Evidence:   ...
 | Command | Typed where | What the hook does | What the session does |
 |---|---|---|---|
 | `/team-coordinate` | A session of the project | Nothing | Becomes the Coordinator, as today |
-| `/team-mode [autopilot [your words] \| manual \| allow-reserved <class...> \| clear-reserved [<class...>]]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
+| `/team-mode [autopilot [your words] \| manual \| allow-reserved <class...> \| clear-reserved [<class...>] \| release <...>]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
 | `/team-approve [PR 14 ... \| G-4 ... \| all \| your words]` | Any session of the project | Below | Shows the answer |
 | `/team-worker-parallel [N]` | Any session of the project | Records the number; it holds from the next start of a writing worker | Shows the answer |
 | `/team-dashboard [local \| lan \| public \| stop \| forget] [--public-origin https://...] [--allow-lan-writes]` | Any session, in or outside a project | Connects this project, syncs installed `.venv`, starts or stops the control-plane server, gives the addresses; dashboard mutations log `"via": "dashboard"` in `commands.jsonl` | Shows them |
@@ -241,11 +242,12 @@ Evidence:   ...
 | Form | Effect |
 |---|---|
 | Nothing | Shows the author's list |
-| `PR 14`, or several: `PR 14 PR 15` | The hook reads it from GitHub and shows title, files and classes. It then merges it itself: squash, auto-merge, exactly this commit. A push after it voids the approval. The merge is the author's, so no guard is opened for a role |
+| `PR 14`, or several: `PR 14 PR 15` | The hook reads it from GitHub and shows title, files and classes. It then delivers it itself, at exactly this commit (task workflow, Section 13.7). Where a check has not finished, the approval is kept, and the Coordinator delivers it once every check has passed. A push after it ends the approval. A task that was merged past the delivery is accepted as it landed |
 | `G-1`, or several | Records the approval of exactly this text |
+| `S1-T4` | Accepts a task that landed without a pull request, or by another way than a delivery, as it is on the default branch |
 | Your words, for example `the new package and all the delegations` | The session shows what it read, item by item: "PR 14 at commit 3fa2c1 (env/), G-1, G-2, G-3". The hook keeps that reading. `/team-approve yes` approves exactly it, and anything else typed drops it |
 | `yes` | Approves the reading that was shown last, and only within the hour and in the same session |
-| `all` | Every pull request on the list that has the Reviewer's pass and green checks. Never one that changes the team's rules (R1): that is approved by its number |
+| `all` | Every pull request on the list whose checks have passed; a task needs the Reviewer's pass as always. Never one that changes the team's rules (R1): that is approved by its number |
 
 Words select from the author's list and nothing else. They never reach a pull request that changes the team's rules (R1), and never N1 to N4. A condition is no approval: with `PR 14, but only if it has a test` nothing is merged, and the task goes back to its owner with the condition.
 

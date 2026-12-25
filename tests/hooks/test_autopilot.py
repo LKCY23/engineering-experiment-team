@@ -1,19 +1,21 @@
 """What the author types, and the two modes (docs/commands-and-modes.md)."""
 import json
 import os
+import re
 import shlex
 import sys
 import time
 
 import pytest
 
+import fixtures
 import spec
+from github import GREEN, FakeGitHub, rules_on
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
 import authorlib  # noqa: E402
 import teamlib  # noqa: E402
 
-HEAD = "0123456789abcdef"
 LIST = "| L-1 | 1 Dec | A new package, PR 14 changes data/ | S2-T3 | /team-approve PR 14 |\n" \
        "| L-2 | 1 Dec | The delegation G-1 | nothing | /team-approve G-1 |\n"
 ENTRY = "\n## G-1 · Repeating a failed run\nKind of decision: repeating a run\nBounds: the same code\nStatus: proposed\n"
@@ -52,7 +54,7 @@ def refused(done, *words):
 
 
 def role(project, name, task="S1-T3", session=None):
-    teamlib.write_marker(project.root, session or "session-" + name, name, task)
+    fixtures.hold(project.root, session or "session-" + name, name, task)
     return session or "session-" + name
 
 
@@ -74,17 +76,25 @@ def team(project):
     return project
 
 
-def pull_request(project, files, checks="SUCCESS", state="OPEN", draft=False, after="MERGED"):
-    view = {"number": 14, "title": "A package", "state": state, "isDraft": draft, "headRefOid": HEAD, "headRefName": "s2/t3",
-            "files": [{"path": name} for name in files],
-            "statusCheckRollup": [{"name": "tests", "conclusion": checks}, {"name": "team-check", "conclusion": checks}]}
-    project.fake_gh({"pr view 14 --json number": json.dumps(view), "pr view 14 --json title": json.dumps(view),
-                     "pr view 14 --json headRefOid": HEAD + "\n", "pr view 14 --json state": json.dumps({"state": after}),
-                     "pr view 14 --json files": "\n".join(files) + "\n", "pr merge 14": ""})
+def pull_request(project, files, checks="SUCCESS", state="OPEN", draft=False, branch="feature", title="A package", number=14):
+    """A pull request that belongs to no task, open on GitHub with these files; returns its commit."""
+    hub = project.hub = FakeGitHub(project) if not hasattr(project, "hub") else project.hub
+    project.git("fetch", "-q", "origin")
+    tree = project.base / ("proposal-%d" % len(list(project.base.glob("proposal-*"))))
+    project.git("worktree", "add", "-q", "--detach", tree, "origin/main")
+    for name in files:
+        project.write(name, project.read(name, tree) + "\n" if (tree / name).is_file() else "new\n", tree)
+    project.commit(title, tree)
+    project.git("push", "-q", "-f", "origin", "HEAD:refs/heads/" + branch, cwd=tree)
+    head = hub.open(number, branch, title, checks=[dict(check, conclusion=checks) for check in GREEN] if checks else [], draft=draft)
+    if state != "OPEN":
+        project.git("push", "-q", "origin", "HEAD:refs/pull/%d/head" % number, cwd=tree)
+        hub.set(number, state=state)
+    return head
 
 
 def merges(project):
-    return [call for call in project.gh_calls() if call.startswith("pr merge")]
+    return project.hub.merges() if hasattr(project, "hub") else []
 
 
 # --- the hook: only what a person typed ---
@@ -244,7 +254,7 @@ def test_role_py_prints_the_reading_for_the_author(team):
 
 
 def test_a_task_behind_the_end_is_not_taken_up(team):
-    team.add_task("S1-T3")
+    team.add_task("S1-T5")
     team.add_task("S4-T1")
     team.commit("tasks")
     team.git("push", "-q", "origin", "HEAD:main")
@@ -255,7 +265,7 @@ def test_a_task_behind_the_end_is_not_taken_up(team):
         return team.hook("command_guard.py", {"tool_name": "Bash", "session_id": "session-new", "tool_input": {
             "command": "python3 .claude/team/role.py set developer " + task}}, cwd=tree)
     assert refused(take("S4-T1"), "ends with stage 3")
-    assert take("S1-T3").returncode == 0
+    assert take("S1-T5").returncode == 0
     said(typed(team, "team-mode", "manual"))
     assert take("S4-T1").returncode == 0
 
@@ -425,7 +435,17 @@ def test_a_new_end_keeps_what_was_decided_since_the_hand_over(team):
 
 # --- a reserved path in autopilot ---
 
-MERGE = "gh pr merge 14 --auto --squash --match-head-commit " + HEAD
+def opened(team, files, **fields):
+    """What the Coordinator may deliver of its own, and the sentence that the author reads about it."""
+    return rules_on(team, {name: "changed\n" for name in files}, **fields)
+
+
+def waits(team, files, *words, **fields):
+    import delivery
+    with pytest.raises(delivery.Refused) as error:
+        opened(team, files, **fields)
+    for word in words:
+        assert word in str(error.value), str(error.value)
 
 
 def autopilot_field(project, **fields):
@@ -436,43 +456,48 @@ def autopilot_field(project, **fields):
 
 
 @pytest.mark.parametrize("files", [["plan/research-plan.md"], ["data/list.csv", "src/model.py"], ["data/list.csv", "plan/research-plan.md"]])
-def test_a_reserved_pull_request_merges_in_autopilot_and_is_listed(team, files):
-    pull_request(team, files)
-    assert refused(bash(team, MERGE, "session-coordinator"), "reserved", "the mode is manual"), "the mode is manual"
+def test_a_reserved_pull_request_is_open_to_the_coordinator_in_autopilot(team, files):
+    waits(team, files, "reserved", "the mode is manual")
     said(typed(team, "team-mode", "autopilot"))
-    assert refused(bash(team, "gh pr merge 14 --auto --squash", "session-coordinator"), "--match-head-commit " + HEAD)
-    assert refused(bash(team, MERGE[:-1] + "0", "session-coordinator"), "at exactly the commit")
-    assert authorlib.decisions(team.root) == []
-    assert bash(team, MERGE, "session-coordinator").returncode == 0
-    assert refused(bash(team, MERGE, "session-developer"), "No role merges a pull request")
+    assert re.fullmatch(r'"A package" at [0-9a-f]{7}; it changes .*' + re.escape(files[0]) + ".*", opened(team, files))
+    assert authorlib.decisions(team.root) == [], "it is listed as it is merged, and not before"
+    said(typed(team, "team-mode", "manual"))
+    waits(team, files, "the mode is manual")
+
+
+def test_a_reserved_delivery_in_autopilot_is_on_the_author_s_list(team, monkeypatch):
+    """The whole way: records that change the plan, delivered by the Coordinator, and the report when the author is back."""
+    import delivery
+    monkeypatch.setenv("PATH", str(team.bin) + os.pathsep + os.environ["PATH"])
+    head = pull_request(team, ["plan/research-plan.md"], branch="records", title="Records: the plan")
+    with pytest.raises(delivery.Refused, match="the mode is manual"):
+        delivery.deliver(team.root, 14, head)
+    said(typed(team, "team-mode", "autopilot"))
+    assert delivery.deliver(team.root, 14, head, session="session-coordinator").certified
+    assert "Authority: the Coordinator, by rule A3" in team.git("--git-dir", team.remote, "show", "-s", "--format=%B", "main")
+    delivery.deliver(team.root, 14, head)
     text = said(typed(team, "team-mode", "manual"))
-    assert "- PR 14, A3 (a pull request on a reserved path): \"A package\" at 0123456; it changes " + files[0] in text
-    assert refused(bash(team, MERGE, "session-coordinator"), "the mode is manual")
+    assert text.count("- PR 14, A3 (a pull request on a reserved path): \"Records: the plan\" at %s; it changes plan/research-plan.md" % head[:7]) == 1
 
 
 def test_the_field_of_the_map_in_older_words_is_not_read(team):
     team.set_map(away={"wait": ["data/**"], "off": ["A3"]})
     team.commit("the field in older words")
     team.git("push", "-q", "origin", "HEAD:main")
-    team.git("fetch", "-q", "origin")
-    pull_request(team, ["data/list.csv"])
     said(typed(team, "team-mode", "autopilot"))
-    assert bash(team, MERGE, "session-coordinator").returncode == 0
+    assert opened(team, ["data/list.csv"])
 
 
 def test_a_map_written_for_an_older_release_closes_nothing(team):
     autopilot_field(team, merge=["env/**"])
-    pull_request(team, ["plan/research-plan.md"])
     said(typed(team, "team-mode", "autopilot"))
-    assert bash(team, MERGE, "session-coordinator").returncode == 0
+    assert opened(team, ["plan/research-plan.md"])
 
 
-@pytest.mark.parametrize("name, group", [("team/project.json", "R1"), (".claude/agents/developer.md", "R1")])
+@pytest.mark.parametrize("name, group", [("team/models.json", "R1"), (".claude/agents/developer.md", "R1")])
 def test_the_teams_own_rules_wait_in_every_mode(team, name, group):
-    pull_request(team, ["plan/research-plan.md", name])
     said(typed(team, "team-mode", "autopilot"))
-    assert refused(bash(team, MERGE, "session-coordinator"), group, "The author merges it in every mode", name)
-    assert authorlib.decisions(team.root) == []
+    waits(team, ["plan/research-plan.md", name], group, "The author merges it in every mode", name)
 
 
 def test_held_out_data_waits_in_every_mode(team):
@@ -480,22 +505,18 @@ def test_held_out_data_waits_in_every_mode(team):
     team.set_map(reserved=reserved, sealed=["sealed/**"], autopilot={"wait": [], "off": []})
     team.commit("held out")
     team.git("push", "-q", "origin", "HEAD:main")
-    team.git("fetch", "-q", "origin")
     said(typed(team, "team-mode", "autopilot"))
     for name in ("results/final/table.csv", "sealed/days.csv"):
-        pull_request(team, ["plan/research-plan.md", name])
-        assert refused(bash(team, MERGE, "session-coordinator"), "in every mode", name)
+        waits(team, ["plan/research-plan.md", name], "in every mode", name)
 
 
 def test_what_the_map_keeps_waiting_and_a_rule_that_is_off_wait(team):
     autopilot_field(team, wait=["data/**"])
-    pull_request(team, ["data/list.csv"])
     said(typed(team, "team-mode", "autopilot"))
-    assert refused(bash(team, MERGE, "session-coordinator"), "R5", "The author merges it")
-    pull_request(team, ["plan/research-plan.md"])
-    assert bash(team, MERGE, "session-coordinator").returncode == 0
+    waits(team, ["data/list.csv"], "R5", "The author merges it")
+    assert opened(team, ["plan/research-plan.md"])
     autopilot_field(team, off=["A3"])
-    assert refused(bash(team, MERGE, "session-coordinator"), "the project map switches A3 off")
+    waits(team, ["plan/research-plan.md"], "the project map switches A3 off")
 
 
 # --- the closing box of the app ---
@@ -521,15 +542,58 @@ def test_without_words_the_list_is_shown(team):
 
 @pytest.mark.parametrize("words", ["PR 14", "pr14", "#14", "PR #14"])
 def test_a_pull_request_is_merged_at_the_commit_that_is_there(team, words):
-    pull_request(team, ["data/list.csv"])
+    head = pull_request(team, ["data/list.csv"])
     text = said(typed(team, "team-approve", words))
-    assert "PR 14 \"A package\" at 0123456 (R5; data/list.csv): merged" in text
-    assert merges(team) == ["pr merge 14 --squash --auto --match-head-commit " + HEAD]
+    assert "PR 14 \"A package\" at %s (R5; data/list.csv): merged" % head[:7] in text
+    call, = merges(team)
+    assert call.startswith("pr merge 14 --squash --match-head-commit " + head) and "--auto" not in call
+    assert authorlib.approved_pulls(team.root) == {}
 
 
-def test_an_approval_before_the_checks_are_green_waits_for_github(team):
-    pull_request(team, ["data/list.csv"], checks="", after="OPEN")
-    assert "GitHub merges it once its checks are green, and a check is not green yet" in said(typed(team, "team-approve", "PR 14"))
+def test_an_approval_before_the_checks_have_passed_is_kept_for_the_coordinator(team, monkeypatch):
+    import delivery
+    monkeypatch.setenv("PATH", str(team.bin) + os.pathsep + os.environ["PATH"])
+    head = pull_request(team, ["data/list.csv"], checks="")
+    text = said(typed(team, "team-approve", "PR 14"))
+    assert "approved at this commit, and not merged yet" in text and "`tests` is not reported" in text and merges(team) == []
+    assert "To deliver: PR 14 is approved by the author at %s" % head[:7] in line(team, "session-coordinator")
+    assert "To deliver" not in line(team, "session-developer")
+    with pytest.raises(delivery.Pending):
+        delivery.deliver(team.root, 14, head)
+    team.hub.set(14, statusCheckRollup=GREEN)
+    assert delivery.deliver(team.root, 14, head).certified
+    assert "To deliver" not in line(team, "session-coordinator")
+
+
+def test_an_approval_ends_with_a_further_commit(team, monkeypatch):
+    import delivery
+    monkeypatch.setenv("PATH", str(team.bin) + os.pathsep + os.environ["PATH"])
+    pull_request(team, ["data/list.csv"], checks="")
+    said(typed(team, "team-approve", "PR 14"))
+    head = pull_request(team, ["data/list.csv", "data/more.csv"])
+    with pytest.raises(delivery.Refused, match="the author merges it"):
+        delivery.deliver(team.root, 14, head)
+    assert merges(team) == []
+
+
+def test_an_approval_of_what_is_refused_is_not_kept(team):
+    """The author's word stands for what is reserved, and not for a review that is missing."""
+    pull_request(team, ["team/tasks/S1-T3/brief.md"])
+    text = said(typed(team, "team-approve", "PR 14"))
+    assert "NOT merged: the review does not cover it" in text or "NOT merged: the records of S1-T3" in text, text
+    assert merges(team) == [] and authorlib.approved_pulls(team.root) == {}
+
+
+def test_a_task_that_was_merged_by_hand_is_accepted_by_its_number(team, monkeypatch):
+    import delivery
+    monkeypatch.setenv("PATH", str(team.bin) + os.pathsep + os.environ["PATH"])
+    pull_request(team, ["team/tasks/S1-T3/brief.md", "src/model.py"])
+    team.hub.merge_by_hand(14)
+    assert list(delivery.audit(team.root)) == ["S1-T3"]
+    text = said(typed(team, "team-approve", "PR 14"))
+    assert "S1-T3, which landed at" in text and "is accepted as it landed" in text and "logs this" in text
+    assert delivery.uncertified(team.root) == {}
+    assert "nothing that has landed under this name waits" in said(typed(team, "team-approve", "PR 14"))
 
 
 @pytest.mark.parametrize("fields, word", [({"draft": True}, "a draft"), ({"state": "CLOSED"}, "closed")])
@@ -549,13 +613,11 @@ def test_a_delegation_is_approved_as_it_stands_and_then_merges_itself(team):
     text = team.read("team/delegations.md")
     given = teamlib.delegation_text("G-1", teamlib.delegations(text)["G-1"])
     assert authorlib.approved(team.root, given) and not authorlib.approved(team.root, given.replace("the same code", "any code"))
-    team.fake_gh({"pr view 12 --json headRefOid": HEAD, "pr view": "team/delegations.md\n",
-                  "api repos/{owner}/{repo}/contents/team/delegations.md?ref=" + HEAD: text.replace("Status: proposed\n", "Status: in force\n")})
-    assert bash(team, "gh pr merge 12 --auto --squash", "session-coordinator").returncode == 0
-    team.fake_gh({"pr view 12 --json headRefOid": HEAD, "pr view": "team/delegations.md\n",
-                  "api repos/{owner}/{repo}/contents/team/delegations.md?ref=" + HEAD:
-                      text.replace("Status: proposed\n", "Status: in force\n").replace("the same code", "any code")})
-    assert refused(bash(team, "gh pr merge 12 --auto --squash", "session-coordinator"), "G-1 is put in force")
+    given = text.replace("Status: proposed\n", "Status: in force\n")
+    assert rules_on(team, {"team/delegations.md": given}, branch="records") is None
+    import delivery
+    with pytest.raises(delivery.Refused, match="G-1 is put in force"):
+        rules_on(team, {"team/delegations.md": given.replace("the same code", "any code")}, branch="records")
 
 
 def test_a_delegation_that_is_not_there_is_not_approved(team):
@@ -576,14 +638,14 @@ READ = "python3 .claude/team/role.py approval-reading PR 14 G-1"
 
 
 def test_free_words_approve_nothing_until_the_author_confirms_the_reading(team):
-    pull_request(team, ["data/list.csv"])
+    head = pull_request(team, ["data/list.csv"])
     assert refused(bash(team, READ, "session-A"), "no words of the author to read")
     text = said(typed(team, "team-approve", "the new package and the delegation"))
     assert "Nothing is approved yet" in text
     assert refused(bash(team, READ, "session-B"), "no words of the author to read"), "another session"
     assert bash(team, READ, "session-A").returncode == 0
     shown = team.tool("role.py", "approval-reading", "PR", "14", "G-1")
-    assert shown.returncode == 0 and "PR 14 \"A package\" at commit 0123456 (R5)" in shown.stdout and "- G-1" in shown.stdout
+    assert shown.returncode == 0 and "PR 14 \"A package\" at commit " + head[:7] + " (R5)" in shown.stdout and "- G-1" in shown.stdout
     assert merges(team) == []
     assert refused(typed(team, "team-approve", "yes", session="session-B"), "no reading to confirm")
     assert refused(typed(team, "team-approve", "yes"), "no reading to confirm"), "the wrong session took it away"
@@ -631,11 +693,9 @@ def test_a_typed_limit_holds_at_once_and_asks_nothing_of_the_coordinator(team):
         assert "entry" not in text and "go on in this turn" not in text
     assert teamlib.worker_limit(team.root)[0] == 3
     assert "3 (set by the author on" in said(typed(team, "team-worker-parallel"))
-    text = team.read("team/delegations.md")
-    team.fake_gh({"pr view 12 --json headRefOid": HEAD, "pr view": "team/delegations.md\n",
-                  "api repos/{owner}/{repo}/contents/team/delegations.md?ref=" + HEAD: text + LIMIT % 3})
-    assert bash(team, "gh pr merge 12 --auto --squash", "session-coordinator").returncode == 2, \
-        "a limit entry is no delegation that the typed number approves any more"
+    import delivery
+    with pytest.raises(delivery.Refused, match="G-2"):  # a limit entry is no delegation that the typed number approves any more
+        rules_on(team, {"team/delegations.md": team.read("team/delegations.md") + LIMIT % 3}, branch="records")
 
 
 # --- /team-dashboard ---
@@ -805,25 +865,15 @@ def test_standing_reserved_merge_word_in_manual_mode(team):
     text = said(typed(team, "team-mode", "allow-reserved R2"))
     assert "R2" in text and "reserved merges allowed: R2" in authorlib.mode(team.root).line()
     assert "Standing reserved merge word in manual mode: R2" in line(team, "session-coordinator")
-    # Non-records R2 PR merges in manual mode with --match-head-commit and audit entry:
-    pull_request(team, ["plan/research-plan.md"])
-    assert refused(bash(team, "gh pr merge 14 --auto --squash", "session-coordinator"), "--match-head-commit " + HEAD)
-    assert bash(team, MERGE, "session-coordinator").returncode == 0
-    assert authorlib.was_decided(team.root, "A3", "PR 14")
-    # Unlisted reserved class R5 still waits:
-    pull_request(team, ["data/list.csv"])
-    assert refused(bash(team, MERGE, "session-coordinator"), "reserved", "the mode is manual")
-    # Option A: records PR changing the main research plan still waits in manual mode:
-    view = {"number": 14, "title": "Records: plan change", "state": "OPEN", "isDraft": False, "headRefOid": HEAD,
-            "headRefName": "records", "files": [{"path": "plan/research-plan.md"}],
-            "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS"}, {"name": "team-check", "conclusion": "SUCCESS"}]}
-    team.fake_gh({"pr view 14 --json number": json.dumps(view), "pr view 14 --json files": "plan/research-plan.md\n"})
-    assert refused(bash(team, MERGE, "session-coordinator"), "research plan waits for the author")
+    # An R2 pull request that is no records' one goes in manual mode, and says so in what the author reads:
+    assert "(manual allow-reserved)" in opened(team, ["plan/research-plan.md"])
+    # Another reserved class still waits, and so do records that change the plan:
+    waits(team, ["data/list.csv"], "reserved", "the mode is manual")
+    waits(team, ["plan/research-plan.md"], "research plan waits for the author", branch="records")
     # Preserved across autopilot -> manual transition, and cleared cleanly:
     said(typed(team, "team-mode", "autopilot 1h"))
     said(typed(team, "team-mode", "manual"))
     assert authorlib.mode(team.root).allowed_reserved == ["R2"]
     assert "cleared" in said(typed(team, "team-mode", "clear-reserved"))
     assert authorlib.mode(team.root).allowed_reserved == []
-    pull_request(team, ["plan/research-plan.md"])
-    assert refused(bash(team, MERGE, "session-coordinator"), "the mode is manual")
+    waits(team, ["plan/research-plan.md"], "the mode is manual")

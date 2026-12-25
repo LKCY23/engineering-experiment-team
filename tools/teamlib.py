@@ -1,13 +1,16 @@
 """Shared code of the Engineering Experiment Team's hooks and tools.
 
-Deployed to `.claude/team/` beside `check.py` and `role.py`; the hooks load it from
-there (docs/deployment.md, Sections 2 and 3). It uses only Python's standard library.
+It lies beside `check.py` and `role.py`: in the folder `tools/` of the team's plugin (docs/plugin.md), or in `.claude/team/`
+of a project that holds the team's files itself (docs/deployment.md, Sections 2 and 3). The hooks load it from there. It uses
+only Python's standard library.
 
 It holds what every script needs in the same way: the project map, path patterns,
 the headers and forms of the records, the role markers, and questions to git.
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import fnmatch
 import hashlib
 import json
@@ -16,6 +19,7 @@ import re
 import secrets
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -38,7 +42,7 @@ TASK_RECORD_FILES = re.compile(r"(brief(-\d+)?|inner-\d+|report-\d+|review-\d+|d
 
 # What an issue filed to the team repository may name: the team's own files, as the team repository and a deployment have them.
 TEAM_ISSUE_FILES = (
-    "agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "docs/", "migrations/", "tests/",
+    "agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "docs/", "migrations/", "tests/", "bin/", ".claude-plugin/",
     ".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/",
     ".github/workflows/team-ci.yml", ".github/workflows/team-ci-check.yml", ".github/workflows/team-ci-default.yml",
 )
@@ -50,9 +54,19 @@ _PROJECT_ROOT_WORDS = frozenset({
 })
 
 TASK_ID = re.compile(r"S(\d+)-([TV])(\d+)")
+
+# The team is loaded in one of two ways: as files of the project, where its roles and commands have their bare names, or
+# as the plugin `eet`, where Claude Code writes the plugin's name in front. Both name the same thing, and every hook, tool
+# and guard reads a name through `bare` before it compares it.
+PLUGIN = "eet"
+_COMMAND_NAME = r"/(?:%s:)?team-[a-z]" % PLUGIN
+TEAM_COMMAND_LINE = re.compile(r"(?m)^[\s>*`\"'-]*" + _COMMAND_NAME)
+
 MAP_FILE = "team/project.json"
+RECORD_FORMAT = 1  # the form of a project's records that this release reads; a map that names none has the first
 LOCK_FILE = "team/deploy-lock.json"
 MARKER_FOLDER = "team-roles"
+DELIVERY_CHECKS = ("tests", "team-check", "review-gate")  # what a delivery waits for, where the map names nothing else
 
 # What the hooks keep in the git folder that all worktrees share: the roles of the sessions with the records of
 # workers, what the author typed, the status tool's records, and the signaling bus records. The write guard closes these
@@ -72,12 +86,125 @@ SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
 DEPLOYED = (".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/", ".github/workflows/team-ci")
 
 
+# ---------------------------------------------------------------------------
+# which copy of the team this is: the plugin's, or the project's own
+
+OWN = Path(os.path.abspath(__file__)).parent  # the folder of this file, as it was named: a link in the way stays one
+PLUGIN_VARIABLE = "EET_PLUGIN"  # the plugin's folder, which `hooks/hooks.json` and `bin/eet` hand to what they start
+TOOLS = ("role", "bus", "check", "deliver")  # what `eet` runs
+
+# What a project holds where the team lives in it: any of these loads the team into every session of the project.
+TRACKED = (".claude/hooks/team/command_guard.py", ".claude/skills/team-protocol/SKILL.md")
+
+
+def as_plugin():
+    """Whether this process belongs to the team's plugin, and not to a copy of the team that a project holds."""
+    named = os.environ.get(PLUGIN_VARIABLE)
+    return bool(named) and os.path.realpath(named) == os.path.realpath(OWN.parent)
+
+
+def loaded_version():
+    """The version of the team that this file came with, or "none"."""
+    for path in (OWN / "VERSION", OWN.parent / "VERSION"):
+        if path.is_file():
+            return path.read_text(encoding="utf-8").strip()
+    return "none"
+
+
+def tracked_installation(folder):
+    """The folder that holds the team as files of the project, this worktree or the project's main folder; or None."""
+    places = [Path(folder)]
+    try:
+        places += [place for place in (worktree_root(folder), main_folder(folder)) if place is not None]
+    except TeamError:
+        pass  # no repository: only the folder itself can hold it
+    for place in places:
+        if any((place / name).is_file() for name in TRACKED):
+            return place
+        try:
+            if ".claude/hooks/team/" in (place / ".claude/settings.json").read_text(encoding="utf-8", errors="replace"):
+                return place
+        except OSError:
+            pass
+    return None
+
+
+def call_of(tool, folder=None):
+    """How a session here runs one of the team's tools: `eet role`, or the file that the project holds."""
+    if as_plugin() or folder is not None and tracked_installation(folder) is None:
+        return "eet " + tool
+    return "python3 .claude/team/%s.py" % tool
+
+
 class TeamError(Exception):
     """Something in the project's team files is missing or wrong, in a way the caller reports."""
 
 
+class Busy(TeamError):
+    """Another process holds a record of the team for longer than anybody should."""
+
+
 class Unreadable(TeamError):
     """A file that a check reads and that is not text in UTF-8. The check that reads it fails on it; nothing else stops."""
+
+
+def bare(name):
+    """A name of the team without the plugin's: `eet:reviewer` is `reviewer`, and `/eet:team-mode` is `/team-mode`."""
+    text = str(name or "")
+    slash, rest = ("/", text[1:]) if text.startswith("/") else ("", text)
+    return slash + rest[len(PLUGIN) + 1:] if rest.startswith(PLUGIN + ":") else text
+
+
+def begins_with_a_command(text):
+    """Whether a line of a text begins with a command of the team, by either name. Only a person types one."""
+    return bool(TEAM_COMMAND_LINE.search(str(text or "")))
+
+
+def write_whole(path, text):
+    """Write a file so that a reader sees the old text or the new one, whole, whatever interrupts this."""
+    path = Path(path)
+    partial = path.with_name("%s.partial.%s" % (path.name, secrets.token_hex(4)))
+    try:
+        partial.write_text(text, encoding="utf-8")
+        os.replace(partial, path)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+LOCK_WAIT = 10.0  # seconds: nobody holds a record of the team longer than a moment
+_locks = threading.local()
+
+
+@contextlib.contextmanager
+def locked(path, wait=LOCK_WAIT):
+    """Hold a lock file against every other process and thread, so that what is read, changed and written back in between
+    loses nobody's change. The same thread may take it again inside. `Busy` where another holds it longer than `wait`."""
+    key, depths = os.path.realpath(str(path)), _locks.__dict__.setdefault("depths", {})
+    if depths.get(key):
+        depths[key] += 1
+        try:
+            yield
+        finally:
+            depths[key] -= 1
+        return
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        end = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    raise Busy("%s is locked by another process for more than %d seconds. Nothing was changed; try again"
+                               % (Path(path).name, wait)) from None
+                time.sleep(0.02)
+        depths[key] = 1
+        try:
+            yield
+        finally:
+            depths[key] = 0
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def read_text(path):
@@ -119,6 +246,14 @@ def common_dir(folder):
     """The git folder that all worktrees of the repository share."""
     path = Path(git(folder, "rev-parse", "--git-common-dir"))
     return path if path.is_absolute() else (Path(folder) / path).resolve()
+
+
+def same_repository(one, other):
+    """Whether two folders lie in worktrees of one repository."""
+    try:
+        return common_dir(one).resolve() == common_dir(other).resolve()
+    except TeamError:
+        return False  # one of them is in none
 
 
 def is_main_folder(folder):
@@ -186,9 +321,14 @@ def holds_entries(place, entries):
 
 
 def team_version(place):
-    """The team version that a folder's lock names, or "none"."""
+    """The team version that a folder's lock names. Where the project does not hold the team, the version of the plugin that
+    this code belongs to. "none" where a lock is missing or cannot be read beside the team's files."""
+    if as_plugin():
+        return loaded_version()
     try:
         return str(json.loads((Path(place) / LOCK_FILE).read_text(encoding="utf-8"))["team_version"])
+    except FileNotFoundError:
+        return loaded_version() if tracked_installation(place) is None else "none"
     except (OSError, ValueError, KeyError, TypeError):
         return "none"
 
@@ -345,6 +485,30 @@ class ProjectMap:
         cmd = str(self.data.get("config_tests") or "").strip()
         return "" if cmd == "TODO" else cmd
 
+    @property
+    def delivery(self):
+        data = self.data.get("delivery")
+        return data if isinstance(data, dict) else {}
+
+    @property
+    def delivery_checks(self):
+        """GitHub's checks that a delivery of the team waits for. The first is the project's tests. A map that names none
+        with `[]` asks for none; one that does not say, or says it in no form that can be read, gets the team's three."""
+        names = self.delivery.get("checks")
+        if not isinstance(names, list):
+            return list(DELIVERY_CHECKS)
+        named = [name for name in names if isinstance(name, str) and name.strip()]
+        return named if named or not names else list(DELIVERY_CHECKS)
+
+    @property
+    def record_format(self):
+        return self.data.get("record_format", 1)
+
+    @property
+    def delivery_since(self):
+        """The commit after which every merged task is expected to have been delivered; "" where the map names none."""
+        return str(self.delivery.get("since") or "").strip()
+
     def default_ref(self):
         """The default branch as the remote has it, or the local one where no remote copy exists."""
         remote = self.remote + "/" + self.default_branch
@@ -376,6 +540,11 @@ class ProjectMap:
 
         walk(self.data, "")
         return found
+
+
+def record_format(root):
+    """The form of the records that a project's map names. Raises where the map cannot be read."""
+    return ProjectMap.load(root).record_format
 
 
 def project_root(path):
@@ -709,6 +878,9 @@ class Task:
     def exists(self):
         return bool(self.files)
 
+    def text(self, name):
+        return self._read(name)
+
     def record(self, name):
         return split_record(self._read(name))
 
@@ -735,6 +907,24 @@ class Task:
     def effective_inputs(self):
         """The list of `inputs` in force for this task: taken from the newest brief that names `inputs`."""
         return self.effective_brief_for_inputs()[1]
+
+    def follow_inputs(self, pmap):
+        """(the paths, the other tasks, what is named and cannot be followed) of the `inputs` in force."""
+        folder = pmap.path("tasks").rstrip("/") + "/"
+        paths, tasks, others = [], set(), []
+        for entry in (str(entry).strip() for entry in self.effective_inputs()):
+            of_a_task = re.fullmatch(r"(S\d+-[TV]\d+)(?: (\S+))?", entry)
+            plain = (entry[2:] if entry.startswith("./") else entry).rstrip("/")
+            if of_a_task:
+                tasks.add(of_a_task.group(1))
+                paths.append(folder + of_a_task.group(1) + ("/" + of_a_task.group(2) if of_a_task.group(2) else ""))
+            elif not entry or " " in entry or entry.startswith(("/", "~")):
+                others += [entry] if entry and not re.fullmatch(r"commit [0-9a-f]+", entry) else []
+            else:
+                paths.append(plain)
+                if plain.startswith(folder):
+                    tasks.add(plain[len(folder):].split("/", 1)[0])
+        return paths, sorted(tasks - {self.id}), others
 
     def rounds(self, kind):
         """The rounds for which a record of this kind exists: inner, report or review."""
@@ -921,6 +1111,23 @@ def author_list(text):
         return None
     rows = table_rows(text.split(AUTHOR_LIST, 1)[1].split("\n## ", 1)[0])
     return [dict(zip(rows[0], row)) for row in rows[1:]] if rows else []
+
+
+def task_with_its_brief(root, tree, pmap, task_id):
+    """A task as a worktree holds it, or, where its brief is not there, as the task's branch has it: the remote's before
+    this computer's. A task whose brief nobody has written yet has no files."""
+    here = Task.in_worktree(tree, pmap, task_id)
+    if here.briefs():
+        return here
+    listed = git(root, "for-each-ref", "--format=%(refname)", "refs/remotes/" + pmap.remote, "refs/heads", check=False)
+    for start in ("refs/remotes/%s/" % pmap.remote, "refs/heads/"):
+        for ref in listed.split("\n"):
+            name = ref[len(start):] if ref.startswith(start) else ""
+            if task_of_branch(name) == task_id and not re.search(r"-w\d+$", name):
+                there = Task.at(root, pmap, task_id, ref)
+                if there.briefs():
+                    return there
+    return here
 
 
 def task_on_board(root, pmap, task_id):
@@ -1209,7 +1416,11 @@ def historical_texts_digest(folder, version, role):
     return ""
 
 
-def write_marker(folder, session_id, role, task):
+def write_marker(folder, session_id, role, task, by="hook", slot=None):
+    """Record what a session says it is. `by` tells who wrote it: a hook, which ran inside that session, or the status
+    server, which writes the marker before the session exists. Such a marker counts once a hook of the session has seen
+    it (`stamp_marker`): until then nothing shows that the team's hooks are there at all. `slot` names the slot that the
+    server reserved for it (tools/slots.py)."""
     path = _marker_path(folder, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     known = read_marker(folder, session_id) or {}
@@ -1218,18 +1429,86 @@ def write_marker(folder, session_id, role, task):
     texts = known.get("texts") if (same_role and known.get("texts")) else session_texts_digest(folder, role)
     data = {"session": session_id, "role": role, "task": task, "folder": str(folder), "set": int(time.time()),
             "team": known.get("team") if known else team_version(folder),
-            "texts": texts}
-    path.write_text(json.dumps(data), encoding="utf-8")
+            "texts": texts, "by": by, "seen": int(time.time()) if by == "hook" else known.get("seen")}
+    if slot or known.get("slot"):
+        data["slot"] = slot or known["slot"]
+    write_whole(path, json.dumps(data))
     return data
 
 
-def read_marker(folder, session_id):
+def drop_marker(folder, session_id):
+    """Take a marker back that the server wrote for a session it then did not start."""
+    _marker_path(folder, session_id).unlink(missing_ok=True)
+
+
+def marker_state(folder, session_id):
+    """("missing" | "damaged" | "whole", the marker or None). A damaged marker is not a missing one: its file shows that
+    the session set a role, and which one cannot be read, so nothing is allowed on the strength of it."""
     if not session_id:
-        return None
+        return "missing", None
     try:
-        return json.loads(_marker_path(folder, session_id).read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):
+        data = json.loads(_marker_path(folder, session_id).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return "missing", None
+    except (OSError, ValueError):
+        return "damaged", None
+    if not isinstance(data, dict) or data.get("role") not in ROLES or not isinstance(data.get("task"), str):
+        return "damaged", None
+    return "whole", data
+
+
+def read_marker(folder, session_id):
+    """The marker of a session, or None where it has none that can be read (`marker_state` tells the two apart)."""
+    return marker_state(folder, session_id)[1]
+
+
+def is_stamped(marker):
+    """Whether a hook has run in the session of this marker. Markers of older releases were all counted so."""
+    return bool(marker) and (marker.get("by") != "server" or bool(marker.get("seen")))
+
+
+def stamp_marker(folder, session_id):
+    """Called by a hook as a session starts or gets a prompt: a marker that the server wrote is seen from now on."""
+    marker = read_marker(folder, session_id)
+    if marker and not is_stamped(marker):
+        write_whole(_marker_path(folder, session_id), json.dumps(dict(marker, seen=int(time.time()))))
+
+
+DAMAGED = ("the role marker of this session is damaged, so its role cannot be read, and the team does nothing for it. "
+           "Start a fresh session and set the role there; tell the Coordinator that this one ended")
+
+
+def other_version(marker):
+    """Why a session does not go on with the plugin that is loaded now, or None. The version is the one it began with: what it
+    read and what holds it then belong together. A project that holds the team's files itself is not asked: its sessions are
+    told of an update and go on (`mode_line.py`)."""
+    if not as_plugin() or marker.get("team") == loaded_version():
         return None
+    return ("this session began with the release %s of the team, and the plugin that is loaded now is %s. Its guards would be of one "
+            "release and what it has read of another, so it changes nothing any more. Start a fresh session"
+            % (marker.get("team") or "that nobody noted", loaded_version()))
+
+
+def beside_the_files(folder):
+    """Why the plugin takes nothing up in a project that holds the team's files as well, or None."""
+    there = tracked_installation(folder) if as_plugin() else None
+    return there and ("the team is loaded twice in this session: as the plugin %s, and from the files that %s holds, so every hook of it would "
+                      "run twice. Open the project from its plain folder: its own copy of the team works there as before" % (PLUGIN, there))
+
+
+def marker_problem(folder, session_id):
+    """Why the marker of a session does not carry what the session does for the team, or None. A session without a
+    marker has no problem: it is none of the team's."""
+    state, marker = marker_state(folder, session_id)
+    if state == "damaged":
+        return DAMAGED
+    why = marker and (beside_the_files(folder) or other_version(marker))
+    if why:
+        return why
+    if marker and not is_stamped(marker):
+        return ("the team's hooks have not seen the start of this session, so its role is not in force yet. Set it here: "
+                "%s set %s %s" % (call_of("role", folder), marker["role"], marker["task"]))
+    return None
 
 
 SHARED_MARKER = "last.json"  # written until 0.8.0 beside the sessions' markers, and read by nothing any more
@@ -1250,7 +1529,7 @@ def marker_just_set(folder, role, task, within):
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if (isinstance(data, dict) and data.get("role") == role and data.get("task") == task
+        if (isinstance(data, dict) and data.get("role") == role and data.get("task") == task and is_stamped(data)
                 and os.path.realpath(str(data.get("folder") or "")) == here and now - (data.get("set") or 0) <= within):
             return data
     return None
@@ -1261,8 +1540,11 @@ def role_of(folder, hook_input):
 
     A worker has the role and the task of the session that started it. The kind it was started
     as gives it nothing: nobody gains a role by being started (docs/DESIGN.md, Section 5.7).
+    A damaged marker raises: a guard then refuses, where "no role" would let the call through.
     """
-    marker = read_marker(folder, hook_input.get("session_id", ""))
+    state, marker = marker_state(folder, hook_input.get("session_id", ""))
+    if state == "damaged":
+        raise Refusal(DAMAGED)
     if marker:
         return marker.get("role"), marker.get("task")
     return None, None
@@ -1274,6 +1556,7 @@ def not_its_kind(role, kind):
     A worker of a role's kind belongs only in a session that set that role. Any other kind, such as
     the built-in ones, is held by the role of its session.
     """
+    kind = bare(kind)
     if kind not in ROLES or kind == role:
         return None
     return ("a worker of the kind `%s` in %s. A session starts workers of its own role's kind only, and nobody "
@@ -1421,7 +1704,7 @@ def session_of(root, hook_input):
     folder = (marker or {}).get("folder")
     if not folder or not os.path.isdir(folder):
         return None, False
-    here = project_root(hook_input.get("cwd") or os.getcwd())
+    here = project_root(hook_input.get("cwd") or os.getcwd()) or worker_home(root, hook_input)  # it may have gone outside
     return Path(folder), bool(here) and os.path.realpath(str(here)) != os.path.realpath(folder)
 
 
@@ -1499,7 +1782,7 @@ def _bus_pending_dir(folder):
 
 
 def stage_bus_ticket(folder, session_id, role, task, argv, cwd, now=None):
-    """Write a short-lived caller-verified ticket before `.claude/team/bus.py` executes."""
+    """Write a short-lived caller-verified ticket before `bus.py` executes."""
     ts = float(time.time() if now is None else now)
     pending = _bus_pending_dir(folder)
     pending.mkdir(parents=True, exist_ok=True)

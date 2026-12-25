@@ -40,6 +40,7 @@
   "machine_account": "",
   "ci_tests": "TODO",
   "config_tests": "",
+  "delivery": {"checks": ["tests", "team-check", "review-gate"], "since": ""},
   "commands": {"launch": [], "never": []},
   "compute": {"host": "", "scratch": "", "heavy": [], "host_tests": []},
   "default_branch": "main",

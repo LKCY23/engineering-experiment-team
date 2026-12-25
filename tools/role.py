@@ -2,6 +2,8 @@
 """Says which role a session works as, and keeps what only a session of one role may say.
 
     role.py set <role> <task id>                           the session's role
+    role.py holders                                       who holds which role now, for the Coordinator above all
+    role.py release <role> <task id> "<why>"               a role that its session gave up: the Coordinator frees it
     role.py decided <rule> <entry> "<sentence>"            what the Coordinator decides in autopilot
     role.py mode-reading [--end ..] [--stage ..] [--bar ..] [--off ..] [--watch ..]
                                                            the author's words on autopilot, read by the Coordinator
@@ -31,6 +33,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
 FRESH_SECONDS = 120
@@ -57,6 +60,22 @@ def recorded(arguments):
             sys.stderr.write(NOT_RECORDED)
             return 2
         print("Recorded for the author's review: %s, %s (%s)" % (arguments[2], arguments[1], authorlib.RULES[arguments[1]]))
+        return 0
+    if arguments[0] == "release":
+        pending = authorlib.read_pending(root, "release", FRESH_SECONDS)
+        payload = (pending or {}).get("payload") or {}
+        if len(arguments) != 4 or (payload.get("role"), payload.get("task"), payload.get("why")) != (
+                teamlib.bare(arguments[1]), arguments[2], arguments[3]):
+            sys.stderr.write(NOT_RECORDED)
+            return 2
+        authorlib.clear_pending(root, "release")
+        try:
+            freed = slots.release(root, payload["role"], payload["task"], payload["why"], held_by=payload.get("holder"))
+        except slots.SlotError as error:
+            sys.stderr.write("Nothing was freed: %s\n" % error)
+            return 2
+        print("Freed: the %s on %s. The session %s changes nothing for the team any more, and a fresh session can set the role"
+              % (payload["role"], payload["task"], str(freed.get("session_id"))[:8]))
         return 0
     if arguments[0] == "mode-reading":
         pending = authorlib.read_pending(root, "mode-reading", FRESH_SECONDS)
@@ -88,13 +107,35 @@ def recorded(arguments):
     return 0
 
 
+def holders():
+    """Who holds which role. A session that was started as a role is one only once it stands here: that shows that the team's
+    hooks run in it, and that it got the slot."""
+    root = teamlib.project_root(os.getcwd())
+    if root is None:
+        sys.stderr.write("this folder is not inside a project of the team: no team/project.json above it\n")
+        return 2
+    try:
+        found = slots.live(slots.load(root))
+    except teamlib.TeamError as error:
+        sys.stderr.write(str(error) + "\n")
+        return 2
+    for slot in sorted(found, key=lambda slot: (slot.get("role") != "coordinator", str(slot.get("task")), str(slot.get("role")))):
+        state = "is being started" if not slot.get("session_id") else "its session has ended" if slot.get("ended") else "holds it"
+        print("%-14s %-9s %s%s" % (slot.get("role"), slot.get("task"), state, ", in %s" % slot["worktree"] if slot.get("worktree") else ""))
+    if not found:
+        print("Nobody holds a role now.")
+    return 0
+
+
 def main(arguments):
-    if arguments[:1] and arguments[0] in ("decided", "mode-reading", "approval-reading"):
+    if list(arguments) == ["holders"]:
+        return holders()
+    if arguments[:1] and arguments[0] in ("release", "decided", "mode-reading", "approval-reading"):
         return recorded(arguments)
     if len(arguments) != 3 or arguments[0] != "set":
         sys.stderr.write("usage: role.py set <role> <task id>\n")
         return 1
-    _, role, task = arguments
+    role, task = teamlib.bare(arguments[1]), arguments[2]
     if role not in teamlib.ROLES:
         sys.stderr.write("%r is not a role of the team. The roles are: %s\n" % (role, ", ".join(teamlib.ROLES)))
         return 1
@@ -120,6 +161,8 @@ def main(arguments):
         sys.stderr.write("Do no work as %s: %s.\n" % (role, unlike))
         return 2
     print("Role set: %s · task %s" % (role, task))
+    if teamlib.as_plugin():
+        print("Your role file: %s. Read it before you start, unless it is in your context already." % (teamlib.OWN.parent / "agents" / (role + ".md")))
     lessons = teamlib.lessons_in_effect(root, pmap, role)
     print()
     print(lessons if lessons else "No lessons in effect for this role.")

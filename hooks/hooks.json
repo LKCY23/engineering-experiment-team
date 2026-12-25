@@ -1,0 +1,56 @@
+{
+  "description": "The hooks of the Engineering Experiment Team. They are loaded with the plugin, in the sessions that it is loaded in and in no other.",
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/write_guard.py\""}]},
+      {"matcher": "Read|Bash", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/sealed_guard.py\""}]},
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/command_guard.py\""}]},
+      {"matcher": "Agent|Task|TeamCreate|TeamDelete", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/worker_guard.py\""}]},
+      {"matcher": "SubagentHandback", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/worker_life.py\""}]},
+      {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/autopilot_guard.py\""}]},
+      {"matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_bridge.py\"", "timeout": 600}]},
+      {"matcher": "SendMessage|SendToProject|CronCreate|RemoteTrigger|ScheduleWakeup|mcp__ccd_session__start_session|mcp__ccd_session__hand_off_to_session|mcp__ccd_session_mgmt__send_message|mcp__scheduled-tasks__.*|mcp__terminal__.*|mcp__computer-use__.*|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/session_guard.py\""}]}
+    ],
+    "SessionStart": [
+      {"matcher": "resume|compact", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/lessons.py\""}]},
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/mode_line.py\""}]},
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\""}]}
+    ],
+    "SubagentStart": [
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/lessons.py\""}]},
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/worker_life.py\""}]},
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\"", "async": true}]}
+    ],
+    "SubagentStop": [
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/worker_life.py\""}]},
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\"", "async": true}]}
+    ],
+    "UserPromptExpansion": [
+      {"matcher": "^(eet:)?(team-mode|team-approve|team-worker-parallel|team-dashboard|team-update)$", "hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/author_command.py\"", "timeout": 600}]}
+    ],
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/mode_line.py\""}]},
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\"", "async": true}]}
+    ],
+    "PostToolBatch": [
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\"", "async": true}]}
+    ],
+    "PermissionRequest": [
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/autopilot_guard.py\""}]},
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_bridge.py\"", "timeout": 600}]},
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\"", "async": true}]}
+    ],
+    "Notification": [
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\"", "async": true}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\"", "async": true}]}
+    ],
+    "StopFailure": [
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\"", "async": true}]}
+    ],
+    "SessionEnd": [
+      {"hooks": [{"type": "command", "command": "EET_PLUGIN=\"${CLAUDE_PLUGIN_ROOT}\" python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/status_recorder.py\"", "async": true}]}
+    ]
+  }
+}

@@ -16,7 +16,7 @@ RECORDS = _skills.text("team-protocol", "reference/records.md")
 COORDINATE = _skills.text("team-coordinate")
 STAGE_START = _skills.text("team-coordinate", "reference/stage-start.md")
 DECISIONS = _skills.text("team-coordinate", "reference/decisions.md")
-ROLE_FILES = {path.stem: path.read_text(encoding="utf-8") for path in sorted((spec.ROOT / "agents").glob("*.md"))}
+ROLE_FILES = {path.stem: _skills.as_tracked(path.read_text(encoding="utf-8")) for path in sorted((spec.ROOT / "agents").glob("*.md"))}
 BLOCK = (spec.ROOT / "templates" / "CLAUDE.block.md").read_text(encoding="utf-8")
 CLOSING = _skills.text("team-protocol", "reference/closing-worktrees.md")
 TASK_FLOW = _skills.text("team-coordinate", "reference/task-flow.md")
@@ -182,3 +182,19 @@ def test_where_a_kept_report_is_read():
     for place in (sentence(PROTOCOL, "| Its report |"), code((spec.ROOT / "hooks" / "command_guard.py").read_text(encoding="utf-8")),
                   (spec.ROOT / "tools" / "check.py").read_text(encoding="utf-8")):
         assert "check.py --workers <worker id>" in place or "check.py --workers %s" in place
+
+
+def test_a_sub_session_has_a_worktree_of_its_own():
+    for row in (sentence(PROTOCOL, "| A sub-session |"), sentence(STAGE_START, "| One session for each role |")):
+        assert "in a worktree of its own" in row
+    assert "so a sub-session has one of its own" in spec.document("task-workflow.md")
+
+
+def test_how_a_role_is_started_in_a_worktree_that_is_there():
+    """The refusal of the guard, what the Coordinator reads, and the design. None asks for a name that the Coordinator does not know."""
+    row = sentence((spec.ROOT / "skills" / "team-coordinate" / "reference" / "stage-start.md").read_text(encoding="utf-8"), "| Who starts it |")
+    guard = code((spec.ROOT / "hooks" / "session_guard.py").read_text(encoding="utf-8"))
+    design = sentence(spec.document("plugin.md"), "| A role in a worktree that is there already")
+    for place in (row, guard, design):
+        assert "`use_worktree: false`" in place and "`cd <worktree> && eet role set <role> <task>`" in place and "`cd <worktree> &&`" in place
+    assert "`preset`" not in row and "`preset`" not in guard and "needs no `preset`" in design

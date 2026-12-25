@@ -213,7 +213,7 @@ A local branch counts before the remote copy: sessions work in worktrees of the 
 Core logic from `hooks/author_command.py` moves into pure-stdlib `tools/authorlib.py` so slash commands and `status/server/actions.py` share one implementation and one audit trail:
 
 - `inspect_pr(root, number)` and `diff_pr(root, number, max_bytes=131072)`: Returns PR metadata, changed files, reserved path classes (`R1` to `R6`), CI check triad (`tests`, `team-check`, `review-gate`), body and bounded `gh pr diff`.
-- `merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboard")`: Verifies PR is `OPEN` and not draft, verifies `headRefOid == expected_oid`, refuses `R1` or `R4` unless `confirm_reserved` is `True`, runs `gh pr merge <n> --squash --auto --match-head-commit <expected_oid>`, logs to `<git-dir>/team-author/commands.jsonl` with `"via": "dashboard"`, and clears `Status._pulls[root]`.
+- `merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboard")`: Verifies PR is `OPEN` and not draft, verifies `headRefOid == expected_oid`, refuses `R1` or `R4` unless `confirm_reserved` is `True`, delivers it as the author's word through `delivery.deliver_for_the_author` (task workflow, Section 13.7), which keeps the approval where a check has not finished, logs to `<git-dir>/team-author/commands.jsonl` with `"via": "dashboard"`, and clears `Status._pulls[root]`.
 - `comment_pr`, `approve_delegation_item`, `switch_mode` (returning the full autopilot decision report on return to `manual`) and `change_worker_limit` follow the same audit and cache-invalidation rules.
 
 ### 5.3 HTTP API contract

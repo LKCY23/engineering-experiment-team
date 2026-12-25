@@ -8,6 +8,7 @@ import sys
 
 import pytest
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -30,7 +31,7 @@ def working(project, workers=None, owner="developer", parallel=None):
         text = text.rstrip("\n") + "\n\nParallel: %s\n" % parallel
     project.write("team/tasks/S1-T3/brief.md", text, tree)
     project.commit("S1-T3: brief", tree)
-    teamlib.write_marker(tree, "session-1", "developer", "S1-T3")
+    fixtures.hold(tree, "session-1", "developer", "S1-T3")
     return tree
 
 
@@ -177,9 +178,9 @@ def test_only_one_raised_build_passes_a_limit_of_0(project, workers, parallel):
 
 def test_only_the_owner_of_a_task_uses_writing_workers_for_it(project):
     tree = working(project, workers=2)
-    teamlib.write_marker(tree, "session-R", "reviewer", "S1-T3")
+    fixtures.hold(tree, "session-R", "reviewer", "S1-T3")
     assert refused(start(project, tree, kind="reviewer", session_id="session-R"), "only the owner of S1-T3, the developer")
-    teamlib.write_marker(tree, "session-C", "coordinator", "records")
+    fixtures.hold(tree, "session-C", "coordinator", "records")
     assert refused(start(project, tree, kind="coordinator", session_id="session-C"), "holds no task with a brief")
 
 

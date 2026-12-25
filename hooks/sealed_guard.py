@@ -4,7 +4,8 @@ and before every shell command.
 
 No session reads or names a path that the project map lists under `sealed`, such as
 held-out data (docs/DESIGN.md, Section 4.3; docs/decision-rights.md, hard limit 1).
-The rule holds for everyone, with or without a role.
+The rule holds for everyone, with or without a role. Where the team is loaded as a plugin, a session that never had a
+role is held by the project's own deny rules, and not by this hook.
 
 It reads Claude Code's hook input on standard input. To refuse, it writes the
 reason to standard error and exits with code 2; to allow, it exits with 0.
@@ -38,6 +39,7 @@ for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(
 import re  # noqa: E402
 import shlex  # noqa: E402
 
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
 
@@ -64,6 +66,8 @@ _CALL = {}  # the hook input of the call in hand: for a worker, the sealed list 
 
 
 def sealed_of(root):
+    if slots.ordinary(root, _CALL):
+        return []
     return teamlib.map_for(root, _CALL).sealed
 
 
@@ -96,7 +100,7 @@ def lies_in(path, places):
 
 
 def check_outside(path, folder):
-    root = teamlib.project_root(folder)
+    root = slots.project_of(dict(_CALL, cwd=folder))
     place = lies_in(path, outside_sealed(sealed_of(root))) if root else None
     if place:
         raise Refusal("%s may not be read: it lies in %s. %s" % (path, place, WHY))
@@ -133,8 +137,12 @@ def named_paths(command, folder):
 
 
 def check_command(command, folder):
-    for root, inside in teamlib.places(folder):
+    found = teamlib.places(folder)
+    for root, inside in found:
         command_in(command, root, "" if inside == "." else inside)
+    own = slots.project_of(_CALL)  # of a session that went to a folder outside
+    if own and all(str(root) != str(own) for root, _ in found):
+        command_in(command, own, "")
     # A path the command names may lead to a sealed one without naming it: through a symbolic link.
     for path in named_paths(os.path.expandvars(command), folder):
         check_outside(path, folder)

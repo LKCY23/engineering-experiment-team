@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import re
+import sys
 
 import yaml
 
 import spec
+
+sys.path.insert(0, str(spec.ROOT / "tools"))
+from deploy import as_tracked  # noqa: E402
 
 SKILLS = spec.ROOT / "skills"
 NAMES = ("team-protocol", "team-coordinate", "team-mode", "team-approve", "team-update", "team-worker-parallel", "team-review-code", "team-review-runs",
@@ -18,7 +22,8 @@ def built() -> list[str]:
 
 
 def text(skill: str, file: str = "SKILL.md") -> str:
-    return (SKILLS / skill / file).read_text(encoding="utf-8")
+    """A file of a skill as the design documents speak of it: with the names that it has in a project that holds the team's files."""
+    return as_tracked((SKILLS / skill / file).read_text(encoding="utf-8"))
 
 
 def header(skill: str) -> dict:

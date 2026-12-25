@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import authorlib  # noqa: E402
+import installed  # noqa: E402
 import teamlib  # noqa: E402
 
 from . import events as live  # noqa: E402
@@ -157,6 +158,11 @@ def stages_of(plan, tasks):
     return found
 
 
+def names_of_checks(pmap):
+    """The checks that a delivery waits for, as an argument of `check_triad`; none where no map was read."""
+    return [pmap.delivery_checks] if pmap is not None else []
+
+
 def waiting_pulls(pulls, root=None, pmap=None):
     """The pull requests that wait for the author: those CI marked `needs-author`."""
     reserved_map = None
@@ -184,7 +190,7 @@ def waiting_pulls(pulls, root=None, pmap=None):
             if classes:
                 entry["reserved"] = classes
         if pull.get("statusCheckRollup") is not None:
-            entry["pr_checks"] = authorlib.check_triad(pull.get("statusCheckRollup") or [])
+            entry["pr_checks"] = authorlib.check_triad(pull.get("statusCheckRollup") or [], *names_of_checks(reserved_map))
         found.append(entry)
     return found
 
@@ -290,7 +296,7 @@ def listed(board, waiting, now, root=None, pmap=None, pulls=None, board_ref=None
                     if classes:
                         entry["reserved"] = classes
                 if pr_obj.get("statusCheckRollup") is not None:
-                    entry["pr_checks"] = authorlib.check_triad(pr_obj.get("statusCheckRollup") or [])
+                    entry["pr_checks"] = authorlib.check_triad(pr_obj.get("statusCheckRollup") or [], *names_of_checks(reserved_map))
             else:
                 entry["ref_pr"] = pr_num
                 if pr_obj:
@@ -518,6 +524,14 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
             bus_store = None
     if bus_store is not None:
         waiting += bus_store.waiting_alerts(root)
+    waiting += [{"id": "uncertified-" + entry["commit"][:12], "kind": "decide", "title": "%s is uncertified: %s" % (task, entry["problem"]),
+                 "where": authorlib.to_accept(task, entry), "occasion": None, "asks": None, "session": None, "at": iso(entry.get("t")),
+                 "pr": None, "ref_pr": entry["pr"] or None, "ref_pr_state": "merged", "url": None, "task": task, "role": None}
+                for task, entry in sorted(authorlib.uncertified(root).items())]
+    if authorlib.landed(root).get("unknown"):
+        waiting.append({"id": "uncertified-unknown", "kind": "decide", "title": authorlib.UNKNOWN, "where": "the Coordinator's session",
+                        "occasion": None, "asks": None, "session": None, "at": iso(now), "pr": None, "ref_pr": None, "ref_pr_state": None,
+                        "url": None, "task": None, "role": "coordinator"})
     waiting.sort(key=lambda item: item["at"] or "", reverse=True)
 
     happenings = []
@@ -531,7 +545,7 @@ def project_record(root, now=None, pulls=None, ask_github=True, broker=None, run
 
     result = {
         "v": VERSION, "label": pmap.data.get("project_label") or root.name, "folder_name": root.name,
-        "root": str(root), "team": teamlib.team_version(root),
+        "root": str(root), "team": installed.release_of(root),
         "made_at": iso(now), "turned_on": folder.is_dir(), "mode": mode_of(root), "board_from": board_ref,
         "stage": (open_stages[0] if open_stages else (closed[-1] if closed else (stages[0]["n"] if stages else 0))),
         "stages": stages, "waiting": waiting, "roles": roles, "tasks": tasks, "events": happenings,

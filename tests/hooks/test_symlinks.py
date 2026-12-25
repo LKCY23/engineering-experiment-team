@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -102,7 +103,7 @@ def test_through_a_linked_folder_sealed_data_is_as_sealed_as_ever(linked):
 
 
 def test_through_a_linked_folder_a_role_keeps_its_own_folders(linked):
-    teamlib.write_marker(linked.root, "session-1", "developer", "S1-T3")
+    fixtures.hold(linked.root, "session-1", "developer", "S1-T3")
     assert allowed(write_call(linked, linked.link / "src/model.py"))
     assert refused(write_call(linked, linked.link / "configs/e1.toml"), "outside what the developer may write")
 
@@ -130,7 +131,7 @@ def test_a_link_to_the_team_s_files_does_not_make_them_editable(linked):
 
 
 def test_a_link_out_of_a_role_s_folder_does_not_widen_what_the_role_may_write(linked):
-    teamlib.write_marker(linked.root, "session-1", "developer", "S1-T3")
+    fixtures.hold(linked.root, "session-1", "developer", "S1-T3")
     os.symlink(linked.root / "configs", linked.root / "src/settings")
     assert refused(write_call(linked, linked.root / "src/settings/e1.toml"),
                    "configs/e1.toml is outside what the developer may write")

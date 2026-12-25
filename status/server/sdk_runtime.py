@@ -19,12 +19,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import authorlib  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 
-from . import actions, build, events as live_events, native_sessions  # noqa: E402
+from . import actions, build, events as live_events, native_sessions, team_plugin  # noqa: E402
 from .bus_store import BusAuthError, BusError, BusStore  # noqa: E402
-
-_BUS_COMMAND_INJECTION = re.compile(r"(?m)^[\s>*`\"'-]*/team-[a-z]")
 
 try:
     import claude_agent_sdk  # type: ignore[import-not-found]
@@ -127,6 +126,7 @@ def _default_client_factory(options):
     cli_dir = str(Path(cli).parent)
     cur_path = os.environ.get("PATH") or ""
     env = {"PATH": f"{cli_dir}:{cur_path}" if cur_path else cli_dir} if cli_dir not in cur_path.split(os.pathsep) else {}
+    team_plugin.keep_to_itself()  # the SDK hands on the whole environment of this process, to an ordinary session as well
     sdk_opts = claude_agent_sdk.ClaudeAgentOptions(
         cli_path=cli,
         cwd=options["cwd"],
@@ -139,6 +139,8 @@ def _default_client_factory(options):
         can_use_tool=options.get("can_use_tool"),
         env=env,
         extra_args={"agent": options["agent"]} if options.get("agent") else {},
+        plugins=[{"type": "local", "path": options["plugin_dir"]}] if options.get("plugin_dir") else [],
+        settings=options.get("settings"),
     )
     return claude_agent_sdk.ClaudeSDKClient(options=sdk_opts)
 
@@ -214,12 +216,17 @@ class SDKSessionDriver(SessionDriver):
         saw_thinking = False
         saw_error = None
         if client is None:
-            is_new = bool(agent or slot.started_fresh)
+            # A new conversation is one that this runtime began and that has had no turn. An agent alone makes none: a session of
+            # the plugin is given its role, its plugin and its settings again each time that it is resumed.
+            is_new = slot.started_fresh
+            loads = team_plugin.options_of_session(slot.root, slot.session_id)
             options = {
                 "cwd": slot.cwd,
                 "resume": None if is_new else slot.session_id,
                 "session_id": slot.session_id if is_new else None,
-                "agent": agent,
+                "agent": loads.get("agent") or agent,
+                "plugin_dir": loads.get("plugin_dir"),
+                "settings": loads.get("settings"),
                 "permission_mode": self.runtime._resolve_permission_mode(slot.root, slot.session_id),
                 "can_use_tool": can_use_tool,
             }
@@ -364,7 +371,11 @@ def parse_bus_argv(argv):
         raise BusError("invalid bus.py arguments") from exc
     if extra or not ns.subcommand:
         raise BusError("invalid bus.py arguments: %s" % (" ".join(extra) if extra else "missing subcommand"))
-    return vars(ns)
+    parsed = vars(ns)
+    for name in ("role", "to"):
+        if parsed.get(name):
+            parsed[name] = teamlib.bare(parsed[name])
+    return parsed
 
 
 class SDKRuntime:
@@ -600,10 +611,11 @@ class SDKRuntime:
             if cached is not None:
                 return dict(cached, duplicate=True)
 
+        team_plugin.options_of_session(root, session_id)  # said to whoever writes, and not in the middle of a turn: this release may not go on with it
         slot = self._get_or_create_slot(project, root, session_id)
 
         # Direct slash-command bypass
-        if body.startswith("/team-"):
+        if teamlib.bare(body).startswith("/team-"):
             res = actions.execute_slash_command(root, body, session=session_id, status=status)
             with self._lock:
                 slot.append_event("user", text=body, operation_id=op_id)
@@ -681,6 +693,7 @@ class SDKRuntime:
         ok = False
         err_msg = None
         try:
+            team_plugin.options_of_session(slot.root, slot.session_id)  # also of a turn from the queue or the bus, in a pane or an open client
             ok, err_msg = await driver.start_turn(slot, text, op_id, agent=agent, can_use_tool=can_use_tool)
         except Exception as error:  # noqa: BLE001
             ok = False
@@ -849,7 +862,7 @@ class SDKRuntime:
         driver="headless",
     ):
         """Start a new native role session in a verified linked worktree and record its role marker."""
-        role_name = str(role or "").strip().lower()
+        role_name = teamlib.bare(str(role or "").strip().lower())
         if role_name not in teamlib.ROLES:
             raise ValueError("unknown role %r; expected one of %s" % (role, ", ".join(teamlib.ROLES)))
         op_id = str(operation_id or ("start-" + secrets.token_hex(6)))
@@ -862,10 +875,24 @@ class SDKRuntime:
             self._check_tui_available()
         else:
             self._check_sdk_available()
+        team_plugin.check_release(root)
         wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree, slot_name=slot_name)
         session_id = str(uuid.uuid4())
         task_name = "records" if role_name == "coordinator" else (task or "records")
-        teamlib.write_marker(wt, session_id, role_name, task_name)
+        # The slot comes first: a session that does not get one leaves no marker.
+        if slot_name is not None:  # the bus reserved it, confirms it, and answers a `SlotError`; only now is it known where
+            slots.check_claim(wt, session_id, role_name, task_name, wt, slot=slot_name)
+        else:  # started from the page
+            try:
+                slots.claim(wt, session_id, role_name, task_name, wt)
+            except slots.SlotError as error:
+                raise ValueError(str(error)) from error
+        try:
+            teamlib.write_marker(wt, session_id, role_name, task_name, by="server", slot=slot_name)
+        except BaseException:
+            if slot_name is None:
+                slots.release(wt, role_name, task_name, "its marker could not be written", held_by=session_id)
+            raise
 
         session_title = str(title or ("%s · %s" % (slot_name or role_name, task_name)))
         status_dir = build.status_folder(root)
@@ -1113,13 +1140,16 @@ class SDKRuntime:
         main = teamlib.main_folder(root).resolve()
         if not self.bus.is_cli_active(main):
             raise BusError("this project is not in `cli` host mode; acquire CLI host mode before using bus.py")
-        if any(_BUS_COMMAND_INJECTION.search(str(arg)) for arg in (argv or ())):
+        if any(teamlib.begins_with_a_command(arg) for arg in (argv or ())):
             raise BusAuthError("a bus message holds a line beginning with `/team-`, and only a person types team commands")
         parsed = parse_bus_argv(argv)
         sub = parsed["subcommand"]
         caller_role = ticket.get("role") or ""
         caller_session = ticket.get("session") or ""
         caller_task = ticket.get("task") or ""
+        held = slots.of_session(self.bus.registry(main), caller_session)
+        if held is None or held.get("role") != caller_role:
+            raise BusAuthError("this session does not hold the slot of the %s, so it sends nothing for it" % (caller_role or "role"))
         self._ensure_bus_watchdog(project, main)
 
         if sub == "status":

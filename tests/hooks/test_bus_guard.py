@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import sys
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT))
@@ -28,7 +29,7 @@ def test_write_and_command_guards_protect_team_bus_folder(project):
     project.commit("board")
     project.git("push", "-q", "origin", "main")
     tree = project.worktree("dev", "s1/t1-dev")
-    teamlib.write_marker(tree, "session-dev", "developer", "S1-T1")
+    fixtures.hold(tree, "session-dev", "developer", "S1-T1")
 
     edit_res = project.hook(
         "write_guard.py",
@@ -51,8 +52,8 @@ def test_command_guard_bus_permissions_host_mode_and_ticket_staging(project):
     project.git("push", "-q", "origin", "main")
     coord_wt = project.worktree("records", "records")
     dev_wt = project.worktree("dev", "s1/t1-dev")
-    teamlib.write_marker(coord_wt, "session-coord", "coordinator", "records")
-    teamlib.write_marker(dev_wt, "session-dev", "developer", "S1-T1")
+    fixtures.hold(coord_wt, "session-coord", "coordinator", "records")
+    fixtures.hold(dev_wt, "session-dev", "developer", "S1-T1")
 
     # 1. Refused while project is still in default `desktop` host mode
     res = project.hook(
@@ -62,8 +63,12 @@ def test_command_guard_bus_permissions_host_mode_and_ticket_staging(project):
     )
     assert _refused(res, "not in `cli` host mode")
 
-    # Activate `cli` host mode
+    # Activate `cli` host mode: the change of the host releases every session of the app
     BusStore().acquire_cli_host(project.root, now=1000.0)
+    gone = project.hook("command_guard.py", _bash("python3 .claude/team/bus.py status", session="session-coord"), cwd=coord_wt)
+    assert _refused(gone, "was released as the Coordinator", "went over to the command line")
+    fixtures.hold(coord_wt, "session-coord", "coordinator", "records")
+    fixtures.hold(dev_wt, "session-dev", "developer", "S1-T1")
 
     # 2. Refused from main folder, from worker, and from session without role
     assert _refused(
@@ -102,6 +107,9 @@ def test_command_guard_bus_permissions_host_mode_and_ticket_staging(project):
         project.hook("command_guard.py", _bash("python3 .claude/team/bus.py retire --slot coordinator --reason done", session="session-coord"), cwd=coord_wt),
         "Coordinator slot cannot be retired",
     )
+    for words in ("--slot coordinator --reason compaction", "--slot=Coordinator --task S1-T1 --reason stale"):
+        rotated = project.hook("command_guard.py", _bash("python3 .claude/team/bus.py rotate " + words, session="session-coord"), cwd=coord_wt)
+        assert _refused(rotated, "Coordinator slot cannot be rotated", "/team-mode release coordinator")
     assert _refused(
         project.hook("command_guard.py", _bash("python3 .claude/team/bus.py spawn --role reviewer --task S9-T9", session="session-coord"), cwd=coord_wt),
         "not on the board",
@@ -129,8 +137,8 @@ def test_session_guard_and_mode_line_host_isolation(project):
     project.git("push", "-q", "origin", "main")
     coord_wt = project.worktree("records", "records")
     dev_wt = project.worktree("dev", "s1/t1-dev")
-    teamlib.write_marker(coord_wt, "session-coord", "coordinator", "records")
-    teamlib.write_marker(dev_wt, "session-dev", "developer", "S1-T1")
+    fixtures.hold(coord_wt, "session-coord", "coordinator", "records")
+    fixtures.hold(dev_wt, "session-dev", "developer", "S1-T1")
 
     # Desktop mode: Desktop tools remain allowed, and mode_line injects no CLI transport hint
     sg_desk = project.hook(
@@ -148,6 +156,8 @@ def test_session_guard_and_mode_line_host_isolation(project):
 
     # CLI mode: Desktop session tools refused; mode_line injects tailored Transport: cli hint
     BusStore().acquire_cli_host(project.root, now=1000.0)
+    fixtures.hold(coord_wt, "session-coord", "coordinator", "records")
+    fixtures.hold(dev_wt, "session-dev", "developer", "S1-T1")
     for tool_name in ("SendMessage", "mcp__ccd_session__start_session"):
         sg_cli = project.hook(
             "session_guard.py",
@@ -192,8 +202,8 @@ def test_consume_bus_ticket_matches_multiline_escaped_and_shell_expanded_prompts
     project.commit("board")
     project.git("push", "-q", "origin", "main")
     coord_wt = project.worktree("records", "records")
-    teamlib.write_marker(coord_wt, "session-coord", "coordinator", "records")
     BusStore().acquire_cli_host(project.root, now=1000.0)
+    fixtures.hold(coord_wt, "session-coord", "coordinator", "records")
 
     # 1. Multiline double-quoted prompt with escaped backticks (static shlex pads `\n` and keeps `\``)
     multiline_cmd = (

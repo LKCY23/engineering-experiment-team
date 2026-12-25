@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "rules": {
+    "provenance": {
+      "outputs": ["results/**/tables/**", "results/**/figures/**"],
+      "run_records": ["runs"]
+    },
+    "checksums": { "manifests": ["**/SHA256SUMS", "**/*.sha256"] },
+    "archive": { "paths": ["archive/**"] }
+  }
+}

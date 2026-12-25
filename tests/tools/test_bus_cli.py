@@ -10,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT))
@@ -80,7 +81,6 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
     project.commit("add S1-T1")
     project.git("push", "-q", "origin", "main")
     coord_wt = project.worktree("records", "records")
-    teamlib.write_marker(coord_wt, "session-coord", "coordinator", "records")
 
     # Add project to status server and start loopback server with FakeSDKClient
     projects = web.Projects(status_home)
@@ -107,7 +107,7 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
 
     try:
         runtime.bus.acquire_cli_host(project.root, port=port, pid=os.getpid())
-        runtime.bus.register_slot(project.root, "coordinator", "coordinator", "session-coord", "records", str(coord_wt))
+        fixtures.hold(coord_wt, "session-coord", "coordinator", "records")
 
         # 1. Calling tools/bus.py directly without command_guard ticket is refused (exit 2)
         unstaged = subprocess.run(
@@ -139,6 +139,13 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
         assert rev_role["role"] == "reviewer" and rev_role["title"] == "reviewer · S1-T1"
 
         # 5. Reviewer sends signal back to Coordinator
+        # The server wrote this marker before the session began: a hook of the session has to see it first.
+        unseen = project.hook("command_guard.py", {"tool_name": "Bash", "session_id": rev_slot["session_id"], "tool_input": {
+            "command": "python3 .claude/team/bus.py send --to coordinator --message hi"}}, cwd=Path(rev_slot["worktree"]))
+        assert unseen.returncode == 2 and "have not seen the start of this session" in unseen.stderr
+        begun = project.hook("mode_line.py", {"hook_event_name": "SessionStart", "source": "startup", "session_id": rev_slot["session_id"]},
+                             cwd=Path(rev_slot["worktree"]))
+        assert begun.returncode == 0, begun.stderr
         r_send = _run_bus_with_guard(
             project, Path(rev_slot["worktree"]), rev_slot["session_id"],
             ["send", "--to", "coordinator", "--message", "S1-T1 contract check ready"],
@@ -167,6 +174,15 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
             env,
         )
         assert r_rot.returncode == 0 and "Rotated slot reviewer" in r_rot.stdout
+        late = ["send", "--to", "coordinator", "--message", "late"]
+        old = project.hook("command_guard.py", {"tool_name": "Bash", "session_id": rev_slot["session_id"], "tool_input": {
+            "command": "python3 .claude/team/bus.py " + " ".join(late)}}, cwd=Path(rev_slot["worktree"]))
+        assert old.returncode == 2 and "was released as the reviewer on S1-T1" in old.stderr
+        # The server looks for itself: a ticket that was given a moment before the rotation carries nothing after it.
+        teamlib.stage_bus_ticket(project.root, rev_slot["session_id"], "reviewer", "S1-T1", late, rev_slot["worktree"])
+        sent = subprocess.run([sys.executable, str(spec.ROOT / "tools" / "bus.py"), *late], cwd=str(rev_slot["worktree"]),
+                              capture_output=True, text=True, env=env)
+        assert sent.returncode == 2 and "does not hold the slot of the reviewer" in sent.stderr
 
         r_ret = _run_bus_with_guard(
             project, coord_wt, "session-coord",

@@ -37,23 +37,24 @@ import time  # noqa: E402
 
 import authorlib  # noqa: E402
 import installed  # noqa: E402
+import slots  # noqa: E402
 import teamlib  # noqa: E402
 from teamlib import Refusal  # noqa: E402
-
-CHECKS = ("tests", "team-check", "review-gate")
 
 
 class Typed:
     """One command: what was typed, in which session, and what the project is."""
 
     def __init__(self, hook_input, root):
-        self.name = hook_input.get("command_name") or ""
+        self.name = teamlib.bare(hook_input.get("command_name"))
         self.words = " ".join((hook_input.get("command_args") or "").split())
         self.session = hook_input.get("session_id", "")
         self.permission_mode = hook_input.get("permission_mode") or ""
         self.root = root
         self.pmap = teamlib.ProjectMap.load(root)
-        self.role, self.task = teamlib.role_of(root, hook_input)
+        # The author's own command runs in every session, also where the session's marker cannot be read.
+        marker = teamlib.read_marker(root, self.session) or {}
+        self.role, self.task = marker.get("role"), marker.get("task")
 
     @property
     def line(self):
@@ -174,6 +175,11 @@ def team_mode(typed):
             return ["Standing reserved merge permission in manual mode: %s (excluding `records` plan changes, R1, R4, and sealed paths)."
                     % ", ".join(updated), "The mode: %s." % authorlib.mode(typed.root).line()], False
         return ["Standing reserved merge permission in manual mode is cleared.", "The mode: %s." % authorlib.mode(typed.root).line()], False
+    if first == "release":
+        try:
+            return authorlib.release_slots(typed.root, rest), False
+        except (ValueError, slots.SlotError) as error:
+            raise Refusal("%s. Nothing was changed" % error)
     if first == "manual" and not rest:
         if old.get("mode") != "autopilot":
             may_sleep(old.get("awake"))  # a record that is not read any more may still keep the computer awake
@@ -203,7 +209,7 @@ def team_mode(typed):
              "by one (`reference/autopilot.md` of the skill `team-coordinate`)."] if typed.role == "coordinator" else []), True
     if first != "autopilot":
         raise Refusal("`/team-mode` takes nothing, `manual`, or `autopilot` with an end or a limit in your words after it, "
-                      "or `allow-reserved <class...>` / `clear-reserved`. Nothing was changed")
+                      "or `allow-reserved <class...>` / `clear-reserved`, or `release <coordinator | role task | all>`. Nothing was changed")
     if typed.pmap.default_ref() is None:
         raise Refusal("the project has no default branch to read. Nothing was changed")
     try:
@@ -242,12 +248,12 @@ def team_mode(typed):
 # ---------------------------------------------------------------------------
 # /team-approve
 
-_ITEM = re.compile(r"(?:PR\s*#?|#)(\d+)|(G-\d+)", re.I)
+_ITEM = re.compile(r"(?:PR\s*#?|#)(\d+)|(G-\d+)|\b(S\d+-T\d+)\b", re.I)
 
 
 def items_of(words):
     """The items that words name exactly, or None where they hold more than items."""
-    found = [("PR", int(match.group(1))) if match.group(1) else ("G", match.group(2).upper())
+    found = [("PR", int(match.group(1))) if match.group(1) else ("G", match.group(2).upper()) if match.group(2) else ("task", match.group(3).upper())
              for match in _ITEM.finditer(words)]
     left = re.sub(r"[\s,;]+|\band\b", "", _ITEM.sub("", words), flags=re.I)
     return found if found and not left else None
@@ -259,26 +265,43 @@ def pull_request(typed, number):
     names = [item.get("path", "") for item in data.get("files") or []]
     reserved = teamlib.ProjectMap.at(typed.root, typed.pmap.default_ref())
     classes = sorted({group for name in names for group in reserved.reserved_classes(name)})
-    results = {}
-    for check in data.get("statusCheckRollup") or []:
-        results[check.get("name") or check.get("context")] = (check.get("conclusion") or check.get("state") or "").upper()
-    green = all(results.get(name) == "SUCCESS" for name in ("tests", "team-check")) \
-        and results.get("review-gate", "SUCCESS") == "SUCCESS"
+    results = authorlib.check_states(data.get("statusCheckRollup") or [])
+    green = all(results.get(name) == "SUCCESS" for name in reserved.delivery_checks)
     return data, names, classes, green
 
 
+def accept_as_it_landed(typed, what):
+    """The author's word for a task that was merged past the team: from now on other work may rest on it."""
+    import delivery
+    name = "PR %d" % what if isinstance(what, int) else what
+    try:
+        entry = delivery.accept_as_it_landed(typed.root, what)
+    except teamlib.TeamError as why:
+        raise Refusal("what landed as %s could not be looked at: %s. Nothing was changed" % (name, why))
+    if entry is None:
+        return "%s: nothing that has landed under this name waits for the author" % name
+    return "%s, which landed at %s, is accepted as it landed (%s). The Coordinator logs this with the reason, and tasks that rest on " \
+           "it may go on" % (", ".join(entry["tasks"]), entry["commit"][:7], entry["problem"])
+
+
 def merge(typed, number):
-    data, names, classes, green = pull_request(typed, number)
+    """The author's word is for this pull request at the commit it has now. It is delivered at once where that is possible, and
+    otherwise once its checks have passed, by the Coordinator; a further commit ends it."""
+    import delivery
+    data, names, classes, _ = pull_request(typed, number)
+    if data.get("state") == "MERGED":
+        return accept_as_it_landed(typed, number)
     if data.get("state") != "OPEN" or data.get("isDraft"):
         return "PR %d is %s: not merged" % (number, "a draft" if data.get("isDraft") else data.get("state", "?").lower())
     commit = data.get("headRefOid", "")
-    gh(typed, "pr", "merge", str(number), "--squash", "--auto", "--match-head-commit", commit)
-    state = json.loads(gh(typed, "pr", "view", str(number), "--json", "state")).get("state")
-    return "PR %d \"%s\" at %s (%s; %s): %s" % (
+    what = "PR %d \"%s\" at %s (%s; %s): " % (
         number, data.get("title"), commit[:7], ", ".join(classes) or "no reserved path",
-        ", ".join(names[:4]) + (" and %d more" % (len(names) - 4) if len(names) > 4 else ""),
-        "merged" if state == "MERGED" else "approved; GitHub merges it once its checks are green" + (
-            "" if green else ", and a check is not green yet"))
+        ", ".join(names[:4]) + (" and %d more" % (len(names) - 4) if len(names) > 4 else ""))
+    try:
+        said, _ = delivery.deliver_for_the_author(typed.root, number, commit, session=typed.session)
+    except teamlib.TeamError as why:
+        return what + "NOT merged: %s" % why
+    return what + said
 
 
 def delegation_text(typed, number):
@@ -294,6 +317,8 @@ def delegation_text(typed, number):
 def approve(typed, kind, what):
     if kind == "PR":
         return merge(typed, what)
+    if kind == "task":
+        return accept_as_it_landed(typed, what)
     text, status = delegation_text(typed, what)
     if not status.startswith("proposed"):
         return "%s is %s already" % (what, status)
@@ -346,10 +371,10 @@ def team_approve(typed):
                       "was approved" % (words.split()[0].strip(","), words.split()[0].strip(",")))
     authorlib.keep_words(typed.root, typed.session, words)
     return ["Nothing is approved yet: the author's words \"%s\" need a reading." % words] + author_list(typed) + [
-        "Read the words against this list and nothing else, and record the items with `python3 .claude/team/role.py "
+        "Read the words against this list and nothing else, and record the items with `%s "
         "approval-reading PR 14 G-1`, as a call of its own. Show the author the items as that command prints them, and say "
         "that `/team-approve yes` approves exactly these. Where the words set a condition, record nothing and tell the author "
-        "that a condition is no approval."], True
+        "that a condition is no approval." % teamlib.call_of("role", typed.root)], True
 
 
 # ---------------------------------------------------------------------------
@@ -380,6 +405,9 @@ def copy_of(typed, tag=None):
     repository = typed.pmap.data.get("team_repository", "")
     try:
         tag = tag or installed.newest(repository)
+        if teamlib.as_plugin():  # beside the others: the one that this session runs with stays what it is
+            here, said = installed.install(repository, tag)
+            return here, tag, said
         here = installed.bring(repository, tag)
         said = []
         why = installed.page(here, repository, tag)
@@ -412,7 +440,8 @@ def team_update(typed):
         raise Refusal("the update could not be run (%s)" % error)
     lines = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
     if done.returncode == 3:
-        return ["The update needs the author; nothing has reached the project."] + lines + said, False
+        return ["The update needs the author; nothing has %s." % ("changed for this project, and the release is installed beside the others"
+                if teamlib.as_plugin() else "reached the project")] + lines + said, False
     if done.returncode != 0:
         raise Refusal("the update was not done, and nothing has reached the project: " + "\n".join(lines))
     return lines + said, False
@@ -459,7 +488,8 @@ def build_page(top):
 
 
 def team_dashboard(typed):
-    top = str(installed.place())
+    # The plugin's own folder, behind the link that the session may have been given: the page and the sessions are of one release.
+    top = os.path.realpath(teamlib.OWN.parent) if teamlib.as_plugin() else str(installed.place())
     said = []
     if not os.path.isfile(os.path.join(top, "status", "server", "background.py")):
         here, _, said = copy_of(typed)
@@ -528,12 +558,17 @@ COMMANDS = {"team-mode": team_mode, "team-approve": team_approve, "team-worker-p
 def decide(hook_input):
     if hook_input.get("hook_event_name") != "UserPromptExpansion" or hook_input.get("expansion_type") != "slash_command":
         return
-    act = COMMANDS.get(hook_input.get("command_name") or "")
-    root = teamlib.project_root(hook_input.get("cwd") or os.getcwd())
+    act = COMMANDS.get(teamlib.bare(hook_input.get("command_name")))
+    root = slots.project_of(hook_input)
     if act is None or root is None:
         return
     if hook_input.get("agent_id"):
         raise Refusal("a worker types no command of the author's")
+    beside = teamlib.beside_the_files(root)
+    if beside:
+        if ":" not in str(hook_input.get("command_name")):
+            return  # the project's own copy carries it out, and once is enough
+        raise Refusal("nothing was done: " + beside)
     typed = Typed(hook_input, root)
     try:
         lines, goes_on = act(typed)

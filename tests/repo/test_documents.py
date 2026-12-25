@@ -94,3 +94,12 @@ def test_removing_one_line_of_a_real_chinese_version_is_found():
     lines = chinese.read_text(encoding="utf-8").splitlines()
     del lines[len(lines) // 2]
     assert _docs.compare_pair(english.read_text(encoding="utf-8"), "\n".join(lines)) != []
+
+
+@pytest.mark.parametrize("name, heading", [("DESIGN.md", "## 10."), ("DESIGN_ZH.md", "## 10."), ("deployment.md", "## 2."), ("deployment_ZH.md", "## 2.")])
+def test_the_layout_names_every_hook_tool_and_part_of_the_plugin(name, heading):
+    root = _docs.DOCS.parent
+    text = (_docs.DOCS / name).read_text(encoding="utf-8").split("\n" + heading, 1)[1].split("```")[1]
+    wanted = [path.name for folder in ("hooks", "tools") for path in (root / folder).glob("*.*") if path.suffix in (".py", ".json")]
+    wanted += [".claude-plugin/", "plugin.json", "bin/", "eet", "project-ci"] + (["plugin.md", "project-ci.md"] if name.startswith("DESIGN") else [])
+    assert [one for one in wanted if one not in text] == []

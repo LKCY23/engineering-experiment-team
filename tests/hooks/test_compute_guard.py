@@ -7,6 +7,7 @@ import sys
 import pytest
 
 import fixtures
+import fixtures
 import spec
 
 sys.path.insert(0, str(spec.ROOT / "tools"))
@@ -21,7 +22,7 @@ def bash(project, command, session="session-1", cwd=None, **fields):
 
 
 def as_role(project, role, task, session="session-1", folder=None):
-    teamlib.write_marker(folder or project.root, session, role, task)
+    fixtures.hold(folder or project.root, session, role, task)
 
 
 def allowed(done):
@@ -205,64 +206,3 @@ def test_launch_command_passes_compute_guard_for_experimenter_on_launch_commit(p
     project.git("push", "-q", "-u", "origin", project.branch_of("S1-T5"), cwd=tree)
     as_role(project, "experimenter", "S1-T5", session="session-E", folder=tree)
     assert allowed(bash(project, "tools/runner.sh run --module pkg.train", session="session-E", cwd=tree))
-
-
-# --- author-owned `standing` lessons in `check_merge` ---
-
-
-STANDING = """### L-all-1 · 2026-12-08 · stage 1 · from D-3
-When:      running any check or pilot in this project
-Do:        run multi-file tests and pilots on compute-host inside the scratch folder
-Why:       local laptop runs starve interactive sessions
-Evidence:  D-3
-Verified:  Author, 2026-12-08
-Scope:     project
-Status:    standing
-Applied:   0 · defects despite it: 0
-"""
-
-PROVISIONAL = STANDING.replace("L-all-1", "L-all-2").replace("Verified:  Author", "Verified:  Coordinator").replace(
-    "Status:    standing", "Status:    provisional"
-)
-
-
-def lessons_pull_request(project, before, after, head="abc1234"):
-    base_file = project.read("team/lessons/all.md")
-    before_text = base_file.replace("## In effect\n", "## In effect\n\n" + before + "\n") if before else base_file
-    after_text = base_file.replace("## In effect\n", "## In effect\n\n" + after + "\n") if after else base_file
-    if before:
-        project.write("team/lessons/all.md", before_text)
-        project.commit("seed lessons")
-        project.git("push", "-q", "origin", "HEAD:main")
-        project.git("fetch", "-q", "origin")
-    as_role(project, "coordinator", "records", session="session-C")
-    project.fake_gh({
-        "pr view 12 --json files": "team/lessons/all.md\n",
-        "pr view 12 --json headRefOid": head + "\n",
-        "pr view 12 --json number,title,headRefOid,headRefName": json.dumps({
-            "number": 12, "title": "Records: lessons", "headRefOid": head, "headRefName": "records"
-        }),
-        "api repos/{owner}/{repo}/contents/team/lessons/all.md?ref=" + head: after_text,
-    })
-
-
-def test_records_pr_with_provisional_lesson_merges_as_before(project):
-    lessons_pull_request(project, "", PROVISIONAL)
-    assert allowed(bash(project, "gh pr merge 12 --auto --squash", session="session-C"))
-
-
-@pytest.mark.parametrize("before, after, expected", [
-    ("", STANDING, "L-all-1 is set to `standing`"),
-    (PROVISIONAL.replace("L-all-2", "L-all-1"), STANDING, "L-all-1 is set to `standing`"),
-    (STANDING, STANDING.replace("Status:    standing", "Status:    retired 2026-12-09, superseded"), "L-all-1 leaves `standing` (retired)"),
-    (STANDING, STANDING.replace("compute-host", "other-host"), "L-all-1 (standing) is changed"),
-])
-def test_records_pr_touching_standing_lesson_waits_for_author_even_in_autopilot(project, before, after, expected):
-    lessons_pull_request(project, before, after)
-    # Manual mode: refused.
-    assert refused(bash(project, "gh pr merge 12 --auto --squash", session="session-C"),
-                   "reserved", expected, "Standing lessons are the author's rules")
-    # Autopilot mode: still refused, even with `--match-head-commit`.
-    authorlib.set_mode(project.root, {"mode": "autopilot"})
-    assert refused(bash(project, "gh pr merge 12 --auto --squash --match-head-commit abc1234", session="session-C"),
-                   "Standing lessons are the author's rules")
