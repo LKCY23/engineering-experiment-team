@@ -83,7 +83,7 @@ A file's kind says whose content it is, the team's or the project's. That decide
 | `author_account`, `machine_account` | The GitHub login names. The machine account is used only in `machine` mode |
 | `ci_tests` | The command that runs, for CI, the tests that need no licence and no data outside git |
 | `config_tests` | Optional CI test command run instead of `ci_tests` when a pull request changes only non-executable files under `paths.configs` (and non-code records); empty runs `ci_tests` |
-| `delivery` | `checks`: the names of GitHub's checks that a delivery of the team waits for, the project's tests first (without the field: `tests`, `team-check`, `review-gate`; `[]`: none). `since`: a whole commit; every task merged after it is expected to have been delivered by the team, and one merged by hand is uncertified (empty: the commit that brought `.claude/team/delivery.py`) |
+| `delivery` | `checks`: the names of GitHub's checks that a delivery of the team waits for, the project's tests first (without the field: `tests`, `team-check`, `review-gate`; `[]`: none). `since`: a whole commit; every task merged after it is expected to have been delivered by the team, and one merged by hand is uncertified (empty: the commit that brought `.claude/team/delivery.py`; where the project never held that file, the one that brought the bridge into `team/deploy-lock.json`; and in a project that began with the plugin, the one that brought `team/project.json`) |
 | `commands` | `launch`: the commands that launch runs or send code to a compute host, allowed only in a launch worktree whose checkout is clean and is the pinned commit (task workflow, Section 10). `never`: commands that are always refused |
 | `compute` | Optional remote compute configuration: `host` (SSH host name), `scratch` (per-session scratch root on that host, where `HOME` and `TMPDIR` are placed), `heavy` (module or command patterns refused locally unless sent to `host` or run through `launch`), and `host_tests` (tests that `ci_tests` skips or leaves out, run on `host` when touched) |
 | `default_branch` | The branch that pull requests go into |
@@ -174,6 +174,7 @@ Every role may also write the files of its own task folder; that rule is built i
 | `files` | For each of the team's files, its path and a SHA-256 checksum |
 | `settings_entries` | The hook entries, permission rules and settings the script added to `.claude/settings.json`, word for word. Under `created`, what it had to make for them: the file itself, or a list inside it, so that a removal takes exactly those away again |
 | `claude_md_block` | A checksum of the marked block |
+| `bridge` | Only in a project whose sessions load the team as a plugin: `true`. The lock then names the files that GitHub's checks run, and neither entries nor a block (`docs/plugin.md`, Section 7) |
 
 ```json
 {
@@ -286,7 +287,7 @@ Before any command that writes, the script checks three things, and refuses if o
 | # | Condition | Why |
 |---|---|---|
 | 1 | The project is a git repository | The copy must be committed |
-| 2 | The named release tag exists in this repository | The files are read from that tag in git, never from the working folder, so the state of the folder does not matter |
+| 2 | For `install` and `update`: the named release tag exists in this repository. For `setup`, `bridge` and `switch`: the release is installed, and whole | The first two read the files from that tag in git, never from the working folder, so the state of the folder does not matter. The others take them from the installed release (`docs/plugin.md`, Section 2) |
 | 3 | The project has no uncommitted change in a file the script would write | So that nothing unsaved is overwritten |
 
 The script does not care which branch the project is on, and it never commits or pushes. Where the default branch is protected, the session moves the uncommitted files to a new branch before it commits, and the change arrives by a pull request.
@@ -296,10 +297,11 @@ The commands:
 | Command | What it does | When it refuses |
 |---|---|---|
 | `plan` | Lists every path it would touch, with the action: create, replace, merge, keep or skip. Writes nothing | Never |
-| `install` | Copies the team's files; a file of the project that has the name of one of them is replaced, and `plan` shows that beforehand. Merges the settings fragment. Inserts the block. Creates those of the project's files that are missing, and drafts the project map. Writes the lock | A lock already exists |
+| `install` | Copies the team's files; a file of the project that has the name of one of them is replaced, and `plan` shows that beforehand. Merges the settings fragment. Inserts the block. Creates those of the project's files that are missing, and drafts the project map. Writes the lock | A lock already exists, that of a bridge as well; or the project loads the team as a plugin |
 | `status` | Recomputes every checksum and compares it with the lock. Reports the deployed version against this repository's version, any of the team's files that was edited by hand or is missing, any of the team's entries that is gone from a shared file, and gaps in the project map. Notes a main folder whose lock differs from this worktree's, or from the default branch's as last fetched, a local settings file that sets the team's variable otherwise, and a `.scratch/` or a `.claude/worktrees/` that git does not ignore: the roles keep trial outputs in the first, and Claude Code makes a worker's worktree in the second, which `git add -A` in the main folder would otherwise put into a commit as a link | Never. It ends with code 2 if it found a difference. Gaps in the project map are listed and do not change the code |
-| `update` | Replaces each of the team's files whose checksum still equals the lock. Deletes those that the new version no longer has. Swaps the team's entries and block in the shared files. Rewrites the lock | One of the team's files was edited by hand. It names the files and changes nothing. Or the release crosses a major version and `--migrate` is not given: it then shows the migration note |
-| `remove` | Deletes the team's files, the team's entries and block in the shared files, and the lock. Leaves all of the project's files and every record | One of the team's files was edited by hand |
+| `update` | Replaces each of the team's files whose checksum still equals the lock. Deletes those that the new version no longer has. Swaps the team's entries and block in the shared files. Rewrites the lock | One of the team's files was edited by hand. It names the files and changes nothing. Or the release crosses a major version and `--migrate` is not given: it then shows the migration note. Or the project loads the team as a plugin (`bridge` in the lock) |
+| `bridge` | Brings a project that holds the team's files over to the plugin: they leave, but for those that GitHub's checks run, and so do the team's entries and block. The deny rules on the sealed paths stay, as the project's own. `--show` writes nothing. It runs from an installed release, and takes the files from there (`docs/plugin.md`, Section 7) | One of the team's files was edited by hand; the settings name a hook of the team that the lock does not hold; another file of the team's is there that the lock does not name; the project's release is a later one, or of another major version |
+| `remove` | Deletes the team's files, the team's entries and block in the shared files, and the lock. Leaves all of the project's files and every record. Behind a bridge the code owners stay where the team has an account of its own | One of the team's files was edited by hand |
 
 `install` and `update` take `--to <tag>`, naming the release. Without it they take the newest release. A commit that carries no release tag is refused.
 

@@ -41,6 +41,7 @@ class Team:
         for name in SOURCES:
             shutil.copytree(ROOT / name, self.root / name, ignore=shutil.ignore_patterns("__pycache__", ".gitkeep"))
         shutil.copy(ROOT / "CHANGELOG.md", self.root / "CHANGELOG.md")
+        shutil.copy(ROOT / ".gitignore", self.root / ".gitignore")  # else a release holds what Python compiled, and a copy of it looks changed
         self.release("0.1.0")
 
     def write(self, path, text):

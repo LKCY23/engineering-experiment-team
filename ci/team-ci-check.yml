@@ -42,12 +42,37 @@ jobs:
           fetch-depth: 0
       - name: Take the check tool from the default branch
         run: |
-          # A pull request is checked by the tool that is already merged, not by its own copy.
-          # Only the first deployment has no merged copy yet.
-          mkdir -p "$RUNNER_TEMP/team"
+          # A pull request is checked by the tool that is already merged, and never by what it brings itself: this job
+          # holds a token that may write. Only the first deployment brings its own, and that is one into a default branch
+          # that knows nothing of the team, neither its lock nor its map. Anywhere else a file that is missing there was
+          # taken away, such as by the team's removal while this pull request was open, and the job fails.
+          team="$RUNNER_TEMP/team"
+          merged="origin/$DEFAULT_BRANCH"
+          rm -rf "$team"
+          mkdir -p "$team"
+          if ! git rev-parse --verify --quiet "$merged^{commit}" >/dev/null; then
+            echo "The default branch cannot be read here, so nothing can be checked." >&2
+            exit 1
+          fi
+          first=yes
+          for known in team/deploy-lock.json team/project.json; do
+            if git cat-file -e "$merged:$known" 2>/dev/null; then
+              first=no
+            fi
+          done
           for name in check.py teamlib.py authorlib.py; do
-            git show "origin/$DEFAULT_BRANCH:.claude/team/$name" > "$RUNNER_TEMP/team/$name" 2>/dev/null \
-              || cp ".claude/team/$name" "$RUNNER_TEMP/team/$name"
+            if [ "$first" = yes ]; then
+              cp ".claude/team/$name" "$team/$name"
+            else
+              git show "$merged:.claude/team/$name" > "$team/$name" 2>/dev/null || true
+            fi
+            if [ ! -s "$team/$name" ]; then
+              rm -rf "$team"
+              echo "The default branch does not hold .claude/team/$name, so nothing can be checked." >&2
+              echo "Where the team is still in use there, the author restores it, with the required checks taken off for that" >&2
+              echo "one merge. Where the team's files were removed, this branch merges the default branch." >&2
+              exit 1
+            fi
           done
       - name: List the reserved paths this pull request changes
         id: gate
@@ -69,13 +94,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if grep -q -- '--review-gate' "$RUNNER_TEMP/team/check.py"; then
-            gate_out="$(python3 "$RUNNER_TEMP/team/check.py" --review-gate)"
+          # Whatever cannot be asked has not passed: without the check tool nobody knows whether a review is there.
+          tool="$RUNNER_TEMP/team/check.py"
+          state="failure"
+          if [ ! -s "$tool" ]; then
+            desc="The team's check tool is missing, so no review could be looked for"
+          elif ! grep -q -- '--review-gate' "$tool"; then
+            # A release from before the review gate: a check tool that runs, and that has the job's other command.
+            if grep -q -- '--ci' "$tool" && python3 "$tool" --help >/dev/null 2>&1; then
+              state="success"
+              desc="Updating from a release before review-gate"
+            else
+              desc="The team's check tool is damaged, so no review could be looked for"
+            fi
+          elif gate_out="$(python3 "$RUNNER_TEMP/team/check.py" --review-gate)"; then
             state="$(printf '%s\n' "$gate_out" | sed -n 's/^state=//p' | head -n 1)"
             desc="$(printf '%s\n' "$gate_out" | sed -n 's/^description=//p' | head -n 1)"
+            if [ -z "$state" ]; then
+              state="failure"
+              desc="The team's check tool gave no answer"
+            fi
           else
-            state="success"
-            desc="Updating from a release before review-gate"
+            desc="The team's check tool failed, so no review could be looked for"
           fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
             -f state="$state" -f context="review-gate" -f description="$desc" >/dev/null

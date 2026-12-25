@@ -221,7 +221,7 @@ def ensure_venv(here):
 def release_of(main):
     """The version that a project uses: of the files that it holds, or of the release that it was put on. "none" where there is neither."""
     import teamlib
-    if (Path(main) / teamlib.LOCK_FILE).is_file() or teamlib.tracked_installation(main):
+    if teamlib.holds_the_team(main):
         return teamlib.team_version(main)
     return chosen(teamlib.main_folder(main)) or "none"
 
@@ -398,9 +398,9 @@ def switch(main, number):
     import teamlib
     number, main = str(number).lstrip("v"), teamlib.main_folder(main).resolve()
     folder = usable(number)
-    there = teamlib.tracked_installation(main)
-    if there:
-        raise Missing("%s holds the team's files itself, and the plugin does not run beside them (docs/plugin.md, Section 6)" % there)
+    if teamlib.holds_the_team(main):
+        raise Missing("%s holds the team's files itself, and the plugin does not run beside them. A project like this is brought over the "
+                      "bridge first (docs/plugin.md, Section 7)" % (teamlib.tracked_installation(main) or main))
     needs = teamlib.record_format(main)
     if manifest(folder).get("record_format") != needs:
         raise Missing("the records of %s have the form %s, and the release %s reads the form %s. The project's records are brought "

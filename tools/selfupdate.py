@@ -93,9 +93,9 @@ def main_folder_of(folder):
 
 
 def by_the_plugin(folder):
-    """Whether the team is no part of this project's files: it has a project map, and neither a lock nor the team's files."""
+    """Whether this project's sessions load the team as a plugin: it has a project map, and no files of the team but a bridge's."""
     import teamlib
-    return (folder / teamlib.MAP_FILE).is_file() and not (folder / teamlib.LOCK_FILE).is_file() and not teamlib.tracked_installation(folder)
+    return (folder / teamlib.MAP_FILE).is_file() and not teamlib.holds_the_team(folder)
 
 
 class OnThePlugin:
