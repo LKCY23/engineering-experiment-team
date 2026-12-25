@@ -2,7 +2,9 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.26.0, not yet released
+## 0.26.0, 25 Dec 2026
+
+This release holds 0.25.0 as well, which was not published by itself. Issues closed since 0.24.0: none. Issue 163, the boundary work, stays open until its last phase.
 
 Phase 2 of the boundary work (D-76): the team as a plugin, for the sessions that are started with it and no other. A project that holds the team's files itself is updated and works as before, and its ordinary sessions are held as before: it is moved in a later release. A new project can begin with the plugin.
 
@@ -32,7 +34,7 @@ After the trial in the desktop app (D-78), the first in every project that is up
 - **One worktree for each session (`tools/slots.py`):** no role is set in a worktree where another session holds one, whatever the roles and tasks are, and a session that holds one stays in its worktree. The app starts a session in the folder of the one that started it where it cannot make a worktree.
 - **The app makes a worktree only where the project's main folder is trusted.** `deploy.py setup` and `docs/plugin.md` say so. A role in a worktree that is there already begins with `cd <worktree> && eet role set …`; it needs no `preset`.
 
-## 0.25.0, not yet released
+## 0.25.0, 25 Dec 2026
 
 Phase 1 of the boundary work (D-75): the team's identity, slots and merges are hardened where the team is installed today. Nothing moves out of a project yet, and ordinary sessions are held as before.
 
