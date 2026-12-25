@@ -1798,8 +1798,10 @@ Decision:   (1) `deploy.py bridge`: one pull request takes the agents, skills, h
             out. The three files that GitHub's checks take, and the workflows, stay until the project has checks of its own. The
             deny rules on the sealed paths become the project's. The lock says `bridge`, and such a project is one of the
             plugin's in everything. (2) `review-gate` says `failure` where the check tool is missing, breaks or gives no answer;
-            before, a missing tool passed. (3) On a pull request that changes nothing of the team's, faults in the team's
-            records only warn. (4) Merges are looked at from the bridge on, where there was no delivery before
+            before, a missing tool passed. What a pull request brings runs only at the first deployment, where nothing of
+            the team is merged. (3) On a pull request that changes nothing of the team's, faults in the team's records only
+            warn, and so do results that it does not touch. (4) Merges are looked at from the bridge on, where there was no
+            delivery before
 Changes:    tools/{deploy,teamlib,installed,selfupdate,delivery,check}.py, hooks/command_guard.py, ci/team-ci-check.yml,
             docs/plugin.md, docs/deployment.md (`_ZH.md`), docs/task-workflow.md (`_ZH.md`)
 Not taken:  taking the code owners out where the team has an account of its own: no hook takes the place of what GitHub holds;

@@ -284,10 +284,11 @@ def test_a_pull_request_is_checked_by_the_merged_tool_not_by_its_own_copy(projec
 
 
 def test_at_the_first_deployment_the_tool_of_the_pull_request_is_used(project):
-    project.git("rm", "-q", "-r", ".claude", ".github", "team/deploy-lock.json")
+    project.git("rm", "-q", "-r", ".claude", ".github", "team")
     project.commit("before the team")
     project.git("push", "-q", "origin", "main")
     tree = project.worktree("install", "team-install")
+    project.git("checkout", "-q", "HEAD~1", "--", "team", cwd=tree)  # the map and the records come with the deployment
     project.copy_deployed_files(tree)
     project.commit("Team: install 0.1.0", tree)
     project.fake_gh({"api repos/owner/project/statuses/": ""})
@@ -329,8 +330,53 @@ def test_a_pull_request_brings_no_check_tool_where_the_merged_one_was_taken_away
     project.write(".claude/team/check.py", "print('state=success')  # --review-gate\n", cwd=tree)
     project.commit("a tool of my own", cwd=tree)
     done = dict(run_job(project, "team-check", tree, "s1/t2-work", TITLE, body_of(project, tree)))
-    assert "holds the team's lock and not its check tool" in done["Take the check tool from the default branch"].stderr
+    assert "does not hold .claude/team/check.py" in done["Take the check tool from the default branch"].stderr
     assert posted(project)[0] == "failure" and done["team check"].returncode != 0
+
+
+MINE = "import pathlib; pathlib.Path(%r).write_text('ran')\nprint('state=success')  # --review-gate --ci\n"
+
+
+@pytest.mark.parametrize("gone", [[".claude/team/teamlib.py"], [".claude/team/authorlib.py"],
+                                  ["team/deploy-lock.json", ".claude/team", ".github/workflows/team-ci-check.yml"],  # the team's removal, and the map stays
+                                  ["team/project.json", ".claude/team/check.py"]])
+def test_nothing_that_a_pull_request_brings_runs_in_the_place_of_what_is_merged(project, gone):
+    """The job holds a token that may write. A branch from before the team's removal still brings its own workflow and tools."""
+    tree = passed(project)
+    project.fake_gh({"api": ""})
+    ran = project.base / "ran"
+    for name in ("check.py", "teamlib.py", "authorlib.py"):
+        project.write(".claude/team/" + name, MINE % str(ran), cwd=tree)
+    project.commit("tools of my own", cwd=tree)
+    project.git("rm", "-q", "-r", *gone)
+    project.commit("taken away")
+    project.git("push", "-q", "origin", "main")
+    done = dict(run_job(project, "team-check", tree, "s1/t2-work", TITLE, ""))
+    assert not ran.exists(), "none of it was started"
+    assert done["Take the check tool from the default branch"].returncode != 0 and done["team check"].returncode != 0
+    assert posted(project) == ("failure", "The team's check tool is missing, so no review could be looked for")
+
+
+def test_a_default_branch_that_cannot_be_read_is_no_first_deployment(project):
+    tree = passed(project)
+    project.fake_gh({"api": ""})
+    project.git("update-ref", "-d", "refs/remotes/origin/main")
+    done = dict(run_job(project, "team-check", tree, "s1/t2-work", TITLE, ""))
+    assert "cannot be read" in done["Take the check tool from the default branch"].stderr and posted(project)[0] == "failure"
+
+
+OLD_TOOL = "import argparse\np = argparse.ArgumentParser()\np.add_argument('--ci', action='store_true')\np.add_argument('--reserved-gate', action='store_true')\np.parse_args()\n"
+
+
+@pytest.mark.parametrize("tool, state", [(OLD_TOOL, "success"), ("half of a file with --ci (\n", "failure"), ("print('hello')\n", "failure")])
+def test_only_a_check_tool_that_runs_is_taken_for_one_from_before_the_review_gate(project, tool, state):
+    tree = passed(project)
+    project.fake_gh({"api": ""})
+    project.write(".claude/team/check.py", tool)
+    project.commit("another tool")
+    project.git("push", "-q", "origin", "main")
+    run_job(project, "team-check", tree, "s1/t2-work", TITLE, "")
+    assert posted(project)[0] == state
 
 
 @pytest.mark.parametrize("tool, says", [("import sys  # --review-gate\nsys.exit(3)\n", "failed"), ("# --review-gate\n", "gave no answer")])
@@ -410,6 +456,60 @@ def test_what_an_ordinary_pull_request_does_itself_still_fails(project):
     tree = broken_records(project, **{"results/s1/tables/t.csv": "1\n", "archive/old.txt": "new\n"})
     _, code, said = last(run_job(project, "team-check", tree, "my-own-work", "My own work"))
     assert code != 0 and "[ ]  4  " in said and "[ ]  6  " in said and "[!]  1  " in said
+
+
+FIGURE = {"results/s1/figures/f.csv": "1\n"}
+
+
+def test_a_figure_without_provenance_holds_only_who_touches_what_it_rests_on(project):
+    good = {"script": "scripts/plot.py", "commit": "abc", "runs": ["run-001"]}
+    project.write("scripts/plot.py", "pass\n")
+    project.write("runs/s1-t1.sha256", "%s  run-001/metrics.json\n" % ("a" * 64))
+    project.write("results/s1/tables/t.csv", "1\n")
+    project.write("results/s1/tables/t.csv.provenance.json", json.dumps(good))
+    project.write("results/s1/figures/old.csv", "1\n")
+    project.write("results/s1/figures/lost.csv", "1\n")
+    project.write("results/s1/figures/lost.csv.provenance.json", json.dumps(dict(good, script="scripts/gone.py")))
+    project.commit("results, two of them with faults")
+    project.git("push", "-q", "origin", "main")
+
+    def check(name, change):
+        tree = project.worktree(name, name + "-work")
+        change(tree)
+        project.commit("my own", cwd=tree)
+        done = project.tool("check.py", "--ci", cwd=tree, env={"GITHUB_EVENT_NAME": "pull_request", "GITHUB_HEAD_REF": name + "-work"})
+        return done.returncode, done.stdout
+    code, said = check("elsewhere", lambda tree: project.write("src/model.py", "VALUE = 9\n", cwd=tree))
+    assert code == 0 and "[!]  6  " in said and "warning: results/s1/figures/old.csv has no provenance" in said, said
+    for name, change in {
+            "output": lambda tree: project.write("results/s1/figures/old.csv", "2\n", cwd=tree),
+            "provenance": lambda tree: project.git("rm", "-q", "results/s1/tables/t.csv.provenance.json", cwd=tree),
+            "script": lambda tree: project.git("rm", "-q", "scripts/plot.py", cwd=tree),
+            "moved": lambda tree: project.git("mv", "scripts/plot.py", "scripts/draw.py", cwd=tree),
+            "run": lambda tree: project.git("rm", "-q", "runs/s1-t1.sha256", cwd=tree),
+            "named": lambda tree: project.write("results/s1/figures/lost.csv.provenance.json", "{", cwd=tree)}.items():
+        code, said = check(name, change)
+        assert code != 0 and "[ ]  6  " in said, (name, said)
+
+
+def test_a_record_that_is_moved_away_is_no_ordinary_change(project):
+    tree = broken_records(project)
+    project.git("mv", "team/board.md", "notes.md", cwd=tree)
+    project.commit("tidy", cwd=tree)
+    _, code, said = last(run_job(project, "team-check", tree, "my-own-work", "My own work"))
+    assert code != 0 and "[!]" not in said
+
+
+def test_an_empty_pull_request_is_ordinary_and_one_without_a_common_commit_is_not(project):
+    broken_records(project)
+    env = {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_HEAD_REF": "nothing"}
+    empty = project.worktree("nothing", "nothing")
+    done = project.tool("check.py", "--ci", cwd=empty, env=env)
+    assert done.returncode == 0 and "[!]  1  " in done.stdout, done.stdout
+    project.git("checkout", "-q", "--orphan", "other", cwd=empty)
+    project.git("commit", "-q", "-m", "a history of its own", cwd=empty)
+    done = project.tool("check.py", "--ci", cwd=empty, env=env)
+    assert done.returncode != 0 and "[!]" not in done.stdout
 
 
 def test_the_default_branch_is_still_held_to_its_records(project):

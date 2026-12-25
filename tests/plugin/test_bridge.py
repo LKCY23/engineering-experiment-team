@@ -219,7 +219,13 @@ def a_guard_beside_the_lock(project):
     lock = json.loads(project.read("team/deploy-lock.json", cwd=project.over))
     del lock["files"][".claude/hooks/team/command_guard.py"]
     project.write("team/deploy-lock.json", json.dumps(lock), cwd=project.over)
-    return "the lock does not name it"
+    return ".claude/hooks/team/command_guard.py is here, and the lock does not name it"
+
+
+def a_tool_and_a_skill_beside_the_lock(project):
+    project.write(".claude/team/old.py", "pass\n", cwd=project.over)
+    project.write(".claude/skills/team-old/SKILL.md", "# Old\n", cwd=project.over)
+    return ".claude/skills/team-old/SKILL.md, .claude/team/old.py are here, and the lock does not name them"
 
 
 def another_major_version(project):
@@ -228,7 +234,8 @@ def another_major_version(project):
     return "across no major version"
 
 
-@pytest.mark.parametrize("change", [hand_edit, an_entry_of_its_own, no_lock, another_form, a_guard_beside_the_lock, another_major_version])
+@pytest.mark.parametrize("change", [hand_edit, an_entry_of_its_own, no_lock, another_form, a_guard_beside_the_lock, a_tool_and_a_skill_beside_the_lock,
+                                    another_major_version])
 def test_it_refuses_and_changes_nothing(project, change):
     says = change(project)
     project.commit("a change", cwd=project.over)
@@ -393,14 +400,72 @@ def test_worktrees_with_the_checks_of_two_releases_hold_no_role_back(project):
     assert project.read("team/deploy-lock.json", cwd=tree) != project.read("team/deploy-lock.json") and teamlib.team_differences(tree) == []
 
 
-def test_the_team_s_files_that_come_back_are_seen(project):
+def a_hook_in(name):
+    return json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 .claude/hooks/team/mode_line.py"}]}]}})
+
+
+BACK = {".claude/hooks/team/lessons.py": "pass\n", ".claude/skills/team-review-code/SKILL.md": "# Review\n", ".claude/settings.json": a_hook_in("team"),
+        ".claude/agents/developer.md": (ROOT / "agents/developer.md").read_text(encoding="utf-8")}
+
+
+@pytest.mark.parametrize("path", [*BACK, ".claude/team/role.py", ".claude/skills/team-old/reference/a.md"])
+def test_the_team_s_files_that_come_back_are_seen(project, path):
     project.cross()
     tree = project.worktree("dev", "work")
-    project.write(".claude/hooks/team/command_guard.py", "# an old one\n", cwd=tree)
+    project.write(path, BACK.get(path, "x\n"), cwd=tree)
+    assert teamlib.loads_the_team(tree) == (path in BACK) and teamlib.came_back(tree) == [path]
     done = project.tool("check.py", cwd=tree)
-    assert done.returncode == 2 and "are here again" in done.stdout
+    assert done.returncode == 2 and "(first: %s)" % path in done.stdout
     done = project.deploy("status", cwd=tree)
-    assert done.returncode == 2 and "holds the team's hooks or skills again" in done.stdout
+    assert done.returncode == 2 and "is here again, beside the plugin: " + path in done.stdout
+    if path in BACK:
+        code, said = project.shell("eet role set coordinator records", cwd=tree)
+        assert code == 2 and "What is there: " + path in said
+
+
+def test_what_is_the_project_s_own_or_left_by_python_is_none_of_the_team_s(project):
+    project.cross()
+    for path in (".claude/agents/developer.md", ".claude/agents/helper.md", ".claude/skills/mine/SKILL.md", ".claude/hooks/mine.py",
+                 ".claude/hooks/team/__pycache__/write_guard.cpython-312.pyc", ".claude/team/__pycache__/check.cpython-312.pyc", ".claude/team/.DS_Store"):
+        project.write(path, "You are my own developer.\n")
+    assert not teamlib.loads_the_team(project.root) and teamlib.came_back(project.root) == []
+    assert project.deploy("status").returncode == 0
+
+
+def on_github(project, tree, branch):
+    done = project.tool("check.py", "--ci", cwd=tree, env={"GITHUB_EVENT_NAME": "pull_request", "GITHUB_HEAD_REF": branch})
+    return done.returncode, done.stdout
+
+
+def test_no_ordinary_pull_request_brings_the_team_s_hooks_back(project):
+    """Settings that name a hook which is gone stop every tool call of every session."""
+    project.cross()
+    tree = project.worktree("dev", "work")
+    project.write(".claude/settings.json", BACK[".claude/settings.json"], cwd=tree)
+    project.commit("my settings", cwd=tree)
+    code, said = on_github(project, tree, "work")
+    assert code == 2 and "[ ]  8  " in said and "are here again" in said
+    project.squash("work", "my settings")
+    other = project.worktree("other", "other-work")
+    project.write("src/model.py", "VALUE = 3\n", cwd=other)
+    project.commit("code", cwd=other)
+    code, said = on_github(project, other, "other-work")
+    assert code == 2 and "[ ]  8  " in said, "where it was merged all the same, it holds everybody until it is out"
+
+
+def test_the_block_that_comes_back_is_seen_and_other_words_are_free(project):
+    project.cross()
+    block = (ROOT / "templates/CLAUDE.block.md").read_text(encoding="utf-8")
+    tree = project.worktree("dev", "work")
+    project.write("CLAUDE.md", project.read("CLAUDE.md") + "\n" + block, cwd=tree)
+    project.commit("words", cwd=tree)
+    code, said = on_github(project, tree, "work")
+    assert code == 2 and "holds the team's block again" in said
+    other = project.worktree("other", "other-work")
+    project.write("CLAUDE.md", "# Mine\n\nOther words.\n", cwd=other)
+    project.write(".claude/settings.json", json.dumps(dict(settings(project, project.root), model="x")), cwd=other)
+    project.commit("words", cwd=other)
+    assert on_github(project, other, "other-work")[0] == 0
 
 
 def test_what_github_runs_is_still_held_to_the_lock(project):
@@ -453,3 +518,28 @@ def test_at_the_end_remove_takes_the_checks_and_leaves_a_project_of_the_plugin(p
     assert not [path for path in project.git("ls-files", "-co", "--exclude-standard").split("\n") if (project.root / path).is_file() and teamlib.is_deployed(path)]
     assert not (project.root / "team/deploy-lock.json").exists() and "Read(./data/test/**)" in settings(project, project.root)["permissions"]["deny"]
     assert project.deploy("status").returncode == 0
+
+
+def test_at_the_end_the_code_owners_go_on_holding_the_team_s_own_account(tmp_path, team):
+    project = built(tmp_path, team, **MACHINE)
+    owners = project.read(".github/CODEOWNERS")
+    project.cross()
+    done = project.deploy("remove")
+    assert done.returncode == 0 and "the code owners stay" in done.stdout and project.read(".github/CODEOWNERS") == owners
+
+
+def test_a_project_that_holds_the_files_gives_the_code_owners_up_with_the_team(tmp_path, team):
+    project = built(tmp_path, team, **MACHINE)
+    assert team.deploy("remove", project.root).returncode == 0 and not (project.root / ".github/CODEOWNERS").exists()
+
+
+def test_setup_brings_the_project_s_own_checks_beside_those_of_the_team(project):
+    """The first step of the next phase, and never a part of the bridge."""
+    project.cross()
+    assert not (project.root / "ci").exists() and not (project.root / ".github/workflows/project-ci.yml").exists()
+    before = {path: project.read(path) for path in (*STAYS, "team/deploy-lock.json", "team/project.json", ".claude/settings.json")}
+    done = project.deploy("setup")
+    assert done.returncode == 0, done.stderr
+    assert sorted(line[3:] for line in project.git("status", "--porcelain", "-uall").split("\n")) == [".github/workflows/project-ci.yml", "ci/integrity.json", "ci/integrity.py"]
+    assert {path: project.read(path) for path in before} == before
+    assert "names no test command yet" in done.stdout and "stay required until the project's own two report" in done.stdout and "`delivery.checks`" in done.stdout

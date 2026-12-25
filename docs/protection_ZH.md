@@ -71,7 +71,7 @@ Claude Code 提供一个由操作系统执行的 shell 命令沙箱。团队从 
 | 4 | 没有角色运行会改动项目中不属于它的工作树的文件、索引或检出状态的 `git` 命令；没有角色移除或移动这样的工作树；没有角色运行 `git worktree remove --force`。读取处处开放 | 命令守卫 |
 | 5 | `commands.never` 或 `commands.launch` 的条目只在被运行时算数，命令读取、列出或提到它时不算。`gh auth status` 开放，但不带 `-t` 和 `--show-token` | 命令守卫 |
 | 6 | 会话的 shell 进入外面的文件夹，或进入另一个项目时，它仍受启动它的那个项目的规则约束。它只在该项目的工作树中设定角色 | 每个钩子，依据 `CLAUDE_PROJECT_DIR` |
-| 7 | 没有会话手动运行团队的钩子，也不运行 `selfupdate.py`，或带 `setup`、`switch`、`install`、`update`、`remove` 的 `deploy.py`。这些由作者键入的 `/team-update` 和 `/team-deploy` 完成 | 命令守卫 |
+| 7 | 没有会话手动运行团队的钩子，也不运行 `selfupdate.py`，或带 `setup`、`switch`、`bridge`、`install`、`update`、`remove` 的 `deploy.py`。这些由作者键入的 `/team-update` 和 `/team-deploy` 完成 | 命令守卫 |
 
 规则 4 指的命令是：`add`、`am`、`apply`、`checkout`、`cherry-pick`、`clean`、`commit`、`merge`、`mv`、`pull`、`rebase`、`reset`、`restore`、`revert`、`rm`、`switch`，以及除 `list` 和 `show` 之外的 `stash`。没有关于分支的规则，因为 git 已经会拒绝。
 

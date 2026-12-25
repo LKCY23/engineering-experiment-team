@@ -93,8 +93,9 @@ OWN = Path(os.path.abspath(__file__)).parent  # the folder of this file, as it w
 PLUGIN_VARIABLE = "EET_PLUGIN"  # the plugin's folder, which `hooks/hooks.json` and `bin/eet` hand to what they start
 TOOLS = ("role", "bus", "check", "deliver")  # what `eet` runs
 
-# What a project holds where the team lives in it: any of these loads the team into every session of the project.
-TRACKED = (".claude/hooks/team/command_guard.py", ".claude/skills/team-protocol/SKILL.md")
+# The files that GitHub's checks take from the default branch (`ci/team-ci-check.yml`). They load nothing into a session.
+FOR_GITHUB = ("check.py", "teamlib.py", "authorlib.py")
+OF_THE_TEAM = "of the Engineering Experiment Team"  # how each role's file begins; an agent of the project's own may bear a role's name
 
 
 def as_plugin():
@@ -111,14 +112,36 @@ def loaded_version():
     return "none"
 
 
-def loads_the_team(place):
-    """Whether what lies in this one folder loads the team into a session: its hooks, its skills, or settings that name them."""
-    if any((Path(place) / name).is_file() for name in TRACKED):
-        return True
+def _text_or_nothing(path):
     try:
-        return ".claude/hooks/team/" in (Path(place) / ".claude/settings.json").read_text(encoding="utf-8", errors="replace")
+        return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return False
+        return ""
+
+
+def _what_loads_the_team(place):
+    """The files of one folder that load the team into a session: a hook, a skill, a role's agent, or settings that name a hook.
+    What Python leaves behind when its source is gone is none."""
+    claude = Path(place) / ".claude"
+    yield from sorted((claude / "hooks" / "team").glob("*.py"))
+    yield from sorted(claude.glob("skills/team-*/SKILL.md"))
+    yield from (path for path in (claude / "agents" / (role + ".md") for role in ROLES) if path.is_file() and OF_THE_TEAM in _text_or_nothing(path))
+    yield from (path for path in (Path(place) / name for name in SETTINGS_FILES) if ".claude/hooks/team/" in _text_or_nothing(path))
+
+
+def loads_the_team(place):
+    """Whether what lies in this one folder loads the team into a session."""
+    return next(_what_loads_the_team(place), None) is not None
+
+
+def came_back(place):
+    """The team's files in one folder that no project over the bridge holds, by their path there: what loads the team, the rest of
+    its folders, and the tools that the plugin has."""
+    place = Path(place)
+    found = set(_what_loads_the_team(place)) | {path for path in place.glob(".claude/skills/team-*/**/*")} \
+        | {path for path in place.glob(".claude/hooks/team/**/*")} | {path for path in place.glob(".claude/team/**/*") if path.name not in FOR_GITHUB}
+    names = [path.relative_to(place) for path in found if path.is_file()]
+    return sorted(name.as_posix() for name in names if "__pycache__" not in name.parts and not name.name.startswith("."))
 
 
 def _places_of(folder):
@@ -1518,7 +1541,8 @@ def beside_the_files(folder):
     if there and any(bridged(place) for place in _places_of(folder)):
         return ("this project loads the team as the plugin %s, and %s still holds the team's own files from before that. Nothing is done for the "
                 "team until it has the default branch: in a worktree merge it (`git merge origin/<default branch>`), and in the project's main "
-                "folder the author runs `git pull --ff-only`. Then start a fresh session" % (PLUGIN, there))
+                "folder the author runs `git pull --ff-only`. Then start a fresh session. What is there: %s"
+                % (PLUGIN, there, next(_what_loads_the_team(there)).relative_to(there)))
     return there and ("the team is loaded twice in this session: as the plugin %s, and from the files that %s holds, so every hook of it would "
                       "run twice. Open the project from its plain folder: its own copy of the team works there as before" % (PLUGIN, there))
 

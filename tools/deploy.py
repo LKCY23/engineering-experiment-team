@@ -938,7 +938,12 @@ def plan_remove(project):
             plan.add("delete", SETTINGS, "the script made it, and nothing else is in it")
         elif text != project.text(SETTINGS):
             plan.add("merge", SETTINGS, "the team's entries are taken out", text.encode("utf-8"))
+    own_account = is_bridged(lock) and (project.map() or {}).get("github_identity") == "machine"
     for path, markers in ((CLAUDE_MD, BLOCK), (CODEOWNERS, OWNERS)):
+        if path == CODEOWNERS and own_account:
+            plan.notes.append("the code owners stay: GitHub holds the team's account to them. Nothing writes them from `reserved` any more, so "
+                              "a change of `reserved` is made in both by hand")
+            continue
         current = project.text(path)
         if current is not None and span(current, markers, path):
             new = drop_block(current, markers, path)
@@ -1009,10 +1014,6 @@ def here_as_plugin(project):
 
 # --- the bridge: a project that holds the team's files, over to the plugin (docs/plugin.md, Section 7)
 
-# What GitHub's checks run: the workflows, and the files that they take from the default branch. They load nothing into a session.
-FOR_GITHUB = ("check.py", "teamlib.py", "authorlib.py")
-
-
 def is_bridged(lock):
     return isinstance(lock, dict) and lock.get("bridge") is True
 
@@ -1032,7 +1033,8 @@ def the_installed_release():
 
 def files_for_github():
     """The files that a bridged project keeps, of the release that this script lies in: path mapped to content."""
-    files = {".claude/team/" + name: (TEAM / "tools" / name).read_bytes() for name in FOR_GITHUB}
+    import teamlib
+    files = {".claude/team/" + name: (TEAM / "tools" / name).read_bytes() for name in teamlib.FOR_GITHUB}
     files.update({".github/workflows/" + path.name: path.read_bytes() for path in sorted((TEAM / "ci").glob("team-ci*.yml"))})
     return files
 
@@ -1113,10 +1115,12 @@ def plan_bridge(project, release, source):
     leaving = [path for path in sorted(lock.get("files", {})) if path not in files and project.exists(path)]
     for path in leaving:
         plan.add("delete", path, "the plugin has it")
-    left = [path for path in teamlib.TRACKED if path not in leaving and project.exists(path)]
+    left = [path for path in teamlib.came_back(project.root) if path not in leaving and path != SETTINGS]  # the settings are looked at below
     if left:
-        raise Refused("%s is here, and the lock does not name it. It loads the team into every session of the project: take it out first. "
-                      "Nothing is changed" % ", ".join(left))
+        raise Refused("%s here, and the lock does not name %s. The team's files leave together, and what loads the team beside the plugin runs "
+                      "every hook twice: take %s out first. Nothing is changed"
+                      % (", ".join(left[:6]) + (" and %d more are" % (len(left) - 6) if len(left) > 6 else " are" if len(left) > 1 else " is"),
+                         *(("them", "them") if len(left) > 1 else ("it", "it"))))
     settings_over_the_bridge(plan, project, pmap, lock)
     current = project.text(CLAUDE_MD)
     if current is not None and span(current, BLOCK, CLAUDE_MD):
@@ -1200,6 +1204,9 @@ def plan_setup(project, release):
     if any(action == "create" and path.endswith("project-ci.yml") for action, path, _, _ in plan.actions):
         plan.notes.append(".github/workflows/project-ci.yml names no test command yet, and `project-tests` fails until it does. The two checks "
                           "can be required by GitHub once both have reported on a pull request")
+        if is_bridged(project.lock()):
+            plan.notes.append("this project still has the team's checks: `tests`, `team-check` and `review-gate` stay required until the project's "
+                              "own two report. In %s the author then puts these two under `delivery.checks`, and `ci/**` under `reserved.R1`" % MAP)
     rules = deny_rules(pmap, project.root)
     if rules:
         settings = Settings(project.text(SETTINGS))
@@ -1283,8 +1290,7 @@ def of_the_bridge(project, lock, pmap):
     import teamlib
     edited, missing = edited_by_hand(project, lock)
     wrong = ["edited by hand: " + path for path in edited] + ["missing: " + path for path in missing]
-    if teamlib.loads_the_team(project.root):
-        wrong.append("this folder holds the team's hooks or skills again, beside the plugin: run `bridge`")
+    wrong += ["the team's own file is here again, beside the plugin: " + path for path in teamlib.came_back(project.root)]
     if block_of(project.text(CLAUDE_MD), BLOCK, CLAUDE_MD) is not None:
         wrong.append("%s holds the team's block again: run `bridge`" % CLAUDE_MD)
     if pmap.get("github_identity") == "machine" and block_of(project.text(CODEOWNERS), OWNERS, CODEOWNERS) != owners_block(OwnFiles(), pmap):
@@ -1378,7 +1384,7 @@ def command_remove(project, options):
     plan = plan_remove(project)
     first = project.never_committed(LOCK)
     carry_out(project, plan, first)
-    sys.stdout.write("\n".join(plan.lines + [FIRST_NOTE] * first + ["Nothing is committed."]) + "\n")
+    sys.stdout.write("\n".join(plan.lines + ["note: " + note for note in plan.notes] + [FIRST_NOTE] * first + ["Nothing is committed."]) + "\n")
     return 0
 
 

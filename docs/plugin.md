@@ -74,7 +74,7 @@ None of the team's agents, skills, hooks, texts or workflows is among them. It p
 
 The server's release is the project's release, or `cli-start`, `resume` and a message to a session that holds a role say which program to run, before anything of it is done: also to a session that is open already, and for a command of the author's that is typed there. A server that runs from the clone, which moves from release to release, starts no session of a project with the plugin.
 
-No session runs what only the author runs: `team-status cli-start`, `cli-stop` or `resume`; `deploy.py setup`, `switch`, `install`, `update` or `remove`; `installed.py install` or `prune`; and `selfupdate.py`. A change of the host releases every role, a release is what holds the sessions, and an update merges by the author's word. Nor does a session run a hook of the team by hand: what it hands to one is made up, the author's word among it. The command guard refuses all of this, in a project with the team's files as well. `/team-update` and `/team-deploy` do their work in their own hooks.
+No session runs what only the author runs: `team-status cli-start`, `cli-stop` or `resume`; `deploy.py setup`, `switch`, `bridge`, `install`, `update` or `remove`; `installed.py install` or `prune`; and `selfupdate.py`. A change of the host releases every role, a release is what holds the sessions, and an update merges by the author's word. Nor does a session run a hook of the team by hand: what it hands to one is made up, the author's word among it. The command guard refuses all of this, in a project with the team's files as well. `/team-update` and `/team-deploy` do their work in their own hooks.
 
 `scripts/verify_plugin_cli.py` tries all of this with the real `claude` and a stand-in for the model, in a temporary home folder: start, resume, the settings, a session that was started as a role and has not set it, one that left its project with a `cd`, a worker in a worktree of its own, the bus, a released session, and an ordinary one beside them. The test suite never runs it.
 
@@ -138,7 +138,7 @@ Such a project goes over to the plugin in one pull request. After it the project
 | `team/deploy-lock.json` | Names these files alone, and says `"bridge": true` |
 | The project map, the board, the logs and every other record | Untouched. The map's `reserved` and `guarded` hold as before, and so does the label `needs-author` |
 
-`deploy.py bridge` writes this. It runs from an installed release, and refuses where a file of the team was edited by hand, where the settings name a hook of the team that the lock does not hold, where the project is ahead of the release or of another major version, and where a file it would write holds an unsaved change. With `--show` it only says what it would do.
+`deploy.py bridge` writes this. It runs from an installed release, and refuses where a file of the team was edited by hand, where the settings name a hook of the team that the lock does not hold, where another file of the team's is there that the lock does not name, where the project is ahead of the release or of another major version, and where a file it would write holds an unsaved change. With `--show` it only says what it would do.
 
 | Step | Who | What |
 |---|---|---|
@@ -152,10 +152,11 @@ Such a project goes over to the plugin in one pull request. After it the project
 |---|---|
 | Which release | Two things have one: the sessions, by `switch` or `/team-update`, without a pull request; and GitHub's three files, which stay as they are until `bridge` of a later release renews them in a pull request. A role is not held back where worktrees differ in them |
 | Which merges are looked at | A project that had no `delivery.py` before begins with the merge of the bridge. What was merged earlier went through no delivery, and needs none |
-| An ordinary pull request | A fault that lies in the team's records already is a warning in `team-check`, and fails nothing (`docs/task-workflow.md`, Section 13.3) |
-| The files come back | An old branch may bring them. `team-check` and `status` say so, `install` and `update` refuse to put them back, and the plugin does nothing beside them |
+| An ordinary pull request | A fault that lies in the team's records already, or in a result that it does not touch, is a warning in `team-check` and fails nothing (`docs/task-workflow.md`, Section 13.3) |
+| The files come back | An old branch may bring them: a hook, a skill `team-*`, the agent of a role, a tool in `.claude/team/`, settings that name a hook, the block. `team-check` fails on a pull request that brings one, and `status` names it. `install` and `update` refuse to put them back. Beside a hook, a skill, an agent or such settings the plugin does nothing. An agent of the project's own may bear a role's name |
+| The project's own checks | `deploy.py setup` begins the next phase: it writes `project-ci.yml` and `ci/` beside the team's checks, and changes nothing of these. `project-tests` fails until it has a test command. Nobody runs it as a part of the bridge |
 | Back again | The team's sessions are closed, and the pull request of the bridge is reverted |
-| The end | Once GitHub requires the project's own checks, `deploy.py remove` takes the three files, the workflows and the lock |
+| The end | Once GitHub requires the project's own checks, `deploy.py remove` takes the three files, the workflows and the lock. A branch from before that merges the default branch: its workflow finds no check tool there, and fails. The code owners of a team with an account of its own stay, and `reserved` and they are then changed together, by hand |
 
 ## 8. Going back
 
