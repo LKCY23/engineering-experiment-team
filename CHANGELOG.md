@@ -2,7 +2,9 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.27.0, not yet released
+## 0.27.0, 25 Dec 2026
+
+Issues closed since 0.26.0: none. Issue 163, the boundary work, stays open until its last phase.
 
 Phase 3 of the boundary work (D-79): a project that holds the team's files goes over to the plugin in one pull request. Until it does, everything there works as before.
 
