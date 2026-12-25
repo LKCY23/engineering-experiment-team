@@ -879,6 +879,11 @@ class SDKRuntime:
         wt = self._prepare_linked_worktree(root, role_name, task=task, requested_worktree=worktree, slot_name=slot_name)
         session_id = str(uuid.uuid4())
         task_name = "records" if role_name == "coordinator" else (task or "records")
+        if slot_name is not None:  # the slot is reserved, and only now is it known where: nothing is started in another one's worktree
+            try:
+                slots.check_claim(wt, session_id, role_name, task_name, wt, slot=slot_name)
+            except slots.SlotError as error:
+                raise ValueError(str(error)) from error
         teamlib.write_marker(wt, session_id, role_name, task_name, by="server", slot=slot_name)
         if slot_name is None:  # started from the page, and not by the bus, which reserved a slot before this
             try:

@@ -91,7 +91,7 @@ def test_a_second_session_is_refused_and_told_how_the_role_is_freed(board):
                    "role.py release developer S1-T3")
     assert teamlib.marker_state(board.root, "session-2")[0] == "missing", "a refused claim leaves no marker"
     assert bash(board, SET % ("reviewer", "S1-T3"), "session-2", board.two).returncode == 0
-    assert bash(board, SET % ("developer", "S1-T4"), "session-3", board.two).returncode == 0
+    assert bash(board, SET % ("developer", "S1-T4"), "session-3", board.worktree("three", "s1/t4-work")).returncode == 0
     names = {record["slot"]: record["session_id"] for record in slots.live(slots.load(board.root))}
     assert names == {"developer": "session-1", "reviewer": "session-2", "developer-2": "session-3"}
 
@@ -111,6 +111,78 @@ def test_the_claim_needs_no_server(board):
     assert not (teamlib.bus_folder(board.root) / "host.json").exists()
     assert slots.standing(board.root, "session-1") is None
     assert refused(bash(board, SET % ("coordinator", "records"), "session-2", board.two), "/team-mode release coordinator")
+
+
+# --- one worktree for each session ---
+
+@pytest.mark.parametrize("first, second", [(("coordinator", "records"), ("developer", "S1-T4")), (("developer", "S1-T3"), ("developer", "S1-T4")),
+                                           (("developer", "S1-T3"), ("reviewer", "S1-T3")), (("developer", "S1-T3"), ("coordinator", "records"))])
+def test_two_sessions_never_hold_a_role_in_one_worktree(board, first, second):
+    """The app put a new Developer into the Coordinator's worktree, and the team gave it its role there."""
+    assert bash(board, SET % first, "session-1", board.one).returncode == 0
+    for ended in (False, True):  # one that ended may be opened again
+        assert refused(bash(board, SET % second, "session-2", board.one), "two sessions never work in one", str(board.one), "a worktree of its own",
+                       "/team-mode release coordinator" if first[0] == "coordinator" else "role.py release %s %s" % first)
+        ends(board, "session-1", board.one)
+    assert teamlib.marker_state(board.root, "session-2")[0] == "missing" and slots.standing(board.root, "session-1") is None
+    assert bash(board, SET % second, "session-2", board.two).returncode == 0, "in its own it is given"
+    assert refused(bash(board, SET % first, "session-1", board.two), "two sessions never work in one"), "a holder does not move in with another"
+    assert len(slots.live(slots.load(board.root))) == 2
+
+
+def test_a_worktree_is_free_once_its_role_is(board):
+    assert bash(board, SET % ("developer", "S1-T3"), "session-1", board.one).returncode == 0
+    slots.release(board.root, "developer", "S1-T3", "done")
+    assert bash(board, SET % ("developer", "S1-T4"), "session-2", board.one).returncode == 0
+    assert bash(board, SET % ("developer", "S1-T3"), "session-2", board.one).returncode == 0, "its holder takes up another task there"
+
+
+def test_a_worktree_is_the_same_however_it_is_written(board, tmp_path):
+    slots.claim(board.root, "session-1", "developer", "S1-T3", board.one)
+    link = tmp_path / "link"
+    link.symlink_to(board.one)
+    for path in (link, "%s/../%s" % (board.one, board.one.name), "%s/" % board.one):
+        with pytest.raises(slots.Taken, match="two sessions never work in one"):
+            slots.claim(board.root, "session-2", "reviewer", "S1-T3", path)
+    gone = tmp_path / "gone"  # a worktree that was taken away still counts for its slot
+    slots.claim(board.root, "session-3", "developer", "S1-T4", gone)
+    with pytest.raises(slots.Taken, match="two sessions never work in one"):
+        slots.check_claim(board.root, "session-2", "reviewer", "S1-T4", gone)
+
+
+def _claim_a_worktree(arguments):
+    root, session, role, tree, gate = arguments
+    while time.time() < gate:
+        pass
+    try:
+        slots.claim(root, session, role, "S1-T3", tree)
+        return session
+    except slots.Taken:
+        return None
+
+
+def test_of_processes_that_claim_one_worktree_exactly_one_wins(project):
+    roles = ("developer", "reviewer", "analyst", "librarian")
+    with multiprocessing.get_context("spawn").Pool(4) as pool:
+        for attempt in range(3):
+            gate = time.time() + 0.4
+            won = [name for name in pool.map(_claim_a_worktree, [(str(project.root), "w-%d-%s" % (attempt, role), role, str(project.root / "tree"), gate)
+                                                                 for role in roles], chunksize=1) if name]
+            assert len(won) == 1
+            slots.release_all(project.root, "next attempt")
+
+
+def test_a_record_with_two_sessions_in_one_worktree_is_left_only_apart(board):
+    """What an earlier release wrote: both go on, nobody joins them, and once one is released the other is as any."""
+    teamlib.write_marker(board.one, "session-1", "developer", "S1-T3")
+    with slots.change(board.root) as registry:
+        for number, role in ((1, "developer"), (2, "reviewer")):
+            registry["slots"][role] = {"slot": role, "role": role, "task": "S1-T3", "session_id": "session-%d" % number, "status": "active",
+                                       "worktree": str(board.one), "created_at": 1.0}
+    assert slots.standing(board.root, "session-1") is None
+    assert refused(bash(board, SET % ("developer", "S1-T4"), "session-1", board.one), "two sessions never work in one")
+    slots.release(board.root, "reviewer", "S1-T3", "apart")
+    assert bash(board, SET % ("developer", "S1-T4"), "session-1", board.one).returncode == 0
 
 
 # --- a released session ---
@@ -281,6 +353,15 @@ def test_while_a_session_starts_the_slot_is_nobody_else_s(board):
         return {"session_id": "session-new", "worktree": str(board.one)}
 
     bus.spawn_slot(board.root, "coordinator", "developer", "S1-T3", start)
+
+
+def test_a_session_is_not_confirmed_in_another_one_s_worktree(board):
+    bus = BusStore()
+    bus.acquire_cli_host(board.root)
+    bus.register_slot(board.root, "coordinator", "coordinator", "session-C", "records", str(board.one))
+    with pytest.raises(BusConflictError, match="two sessions never work in one"):
+        bus.spawn_slot(board.root, "coordinator", "developer", "S1-T3", lambda *_, **__: {"session_id": "session-new", "worktree": str(board.one)})
+    assert [record["session_id"] for record in slots.live(slots.load(board.root))] == ["session-C"], "the slot is free again"
 
 
 def _fails(*_, **__):

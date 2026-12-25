@@ -1770,3 +1770,20 @@ Evidence:   tests/plugin/; tests/hooks/test_command_guard.py; tests/templates/te
             scripts/verify_plugin_cli.py with Claude Code 2.1.355. A session of the app that was not started as an agent of the
             plugin, and has not set its role, is held by the project's deny rules alone
 ```
+
+```
+D-78 · 2026-12-25 · The team's boundary, Phase 2 after the trial in the app: one worktree for each session · class 3 · decided by the author
+Trigger:    the author ran Phase 2 in the desktop app with a throwaway project. 22 of 23 points held. The app refused `preset`
+            beside `cwd`, which the guard had asked for. A role that was started with `use_worktree: true` landed in the
+            Coordinator's worktree, and the team gave it its role there: only role and task were compared
+Found:      the app makes a worktree from the project's main folder, and only where that folder is trusted. The author had
+            trusted the worktree of `records` alone. The app asks nothing then, and tells the calling session afterwards
+Decision:   (1) two sessions that hold a slot never stand in one worktree, whatever their roles are. One whose session has ended
+            still counts, and only its own role on its own task goes on there. (2) A role is started without `cwd`, always.
+            (3) The main folder is trusted in the app first: `deploy.py setup` says so
+Changes:    tools/{slots,deploy}.py, hooks/session_guard.py, status/server/sdk_runtime.py, skills/, docs/plugin.md,
+            docs/session-bus.md (`_ZH.md`), docs/task-workflow.md (`_ZH.md`), docs/dependencies.md
+Not taken:  a hook that reads the app's list of trusted folders before a start: the list is Claude Code's own file, and (1) holds
+            without it
+Evidence:   tests/tools/test_slots.py; tests/plugin/test_desktop.py; docs/dependencies.md, rows 96 and 97
+```

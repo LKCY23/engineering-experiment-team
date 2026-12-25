@@ -5,10 +5,11 @@ git folder that all worktrees share, beside the signaling bus that began the fil
 status server write the same file from different processes, so every change is made under a lock of the operating system
 (`locked`). Reading takes no lock: the file is replaced whole.
 
-A slot is `starting`, `active` or `released`. Three rules hold on both hosts:
+A slot is `starting`, `active` or `released`. Four rules hold on both hosts:
 
 - one session holds a role on a task, and nobody takes a slot from a session that holds it. One that ended gives way to a
   session that goes on in its worktree; the Coordinator's alone does not: only the author frees it;
+- one session works in a worktree: two that hold a slot never share one, whatever their roles and tasks are;
 - a session that was released never holds a slot again, under any role: another has its work by then;
 - a registry that cannot be read is not an empty one: nothing is allowed and nothing is written until the author resets it.
 
@@ -145,6 +146,22 @@ def holder(registry, role, task, now=None):
     return next((record for record in live(registry, now) if record.get("role") == role and record.get("task") == task), None)
 
 
+def _same_place(one, other):
+    """Whether two paths are one folder, however they are written: through a link, or in other letters where the disk does not
+    tell them apart."""
+    if not one or not other:
+        return False
+    try:
+        return os.path.samefile(str(one), str(other))
+    except OSError:
+        return os.path.realpath(str(one)) == os.path.realpath(str(other))
+
+
+def in_worktree(registry, worktree, now=None):
+    """The slots that are held in this worktree. More than one stands there only in a record of an earlier release."""
+    return [record for record in live(registry, now) if _same_place(record.get("worktree"), worktree)]
+
+
 def free_name(registry, role):
     """A name for a slot that nobody named: the role, or the role with a number where that is held."""
     number, name = 1, role
@@ -202,6 +219,7 @@ def confirm(folder, name, token, session, worktree, now=None):
         record = _reserved(registry, name, token)
         if record is None or record.get("session_id") not in (None, session):
             raise Gone("the slot %s was given up while its session started: the session is not in use" % name)
+        _refuse_a_shared_worktree(registry, worktree, [record], now)
         record.update(status=ACTIVE, session_id=session, worktree=str(worktree), updated_at=round(float(now), 3))
         record.pop("token", None)
         return dict(record)
@@ -219,6 +237,24 @@ def abandon(folder, name, token, reason, now=None):
 # what a session's own hook does
 
 
+def _how_to_free(role, task, folder):
+    if role == "coordinator":
+        return "Only the author frees the Coordinator's role, after `/clear` as well, by typing `/team-mode release coordinator`"
+    return "If that session is gone, the Coordinator frees the role: %s release %s %s \"why\"" % (teamlib.call_of("role", folder), role, task)
+
+
+def _refuse_a_shared_worktree(registry, worktree, apart, now=None):
+    """Raise where a slot other than those `apart` is held in this worktree, also one whose session has ended: it may be opened again."""
+    for there in in_worktree(registry, worktree, now):
+        if not any(there is record for record in apart):
+            raise Taken("the worktree %s is the workplace of %s (%s, since %s), and two sessions never work in one. Change nothing here, and "
+                        "tell the Coordinator: this role needs a worktree of its own. The app starts a session in the folder of the one "
+                        "that started it where it was not asked for a worktree, or could not make one because the project's main folder is "
+                        "not trusted in the app. %s" % (
+                            worktree, _what(there.get("role"), there.get("task")), str(there.get("session_id"))[:8], _stamp(there.get("created_at")),
+                            _how_to_free(there.get("role"), there.get("task"), worktree)))
+
+
 def _why_not(registry, session, role, task, worktree, set_at=None, slot=None):
     """(the slot that this claim ends, or None); raises where the slot is not this session's to take."""
     gone = registry["released"].get(session)
@@ -231,20 +267,18 @@ def _why_not(registry, session, role, task, worktree, set_at=None, slot=None):
     mine = of_session(registry, session)
     if mine is not None and mine.get("role") != role:
         raise Taken("this session is %s. One session holds one role" % _what(mine.get("role"), mine.get("task")))
-    other = holder(registry, role, task)
-    if other is None or other is mine:
-        return None
-    if other.get("status") == STARTING and not other.get("session_id"):
-        if slot and slot == other.get("slot"):
-            return None  # the server reserved it for this very session
-        raise Taken("a session is being started as %s at this moment" % _what(role, task))
-    same_place = other.get("worktree") and os.path.realpath(str(other["worktree"])) == os.path.realpath(str(worktree))
-    if other.get("ended") and same_place and role != "coordinator":
-        return other  # its session has ended, and this one goes on in its worktree, as after `/clear`
-    raise Taken("another session is %s already (%s, since %s), and two never do the same work. %s" % (
-        _what(role, task), str(other.get("session_id"))[:8], _stamp(other.get("created_at")),
-        "Only the author frees the Coordinator's role, after `/clear` as well, by typing `/team-mode release coordinator`" if role == "coordinator" else
-        "If that session is gone, the Coordinator frees the role: %s release %s %s \"why\"" % (teamlib.call_of("role", worktree), role, task)))
+    other, ended = holder(registry, role, task), None
+    if other is not None and other is not mine:
+        if other.get("status") == STARTING and not other.get("session_id"):
+            if not slot or slot != other.get("slot"):  # else the server reserved it for this very session
+                raise Taken("a session is being started as %s at this moment" % _what(role, task))
+        elif other.get("ended") and role != "coordinator" and _same_place(other.get("worktree"), worktree):
+            ended = other  # its session has ended, and this one goes on in its worktree, as after `/clear`
+        else:
+            raise Taken("another session is %s already (%s, since %s), and two never do the same work. %s" % (
+                _what(role, task), str(other.get("session_id"))[:8], _stamp(other.get("created_at")), _how_to_free(role, task, worktree)))
+    _refuse_a_shared_worktree(registry, worktree, [mine, other])
+    return ended
 
 
 def check_claim(folder, session, role, task, worktree, set_at=None, slot=None):

@@ -42,7 +42,7 @@ Because the work and these four records travel on one branch, merging the pull r
 
 git lets a branch be checked out in one worktree only. So the Reviewer works on a detached checkout and pushes its review commit to the task's branch, and the owner pulls before its next round.
 
-Each session says who it is with one command when it takes up a task: `python3 .claude/team/role.py set <role> <task id>`. The role belongs to the session, not to the folder, because more than one session can work in one folder: a sub-session can be started in its role's folder, and the author can open a session in any folder.
+Each session says who it is with one command when it takes up a task: `python3 .claude/team/role.py set <role> <task id>`. The role belongs to the session, not to the folder: the author can open a session in any folder. Two sessions that hold a role never stand in one worktree, so a sub-session has one of its own.
 
 | Point | Rule |
 |---|---|

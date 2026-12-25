@@ -88,17 +88,21 @@ The app loads the plugin for the sessions of one saved environment of the projec
 | `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | `0` |
 | `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | `1` |
 
-Give it a name that tells it from the plain folder, such as "a study, the team", and look at that name before starting a session. The first session of the team is opened from it by hand, in a worktree of its own, and the author types `/eet:team-coordinate` there.
+Make it for the project's main folder, with a worktree for each session. Give it a name that tells it from the plain folder, such as "a study, the team", and look at that name before starting a session. The first session of the team is opened from it by hand, in a worktree of its own, and the author types `/eet:team-coordinate` there.
+
+**The main folder is trusted in the app before the first role is started.** The app makes every worktree from the project's main folder, also for a session that stands in another worktree, and only where that folder, or one above it, is trusted. Where it is not, the app asks nothing: it starts the new session in the folder of the one that started it, and says so to that one afterwards. An environment for the main folder asks for this trust by itself. One that was made for a worktree, such as that of the branch `records`, asks for the trust of that worktree alone: there the author opens the main folder in the app once and trusts it. If it is forgotten, no harm is done: a role is not set in a worktree where another session holds one (`docs/session-bus.md`, Section 3.2).
 
 | Matter | Rule |
 |---|---|
-| A role that the Coordinator starts | With `use_worktree: true` and without `cwd`: the new session then has the environment of the Coordinator's. A worktree that is there already is named under `cwd`, and then `preset` names the environment, or the session would have no plugin. `session_guard.py` refuses `cwd` without `preset` |
+| A role that the Coordinator starts | With `use_worktree: true` and without `cwd`: the new session then has a worktree of its own and the environment of the Coordinator's |
+| A role in a worktree that is there already, such as a replacement | Also without `cwd`, with `use_worktree: false` and the environment under `preset`. Its first command is `cd <worktree> && eet role set <role> <task>`. The app sets its shell back to the folder it was started in after every command, so each later one begins with that `cd` as well. What it changes without it is refused: the role's worktree is the one it was set in |
+| `cwd` | Never, for a role. The session would have no environment, so neither the plugin nor its guards, and the app refuses a call with both `cwd` and `preset`. `session_guard.py` refuses `cwd` |
 | Whether it started | Once `eet role holders` lists it. The role is recorded by the plugin's hook, so a session that stands there has the hooks. Before that it gets no brief |
 | Autopilot | The app starts no session in a turn that another session's message began. Spare sessions are opened in advance from the environment |
 | Agent teams | The author's own settings may win over the variable. So `worker_guard.py` refuses the calls of agent teams in a role's session: `TeamCreate`, `TeamDelete`, a worker with `team_name`, and one with `name` while they are on |
 | A release | The environment names the link, so it stays as it is when the project is put on another release (Section 2) |
 
-What the app does with an environment was read from the app and is not documented. The first run on a computer is therefore a check: a role is started both ways, the app is closed and opened, a role is replaced, and an ordinary session is open beside them.
+What the app does with an environment is not documented. It was tried in the app on 25 Dec 2026 (`docs/dependencies.md`, rows 96 and 97), and may change with the app. The first run on a computer is therefore a check: a role is started both ways, the app is closed and opened, a role is replaced, and an ordinary session is open beside them.
 
 ## 6. A session without a role, and a project with its own copy
 

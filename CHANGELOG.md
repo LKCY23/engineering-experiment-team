@@ -12,7 +12,7 @@ Phase 2 of the boundary work (D-76): the team as a plugin, for the sessions that
 - **Releases side by side (`tools/installed.py`, `tools/deploy.py`, `tools/selfupdate.py`):** each release has a folder that is never changed. A project is put on one by a link, only while nobody holds a role in it. A session whose marker names another release than the loaded one changes nothing. A release is taken away by hand, and not while anything refers to it. One release of the status server runs on a computer.
 - **A new project (`deploy.py setup`):** gets the project's own files and none of the team's.
 - **The command line (`status/server/`):** starts and resumes every session of a role with the plugin, its agent, and settings that keep agent teams and auto memory off. `team-status resume <slot>` replaces `claude --resume`. An ordinary session gets nothing. No session starts or stops the host.
-- **The desktop app:** a role's session that is started with `cwd` names the environment under `preset`, or it is refused; no role uses agent teams; `eet role holders` shows whether a session took up its role.
+- **The desktop app:** a role's session is started without `cwd`, or it is refused; no role uses agent teams; `eet role holders` shows whether a session took up its role.
 - **Checks that the project owns (`templates/project-ci/`, `docs/project-ci.md`):** a workflow with `project-tests` and `project-integrity`, and a script that judges provenance, checksums and the archive by one configuration. Nothing overwrites them.
 - **A provenance file** has two more fields, `output_sha256` and `script_sha256`, and may have `output` and `source_pr`. Files that are there stay as they are.
 - **An ordinary session with the plugin** is told once that it has no role, and nothing holds it. The plugin does nothing beside a project's own copy of the team.
@@ -26,6 +26,11 @@ After the independent review (D-77), the first two in every project that is upda
 - **A session whose marker is missing** is resumed with the plugin and its guards, and uses no agent teams. A message from the page to a role of another release is refused at once.
 - **An installed release** is closed for writing. It is not installed without its Python environment, and a page that did not come is fetched by installing again. The status page names the release that the project uses.
 - **`ci/integrity.py`** judges an output where what vouches for it changed, by a rename as well, and a file that became a link. A bare name in a list is a file beside the list. `project-integrity` runs on `PROJECT_CI_LIGHT_RUNNER`, else on `PROJECT_CI_RUNNER`.
+
+After the trial in the desktop app (D-78), the first in every project that is updated as well:
+
+- **One worktree for each session (`tools/slots.py`):** no role is set in a worktree where another session holds one, whatever the roles and tasks are. The app starts a session in the folder of the one that started it where it cannot make a worktree.
+- **The app makes a worktree only where the project's main folder is trusted.** `deploy.py setup` and `docs/plugin.md` say so. A role in a worktree that is there already begins with `cd <worktree> && eet role set …`; the app takes no `preset` beside `cwd`.
 
 ## 0.25.0, not yet released
 

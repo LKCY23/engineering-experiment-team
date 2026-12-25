@@ -93,8 +93,13 @@ ONLY_IN_THE_PLUGIN = (
 OTHER_WORDS = (
     ("Everything in the team's plugin, and the project map",
      "Everything under `.claude/agents/`, `.claude/skills/team-*`, `.claude/hooks/team/` and `.claude/team/`, the project map and the lock"),
-    ("In the app, start it with `use_worktree: true` and without `cwd`: it then has the environment of your own session, and the team with it. "
-     "For a worktree that is there already, name the project's team environment under `preset` beside `cwd`. ", ""),
+    ("In the app, never name `cwd`: the session would have neither the team's environment nor its guards. Start it with `use_worktree: true`: "
+     "it then has a worktree of its own, the environment of your session, and the team with it. Where the project's main folder is not "
+     "trusted in the app, the app makes no worktree and starts it in your folder without a question; it cannot set its role there, and the "
+     "author opens the main folder in the app once and trusts it. "
+     "For a worktree that is there already, start it with `use_worktree: false` and the project's team environment under `preset`. It begins "
+     "with `cd <worktree> && eet role set <role> <task>`, and puts that `cd` before every later command as well: the app sets its shell back "
+     "to the folder it was started in. ", ""),
 )
 
 
@@ -1069,9 +1074,14 @@ def put_on(project, tag):
 
 def how_to_start(project):
     import installed
-    link = installed.project_place(main_folder(project.root)) / installed.LINK
-    return ["In a terminal:   team-status cli-start %s" % shlex.quote(str(main_folder(project.root))),
-            "In the app:      an environment for this project with these variables, and every session of the team started in it:",
+    main = main_folder(project.root)
+    link = installed.project_place(main) / installed.LINK
+    return ["In a terminal:   team-status cli-start %s" % shlex.quote(str(main)),
+            "In the app:      open %s once and trust it, also where the environment is made for another folder:" % main,
+            "                 for a project whose main folder is not trusted the app makes no worktree, and a new role lands in",
+            "                 the folder of the session that started it.",
+            "                 Then an environment for that folder, with a worktree for each session and these variables, and every",
+            "                 session of the team started in it:",
             "                   CLAUDE_CODE_PLUGIN_DIRS=%s" % link,
             "                   CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=0",
             "                   CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"]

@@ -162,9 +162,12 @@ def test_role_py_says_so_where_the_main_folder_s_older_guard_recorded_the_role(d
     assert "Role set" not in done.stdout
 
 
-def test_two_sessions_in_one_folder_hold_two_roles(listed):
+def test_the_role_is_the_session_s_and_a_second_one_needs_a_worktree_of_its_own(listed):
     assert set_role(listed, "experimenter", "S1-T5", session="session-E").returncode == 0
-    assert set_role(listed, "developer", "S1-T3", session="session-D").returncode == 0
+    done = set_role(listed, "developer", "S1-T3", session="session-D")
+    assert done.returncode == 2 and "two sessions never work in one" in done.stderr
+    assert teamlib.role_of(listed.root, {"session_id": "session-D"}) == (None, None)
+    assert set_role(listed, "developer", "S1-T3", session="session-D", cwd=listed.worktree("dev", "s1/t3-work")).returncode == 0
     assert teamlib.role_of(listed.root, {"session_id": "session-E"}) == ("experimenter", "S1-T5")
     assert teamlib.role_of(listed.root, {"session_id": "session-D"}) == ("developer", "S1-T3")
 

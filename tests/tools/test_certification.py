@@ -106,7 +106,7 @@ def test_a_task_that_rests_on_an_uncertified_one_is_not_taken_up_until_the_autho
     tree = dependent(hub, "S1-T3 report-1.md")
     done = set_role(hub, "developer", "S1-T4", "session-D", tree)
     assert done.returncode == 2 and "rests on work that is not certified: S1-T3 (it was merged by hand" in done.stderr
-    assert set_role(hub, "reviewer", "S1-T4", "session-R", tree).returncode == 0, "looking at it is open"
+    assert set_role(hub, "reviewer", "S1-T4", "session-R", hub.worktree("review", "a-review")).returncode == 0, "looking at it is open"
     typed = hub.hook("author_command.py", {"hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command",
                                            "command_name": "team-approve", "command_args": "PR 7", "session_id": "session-A"})
     assert typed.returncode == 0 and "is accepted as it landed" in typed.stdout

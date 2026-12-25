@@ -14,15 +14,46 @@ def coordinator(loaded):
     return loaded
 
 
-@pytest.mark.parametrize("fields", [{"use_worktree": True}, {}, {"cwd": ""}, {"cwd": "/a/tree", "preset": "a study, the team"}])
+@pytest.mark.parametrize("fields", [{"use_worktree": True}, {}, {"cwd": ""}, {"use_worktree": False, "preset": "a study, the team"}])
 def test_a_session_that_gets_the_environment_is_started(coordinator, fields):
     assert coordinator.call(START, cwd=coordinator.here, prompt="You are the Reviewer", inputs=fields) == ""
 
 
-@pytest.mark.parametrize("fields", [{"cwd": "/a/tree"}, {"cwd": "/a/tree", "preset": " "}, {"cwd": "/a/tree", "use_worktree": True}])
-def test_a_session_in_a_named_folder_needs_the_environment_s_name(coordinator, fields):
+@pytest.mark.parametrize("fields", [{"cwd": "/a/tree"}, {"cwd": "/a/tree", "preset": "a study, the team"}, {"cwd": "/a/tree", "use_worktree": True}])
+def test_no_session_is_started_in_a_named_folder(coordinator, fields):
+    """The app itself refuses `preset` beside `cwd`, so the guard never asks for it."""
     said = coordinator.call(START, cwd=coordinator.here, prompt="You are the Reviewer", inputs=fields)
-    assert "neither the team's plugin nor its guards" in said and "`preset`" in said and "`use_worktree: true`" in said
+    assert "neither the team's plugin nor its guards" in said and "`use_worktree: true`" in said and "preset" not in said
+    assert "`cd <worktree> && eet role set <role> <task>`" in said
+
+
+def test_a_session_that_landed_in_the_coordinator_s_worktree_gets_no_role(coordinator):
+    code, said = coordinator.shell("eet role set developer S1-T3", session="session-2", cwd=coordinator.records)
+    assert code == 2 and "two sessions never work in one" in said and "not trusted in the app" in said
+    assert "S1-T3" not in coordinator.shell("eet role holders", cwd=coordinator.records)[1]
+
+
+def test_a_role_in_a_worktree_that_was_there_is_set_after_a_cd_and_changes_only_that_one(coordinator):
+    """The app starts it in the Coordinator's folder, and sets its shell back there after every command."""
+    began = {"session": "session-2", "cwd": coordinator.records, "env": {"CLAUDE_PROJECT_DIR": str(coordinator.records)}}
+    there = "cd %s && " % coordinator.own
+    assert coordinator.shell(there + "eet role set developer S1-T3", **began)[0] == 0
+    line = next(line for line in coordinator.shell("eet role holders", **began)[1].splitlines() if "S1-T3" in line)
+    assert str(coordinator.own) in line and "holds it" in line
+    assert coordinator.call("Bash", command=there + "git commit --allow-empty -m x", **began) == ""
+    assert coordinator.call("Write", file_path=str(coordinator.own / ".scratch" / "a.md"), content="x", **began) == ""
+    assert coordinator.call("Bash", command="git commit --allow-empty -m x", **began) != "", "without the `cd` it would be the Coordinator's branch"
+    assert coordinator.call("Write", file_path=str(coordinator.records / "notes.md"), content="x", **began) != ""
+
+
+def test_setup_says_that_the_main_folder_is_trusted_first(tmp_path, monkeypatch):
+    import deploy
+    import installed
+    from types import SimpleNamespace
+    monkeypatch.setattr(deploy, "main_folder", lambda root: tmp_path)
+    monkeypatch.setattr(installed, "project_place", lambda main: tmp_path / "place")
+    said = "\n".join(deploy.how_to_start(SimpleNamespace(root=tmp_path)))
+    assert "open %s once and trust it" % tmp_path in said and said.index("trust it") < said.index("CLAUDE_CODE_PLUGIN_DIRS=")
 
 
 def test_an_ordinary_session_starts_what_it_likes(loaded):
