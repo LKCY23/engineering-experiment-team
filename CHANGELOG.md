@@ -2,6 +2,16 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.27.1, 26 Dec 2026
+
+Issues closed since 0.27.0: none. Issue 163, the boundary work, stays open until its last phase.
+
+A fix for a project with many runs: `team-check` came within seconds of its limit of 10 minutes on GitHub, and could have failed on time alone.
+
+**After the update** a project whose sessions load the plugin renews the check tool that GitHub runs with `deploy.py bridge` of this release, in a pull request of its own (`docs/plugin.md`, Section 7). The check tool that is merged judges that pull request, so it is the last slow one.
+
+- **The lists of checksums are read once (`tools/check.py`):** for every run that a table or a figure names, check 6 read the folder of the runs, `SHA256SUMS` and every `*.sha256` again. It now reads them once for a command, and finds the same runs.
+
 ## 0.27.0, 25 Dec 2026
 
 Issues closed since 0.26.0: none. Issue 163, the boundary work, stays open until its last phase.

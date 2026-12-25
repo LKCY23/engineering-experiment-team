@@ -1,6 +1,6 @@
 {
   "name": "eet",
-  "version": "0.27.0",
+  "version": "0.27.1",
   "description": "The Engineering Experiment Team: seven roles that plan, build, run and check engineering experiments, for the sessions that you start as the team",
   "skills": ["./author/skills/team-dashboard"],
   "author": {"name": "Li Yao"},

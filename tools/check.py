@@ -58,6 +58,7 @@ class Project:
             raise teamlib.TeamError("this folder is not inside a project of the team: no team/project.json above it")
         self.root = root
         self.pmap = teamlib.ProjectMap.load(root)
+        self.runs_found = None  # what `recorded_runs` read, once for this object
 
 
 
@@ -761,16 +762,24 @@ def check_changed_files(project, report):
         report.note("check 5: this checkout is neither a task's branch nor `records`, so no brief limits its files")
 
 
-def run_exists(project, run_id):
-    """Whether a run has its record: a file or folder named after it, or a line in `SHA256SUMS` or `*.sha256`.
+def recorded_runs(project):
+    """Every id under which a run has its record. The folder and the lists of checksums are read once for a `Project`: a table may
+    name a thousand runs, and a list may have tens of thousands of lines. A list that cannot be read is said at each call."""
+    if project.runs_found is None:
+        try:
+            project.runs_found = read_recorded_runs(project)
+        except teamlib.Unreadable as error:
+            project.runs_found = error
+    if isinstance(project.runs_found, teamlib.Unreadable):
+        raise project.runs_found.with_traceback(None)
+    return project.runs_found
 
-    A project that keeps its run records outside git commits their checksums in their place,
-    either in one shared `SHA256SUMS` or in one `<task>.sha256` file per runs task.
-    """
+
+def read_recorded_runs(project):
     runs = folder_of(project, "runs")
     if runs is None or not runs.is_dir():
-        return False
-    names = [path.name for path in runs.iterdir() if path.name != "SHA256SUMS" and not path.name.endswith(".sha256")]
+        return frozenset()
+    names = {path.name for path in runs.iterdir() if path.name != "SHA256SUMS" and not path.name.endswith(".sha256")}
     runs_prefix = project.pmap.path("runs").strip("/") + "/"
     for sums in [runs / "SHA256SUMS"] + sorted(runs.glob("*.sha256")):
         if not sums.is_file():
@@ -784,8 +793,18 @@ def run_exists(project, run_id):
                 entry = entry[2:]
             if runs_prefix != "/" and entry.startswith(runs_prefix):
                 entry = entry[len(runs_prefix):]
-            names.append(entry.split("/", 1)[0])
-    return any(name == run_id or name.startswith(run_id + ".") for name in names)
+            names.add(entry.split("/", 1)[0])
+    # `r-1.eval.json` is the record of `r-1.eval.json`, of `r-1.eval` and of `r-1`.
+    return frozenset(names | {name[:at] for name in names for at, sign in enumerate(name) if sign == "."})
+
+
+def run_exists(project, run_id):
+    """Whether a run has its record: a file or folder named after it, or a line in `SHA256SUMS` or `*.sha256`.
+
+    A project that keeps its run records outside git commits their checksums in their place,
+    either in one shared `SHA256SUMS` or in one `<task>.sha256` file per runs task.
+    """
+    return run_id in recorded_runs(project)
 
 
 def provenance_faults(project, path):
