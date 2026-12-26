@@ -21,15 +21,11 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
-    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
-        sys.path.insert(0, os.path.abspath(_folder))
-        break
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "tools"))
 
 import slots  # noqa: E402
 import teamlib  # noqa: E402
@@ -80,7 +76,7 @@ def decide(hook_input):
         return  # that rule alone holds every session that has the plugin, wherever it stands
     if teamlib.bus_host_mode(root) == "cli" and tool in DESKTOP_SESSION_TOOLS:
         raise Refusal("%s is a Desktop session tool and is disabled while this project runs in `cli` host mode. "
-                      "Use `%s` instead" % (tool, teamlib.call_of("bus", root)))
+                      "Use `%s` instead" % (tool, teamlib.call_of("bus")))
     if tool.endswith(("read_terminal", "list_terminal_tabs")):
         return  # reading is open to every session
     problem = slots.standing(root, hook_input.get("session_id", ""), slots.started_as(hook_input))

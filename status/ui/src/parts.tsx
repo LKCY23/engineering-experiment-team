@@ -97,7 +97,7 @@ export function Checks({ checks }: { checks?: Task['checks'] }) {
   )
 }
 
-/** One required check in the v0.16.0 triad (`tests`, `team-check`, `review-gate`). */
+/** One of the checks that a delivery waits for (`delivery.checks` of the project map). */
 export function PrCheckPill({ check }: { check: PrCheck }) {
   const words = useWords()
   return (

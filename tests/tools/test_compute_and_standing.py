@@ -193,31 +193,3 @@ def test_standing_lessons_verify_author_exempt_from_cap_and_stay_active_when_lea
     sound.set_map(learning="on")
     report = sound.tool("check.py", "--learning-report").stdout
     assert "Standing:  L-all-1, L-developer-99" in report
-
-    # `--reserved-gate` flags PRs that add/edit/retire a `standing` lesson, and leaves `provisional` lessons open.
-    records = sound.worktree("wt-records", "records")
-    out_file = tmp_path / "gh_output_1.txt"
-    sound.write(
-        "team/lessons/analyst.md",
-        under(sound.read("team/lessons/analyst.md", records), "## In effect", learned_lesson(1, role="analyst")),
-        records,
-    )
-    sound.commit("Records: provisional analyst lesson", records)
-    gate = sound.tool("check.py", "--reserved-gate", cwd=records, env={"GITHUB_OUTPUT": str(out_file)})
-    assert gate.returncode == 0 and "reserved=false" in out_file.read_text(encoding="utf-8")
-
-    out_file_2 = tmp_path / "gh_output_2.txt"
-    sound.write(
-        "team/lessons/analyst.md",
-        under(
-            sound.read("team/lessons/analyst.md", records),
-            "## In effect",
-            STANDING_ALL.replace("L-all-1", "L-analyst-2"),
-        ),
-        records,
-    )
-    sound.commit("Records: standing analyst rule", records)
-    gate_2 = sound.tool("check.py", "--reserved-gate", cwd=records, env={"GITHUB_OUTPUT": str(out_file_2)})
-    assert gate_2.returncode == 0
-    assert "A standing lesson of the author: `team/lessons/analyst.md`" in gate_2.stdout
-    assert "reserved=true" in out_file_2.read_text(encoding="utf-8")

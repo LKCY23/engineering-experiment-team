@@ -1,7 +1,7 @@
 # Maintaining the team repository
 
-> **Version 1.2, 30 Nov 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.1: a Chinese version is written only on the author's order; the ten that exist stay in step (Sections 5 and 7, D-46). Changes in 1.1: the Coordinator reads the team's releases and issues (Section 3, D-35). Changes in 1.0, since draft 0.2: T1 is decided as designed in Section 3, and T2 as recorded. No decision is open. Draft 0.2 had designed requests from projects in full.
+> **Version 1.3, 26 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.2: the team is a plugin, and no file of it lies in a project (Sections 5 and 6, D-80). Changes in 1.2: a Chinese version is written only on the author's order; the ten that exist stay in step (Sections 5 and 7, D-46). Changes in 1.1: the Coordinator reads the team's releases and issues (Section 3, D-35). Changes in 1.0, since draft 0.2: T1 is decided as designed in Section 3, and T2 as recorded. No decision is open. Draft 0.2 had designed requests from projects in full.
 > The complete design for decision 13 of `docs/DESIGN.md`: how the team repository itself is changed, tested, versioned and kept current.
 > Section 11 lists the decisions.
 > The Chinese version is `docs/maintenance_ZH.md`, section for section and table for table.
@@ -32,7 +32,7 @@ Every change starts as one issue in the team repository, labelled by its kind: `
 
 ### 3.2 A request from a project, in short
 
-A request is written in the project and filed as an issue in the team repository once `check.py --issue-body` screens it (or after the author approves it when `request_filing` is `manual`). The issue holds only the generic part; the evidence stays in the project.
+A request is written in the project and filed as an issue in the team repository once `eet check --issue-body` screens it (or after the author approves it when `request_filing` is `manual`). The issue holds only the generic part; the evidence stays in the project.
 
 | # | Step | Who | When |
 |---|---|---|---|
@@ -101,7 +101,7 @@ At the stage review the author reads the issue part against this table before ap
 The Coordinator files exactly the issue part of a drafted request under `auto` (the default), or of an approved request when `request_filing` is `manual`:
 
 ```
-python3 .claude/team/check.py --request TR-3 --issue-body > .scratch/issue-body.md && test -s .scratch/issue-body.md && gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file .scratch/issue-body.md
+eet check --request TR-3 --issue-body > .scratch/issue-body.md && test -s .scratch/issue-body.md && gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file .scratch/issue-body.md
 ```
 
 It then confirms the created issue's body is non-empty with `gh issue view`, writes the issue's number into the request file, sets its status to `filed`, and logs it.
@@ -109,7 +109,7 @@ It then confirms the created issue's body is non-empty with `gh issue view`, wri
 | Held by | Rule |
 |---|---|
 | The command guard | Allows `gh issue create` on the team repository only for the Coordinator, only with `--request` naming a `drafted` or `approved` request (only `approved` when `request_filing` is `manual`), and only once per request. Lets the Coordinator read there, with `gh release view`, `gh release list` and `gh issue view`. Refuses every other command on the team repository: comments, edits, closing, pushes and pull requests |
-| `check.py --issue-body` | Prints only the issue part. As a simple screen, it refuses an issue part that names a path outside the team's files, or holds anything that looks like data: tables of numbers, run ids, file contents |
+| `eet check --issue-body` | Prints only the issue part. As a simple screen, it refuses an issue part that names a path outside the team's files, or holds anything that looks like data: tables of numbers, run ids, file contents |
 | `team check` | Every request is in a valid status; every `filed` request has an issue number (and an approval in the log when `request_filing` is `manual`); no two requests share an issue |
 
 ### 3.6 Settling an issue in the team repository
@@ -155,7 +155,7 @@ Migration:  the note, for a major change
 | Check | What it verifies | Required |
 |---|---|---|
 | repo-checks | Runs `tests/repo`: bilingual document parity, document links, role-file headers, `VERSION` and `CHANGELOG.md` release rules, credential scan, and the repository's CI workflow | Yes |
-| tests | Runs the rest of `tests/`: every hook refuses its trial cases; every check of `team check` fails on a fixture built to break it; the cases of Section 10 of the deployment design pass on the fixture project | Yes |
+| tests | Runs the rest of `tests/`: every hook refuses its trial cases; every check of `team check` fails on a fixture built to break it; the cases of Section 9 of the deployment design pass on a project made for the test | Yes |
 | status-page | Tests and builds `status/ui` when `status/ui/` or `.github/workflows/ci.yml` changes (and on every push to `main`) | Yes |
 
 Every job defaults to `ubuntu-latest` and may be routed to another runner (such as a `self-hosted` machine) by setting the repository variable `TEAM_CI_RUNNER`.
@@ -166,8 +166,8 @@ Every job defaults to `ubuntu-latest` and may be routed to another runner (such 
 |---|---|
 | The number | Three parts, as in Section 8 of the deployment design: a change of wording; a new ability that leaves the records unchanged; a change of a record format or a rule |
 | A release | After the merge the maintainer tags the merge commit `v<version>`, and publishes the release with the `CHANGELOG.md` entry as its notes and the built status page as the file `status-page.tar.gz`, which `tools/release_page.sh` makes. A project takes published releases only (`/team-update`). The notes list every issue closed since the last release, with its outcome: released or declined |
-| What a project may update to | Tagged releases only. `deploy.py` reads the files of the tag from git, never from the working folder, and the lock names the tag and its commit |
-| A major release | Carries a migration note, `migrations/<from>-to-<to>.md`, with the steps for a project. `deploy.py update` refuses to cross a major version without `--migrate`, and shows the note |
+| What a project may update to | Tagged releases only. `installed.py` takes the files of the tag, never those of a working folder, and `.installed.json` names the tag, its commit and the checksum of each file |
+| A release that changes a record format | Raises `record_format`, and its release notes give the steps for a project. No role is set in a project whose records have a form that the release does not read (`docs/plugin.md`, Section 2) |
 
 ## 7. Documents and decisions
 

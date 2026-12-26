@@ -7,9 +7,8 @@ const PR_55: PullDetail = {
   branch: 'records',
   headOid: '9c4e1a2f8b10',
   checks: [
-    { name: 'tests', state: 'passing' },
-    { name: 'team-check', state: 'passing' },
-    { name: 'review-gate', state: 'passing' },
+    { name: 'project-tests', state: 'passing' },
+    { name: 'project-integrity', state: 'passing' },
   ],
   reserved: ['R2', 'R3'],
   files: [
@@ -52,9 +51,8 @@ const PR_54: PullDetail = {
   headOid: '7d1b4e90c3a2',
   draft: true,
   checks: [
-    { name: 'tests', state: 'running' },
-    { name: 'team-check', state: 'passing' },
-    { name: 'review-gate', state: 'pending', detail: 'Waiting for a passing review on this commit' },
+    { name: 'project-tests', state: 'running' },
+    { name: 'project-integrity', state: 'passing' },
   ],
   reserved: [],
   files: [
@@ -82,9 +80,8 @@ const PR_52: PullDetail = {
   branch: 's3/t2-configs',
   headOid: '3e8a014d9f20',
   checks: [
-    { name: 'tests', state: 'passing' },
-    { name: 'team-check', state: 'passing' },
-    { name: 'review-gate', state: 'pending', detail: 'Round 2 review in progress' },
+    { name: 'project-tests', state: 'passing' },
+    { name: 'project-integrity', state: 'passing' },
   ],
   reserved: ['R3'],
   files: [
@@ -109,9 +106,8 @@ const PR_56_R1: PullDetail = {
   branch: 'team/r1-map-guard',
   headOid: 'f01a88c2d5e1',
   checks: [
-    { name: 'tests', state: 'passing' },
-    { name: 'team-check', state: 'passing' },
-    { name: 'review-gate', state: 'passing' },
+    { name: 'project-tests', state: 'passing' },
+    { name: 'project-integrity', state: 'passing' },
   ],
   reserved: ['R1', 'R4'],
   files: [
@@ -137,9 +133,8 @@ const PR_4: PullDetail = {
   branch: 'records',
   headOid: 'c8201e4a7b11',
   checks: [
-    { name: 'tests', state: 'passing' },
-    { name: 'team-check', state: 'passing' },
-    { name: 'review-gate', state: 'passing' },
+    { name: 'project-tests', state: 'passing' },
+    { name: 'project-integrity', state: 'passing' },
   ],
   reserved: ['R2'],
   files: [
@@ -261,7 +256,7 @@ export const PROJECTS: Project[] = [
           {
             seq: 2, role: 'assistant', ago: 4,
             tools: [
-              { id: 't3', name: 'Bash', summary: 'python3 .claude/team/check.py --launch S3-T3', output: 'Pinned commit verified: 7d1b4e90c3a2 matches passed review-1.md.' },
+              { id: 't3', name: 'Bash', summary: 'eet check --launch S3-T3', output: 'Pinned commit verified: 7d1b4e90c3a2 matches passed review-1.md.' },
             ],
             text: ['Run 2 of 3 has finished and its record is written. Starting run 3 with seed 7.'],
           },
@@ -292,7 +287,7 @@ export const PROJECTS: Project[] = [
             thinking: 'Compare configs/stage3-seeds.toml against brief.md Done-when line 3 and D-342. Unit mismatch needs author contract clarification before passing.',
             thinkingSeconds: 4,
             tools: [
-              { id: 't4', name: 'Bash', summary: 'python3 .claude/team/check.py --task S3-T2', output: 'team check: the 10 checks of the task S3-T2\n10 of 10 passed' },
+              { id: 't4', name: 'Bash', summary: 'eet check --task S3-T2', output: 'team check: the 10 checks of the task S3-T2\n10 of 10 passed' },
             ],
             text: [
               'Round 2 has started. The seeds are now listed and the checks pass.',

@@ -36,14 +36,14 @@ def test_write_and_command_guards_protect_team_bus_folder(project):
         {"tool_name": "Write", "tool_input": {"file_path": str(project.root / ".git/team-bus/registry.json")}, "session_id": "session-dev"},
         cwd=tree,
     )
-    assert _refused(edit_res, "signaling bus records", "bus.py")
+    assert _refused(edit_res, "signaling bus records", "eet bus")
 
     bash_res = project.hook(
         "command_guard.py",
         _bash("cat .git/team-bus/host.json", session="session-dev"),
         cwd=tree,
     )
-    assert _refused(bash_res, "signaling bus records", "bus.py")
+    assert _refused(bash_res, "signaling bus records", "eet bus")
 
 
 def test_command_guard_bus_permissions_host_mode_and_ticket_staging(project):
@@ -58,29 +58,29 @@ def test_command_guard_bus_permissions_host_mode_and_ticket_staging(project):
     # 1. Refused while project is still in default `desktop` host mode
     res = project.hook(
         "command_guard.py",
-        _bash("python3 .claude/team/bus.py status", session="session-coord"),
+        _bash("eet bus status", session="session-coord"),
         cwd=coord_wt,
     )
     assert _refused(res, "not in `cli` host mode")
 
     # Activate `cli` host mode: the change of the host releases every session of the app
     BusStore().acquire_cli_host(project.root, now=1000.0)
-    gone = project.hook("command_guard.py", _bash("python3 .claude/team/bus.py status", session="session-coord"), cwd=coord_wt)
+    gone = project.hook("command_guard.py", _bash("eet bus status", session="session-coord"), cwd=coord_wt)
     assert _refused(gone, "was released as the Coordinator", "went over to the command line")
     fixtures.hold(coord_wt, "session-coord", "coordinator", "records")
     fixtures.hold(dev_wt, "session-dev", "developer", "S1-T1")
 
     # 2. Refused from main folder, from worker, and from session without role
     assert _refused(
-        project.hook("command_guard.py", _bash("python3 .claude/team/bus.py status", session="session-coord"), cwd=project.root),
+        project.hook("command_guard.py", _bash("eet bus status", session="session-coord"), cwd=project.root),
         "main folder",
     )
     assert _refused(
-        project.hook("command_guard.py", _bash("python3 .claude/team/bus.py status", session="session-dev", agent_id="w1"), cwd=dev_wt),
+        project.hook("command_guard.py", _bash("eet bus status", session="session-dev", agent_id="w1"), cwd=dev_wt),
         "worker",
     )
     assert _refused(
-        project.hook("command_guard.py", _bash("python3 .claude/team/bus.py status", session="session-none"), cwd=dev_wt),
+        project.hook("command_guard.py", _bash("eet bus status", session="session-none"), cwd=dev_wt),
         "set a role",
     )
 
@@ -88,7 +88,7 @@ def test_command_guard_bus_permissions_host_mode_and_ticket_staging(project):
     assert _refused(
         project.hook(
             "command_guard.py",
-            _bash('python3 .claude/team/bus.py send --to coordinator --message "/team-mode manual"', session="session-dev"),
+            _bash('eet bus send --to coordinator --message "/team-mode manual"', session="session-dev"),
             cwd=dev_wt,
         ),
         "/team-",
@@ -96,27 +96,27 @@ def test_command_guard_bus_permissions_host_mode_and_ticket_staging(project):
 
     # 4. Non-coordinator refused on spawn / rotate / retire
     for cmd in (
-        "python3 .claude/team/bus.py spawn --role reviewer --task S1-T1",
-        "python3 .claude/team/bus.py rotate --slot reviewer --task S1-T1 --reason stale",
-        "python3 .claude/team/bus.py retire --slot reviewer --reason task-merged",
+        "eet bus spawn --role reviewer --task S1-T1",
+        "eet bus rotate --slot reviewer --task S1-T1 --reason stale",
+        "eet bus retire --slot reviewer --reason task-merged",
     ):
         assert _refused(project.hook("command_guard.py", _bash(cmd, session="session-dev"), cwd=dev_wt), "Coordinator")
 
     # 5. Coordinator cannot retire coordinator or spawn off-board task
     assert _refused(
-        project.hook("command_guard.py", _bash("python3 .claude/team/bus.py retire --slot coordinator --reason done", session="session-coord"), cwd=coord_wt),
+        project.hook("command_guard.py", _bash("eet bus retire --slot coordinator --reason done", session="session-coord"), cwd=coord_wt),
         "Coordinator slot cannot be retired",
     )
     for words in ("--slot coordinator --reason compaction", "--slot=Coordinator --task S1-T1 --reason stale"):
-        rotated = project.hook("command_guard.py", _bash("python3 .claude/team/bus.py rotate " + words, session="session-coord"), cwd=coord_wt)
+        rotated = project.hook("command_guard.py", _bash("eet bus rotate " + words, session="session-coord"), cwd=coord_wt)
         assert _refused(rotated, "Coordinator slot cannot be rotated", "/team-mode release coordinator")
     assert _refused(
-        project.hook("command_guard.py", _bash("python3 .claude/team/bus.py spawn --role reviewer --task S9-T9", session="session-coord"), cwd=coord_wt),
+        project.hook("command_guard.py", _bash("eet bus spawn --role reviewer --task S9-T9", session="session-coord"), cwd=coord_wt),
         "not on the board",
     )
 
     # 6. Valid Coordinator `spawn` and Developer `send` succeed and stage consumable tickets
-    spawn_cmd = "python3 .claude/team/bus.py spawn --role reviewer --task S1-T1 --prompt 'Check brief'"
+    spawn_cmd = "eet bus spawn --role reviewer --task S1-T1 --prompt 'Check brief'"
     ok_spawn = project.hook("command_guard.py", _bash(spawn_cmd, session="session-coord"), cwd=coord_wt)
     assert ok_spawn.returncode == 0, ok_spawn.stderr
     ticket = teamlib.consume_bus_ticket(project.root, ["spawn", "--role", "reviewer", "--task", "S1-T1", "--prompt", "Check brief"])
@@ -124,7 +124,7 @@ def test_command_guard_bus_permissions_host_mode_and_ticket_staging(project):
     # Ticket is single-use
     assert teamlib.consume_bus_ticket(project.root, ["spawn", "--role", "reviewer", "--task", "S1-T1", "--prompt", "Check brief"]) is None
 
-    send_cmd = "python3 .claude/team/bus.py send --to reviewer --message 'report-1.md ready'"
+    send_cmd = "eet bus send --to reviewer --message 'report-1.md ready'"
     ok_send = project.hook("command_guard.py", _bash(send_cmd, session="session-dev"), cwd=dev_wt)
     assert ok_send.returncode == 0, ok_send.stderr
     t2 = teamlib.consume_bus_ticket(project.root, ["send", "--to", "reviewer", "--message", "report-1.md ready"])
@@ -164,7 +164,7 @@ def test_session_guard_and_mode_line_host_isolation(project):
             {"tool_name": tool_name, "tool_input": {"to": "local_abc", "message": "hi"}, "session_id": "session-coord"},
             cwd=coord_wt,
         )
-        assert _refused(sg_cli, "Desktop session tool", "bus.py")
+        assert _refused(sg_cli, "Desktop session tool", "eet bus")
 
     ml_coord = project.hook(
         "mode_line.py",
@@ -172,18 +172,18 @@ def test_session_guard_and_mode_line_host_isolation(project):
         cwd=coord_wt,
     )
     coord_ctx = json.loads(ml_coord.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert "Transport: cli" in coord_ctx and "bus.py spawn --role" in coord_ctx
+    assert "Transport: cli" in coord_ctx and "eet bus spawn --role" in coord_ctx
 
     # `bus.py --help` and subcommand `--help` are allowed cleanly without refusal
     help_top = project.hook(
         "command_guard.py",
-        {"tool_name": "Bash", "tool_input": {"command": "python3 .claude/team/bus.py --help"}, "session_id": "session-coord"},
+        {"tool_name": "Bash", "tool_input": {"command": "eet bus --help"}, "session_id": "session-coord"},
         cwd=coord_wt,
     )
     assert help_top.returncode == 0, help_top.stderr
     help_sub = project.hook(
         "command_guard.py",
-        {"tool_name": "Bash", "tool_input": {"command": "python3 .claude/team/bus.py spawn --help"}, "session_id": "session-coord"},
+        {"tool_name": "Bash", "tool_input": {"command": "eet bus spawn --help"}, "session_id": "session-coord"},
         cwd=coord_wt,
     )
     assert help_sub.returncode == 0, help_sub.stderr
@@ -194,7 +194,7 @@ def test_session_guard_and_mode_line_host_isolation(project):
         cwd=dev_wt,
     )
     dev_ctx = json.loads(ml_dev.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert "Transport: cli" in dev_ctx and "bus.py send" in dev_ctx
+    assert "Transport: cli" in dev_ctx and "eet bus send" in dev_ctx
 
 
 def test_consume_bus_ticket_matches_multiline_escaped_and_shell_expanded_prompts(project):
@@ -207,7 +207,7 @@ def test_consume_bus_ticket_matches_multiline_escaped_and_shell_expanded_prompts
 
     # 1. Multiline double-quoted prompt with escaped backticks (static shlex pads `\n` and keeps `\``)
     multiline_cmd = (
-        'python3 .claude/team/bus.py spawn --role developer --task S1-T1 --prompt "Brief:\n\n'
+        'eet bus spawn --role developer --task S1-T1 --prompt "Brief:\n\n'
         '---\nObjective: Add \\`median(values)\\` to \\`src/stats.py\\`"'
     )
     g1 = project.hook("command_guard.py", _bash(multiline_cmd, session="session-coord"), cwd=coord_wt)
@@ -227,7 +227,7 @@ def test_consume_bus_ticket_matches_multiline_escaped_and_shell_expanded_prompts
     ) is None
 
     # 2. Shell variable expansion (`B=$(cat ...); bus.py spawn ... --prompt "... $B"`)
-    var_cmd = 'B=$(cat team/board.md); python3 .claude/team/bus.py spawn --role developer --task S1-T1 --prompt "Brief:\n\n$B"'
+    var_cmd = 'B=$(cat team/board.md); eet bus spawn --role developer --task S1-T1 --prompt "Brief:\n\n$B"'
     g2 = project.hook("command_guard.py", _bash(var_cmd, session="session-coord"), cwd=coord_wt)
     assert g2.returncode == 0, g2.stderr
     t2 = teamlib.consume_bus_ticket(

@@ -1,6 +1,6 @@
 # 状态工具
 
-> **1.0 版（M1 至 M6 已于 0.17.0 建成并在 Mac mini 完成真机验收），2026 年 12 月 5 日。基于作者决策建成（D-49 至 D-51、D-58、D-61、D-63、D-72）。**
+> **1.0 版（M1 至 M6 已于 0.17.0 建成并在 Mac mini 完成真机验收），2026 年 12 月 5 日；2026 年 12 月 26 日更新至 0.28.0。基于作者决策建成（D-49 至 D-51、D-58、D-61、D-63、D-72、D-80）。**
 > 用一个页面向作者展示什么在等待处理、各项目计划进行到哪一步、每个角色的会话此刻在做什么，并在 1.0 中拓展为面向原生 Claude Code 会话、GitHub 拉取请求、团队命令与 `--reach public` 远程访问的受鉴权控制面（参见 `docs/commands-and-modes.md`、`docs/protection_ZH.md`、`docs/deployment_ZH.md`、`docs/dependencies.md`、`docs/decision-log.md`）。
 > 第 10 节定义四层测试架构与 `--reach public` 专项验证计划；第 11 节区分 0.2 已建部分与 1.0 实施里程碑。
 > 英文版是 `docs/status.md`，本文与它逐节、逐表对应。
@@ -16,7 +16,7 @@
 | 谁此刻正在做什么？ | 0.2 | 角色视图：每个角色的会话状态、所属任务、工作者与最新一条消息 |
 | 刚刚发生了什么？ | 0.2 | 项目动态时间线，按时间倒序排列 |
 | F1：原生会话全文与实时流 | 1.0 | 完整对话历史（用户消息、思考块、助手回复、可折叠的 `tool_use` 与 `tool_result` 块、Claude Desktop 自定义标题）及当前轮实时增量 |
-| F2：GitHub 拉取请求与团队控制操作 | 1.0 | 查看 PR 改动文件、保留类别（`R1` 至 `R6`）、三项检查（`tests`、`team-check`、`review-gate`）与轻量差异；按 `headRefOid` 合并 PR；评论或关闭 PR；批准委托项（`G-<n>`）；切换 `manual` 与 `autopilot` 模式、开关手动常驻 `allow-reserved` 类别（`R2`、`R3`、`R5`、`R6`；`R1` 与 `R4` 锁定）并调整并行写工作者上限 |
+| F2：GitHub 拉取请求与团队控制操作 | 1.0 | 查看 PR 改动文件、保留类别（`R1` 至 `R6`）、检查（默认 `project-tests`、`project-integrity`）与轻量差异；按 `headRefOid` 合并 PR；评论或关闭 PR；批准委托项（`G-<n>`）；切换 `manual` 与 `autopilot` 模式、开关手动常驻 `allow-reserved` 类别（`R2`、`R3`、`R5`、`R6`；`R1` 与 `R4` 锁定）并调整并行写工作者上限 |
 | F3：统一的 Claude Code 授权与 `AskUserQuestion` 处理 | 1.0 | 无论当前轮次是从看板发起（`can_use_tool`）还是在电脑端发起（`hooks/status_bridge.py`），都在收件箱与会话面板统一处理待批工具权限及 `AskUserQuestion` 或 `mcp__ccd_turn__wrap_up` 提问 |
 | F4：原生会话发消息、排队与中断 | 1.0 | 通过官方 Python `claude-agent-sdk`（`resume=session_id`）向任意原生角色会话发消息，忙碌时支持排队编辑与撤回，支持精确中断活跃 SDK 轮次，并可在链接工作树中新建原生角色会话 |
 
@@ -44,7 +44,7 @@
 | # | 不变式 | 保障机制 |
 |---|---|---|
 | I1 | **机器边界（MacBook 与 Mac mini 分离）** | MacBook 仅编辑源码/文档并运行离线 L1 至 L3 测试；`tests/conftest.py` 将 `HOME` 与 `TEAM_STATUS_HOME` 重定向至 `tmp_path` 并硬拦截对本机 `claude` 或 `~/.claude` 的调用。所有真实 `claude` CLI、`claude-agent-sdk` 与 `--reach public` 验收仅在 Mac mini 通过带主机名校验的 `scripts/verify_macmini_live.py --on-mac-mini` 执行 |
-| I2 | **部署进业务项目的文件零第三方依赖** | `claude-agent-sdk>=0.1.46` 仅位于团队仓库的 `pyproject.toml` 供 `status.server` 使用；部署的 `hooks/*.py` 与 `tools/*.py` 保持 100% Python 3.12 标准库。已安装副本通过 `uv sync --locked` 准备 `.venv`，且 `status.server` 懒加载 `claude_agent_sdk`，缺少 SDK 时状态页、标准库读 `.jsonl` 与 GitHub PR 操作仍可优雅降级运行 |
+| I2 | **会话所运行的部分零第三方依赖** | `claude-agent-sdk>=0.1.46` 仅位于团队仓库的 `pyproject.toml` 供 `status.server` 使用；`hooks/*.py` 与 `tools/*.py` 保持 100% Python 3.12 标准库。已安装副本通过 `uv sync --locked` 准备 `.venv`，且 `status.server` 懒加载 `claude_agent_sdk`，缺少 SDK 时状态页、标准库读 `.jsonl` 与 GitHub PR 操作仍可优雅降级运行 |
 | I3 | **网络写门禁与 CSRF 边界** | `local`（`127.0.0.1`）与 `public`（Tailscale `100.64.0.0/10` 或显式 `--public-origin`）允许写操作；明文 `lan` 默认只读，除非显式传入 `--allow-lan-writes`。每次 `POST` 与 `PATCH` 均强制校验 `Cookie`、`X-Team-CSRF` 与合法 `Origin` |
 | I4 | **统一审计日志与 `team-status` 保护** | 看板执行的每次写操作追加写入 `<git-dir>/team-author/commands.jsonl`（标注 `"via": "dashboard"`）；`hooks/command_guard.py` 与 `hooks/write_guard.py` 对角色会话封锁 `team-status`（含 `token` 与 `bridge.secret`），与 `team-author` 和 `team-roles` 同级 |
 | I5 | **多项目、按需开启与中英双语** | 一个常驻服务覆盖全部已接入项目，仅显示团队角色会话，未添加前保持关闭，在电脑和手机上均支持中英文切换 |
@@ -89,28 +89,28 @@ flowchart LR
 
 | 部件 | 位置 | 版本 | 职责 |
 |---|---|---|---|
-| 状态记录器 | `hooks/status_recorder.py`，部署到每个项目 | 0.2 / 1.0 | 将会话事件追加到 `team-status/events.jsonl`，保留最新 `last/<session_id>.txt`，1.0 起额外在 `sessions/<session_id>.json` 记录 `transcript_path`；仅用 Python 标准库 |
-| 审批兜底桥接 | `hooks/status_bridge.py`，部署到每个项目 | 1.0 | 将电脑端发起的 `PermissionRequest`、`AskUserQuestion` 与 `mcp__ccd_turn__wrap_up` 转发至 `127.0.0.1`，不可达或超时静默 `exit(0)` 回落原生弹窗；仅用 Python 标准库 |
-| 共享作者库 | `tools/authorlib.py`，部署到每个项目 | 0.2 / 1.0 | 纯标准库实现 PR 查询/差异/合并/评论、委托批准、模式切换与工作者上限调整，统一写入 `commands.jsonl` |
+| 状态记录器 | `hooks/status_recorder.py`，位于插件中 | 0.2 / 1.0 | 将会话事件追加到 `team-status/events.jsonl`，保留最新 `last/<session_id>.txt`，1.0 起额外在 `sessions/<session_id>.json` 记录 `transcript_path`；仅用 Python 标准库 |
+| 审批兜底桥接 | `hooks/status_bridge.py`，位于插件中 | 1.0 | 将电脑端发起的 `PermissionRequest`、`AskUserQuestion` 与 `mcp__ccd_turn__wrap_up` 转发至 `127.0.0.1`，不可达或超时静默 `exit(0)` 回落原生弹窗；仅用 Python 标准库 |
+| 共享作者库 | `tools/authorlib.py`，位于插件中 | 0.2 / 1.0 | 纯标准库实现 PR 查询/差异/合并/评论、委托批准、模式切换与工作者上限调整，统一写入 `commands.jsonl` |
 | 状态构建器 | `status/server/events.py`、`status/server/build.py` | 0.2 / 1.0 | 聚合记录器事件、git 记录、角色标记、工作者记录与缓存的 GitHub PR，生成 `/status.json`（`RECORD_VERSION = 1`） |
 | 原生会话与 SDK 运行器 | `status/server/native_sessions.py`、`status/server/sdk_runtime.py`、`status/server/broker.py`、`status/server/actions.py` | 1.0 | 读取原生 `.jsonl` 对话，运行带 5 秒写保护与消息队列的懒加载 `ClaudeSDKClient`，统一仲裁审批与提问，处理 GitHub 与模式写接口 |
 | 服务端与守护进程 | `status/server/web.py`、`status/server/background.py`、`status/server/__main__.py` | 0.2 / 1.0 | Python `ThreadingHTTPServer`（`daemon_threads = True`）、可达范围控制、CSRF/Origin 校验、`/status.json`、`/api/*` 与前端静态文件 |
 | 前端页面 | `status/ui/` | 0.2 / 1.0 | TypeScript + React + Tailwind + shadcn/ui 网页应用，视觉风格固定在 `status/ui/DESIGN.md` |
 
-业务项目只接收状态记录器、审批兜底桥接与 `tools/authorlib.py`。构建器、服务端、SDK 运行器与网页留在团队仓库中，由本机一份安装副本服务所有项目。
+项目不接收其中任何部分。状态记录器、审批兜底桥接与 `tools/authorlib.py` 作为插件的一部分在团队的会话中运行；构建器、服务端、SDK 运行器与网页在每台计算机上只从一个发布的文件夹运行一份，服务所有项目。
 
 ### 2.1 1.0 文件改动清单
 
 | 层级 | 文件路径 | 操作 | 核心职责 |
 |---|---|---|---|
 | 依赖与版本 | `pyproject.toml`、`uv.lock`、`VERSION`、`CHANGELOG.md` | 修改 | 为 `status.server` 锁定 `claude-agent-sdk>=0.1.46`；代码落地时将 `VERSION` 升至 `0.17.0` 并补变更日志 |
-| 共享工具（随发布部署） | `tools/authorlib.py`、`tools/installed.py`、`tools/teamlib.py` | 修改 | 下沉 PR/委托/模式/工作者上限操作到 `authorlib.py`；在 `installed.py` 增加 `.venv` 的 `uv sync --locked` 准备逻辑；在 `teamlib.py` 增加 `STATUS_FOLDER`（`team-status`）保护常量 |
-| 项目侧钩子（随发布部署） | `hooks/author_command.py`、`hooks/status_recorder.py`、`hooks/status_bridge.py`、`hooks/command_guard.py`、`hooks/write_guard.py`、`hooks/settings-fragment.json` | 修改 / 新增 | 斜杠命令委托给 `authorlib.py`，经团队 `.venv` 启动 `status.server` 并透传 `--public-origin` 与 `--allow-lan-writes`；记录 `transcript_path`；新增 `status_bridge.py`（`tools/deploy.py` 自动打包 `hooks/*.py`）；在 `command_guard.py` 与 `write_guard.py` 中对角色封锁 `team-status` |
-| 作者命令技能 | `author/skills/team-dashboard/SKILL.md`、`tests/author/test_team_dashboard.py` | 修改 | 将命令描述从只读更新为控制面，并补充 `--public-origin` 与 `--allow-lan-writes` 参数说明 |
+| 共享工具 | `tools/authorlib.py`、`tools/installed.py`、`tools/teamlib.py` | 修改 | 下沉 PR/委托/模式/工作者上限操作到 `authorlib.py`；在 `installed.py` 增加 `.venv` 的 `uv sync --locked` 准备逻辑；在 `teamlib.py` 增加 `STATUS_FOLDER`（`team-status`）保护常量 |
+| 团队的钩子 | `hooks/author_command.py`、`hooks/status_recorder.py`、`hooks/status_bridge.py`、`hooks/command_guard.py`、`hooks/write_guard.py`、`hooks/hooks.json` | 修改 / 新增 | 斜杠命令委托给 `authorlib.py`，经团队 `.venv` 启动 `status.server` 并透传 `--public-origin` 与 `--allow-lan-writes`；记录 `transcript_path`；新增 `status_bridge.py`；在 `command_guard.py` 与 `write_guard.py` 中对角色封锁 `team-status` |
+| 作者命令技能 | `author/skills/team-dashboard/SKILL.md` | 修改 | 将命令描述从只读更新为控制面，并补充 `--public-origin` 与 `--allow-lan-writes` 参数说明 |
 | 看板后端（团队仓库） | `status/server/web.py`、`status/server/background.py`、`status/server/__main__.py`、`status/server/build.py` | 修改 | 新增 `do_POST` 与 `do_PATCH`、CSRF/Origin 校验、`--reach public` 双拓扑、`--public-origin`、`--allow-lan-writes`、`daemon_threads = True` 及向后兼容的 `RECORD_VERSION = 1` 字段 |
 | 看板后端（团队仓库） | `status/server/native_sessions.py`、`status/server/sdk_runtime.py`、`status/server/broker.py`、`status/server/actions.py` | 新增 | 带标准库降级的原生会话读取器、强制链接工作树建会话与带队列的 `ClaudeSDKClient` 池、统一 `ApprovalBroker` 及 GitHub/模式写接口 |
 | 看板前端（团队仓库） | `status/ui/package.json`、`status/ui/src/api.ts`、`status/ui/src/conversation.tsx`、`status/ui/src/pr-sheet.tsx`、`status/ui/src/panel.tsx`、`status/ui/src/views.tsx`、`status/ui/src/App.tsx`、`status/ui/src/model.ts`、`status/ui/src/record.ts`、`status/ui/src/words.ts` | 修改 / 新增 | 开发依赖引入 `jsdom` 与 `@testing-library/react`；实现收件箱动作卡、统一对话流与队列输入框、PR 差异抽屉、模式切换器与双语 `WORDS` |
-| 测试与真机验收 | `tests/conftest.py`、`tests/status/test_public_reach.py`、`tests/status/test_actions.py`、`tests/status/test_native_sessions.py`、`tests/status/test_sdk_runtime.py`、`tests/status/test_broker.py`、`tests/hooks/test_status_bridge.py`、`tests/hooks/test_settings_fragment.py`、`status/ui/src/interaction.test.ts`、`scripts/verify_macmini_live.py` | 修改 / 新增 | 在 `conftest.py` 加 MacBook 禁 Claude 防呆门禁、补齐 L1/L2 离线测试、`public` 离线测试、更新钩子片段测试及 Mac mini 真机验收脚本 |
+| 测试与真机验收 | `tests/conftest.py`、`tests/status/test_public_reach.py`、`tests/status/test_actions.py`、`tests/status/test_native_sessions.py`、`tests/status/test_sdk_runtime.py`、`tests/status/test_broker.py`、`tests/hooks/test_status_bridge.py`、`tests/plugin/test_package.py`、`status/ui/src/interaction.test.ts`、`scripts/verify_macmini_live.py` | 修改 / 新增 | 在 `conftest.py` 加 MacBook 禁 Claude 防呆门禁、补齐 L1/L2 离线测试、`public` 离线测试、更新钩子片段测试及 Mac mini 真机验收脚本 |
 | 设计文档 | `docs/status.md`、`docs/status_ZH.md`、`docs/commands-and-modes.md`、`docs/deployment.md`、`docs/deployment_ZH.md`、`docs/DESIGN.md`、`docs/DESIGN_ZH.md`、`docs/dependencies.md`、`docs/decision-log.md` | 修改 | 保持 `docs/status.md`（`_ZH.md`）、`docs/deployment.md`（`_ZH.md`）与 `docs/DESIGN.md`（`_ZH.md` 第 4.3、10 和 11.4 节）同步；在 `docs/dependencies.md` 闭环第 76 条并登记 SDK 证据 |
 
 ## 3. 状态记录器与审批兜底桥接
@@ -140,7 +140,7 @@ flowchart LR
 
 ### 3.2 审批兜底桥接（`hooks/status_bridge.py`，1.0）
 
-在 `hooks/settings-fragment.json` 中注册于 `autopilot_guard.py` 之后的 `PermissionRequest` 与 `PreToolUse`（`AskUserQuestion|mcp__ccd_turn__wrap_up`），超时设为 `timeout: 600`。
+在 `hooks/hooks.json` 中注册于 `autopilot_guard.py` 之后的 `PermissionRequest` 与 `PreToolUse`（`AskUserQuestion|mcp__ccd_turn__wrap_up`），超时设为 `timeout: 600`。
 
 | 情形 | 行为 |
 |---|---|
@@ -164,7 +164,7 @@ flowchart LR
 | ended | 会话已结束，保留展示 1 天 |
 | stale | 处于 working 且超过 15 分钟无新事件（崩溃会话不会发结束事件） |
 
-会话通过 `role.py set` 写入的角色标记关联到角色与任务；其工作者包括未结束的写入工作者记录，以及已开始未结束的只读工作者。
+会话通过 `eet role set` 写入的角色标记关联到角色与任务；其工作者包括未结束的写入工作者记录，以及已开始未结束的只读工作者。
 
 ### 4.2 原生会话发现与对话读取（`native_sessions.py`，1.0）
 
@@ -179,7 +179,7 @@ flowchart LR
 
 1. **会话槽位（`SessionSlot`）**：保存 `project_root`、原生 `session_id`、工作树 `cwd`、`role`、懒加载 `ClaudeSDKClient`、`active_op_id`、`last_sdk_write_ms`、有界 `live_events` 环形缓冲（`maxlen=500`）、单调 `seq` 与待发 `queue`。
 2. **SDK 启动选项**：显式将 `cli_path` 绑定至经核验的本机 `claude` 可执行文件，传入 `resume=session_id`（新建会话传 `agent=role`）、`setting_sources=["user", "project", "local"]`、`permission_mode="default"`、`include_partial_messages=True` 与 `can_use_tool=broker.await_sdk_approval`。若未安装 `claude_agent_sdk`，运行器接口返回 `503 sdk_unavailable`，不影响只读状态、标准库历史查看与 GitHub 操作。
-3. **新建角色会话（强制链接工作树规则）**：续聊已有会话沿用原工作树 `cwd`；从看板新建角色会话时**绝不使用项目主目录作为 `cwd`**（`docs/protection_ZH.md` 第 7 节）：服务端先确认 `teamlib.team_differences` 为空，在 `.claude/worktrees/<role>-<task>`（Coordinator 为 `records`）创建或选用链接工作树后启动 `ClaudeSDKClient(agent=role, cwd=worktree)`，并登记 `role.py set <role> <task>`。
+3. **新建角色会话（强制链接工作树规则）**：续聊已有会话沿用原工作树 `cwd`；从看板新建角色会话时**绝不使用项目主目录作为 `cwd`**（`docs/protection_ZH.md` 第 7 节）：服务端先确认两个文件夹都不含团队自己的文件（`teamlib.loads_the_team`），在 `.claude/worktrees/<role>-<task>`（Coordinator 为 `records`）创建或选用链接工作树后启动 `ClaudeSDKClient(agent=role, cwd=worktree)`，并登记 `eet role set <role> <task>`。
 4. **提交、幂等、排队与中断**：每次发送携带 `operation_id` 经 `OperationLedger` 去重；以 `/team-` 开头的行不进模型，直通 `actions.py`；槽位运行中或 `is_busy_externally` / 记录器显示电脑端忙碌时自动进入 `slot.queue`（支持编辑与取消），待外部轮次结束且 `.jsonl` 静默满 5 秒后自动出队；`interrupt()` 调用 `await client.interrupt()` 并关闭该轮实例，空闲回收器会关闭 10 分钟无活动的 `ClaudeSDKClient`。
 
 ### 4.4 统一授权与 `AskUserQuestion` 仲裁器（`broker.py`，1.0）
@@ -201,18 +201,18 @@ flowchart LR
 | `stages` | 0.2 | 计划的 `Stage <n>: <title>` 标题与看板：任务全合并/关闭/放弃则为 closed，有其他任务则为 open，无任务则为 ahead |
 | `tasks` | 0.2 | 取最后变更看板的分支（`records` 或默认分支）；进行中任务优先以对应任务分支目录为准（状态、持有者、轮次） |
 | `tasks[].pr`、`checks` | 0.2 | 通过两次 `gh pr list` 获取并缓存 60 秒（1.0 起看板执行 PR 写操作后立即失效该缓存） |
-| `waiting` | 0.2 | 带 `needs-author` 标签的开放 PR（区分 `approve` 或 `merge`）、看板 `For the author` 清单条目及 `waiting` 状态会话 |
+| `waiting` | 0.2 | 只有作者能合并的开放 PR（区分 `approve` 或 `merge`）：按默认分支的项目映射，它改动保留路径或封存路径，重命名的文件按新旧两个名称判断；它接受阶段说明、涉及常设经验，或对委托文件的改动超出作者批准的内容。提交无法取得的 PR 同样列入等待，并标记 `not_read`、看板 `For the author` 清单条目及 `waiting` 状态会话 |
 | `roles` | 0.2 / 1.0 | 各角色最新未久结束的会话，含状态、任务、完整最新回复与工作者；1.0 新增可选 `queued_count` 与 `pending_approval_id` |
 | `events`、`problems` | 0.2 | 最近 60 条动态与非致命读取异常（如 GitHub 不可达），均带结构化代码与英文原文 |
 | `csrf`、`can_write`、`reach`、`projects[].approvals` | 1.0 | 顶层 CSRF 令牌、连接可写标志、当前可达级别，以及完整待批权限与提问载荷 |
 
-本地分支优先于远端副本：会话在同仓库的工作树中工作，服务端在推送前即可看到提交，且从不自动向远端拉取。
+本地分支优先于远端副本：会话在同一仓库的工作树中工作，因此服务端在推送之前就能看到提交。它不移动任何引用。它从 GitHub 只取本机没有的开放 PR 的提交，以及用来判断它们的默认分支最新提交，并且只作为对象存放。
 
 ### 5.2 GitHub 拉取请求与团队控制操作（`authorlib.py` 与 `actions.py`，1.0）
 
 将 `hooks/author_command.py` 核心逻辑下沉到纯标准库的 `tools/authorlib.py`，使斜杠命令与 `status/server/actions.py` 共用同一实现与审计记录：
 
-- `inspect_pr(root, number)` 与 `diff_pr(root, number, max_bytes=131072)`：返回 PR 元数据、改动文件、保留路径类别（`R1` 至 `R6`）、CI 三项检查状态（`tests`、`team-check`、`review-gate`）、正文及限长 `gh pr diff`。
+- `inspect_pr(root, number)` 与 `diff_pr(root, number, max_bytes=131072)`：返回 PR 元数据、改动文件、保留路径类别（`R1` 至 `R6`）、CI 检查状态（默认 `project-tests`、`project-integrity`）、正文及限长 `gh pr diff`。
 - `merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboard")`：校验 PR 为 `OPEN` 且非草稿、校验 `headRefOid == expected_oid`、涉及 `R1` 或 `R4` 且 `confirm_reserved` 未置 `True` 时拒绝、以作者的决定通过 `delivery.deliver_for_the_author` 交付（任务流程第 13.7 节；检查未完成时保留批准）、记入 `<git-dir>/team-author/commands.jsonl`（带 `"via": "dashboard"`），并清除 `Status._pulls[root]`。
 - `comment_pr`、`approve_delegation_item`、`switch_mode`（切回 `manual` 返回期间决策报告）与 `change_worker_limit` 遵循相同的审计与清缓存契约。
 
@@ -281,7 +281,7 @@ uv run python -m status.server node-name "<name>"        set this machine's disp
 /team-dashboard ["<project folder>"] [local | lan | public | stop | forget] [--public-origin https://...] [--allow-lan-writes]
 ```
 
-在 0.10.0 及以上的团队项目内由 `hooks/author_command.py` 执行；在项目外由个人技能链接 `~/.local/share/engineering-experiment-team/author/skills/team-dashboard`（`author/skills/team-dashboard/SKILL.md`）执行（`docs/deployment_ZH.md` 第 8 节；D-61、D-63）。1.0 起 `tools/installed.py` 与 `hooks/author_command.py` 在启动前自动通过 `uv sync --locked` 同步 `<installed>/.venv` 并以 `<installed>/.venv/bin/python` 运行 `status.server`；若缺少 `uv`，则降级用系统 `python3` 启动（状态页、标准库读会话历史与 GitHub 动作仍可用，SDK 发消息返回 `503 sdk_unavailable`）。
+在 0.10.0 及以上的团队项目内由 `hooks/author_command.py` 执行；在项目外由插件的技能 `author/skills/team-dashboard/SKILL.md` 执行（`docs/deployment_ZH.md`；D-61、D-63）。1.0 起 `tools/installed.py` 与 `hooks/author_command.py` 在启动前自动通过 `uv sync --locked` 同步 `<installed>/.venv` 并以 `<installed>/.venv/bin/python` 运行 `status.server`；若缺少 `uv`，则降级用系统 `python3` 启动（状态页、标准库读会话历史与 GitHub 动作仍可用，SDK 发消息返回 `503 sdk_unavailable`）。
 
 ## 7. 服务可达范围、`--reach public` 与安全机制
 
@@ -312,7 +312,7 @@ uv run python -m status.server node-name "<name>"        set this machine's disp
 
 | 视图 | 路由 | 内容（0.2 + 1.0） |
 |---|---|---|
-| 收件箱 | `/` | 跨项目汇总待作者处理项：PR 行含三项检查（`tests`、`team-check`、`review-gate`）、`R1`–`R6` 徽标、GitHub 外链、差异抽屉与绑定提交的批准合并（`R1`/`R4` 二次确认弹窗）；权限行展示完整命令/路径与允许/拒绝/交回本地按钮；`AskUserQuestion` 选项与输入；委托项 `G-<n>` 批准 |
+| 收件箱 | `/` | 跨项目汇总待作者处理项：PR 行含检查（默认 `project-tests`、`project-integrity`）、`R1`–`R6` 徽标、GitHub 外链、差异抽屉与绑定提交的批准合并（`R1`/`R4` 二次确认弹窗）；权限行展示完整命令/路径与允许/拒绝/交回本地按钮；`AskUserQuestion` 选项与输入；委托项 `G-<n>` 批准 |
 | 全部项目 | `/all` | 每个项目的阶段进度条、当前阶段，以及工作中、空闲与等待中的会话计数 |
 | 看板 | `/p/<project>` | 计划阶段条、项目顶栏 `manual` / `autopilot` 模式胶囊（含 `allow-reserved` 与并行上限控制）、`lan` 只读提示条、紧凑单行待办条与四栏任务看板 |
 | 角色 | `/p/<project>/roles` | 纯净角色列表（不重复放待办区块）：每个角色一行，展示状态、任务、PR 与检查、排队数，以及内联琥珀色请求摘要或最新消息预览 |
@@ -340,7 +340,7 @@ uv run python -m status.server node-name "<name>"        set this machine's disp
 |---|---|---|---|
 | L1 后端离线单元与并发测试 | MacBook 与 CI（`uv run pytest`） | 安全/CSRF/`public` 门禁、GitHub 与模式动作、`.jsonl` 发现与折叠、SDK 运行器排队/幂等/中断、`ApprovalBroker`、`status_bridge.py` 回落、`team-status` 守卫 | `tmp_path` 真 Git 仓库、回环 `ThreadingHTTPServer`、`fake_gh`、注入式 `FakeSDKClient`、`conftest.py` 禁本机 `claude` 防呆锁 |
 | L2 前端交互测试 | MacBook 与 CI（`pnpm --dir status/ui test`） | CSRF 头注入、`lan` 只读禁按钮、`R1`/`R4` 二次确认弹窗、审批防连点、`AskUserQuestion` 表单校验、排队编辑与取消、`words.test.ts` | `vitest` + `jsdom` + `@testing-library/react` + Mock `fetch` |
-| L3 仓库一致性门禁 | MacBook 与 CI（`uv run pytest tests/repo`） | 双语文档逐行同构（含 `status.md` 与 `status_ZH.md`）、链接、`settings-fragment.json` 一致性、角色文件、凭证扫描、`VERSION` 与 `CHANGELOG.md` | 复用现有 `tests/repo/` 套件 |
+| L3 仓库一致性门禁 | MacBook 与 CI（`uv run pytest tests/repo`） | 双语文档逐行同构（含 `status.md` 与 `status_ZH.md`）、链接、`hooks.json` 一致性、角色文件、凭证扫描、`VERSION` 与 `CHANGELOG.md` | 复用现有 `tests/repo/` 套件 |
 | L4 真实 Claude Code、SDK 与 `--reach public` 测试 | **仅限 Mac mini**（`scripts/verify_macmini_live.py --on-mac-mini`） | 真实 `claude` CLI + `claude-agent-sdk` 闭环、真实 Tailscale / HTTPS `--reach public` 访问与写操作、真实模型冒烟 | 主机名与 `--on-mac-mini` 双重门禁、回环假 Anthropic 服务实现零成本确定性真 CLI 测试、远端真机测试 `public` |
 
 ### 10.2 `--reach public` 专项验证计划
@@ -372,7 +372,7 @@ uv run python -m status.server node-name "<name>"        set this machine's disp
 |---|---|---|---|
 | M1 | 安全防呆、`authorlib.py` 抽离与 `public` 网关（已于 0.17.0 建成） | `tests/conftest.py` MacBook 防呆锁；`tools/authorlib.py` 共享动作；`command_guard.py` / `write_guard.py` 封锁 `team-status`；升级 `status/server/web.py`、`background.py`、`__main__.py`（CSRF、写门禁、`--reach public` 双拓扑与 `--public-origin`）；`installed.py` `.venv` 同步 | `uv run pytest tests/status/test_public_reach.py tests/status/test_status.py tests/hooks/test_autopilot.py tests/hooks/test_command_guard.py tests/hooks/test_write_guard.py` |
 | M2 | GitHub 动作与原生会话读取（已于 0.17.0 建成） | `status/server/actions.py`、`status/server/native_sessions.py`（带标准库降级）、`hooks/status_recorder.py` 补记 `transcript_path`、`build.py` 向后兼容的 `RECORD_VERSION = 1` 字段 | `uv run pytest tests/status/test_actions.py tests/status/test_native_sessions.py tests/hooks/test_status_recorder.py` |
-| M3 | 统一 SDK 运行器与审批仲裁器（已于 0.17.0 建成） | `pyproject.toml` 接入 `claude-agent-sdk`、`status/server/broker.py`、`status/server/sdk_runtime.py`（含新建会话强制链接工作树规则）、`hooks/status_bridge.py`（`AskUserQuestion` + `mcp__ccd_turn__wrap_up`）、`hooks/settings-fragment.json`、`author/skills/team-dashboard/SKILL.md` | `uv run pytest tests/status/test_broker.py tests/status/test_sdk_runtime.py tests/hooks/test_status_bridge.py tests/hooks/test_settings_fragment.py tests/author/test_team_dashboard.py` |
+| M3 | 统一 SDK 运行器与审批仲裁器（已于 0.17.0 建成） | `pyproject.toml` 接入 `claude-agent-sdk`、`status/server/broker.py`、`status/server/sdk_runtime.py`（含新建会话强制链接工作树规则）、`hooks/status_bridge.py`（`AskUserQuestion` + `mcp__ccd_turn__wrap_up`）、`hooks/hooks.json`、`author/skills/team-dashboard/SKILL.md` | `uv run pytest tests/status/test_broker.py tests/status/test_sdk_runtime.py tests/hooks/test_status_bridge.py tests/plugin/test_package.py` |
 | M4 | 前端交互升级与 L2 组件测试（已于 0.17.0 建成） | `status/ui/src/api.ts`、`conversation.tsx`、`pr-sheet.tsx`，更新 `views.tsx`、`panel.tsx`、`App.tsx`、`model.ts`、`record.ts`、`words.ts`、`interaction.test.ts` | `pnpm --dir status/ui test && pnpm --dir status/ui build` |
 | M5 | 文档同步与 MacBook 全量回归（已于 0.17.0 建成） | 更新 `docs/status.md`（`_ZH.md`）、`docs/commands-and-modes.md`、`docs/deployment.md`（`_ZH.md`）、`docs/DESIGN.md`（`_ZH.md` 第 4.3、10 和 11.4 节）、`VERSION`、`CHANGELOG.md` | MacBook 上全量 `uv run pytest` 与 `pnpm --dir status/ui test && pnpm --dir status/ui build` 全绿且零 `claude` 调用 |
 | M6 | Mac mini 真 SDK 与 `--reach public` 验收（2026 年 12 月 5 日实机通过） | `scripts/verify_macmini_live.py --on-mac-mini`（假模型真 CLI 闭环 + `public` 真私网 + 真模型冒烟）及双机跨设备 Tailscale 与 LAN 实测；更新 `docs/dependencies.md`（第 76 与 90 条）及 `docs/decision-log.md` | Mac mini 上 L4 全部通过（`Claude Code 2.1.306`、`claude-agent-sdk==0.2.190`、`Tailscale 1.106.4`）并将实测证据写入 `docs/dependencies.md` |

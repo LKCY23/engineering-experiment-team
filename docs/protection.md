@@ -1,7 +1,7 @@
 # Protection: what the team guards, and how
 
-> **Version 2.1, 2 Dec 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 2.0: the two modes are called manual and autopilot (Sections 2, 6 and 7, D-70). Changes in 2.0: the team uses no system sandbox any more. A role is kept from changing what is not its own by two rules of the guards, and sealed paths are closed by Claude Code's own deny rules and by the sealed guard. Version 1.8 and what it tried stay in git's history; `docs/decision-log.md`, D-15 to D-66, says how each part came and went.
+> **Version 2.2, 26 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 2.1: the team is a plugin, and no file of it lies in a project (Sections 3 to 5, D-80). Changes in 2.1: the two modes are called manual and autopilot (Sections 2, 6 and 7, D-70). Changes in 2.0: the team uses no system sandbox any more. A role is kept from changing what is not its own by two rules of the guards, and sealed paths are closed by Claude Code's own deny rules and by the sealed guard. Version 1.8 and what it tried stay in git's history; `docs/decision-log.md`, D-15 to D-66, says how each part came and went.
 > How the team protects files and the state of the workspace. Section 8 says what was tried and what was not.
 > The Chinese version is `docs/protection_ZH.md`, section for section and table for table.
 
@@ -27,7 +27,7 @@ Two principles decide every case.
 |---|---|---|---|
 | A1 | Held-out data | It is read before the author opens it | No: a result that has seen it cannot unsee it |
 | A2 | Credentials | They are read, used or sent out | No |
-| A3 | The team's own files: role files, skills, hooks, tools, the settings, the project map, the lock, the CI workflow | A session changes the rules it works under | Yes, if it is seen before the merge |
+| A3 | The team's own files: role files, skills, hooks, tools, the project map, the project's settings and CI workflow | A session changes the rules it works under | Yes, if it is seen before the merge |
 | A4 | The research plan and the delegations | They change without the author | Yes: seen before the merge, or, for a change of the plan in autopilot, on the list that the author reviews when the mode is manual again |
 | A5 | Logs, the archive, run records | A past entry is rewritten | Yes, if it is seen before the merge |
 | A6 | Other roles' work: their worktrees, the main folder, the default branch | One role damages another's work | Partly: only what was committed and pushed |
@@ -59,9 +59,9 @@ In 3,411 shell calls of role sessions, of the fixture and of the first project, 
 
 ## 5. The rules
 
-"A role" is a session that has set its role with `role.py set`, and its workers. A session without a role, the author's own among them, is held by none of rules 3 and 4.
+"A role" is a session that has set its role with `eet role set`, and its workers. A session without a role, the author's own among them, is held by none of rules 3 and 4.
 
-"Its own worktrees" are, for a session: the worktree in which it set its role, what lies inside it, and the worktrees of the workers that sessions of that worktree started, as `check.py --workers` lists them. For a worker: the one folder it works in. `role.py set` records the worktree that its command stands in.
+"Its own worktrees" are, for a session: the worktree in which it set its role, what lies inside it, and the worktrees of the workers that sessions of that worktree started, as `eet check --workers` lists them. For a worker: the one folder it works in. `eet role set` records the worktree that its command stands in.
 
 | # | Rule | Means |
 |---|---|---|
@@ -71,7 +71,7 @@ In 3,411 shell calls of role sessions, of the fixture and of the first project, 
 | 4 | No role runs a `git` command that changes the files, the index or the checkout of a worktree of the project that is not its own; none removes or moves one; and none runs `git worktree remove --force`. Reading is open everywhere | The command guard |
 | 5 | An entry of `commands.never` or `commands.launch` counts where it is run, and not where a command reads, lists or names it. `gh auth status` is open, without `-t` and `--show-token` | The command guard |
 | 6 | A session keeps the rules of the project that it was started in when its shell goes to a folder outside, or into another project. It sets a role in a worktree of that project alone | Every hook, by `CLAUDE_PROJECT_DIR` |
-| 7 | No session runs a hook of the team by hand, nor `selfupdate.py`, nor `deploy.py` with `setup`, `switch`, `bridge`, `install`, `update` or `remove`. `/team-update` and `/team-deploy` do it, which the author types | The command guard |
+| 7 | No session runs a hook of the team by hand, nor `selfupdate.py`, nor `deploy.py` with `setup` or `switch`. `/team-update` does it, which the author types, or the author runs them in a terminal | The command guard |
 
 Rule 4 names these commands: `add`, `am`, `apply`, `checkout`, `cherry-pick`, `clean`, `commit`, `merge`, `mv`, `pull`, `rebase`, `reset`, `restore`, `revert`, `rm`, `switch`, and `stash` except `list` and `show`. There is no rule on branches, because git refuses already.
 
@@ -96,7 +96,7 @@ For every rule, the text of a here-document is no command unless a shell reads i
 |---|---|---|---|
 | A1 | It lies outside the project; `Read` deny rules | The sealed guard, by name; git ignores the path | A script that opens it without naming it |
 | A2 | Those listed under `sealed`: the same as A1 | The same | The others can be read |
-| A3 | The write guard | Check 8 fails in CI; a pull request that touches them is reserved for the author | A shell command changes a worktree's own copy, and the guards read the map from there; that cannot be merged unseen |
+| A3 | The plugin's files lie in its release's folder, outside every project and closed for writing. In the project the write guard holds the map and the settings | A folder that somebody changed is not used. A pull request that touches the map or the settings is reserved for the author, and check 8 fails where a file of the team's own comes in | A shell command changes a worktree's own copy of the map, and the guards read it from there; that cannot be merged unseen |
 | A4 | The write guard, by role | Reserved for the author's merge; in autopilot the Coordinator merges a change of the plan, which is logged and listed | A shell command can edit them in a worktree; the pull request shows it |
 | A5 | The write guard, by role | Check 4 in CI: logs only grow, and the archive does not change | The same |
 | A6 | Rules 3 and 4; git itself | Commit and push early | A shell command or a script that writes a file there directly; `git update-ref` and `git branch -m` on another's local branch |
@@ -113,13 +113,13 @@ For every rule, the text of a here-document is no command unless a shell reads i
 | Check 5 judges a file by the owner of the branch, not by who wrote it | A file written into another role's worktree, inside that role's folders, passes |
 | The guards read text | Rule 4 refuses the plain forms and lets through those of which it is not sure (Section 5) |
 | `guarded` holds the edit tools | A role's shell command can change its own worktree's copy; the changed copy reaches the default branch only through the checks. A block on a paid or physical machine therefore needs its credentials under `sealed` |
-| The deny rules are written at an install or an update; the guard reads the map at each call | Between a change of `sealed` and the update, Grep and Glob are open on the new path |
-| A session whose worktree the app makes takes its settings, skills and hooks from the main folder | The main folder is brought up to date after every update and before any session starts; `role.py set` is refused while the two differ (D-32) |
-| A session keeps the settings it started with | After the update that removes the sandbox, the app is restarted or fresh sessions are started |
+| The deny rules are written by `setup`; the guard reads the map at each call | Between a change of `sealed` and the next `setup`, Grep and Glob are open on the new path |
+| A session has the plugin of one release | The project is put on another one only while nobody holds a role in it, and a session whose release is not the one that its marker names reads and changes nothing (`docs/plugin.md`, Section 2) |
+| A session keeps the settings it started with | After a change of the deny rules, the app is restarted or fresh sessions are started |
 | A session that moves to another worktree after it set its role | It sets the role there again; the refusal says so |
-| A session that was started elsewhere and then moved into the project | Claude Code goes on naming the folder it started in to every hook (`docs/dependencies.md`, entry 9). Its hooks come from the project's main folder, and it takes a role only in a worktree, as every session |
+| A session that was started elsewhere and then moved into the project | Claude Code goes on naming the folder it started in to every hook (`docs/dependencies.md`, entry 9). It has the plugin only if it was started with it, and it takes a role only in a worktree, as every session |
 | A worker in a worktree of its own holds a copy of the project map there | For a worker the guards read the map of its session's folder, so that its own copy decides nothing |
-| A session names its own role | `role.py set` records what the session says, once, and the session keeps it. Claude Code offers no way to bind a session of the app to a role file |
+| A session names its own role | `eet role set` records what the session says, once, and the session keeps it. Claude Code offers no way to bind a session of the app to a role file |
 | A worker's kind is named by whoever starts it | It gives the worker nothing. Every guard judges a call by the role its session set (D-37) |
 | A worker in its session's folder changes no file of the project, and no worker changes a file in a worktree other than its own | The write guard refuses both. A shell command of such a worker that writes a file is not held |
 | A link in a worktree that leads to the main folder | An edit through it is judged at both ends and refused: it would change the main folder for everyone |

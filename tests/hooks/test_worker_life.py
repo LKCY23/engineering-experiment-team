@@ -85,7 +85,7 @@ def test_the_brief_turns_writing_workers_on_and_counts_them(project):
     tree = working(project, workers=1)
     assert allowed(start(project, tree))
     own, _ = born(project, tree)
-    assert refused(start(project, tree), "allows 1 writing worker, and 1 is not ended", "check.py --workers")
+    assert refused(start(project, tree), "allows 1 writing worker, and 1 is not ended", "eet check --workers")
     project.write("src/piece.py", "P = 1\n", own)
     project.commit("S1-T3: a piece", own)
     assert life(project, "SubagentStop", own, last_assistant_message="done").stdout == ""
@@ -106,7 +106,7 @@ def test_a_file_that_git_does_not_track_yet_is_uncommitted_work(project):
     project.write("src/new_piece.py", "NEW = 1\n", tree)
     assert refused(start(project, tree), "uncommitted changes", "new files as well", "?? src/new_piece.py")
     project.commit("S1-T3: a new piece", tree)
-    project.write(".claude/worktrees/agent-x/src/model.py", "VALUE = 1\n", tree)
+    project.git("worktree", "add", "-q", "-b", "agent-x", str(tree / ".claude/worktrees/agent-x"), cwd=tree)
     assert allowed(start(project, tree)), "a worker's worktree is no work of the session, ignored by git or not"
 
 
@@ -191,7 +191,7 @@ def test_a_writing_worker_is_put_on_its_branch_and_told_so(project):
     own, rules = born(project, tree)
     assert teamlib.git(own, "symbolic-ref", "--short", "HEAD") == BRANCH + "-w1", "the hook made the branch"
     assert teamlib.git(own, "rev-parse", "HEAD") == teamlib.git(tree, "rev-parse", "HEAD"), "cut from the task's branch"
-    assert "You are a worker of the developer, on task S1-T3" in rules and "Do not run `role.py`" in rules
+    assert "You are a worker of the developer, on task S1-T3" in rules and "Do not run `eet role`" in rules
     assert "on the branch `%s-w1`, cut from `%s`. It is ready" % (BRANCH, BRANCH) in rules
     assert "Commit your work on that branch before you end" in rules and "You start no worker" in rules
     record = teamlib.read_worker(tree, "a1")
@@ -316,7 +316,7 @@ def test_the_list_names_each_worker_what_it_left_and_the_commands_to_close_it(pr
     for command in ("git merge --no-edit %s-w1" % BRANCH, "git worktree remove %s" % own, "git branch -d %s-w1" % BRANCH,
                     "git branch -d worktree-agent-a1"):
         assert command in out, command
-    assert "report    kept by the team: python3 .claude/team/check.py --workers a1" in out
+    assert "report    kept by the team: eet check --workers a1" in out
     given_up = out.split("Or, where you have given this attempt up: do not merge it,")[1]
     assert "name the attempt in your next report" in given_up and "git merge" not in given_up
     for command in ("git worktree remove %s" % own, "git branch -D %s-w1" % BRANCH, "git branch -d worktree-agent-a1"):
@@ -417,7 +417,7 @@ def test_the_check_tool_prints_the_report_that_the_team_kept_of_a_worker(project
     both = project.tool("check.py", "--workers", "a1", cwd=tree)
     assert both.returncode == 2 and "2 workers have an id that begins with 'a1'" in both.stderr
     none = project.tool("check.py", "--workers", "zz", cwd=tree)
-    assert none.returncode == 2 and "`check.py --workers` lists the workers" in none.stderr
+    assert none.returncode == 2 and "`eet check --workers` lists the workers" in none.stderr
     assert project.tool("check.py", "--workers", "a1b2c3", cwd=project.root).returncode == 2, "another worktree's session"
 
 

@@ -51,7 +51,7 @@ export interface TurnMessage {
 }
 
 export interface PrCheck {
-  name: 'tests' | 'team-check' | 'review-gate'
+  name: string  // as `delivery.checks` of the project map names it
   state: CheckState
   detail?: string
 }
@@ -80,6 +80,8 @@ export interface PullDetail {
   closed?: boolean
   checks: PrCheck[]
   reserved: ReservedClass[]
+  /** Its commit could not be fetched: the list of its files may leave out a reserved one. */
+  notRead?: boolean
   files: PrFile[]
   body: string
   diff: string
@@ -128,6 +130,7 @@ export interface Waiting {
   session?: string; sessionId?: string; asks?: Asks; occasion?: string | null
   approvalId?: string
   reserved?: ReservedClass[]
+  notRead?: boolean
   headOid?: string
   prChecks?: PrCheck[]
   delegation?: Delegation

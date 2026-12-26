@@ -337,7 +337,7 @@ class TUISessionDriver(SessionDriver):
 
 
 def parse_bus_argv(argv):
-    """Parse `.claude/team/bus.py` CLI arguments shared by `tools/bus.py` and `status.server`."""
+    """Parse the arguments of `eet bus`, shared by `tools/bus.py` and `status.server`."""
     parser = argparse.ArgumentParser(prog="bus.py", add_help=False)
     subs = parser.add_subparsers(dest="subcommand")
 
@@ -806,9 +806,8 @@ class SDKRuntime:
                 raise ValueError("a role session must run in a linked worktree, never in the project's main folder")
             if not target.is_dir():
                 raise ValueError("requested worktree %s does not exist" % target)
-            diffs = teamlib.team_differences(target)
-            if diffs:
-                raise ValueError("worktree differs from main folder in team files: %s" % ", ".join(diffs[:3]))
+            if teamlib.loads_the_team(target):
+                raise ValueError(teamlib.beside_an_old_branch(target))
             return target
 
         safe_slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", (task or "records").lower()).strip("-") or "records"
@@ -817,9 +816,8 @@ class SDKRuntime:
         if wt_dir.is_dir():
             if teamlib.is_main_folder(wt_dir):
                 raise ValueError("refused to use main folder as session worktree")
-            diffs = teamlib.team_differences(wt_dir)
-            if diffs:
-                raise ValueError("worktree differs from main folder in team files: %s" % ", ".join(diffs[:3]))
+            if teamlib.loads_the_team(wt_dir):
+                raise ValueError(teamlib.beside_an_old_branch(wt_dir))
             return wt_dir
 
         wt_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -841,9 +839,8 @@ class SDKRuntime:
             else:
                 teamlib.git(main, "worktree", "add", "-b", branch, str(wt_dir), base_ref)
 
-        diffs = teamlib.team_differences(wt_dir)
-        if diffs:
-            raise ValueError("created worktree differs from main folder in team files: %s" % ", ".join(diffs[:3]))
+        if teamlib.loads_the_team(wt_dir):
+            raise ValueError(teamlib.beside_an_old_branch(wt_dir))
         return wt_dir
 
     def start_session(
@@ -1136,10 +1133,10 @@ class SDKRuntime:
         )
 
     def handle_bus_command(self, project, root, ticket, argv):
-        """Execute a guard-verified `.claude/team/bus.py` command on `root`."""
+        """Execute a guard-verified `eet bus` command on `root`."""
         main = teamlib.main_folder(root).resolve()
         if not self.bus.is_cli_active(main):
-            raise BusError("this project is not in `cli` host mode; acquire CLI host mode before using bus.py")
+            raise BusError("this project is not in `cli` host mode; acquire CLI host mode before using `eet bus`")
         if any(teamlib.begins_with_a_command(arg) for arg in (argv or ())):
             raise BusAuthError("a bus message holds a line beginning with `/team-`, and only a person types team commands")
         parsed = parse_bus_argv(argv)

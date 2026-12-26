@@ -18,15 +18,11 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
-    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
-        sys.path.insert(0, os.path.abspath(_folder))
-        break
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "tools"))
 
 import json  # noqa: E402
 import re  # noqa: E402
@@ -374,7 +370,7 @@ def team_approve(typed):
         "Read the words against this list and nothing else, and record the items with `%s "
         "approval-reading PR 14 G-1`, as a call of its own. Show the author the items as that command prints them, and say "
         "that `/team-approve yes` approves exactly these. Where the words set a condition, record nothing and tell the author "
-        "that a condition is no approval." % teamlib.call_of("role", typed.root)], True
+        "that a condition is no approval." % teamlib.call_of("role")], True
 
 
 # ---------------------------------------------------------------------------
@@ -395,29 +391,9 @@ def team_worker_parallel(typed):
 
 
 # ---------------------------------------------------------------------------
-# /team-dashboard and /team-update: both use the installed copy; a hook may, a session's shell may not
+# /team-dashboard and /team-update: a hook may do what they do, a session's shell may not
 
 REACHES = ("local", "lan", "public")
-
-
-def copy_of(typed, tag=None):
-    """The installed copy of the team at a release, by default the newest, with its page; and what to tell the author."""
-    repository = typed.pmap.data.get("team_repository", "")
-    try:
-        tag = tag or installed.newest(repository)
-        if teamlib.as_plugin():  # beside the others: the one that this session runs with stays what it is
-            here, said = installed.install(repository, tag)
-            return here, tag, said
-        here = installed.bring(repository, tag)
-        said = []
-        why = installed.page(here, repository, tag)
-        if why:
-            said.append(why[0].upper() + why[1:])
-        for name in installed.links(here):
-            said.append("Your command /%s now comes from the installed copy, %s." % (name, here))
-    except installed.Missing as why:
-        raise Refusal("the team's release could not be fetched: %s. Nothing was changed in the project" % why)
-    return here, tag, said
 
 
 # ---------------------------------------------------------------------------
@@ -428,9 +404,14 @@ def team_update(typed):
     words = typed.words.split()
     wanted = [word if word.startswith("v") else "v" + word for word in words if re.fullmatch(r"v?\d+\.\d+\.\d+", word)]
     others = [word for word in words if not re.fullmatch(r"v?\d+\.\d+\.\d+", word)]
-    if len(wanted) > 1 or any(word not in ("show", "migrate") for word in others):
-        raise Refusal("`/team-update` takes nothing, `show`, `migrate`, or a release such as v1.2.3. Nothing was changed")
-    here, tag, said = copy_of(typed, wanted[0] if wanted else None)
+    if len(wanted) > 1 or any(word != "show" for word in others):
+        raise Refusal("`/team-update` takes nothing, `show`, or a release such as v1.2.3. Nothing was changed")
+    repository = typed.pmap.data.get("team_repository", "")
+    try:
+        tag = wanted[0] if wanted else installed.newest(repository)
+        here, said = installed.install(repository, tag)  # beside the others: the one that this session runs with stays what it is
+    except installed.Missing as why:
+        raise Refusal("the team's release could not be fetched: %s. Nothing was changed in the project" % why)
     authorlib.keep_newest(typed.root, tag) if not wanted else None
     args = [sys.executable, os.path.join(str(here), "tools", "selfupdate.py"), "--project", str(teamlib.main_folder(typed.root)),
             "--to", tag] + ["--" + word for word in others]
@@ -440,8 +421,7 @@ def team_update(typed):
         raise Refusal("the update could not be run (%s)" % error)
     lines = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
     if done.returncode == 3:
-        return ["The update needs the author; nothing has %s." % ("changed for this project, and the release is installed beside the others"
-                if teamlib.as_plugin() else "reached the project")] + lines + said, False
+        return ["The update needs the author; nothing has changed for this project, and the release is installed beside the others."] + lines + said, False
     if done.returncode != 0:
         raise Refusal("the update was not done, and nothing has reached the project: " + "\n".join(lines))
     return lines + said, False
@@ -489,11 +469,7 @@ def build_page(top):
 
 def team_dashboard(typed):
     # The plugin's own folder, behind the link that the session may have been given: the page and the sessions are of one release.
-    top = os.path.realpath(teamlib.OWN.parent) if teamlib.as_plugin() else str(installed.place())
-    said = []
-    if not os.path.isfile(os.path.join(top, "status", "server", "background.py")):
-        here, _, said = copy_of(typed)
-        top = str(here)
+    top = os.path.realpath(teamlib.OWN.parent)
     project = str(teamlib.main_folder(typed.root))
     words = typed.words
     given = re.sub(r"""["']""", "", words)
@@ -532,7 +508,7 @@ def team_dashboard(typed):
     code, lines = page(top, "add", project)
     if code != 0:
         raise Refusal("the project was not connected: " + " ".join(lines))
-    lines = said + built + lines
+    lines = built + lines
     start_args = []
     if order:
         start_args += ["--reach", order]

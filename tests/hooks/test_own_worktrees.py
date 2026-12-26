@@ -60,7 +60,7 @@ def refused(done, *said):
 def test_a_role_edits_project_files_only_in_its_own_worktree(two):
     assert allowed(edit(two, two.dev / "src/model.py"))
     said = "A role edits project files only in its own worktree"
-    assert refused(edit(two, two.exp / "src/model.py"), said, "which is not your worktree", "role.py set <role> <task>")
+    assert refused(edit(two, two.exp / "src/model.py"), said, "which is not your worktree", "eet role set <role> <task>")
     assert refused(edit(two, two.root / "src/model.py"), said, "which is the main folder")
     assert refused(edit(two, two.exp / ".scratch/notes.md"), said)
 
@@ -205,8 +205,8 @@ def test_a_cd_with_a_full_path_makes_the_guard_sure_again(two):
 # --- role.py set records the worktree it stands in ---
 
 @pytest.mark.parametrize("command", [
-    "cd {exp} && python3 .claude/team/role.py set coordinator records", "(cd {exp} && python3 .claude/team/role.py set coordinator records)",
-    "cd {exp} && python3 .claude/team/role.py set coordinator records && cd -",
+    "cd {exp} && eet role set coordinator records", "(cd {exp} && eet role set coordinator records)",
+    "cd {exp} && eet role set coordinator records && cd -",
 ])
 def test_the_role_is_recorded_for_the_worktree_that_the_command_stands_in(two, command):
     assert allowed(bash(two, command, session="session-M"))

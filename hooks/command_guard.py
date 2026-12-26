@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Command guard of the Engineering Experiment Team: a hook that runs before every shell command.
 
-It records a session's role when the session runs `role.py set`, and refuses the
+It records a session's role when the session runs `eet role set`, and refuses the
 commands that the task workflow reserves (docs/task-workflow.md, Sections 3, 10
 and 13.4; docs/maintenance.md, Section 3.5).
 
@@ -18,15 +18,11 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
-    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
-        sys.path.insert(0, os.path.abspath(_folder))
-        break
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "tools"))
 
 import contextlib  # noqa: E402
 import fnmatch  # noqa: E402
@@ -197,7 +193,7 @@ class Call:
 
 
 def role_set_arguments(words):
-    """The words after `role.py set`, or None if the command is not that."""
+    """The words after `eet role set`, or None if the command is not that."""
     for index, word in enumerate(words[:-1]):
         if os.path.basename(word) == "role.py" and words[index + 1] == "set":
             return words[index + 2:]
@@ -206,12 +202,13 @@ def role_set_arguments(words):
 
 # In the plugin the command stands alone: the role holds from the next call on, so what stands behind it, or before it in the same
 # line, would run in a session that is one of the team's already and was judged as none, or would keep the role from being set.
-_ROLE_SET = re.compile(r"""(?:cd[ ]+(?:'[^'\n]*'|"[^"$`\\\n]*"|[^\s'"$`;&|<>(){}*?\\]+)[ ]*&&[ ]*)?(?:command[ ]+)?(?:[\w./~-]*/)?eet[ ]+role[ ]+set[ ]+[\w:-]+[ ]+[\w-]+""")
+_CD = r"""(?:cd[ ]+(?P<there>'[^'\n]*'|"[^"$`\\\n]*"|[^\s'"$`;&|<>(){}*?\\]+)[ ]*&&[ ]*)?"""
+_ROLE_SET = re.compile(_CD + r"""(?:command[ ]+)?(?:[\w./~-]*/)?eet[ ]+role[ ]+set[ ]+[\w:-]+[ ]+[\w-]+""")
 
 
 def check_role_set(call, arguments):
     if len(arguments) != 2:
-        raise Refusal("`role.py set` takes a role and a task id: role.py set <role> <task id>")
+        raise Refusal("`eet role set` takes a role and a task id: eet role set <role> <task id>")
     role, task = teamlib.bare(arguments[0]), arguments[1]
     if role not in teamlib.ROLES:
         raise Refusal("%r is not a role of the team. The roles are: %s" % (role, ", ".join(teamlib.ROLES)))
@@ -240,15 +237,12 @@ def check_role_set(call, arguments):
     if state == "damaged":
         raise Refusal(teamlib.DAMAGED)
     check_release_of(call, marker)
-    unlike = teamlib.unlike_the_main_folder(here)
-    if unlike:
-        raise Refusal("no role is set: " + unlike)
     if marker and marker.get("role") != role:
         raise Refusal("this session is the %s. One session holds one role; a second role needs its own session"
                       % marker.get("role"))
     if role == "coordinator":
         if task != "records":
-            raise Refusal("the Coordinator has no task: run `role.py set coordinator records`")
+            raise Refusal("the Coordinator has no task: run `eet role set coordinator records`")
     elif task == "records":
         raise Refusal("only the Coordinator sets `records` in a task's place")
     elif not teamlib.TASK_ID.fullmatch(task):
@@ -340,7 +334,7 @@ def check_release(call, arguments):
     if call.role != "coordinator" or call.input.get("agent_id"):
         raise Refusal("only the Coordinator's session frees a role" + missing_role_note(call))
     if len(arguments) != 3 or len(arguments[2].split()) < 2:
-        raise Refusal("`role.py release` takes the role, the task and in quotes why: role.py release developer S1-T3 \"its session "
+        raise Refusal("`eet role release` takes the role, the task and in quotes why: eet role release developer S1-T3 \"its session "
                       "was closed\"")
     role, task, why = teamlib.bare(arguments[0]), arguments[1], arguments[2]
     if role == "coordinator":
@@ -360,7 +354,7 @@ def check_release(call, arguments):
 
 
 def role_arguments(words, subcommand):
-    """The words after `role.py <subcommand>`, or None if the command is not that."""
+    """The words after `eet role <subcommand>`, or None if the command is not that."""
     for index, word in enumerate(words[:-1]):
         if os.path.basename(word) == "role.py" and words[index + 1] == subcommand:
             return words[index + 2:]
@@ -373,12 +367,12 @@ def missing_role_note(call):
         return ""
     if teamlib.is_main_folder(call.folder):
         return (" (this session has no role recorded, and its working directory is the project's main folder; "
-                "switch to your role's worktree and run `%s set <role> <task>`)" % teamlib.call_of("role", call.root))
+                "switch to your role's worktree and run `%s set <role> <task>`)" % teamlib.call_of("role"))
     prev = teamlib.latest_marker_for_folder(call.root, call.project)
     if prev:
         return (" (this session has no role recorded — if the app moved or restarted the session, restore it with "
-                "`%s set %s %s`)" % (teamlib.call_of("role", call.root), prev.get("role"), prev.get("task")))
-    return " (this session has no role recorded; set it in your worktree with `%s set <role> <task>`)" % teamlib.call_of("role", call.root)
+                "`%s set %s %s`)" % (teamlib.call_of("role"), prev.get("role"), prev.get("task")))
+    return " (this session has no role recorded; set it in your worktree with `%s set <role> <task>`)" % teamlib.call_of("role")
 
 
 def check_decided(call, arguments):
@@ -386,8 +380,8 @@ def check_decided(call, arguments):
         raise Refusal("the Coordinator's session decides in the author's place, and no other and no worker"
                       + missing_role_note(call))
     if len(arguments) != 3:
-        raise Refusal("`role.py decided` takes the rule, the log entry, and one sentence in quotes that says what was "
-                      "chosen and why: role.py decided A4 D-325 \"...\"")
+        raise Refusal("`eet role decided` takes the rule, the log entry, and one sentence in quotes that says what was "
+                      "chosen and why: eet role decided A4 D-325 \"...\"")
     rule, entry, sentence = arguments
     if rule not in authorlib.RULES:
         raise Refusal("%r is none of the rules of autopilot: %s" % (rule, ", ".join(authorlib.RULES)))
@@ -473,7 +467,7 @@ def check_approval_reading(call, arguments):
 
 
 def bus_arguments(words):
-    """The words after `bus.py`, or None if the command does not invoke `bus.py`."""
+    """The words after `eet bus`, or None if the command does not invoke `eet bus`."""
     for index, word in enumerate(words):
         if os.path.basename(word) == "bus.py":
             return words[index + 1:]
@@ -484,12 +478,12 @@ def check_bus(call, arguments):
     if call.input.get("agent_id"):
         raise Refusal("a worker uses no cross-session bus command; report back to your parent session instead")
     if not call.role:
-        raise Refusal("set a role before using `bus.py`: %s set <role> <task>" % teamlib.call_of("role", call.root)
+        raise Refusal("set a role before using `eet bus`: %s set <role> <task>" % teamlib.call_of("role")
                       + missing_role_note(call))
     if teamlib.is_main_folder(call.folder):
-        raise Refusal("this is the project's main folder, and role sessions run `bus.py` only from linked worktrees")
+        raise Refusal("this is the project's main folder, and role sessions run `eet bus` only from linked worktrees")
     if teamlib.bus_host_mode(call.root) != "cli":
-        raise Refusal("this project is not in `cli` host mode; cross-session `bus.py` commands run only when `cli` mode is active")
+        raise Refusal("this project is not in `cli` host mode; cross-session `eet bus` commands run only when `cli` mode is active")
     if any(teamlib.begins_with_a_command(arg) for arg in arguments):
         raise Refusal("a bus message holds a line beginning with `/team-`, and only a person types team commands")
     sub = arguments[0] if arguments else ""
@@ -499,10 +493,10 @@ def check_bus(call, arguments):
     ):
         return
     if sub not in ("send", "status", "spawn", "rotate", "retire"):
-        raise Refusal("`bus.py` expects one of: send, status, spawn, rotate, retire")
+        raise Refusal("`eet bus` expects one of: send, status, spawn, rotate, retire")
     if sub in ("spawn", "rotate", "retire"):
         if call.role != "coordinator":
-            raise Refusal("only the Coordinator session may run `bus.py %s`" % sub)
+            raise Refusal("only the Coordinator session may run `eet bus %s`" % sub)
         if sub == "spawn":
             role = teamlib.bare(option_value(arguments[1:], "--role"))
             task = option_value(arguments[1:], "--task")
@@ -513,7 +507,7 @@ def check_bus(call, arguments):
                     raise Refusal("the Coordinator has no task: omit `--task` or pass `--task records`")
             else:
                 if not task or not teamlib.TASK_ID.fullmatch(task):
-                    raise Refusal("`bus.py spawn` for %s requires `--task S<stage>-T<number>`" % role)
+                    raise Refusal("`eet bus spawn` for %s requires `--task S<stage>-T<number>`" % role)
                 if "-V" in task:
                     raise Refusal("%s: check tasks of the Reviewer's own are not used" % task)
                 if not teamlib.task_on_board(call.folder, call.pmap, task):
@@ -527,7 +521,7 @@ def check_bus(call, arguments):
             reason = option_value(arguments[1:], "--reason")
             task = option_value(arguments[1:], "--task")
             if not slot or not reason:
-                raise Refusal("`bus.py rotate` requires `--slot <name>` and `--reason <compaction|failed|stale>`")
+                raise Refusal("`eet bus rotate` requires `--slot <name>` and `--reason <compaction|failed|stale>`")
             held = slots.load(call.root)["slots"].get(slot.strip().lower()) or {}
             if "coordinator" in (slot.strip().lower(), held.get("role")):
                 raise Refusal("the Coordinator slot cannot be rotated by an agent call: only the author frees it, by typing "
@@ -546,7 +540,7 @@ def check_bus(call, arguments):
             slot = option_value(arguments[1:], "--slot")
             reason = option_value(arguments[1:], "--reason")
             if not slot or not reason:
-                raise Refusal("`bus.py retire` requires `--slot <name>` and `--reason <reason>`")
+                raise Refusal("`eet bus retire` requires `--slot <name>` and `--reason <reason>`")
             if slot.strip().lower() == "coordinator":
                 raise Refusal("the Coordinator slot cannot be retired by an agent call")
     here = call.folder
@@ -585,8 +579,8 @@ def check_names(words, root):
     for word in words:
         if teamlib.MARKER_FOLDER in word:
             raise Refusal("the command names the folder of the role markers, which no command reads or writes. A role is "
-                          "set with `role.py set`. The report that the team kept of a worker is printed by "
-                          "`%s --workers <worker id>`" % teamlib.call_of("check", root))
+                          "set with `eet role set`. The report that the team kept of a worker is printed by "
+                          "`%s --workers <worker id>`" % teamlib.call_of("check"))
         if teamlib.AUTHOR_FOLDER in word:
             raise Refusal("the command names the folder that holds what the author typed, which no command reads or "
                           "writes")
@@ -595,12 +589,13 @@ def check_names(words, root):
                           "command reads or writes")
         if teamlib.BUS_FOLDER in word:
             raise Refusal("the command names the folder that holds the signaling bus records and tickets, which no "
-                          "command reads or writes directly. Use `%s`" % teamlib.call_of("bus", root))
+                          "command reads or writes directly. Use `%s`" % teamlib.call_of("bus"))
 
 
 # What only the author runs, of the team's own programs: a host that is started or stopped releases every role, the Coordinator's
 # with them; a release that is put in, switched or taken away changes what holds the sessions; and an update merges by the author's
-# word (`selfupdate.py`, `after_merge.py`: with any words). The commands /team-update and /team-deploy run them from their hooks.
+# word (`selfupdate.py`: with any words). The command /team-update runs it from its hook. An older release may lie on the computer,
+# whose `deploy.py` puts the team's files into a project, takes them out or bridges it, and whose `after_merge.py` merges.
 _ALWAYS = None
 _AUTHORS_PROGRAMS = {"team-status": ("cli-start", "cli-stop", "resume"), "status.server": ("cli-start", "cli-stop", "resume"),
                      "deploy.py": ("setup", "bridge", "switch", "install", "update", "remove"), "installed.py": ("install", "prune"),
@@ -754,7 +749,7 @@ def on_team_repository(call, words):
 
 
 def requests_in_line(call):
-    """The requests whose issue part this command line prints with `check.py --request ... --issue-body`."""
+    """The requests whose issue part this command line prints with `eet check --request ... --issue-body`."""
     found = []
     for raw_words, _ in call.line:
         words = without_redirections(raw_words)
@@ -772,7 +767,7 @@ READS_OF_THE_TEAM = (("release", "view"), ("release", "list"), ("issue", "view")
 
 def check_team_repository(call, words):
     refusal = ("the only thing done in the team repository is one issue for one approved request, opened by the "
-               "Coordinator with `check.py --request <id> --issue-body | gh issue create --repo <team repository> ...`; "
+               "Coordinator with `eet check --request <id> --issue-body | gh issue create --repo <team repository> ...`; "
                "the Coordinator also reads there, with `gh release view`, `gh release list` and `gh issue view`")
     of_gh = gh_group(words) if os.path.basename(words[0]) == "gh" else ()
     if of_gh in READS_OF_THE_TEAM:
@@ -924,7 +919,7 @@ def pr_changed_files(call, pr_args):
 def check_merge(call):
     """Nobody merges with `gh` in a session of the project: what a merge rests on is checked by the delivery alone."""
     raise Refusal("No role merges a pull request with `gh`, and no session does. The Coordinator delivers one of the team's, as a call "
-                  "of its own: `" + teamlib.call_of("deliver", call.root) + " <number> --head <commit>`. It checks the review, GitHub's checks and "
+                  "of its own: `" + teamlib.call_of("deliver") + " <number> --head <commit>`. It checks the review, GitHub's checks and "
                   "what is reserved, merges at exactly that commit, and compares what landed. The author approves with "
                   "`/team-approve PR <number>`, or merges on GitHub" + (missing_role_note(call) if call.role != "coordinator" else ""))
 
@@ -932,16 +927,26 @@ def check_merge(call):
 # ---------------------------------------------------------------------------
 # deliver.py: the session that calls is known here, and gets one ticket for one pull request at one commit
 
-_DELIVER = re.compile(r"(?:python3 \.claude/team/deliver\.py|eet deliver) (?:(?P<audit>--audit)|(?P<number>[1-9]\d*) --head (?P<head>[0-9a-f]{40}))")
+_DELIVER = re.compile(_CD + r"eet deliver (?:(?P<audit>--audit)|(?P<number>[1-9]\d*) --head (?P<head>[0-9a-f]{40}))")
 
 
 def names_deliver(call, words):
     """Whether a command runs the team's `deliver.py`, by any path to it. A script of the project's own by that name is not it."""
     def is_it(word):
         path = os.path.normpath(os.path.join(str(call.folder), word))
-        return path.endswith("/.claude/team/deliver.py") or os.path.basename(path) == "deliver.py" and os.path.isfile(
+        return os.path.basename(path) == "deliver.py" and os.path.isfile(
             os.path.join(os.path.dirname(path), "delivery.py")) and os.path.isfile(os.path.join(os.path.dirname(path), "teamlib.py"))
     return os.path.basename(words[0]) not in _READERS and any(is_it(word) for word in words)
+
+
+def check_own_worktree(call, word):
+    """Where a delivery begins with `cd`, as it does in a session that the app sets back to another folder after every command: only
+    into the top folder of the worktree in which this session set its role."""
+    given = shlex.split(word)[0] if word.strip("'\"") else ""
+    there = os.path.realpath(os.path.join(str(call.input.get("cwd") or call.folder), os.path.expanduser(given)))
+    own = teamlib.own_worktrees(call.root, call.input)[:1]
+    if not given or there not in own:
+        raise Refusal("a delivery is run in your own worktree, %s, and `cd %s` does not lead there" % (own[0] if own else "where you set your role", word))
 
 
 def check_deliver(call):
@@ -950,9 +955,11 @@ def check_deliver(call):
     match = _DELIVER.fullmatch(command)
     if not match:
         raise Refusal("a delivery is a call of its own, with nothing before or behind it, no variable, and the whole commit of 40 "
-                      "characters: %s <number> --head <commit>, from the top folder of your worktree" % teamlib.call_of("deliver", call.root))
+                      "characters: %s <number> --head <commit>, with nothing before it but `cd <your worktree> &&`" % teamlib.call_of("deliver"))
     if call.role != "coordinator" or call.input.get("agent_id"):
         raise Refusal("only the Coordinator's session delivers a pull request, and no worker of it" + missing_role_note(call))
+    if match.group("there"):
+        check_own_worktree(call, match.group("there"))
     if match.group("audit"):
         return
     import delivery  # here and not above: it reads the whole check tool, and few commands need it
@@ -986,12 +993,6 @@ def check_gh(call, words):
         raise Refusal("`gh auth` changes how this machine signs in to GitHub. Only the author does that")
     if group == "pr" and action == "merge":
         check_merge(call)
-    if group in ("pr", "issue") and action == "edit":
-        removed = option_value(words, "--remove-label") or ""
-        if "needs-author" in removed.split(","):
-            raise Refusal("the label `needs-author` marks a reserved pull request. Nobody removes it")
-    if group == "label" and action == "delete" and "needs-author" in words:
-        raise Refusal("the label `needs-author` marks a reserved pull request. Nobody deletes it")
     if group == "repo" and action in ("edit", "delete", "rename", "archive", "unarchive", "deploy-key"):
         raise Refusal("`gh repo %s` changes the repository itself. Only the author changes its settings" % action)
     if group in ("ruleset", "secret", "variable") and action not in ("list", "view", "check", "get", ""):
@@ -1226,7 +1227,7 @@ def check_another_s_part(call, words):
                           "is open. What has to change there goes to the Coordinator. Where it is your worktree, set your role "
                           "in it first: %s set <role> <task>"
                           % (subcommand, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree",
-                             teamlib.call_of("role", call.root)))
+                             teamlib.call_of("role")))
 
 
 BRANCH_FILTERS = ("--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
@@ -1289,7 +1290,7 @@ def check_a_worker_s_branches(call, subcommand, rest):
                          if there else "That branch is `%s`" % own if own else "You work on the branch you were given"))
     if subcommand == "worktree" and rest[:1] != ["list"]:
         raise Refusal("`git worktree %s`: a worker adds, moves and removes no worktree. Its session closes the "
-                      "worker's own, with the commands that `check.py --workers` prints"
+                      "worker's own, with the commands that `eet check --workers` prints"
                       % " ".join(rest[:1]))
 
 
@@ -1299,7 +1300,7 @@ def check_a_kept_report(call, words):
         named = word.startswith("--workers=") or (word == "--workers" and index + 1 < len(words)
                                                   and not words[index + 1].startswith("-"))
         if named:
-            raise Refusal("`check.py --workers <worker id>` prints the report that the team kept of a worker, for the "
+            raise Refusal("`eet check --workers <worker id>` prints the report that the team kept of a worker, for the "
                           "session that started it. A worker reads none: work from what your session gave you, and say "
                           "in your report what you lack")
 

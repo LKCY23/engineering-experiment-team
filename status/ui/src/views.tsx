@@ -71,6 +71,7 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
   const pull = item.pr ? project.pulls?.[item.pr] : undefined
   const checks = item.prChecks ?? pull?.checks
   const reserved = item.reserved ?? pull?.reserved ?? []
+  const notRead = Boolean(item.notRead ?? pull?.notRead)
   const headOid = item.headOid ?? pull?.headOid ?? 'HEAD'
   const btnSize = compact ? 'xs' : 'sm'
 
@@ -141,7 +142,7 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
             <Button size={btnSize} disabled={!canWrite} className={compact ? 'max-md:h-9' : 'max-md:h-10'}
               onClick={() => {
                 if (!item.headOid && !pull?.headOid) { open({ kind: 'pr', project: project.label, pr: item.pr! }); return }
-                if (reserved.length > 0) setConfirmOpen(true); else mergePr(project.label, item.pr!, headOid, false)
+                if (reserved.length > 0 || notRead) setConfirmOpen(true); else mergePr(project.label, item.pr!, headOid, false)
               }}>
               <GitMerge data-icon="inline-start" aria-hidden="true" />{words.mergePull(item.pr)}
             </Button>
@@ -202,6 +203,7 @@ function WaitingRow({ item, project, compact = false }: { item: Waiting; project
           title={item.title}
           headOid={headOid}
           reserved={reserved}
+          notRead={notRead}
           onConfirm={() => mergePr(project.label, item.pr!, headOid, true)}
         />
       )}

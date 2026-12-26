@@ -54,9 +54,8 @@ def test_inspect_pr_diff_truncation_and_reserved_classification(project):
         ],
         "comments": [{"author": {"login": "reviewer"}, "createdAt": "2026-12-05T00:00:00Z", "body": "Looks good"}],
         "statusCheckRollup": [
-            {"name": "tests", "conclusion": "SUCCESS"},
-            {"name": "team-check", "conclusion": "SUCCESS"},
-            {"name": "review-gate", "status": "PENDING", "conclusion": ""},
+            {"name": "project-tests", "conclusion": "SUCCESS"},
+            {"name": "project-integrity", "conclusion": "SUCCESS"},
         ],
     }
     runner, _ = _fake_gh_runner(pr, diff_text="+" + ("x" * 200))
@@ -64,9 +63,8 @@ def test_inspect_pr_diff_truncation_and_reserved_classification(project):
     assert detail["number"] == 55 and detail["head_oid"] == "abcdef1234567890"
     assert detail["reserved_classes"] == ["R2"]
     assert detail["checks"] == [
-        {"name": "tests", "state": "passing"},
-        {"name": "team-check", "state": "passing"},
-        {"name": "review-gate", "state": "pending"},
+        {"name": "project-tests", "state": "passing"},
+        {"name": "project-integrity", "state": "passing"},
     ]
     assert detail["diff_truncated"] is True and "[diff truncated]" in detail["diff"]
 
@@ -106,13 +104,53 @@ def test_merge_pr_enforces_head_oid_pinning_and_reserved_confirmation_and_audits
     assert entries[-1]["via"] == "dashboard" and "merge PR 56" in entries[-1]["typed"]
 
 
+def test_a_renamed_reserved_file_and_a_commit_that_is_not_here_ask_for_the_confirmation(project):
+    tree = project.worktree("moved", "moved")
+    project.git("mv", "plan/research-plan.md", "src/notes.md", cwd=tree)
+    project.commit("a move", tree)
+    moved = project.git("rev-parse", "HEAD", cwd=tree)
+
+    def shows(oid):
+        return _fake_gh_runner({"number": 58, "title": "x", "state": "OPEN", "headRefOid": oid, "headRefName": "moved", "files": [
+            {"path": "src/notes.md", "additions": 0, "deletions": 0}], "comments": [], "statusCheckRollup": GREEN})[0]
+    detail = authorlib.inspect_pr(project.root, 58, run=shows(moved))
+    assert detail["reserved_classes"] == ["R2"] and detail["judged"] is True
+    assert [item["path"] for item in detail["files"]] == ["plan/research-plan.md", "src/notes.md"]
+    with pytest.raises(ValueError, match="confirm_reserved_required: PR 58 touches reserved classes"):
+        actions.merge_pr(project.root, 58, moved, run=shows(moved))
+    assert authorlib.inspect_pr(project.root, 58, run=shows("0" * 40))["judged"] is False
+    with pytest.raises(ValueError, match="confirm_reserved_required: the commits of PR 58 could not be fetched"):
+        actions.merge_pr(project.root, 58, "0" * 40, run=shows("0" * 40))
+
+
+def test_the_confirmation_is_asked_for_against_the_default_branch_as_the_remote_has_it(project):
+    """This computer's copy is behind: the reserved file came since, and the pull request takes it away again."""
+    project.git("rm", "-q", "--ignore-unmatch", "CLAUDE.md")
+    project.commit("without it") if project.git("status", "--porcelain") else None
+    project.git("push", "-q", "origin", "main")
+    behind, tree = project.git("rev-parse", "origin/main"), project.worktree("newer", "newer")
+    project.write("CLAUDE.md", "a rule\n", tree)
+    project.commit("a rule", tree)
+    project.git("push", "-q", "origin", "HEAD:main", cwd=tree)
+    project.git("rm", "-q", "CLAUDE.md", cwd=tree)
+    project.commit("and away", tree)
+    project.git("update-ref", "refs/remotes/origin/main", behind)
+    head = project.git("rev-parse", "HEAD", cwd=tree)
+    run = _fake_gh_runner({"number": 59, "title": "x", "state": "OPEN", "headRefOid": head, "headRefName": "newer", "files": [{"path": "CLAUDE.md"}],
+                           "comments": [], "statusCheckRollup": GREEN})[0]
+    detail = authorlib.inspect_pr(project.root, 59, run=run)
+    assert detail["reserved_classes"] == ["R1"] and detail["judged"] is True
+    with pytest.raises(ValueError, match="confirm_reserved_required"):
+        actions.merge_pr(project.root, 59, head, run=run)
+
+
 def test_merge_pr_keeps_the_approval_while_a_check_runs_and_says_why_it_is_refused(project, monkeypatch):
     hub, head = _open_pull(project, monkeypatch, ["src/model.py"], checks=[])
     res = actions.merge_pr(project.root, 56, head)
     assert res["merged"] is False and res["state"] == "OPEN" and "not merged yet" in res["summary"]
     assert authorlib.approved_pulls(project.root) == {56: head}
     hub.set(56, statusCheckRollup=[dict(GREEN[0], conclusion="FAILURE")] + GREEN[1:])
-    with pytest.raises(ValueError, match="not_delivered: PR 56 was not merged: a check has not passed: `tests` says failure"):
+    with pytest.raises(ValueError, match="not_delivered: PR 56 was not merged: a check has not passed: `project-tests` says failure"):
         actions.merge_pr(project.root, 56, head)
     assert authorlib.approved_pulls(project.root) == {} and hub.merges() == []
 
@@ -197,14 +235,12 @@ def test_project_record_populates_pr_reserved_checks_and_proposed_delegation(pro
             "url": "https://example.invalid/pr/48",
             "body": "",
             "updatedAt": "2026-12-05T10:00:00Z",
-            "labels": [{"name": "needs-author"}],
             "files": [
                 {"path": ".claude/agents/analyst.md", "additions": 2, "deletions": 1},
             ],
             "statusCheckRollup": [
-                {"name": "tests", "conclusion": "SUCCESS"},
-                {"name": "team-check", "conclusion": "SUCCESS"},
-                {"name": "review-gate", "conclusion": "SUCCESS"},
+                {"name": "project-tests", "conclusion": "SUCCESS"},
+                {"name": "project-integrity", "conclusion": "SUCCESS"},
             ],
         },
     }
@@ -215,9 +251,8 @@ def test_project_record_populates_pr_reserved_checks_and_proposed_delegation(pro
     assert pr_item["head_oid"] == "cafebabe12345678"
     assert pr_item["reserved"] == ["R1"]
     assert pr_item["pr_checks"] == [
-        {"name": "tests", "state": "passing"},
-        {"name": "team-check", "state": "passing"},
-        {"name": "review-gate", "state": "passing"},
+        {"name": "project-tests", "state": "passing"},
+        {"name": "project-integrity", "state": "passing"},
     ]
 
     del_item = by_id["list-1"]

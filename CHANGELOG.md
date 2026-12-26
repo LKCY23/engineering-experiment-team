@@ -2,6 +2,25 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.28.0, 26 Dec 2026
+
+Issues closed since 0.27.1: #163, the boundary work, with this last phase.
+
+Phase 5 of the boundary work (D-80): a project holds none of the team's files, and the plugin is the only way in which it has the team.
+
+**After the update** nothing is to be done in a project that went over with 0.27.0 or 0.27.1. It may take the three files and the workflows that were left for GitHub out with `deploy.py remove` of 0.27.1, before the update or after it. A project that still holds the team's files goes over with 0.27.1 first: this release refuses it, and says so (`docs/plugin.md`, Section 7).
+
+- **Gone:** the team's CI workflows (`ci/`), the settings fragment, the blocks for `CLAUDE.md` and `CODEOWNERS`, `/team-deploy`, `/team-update migrate`, and of `tools/deploy.py` all but `setup`, `switch` and `status`. `tools/check.py` has no part for GitHub any more: `--ci`, `--review-gate` and `--reserved-gate`. Whether a task was passed is asked by the delivery alone. Where the team has an account of its own on GitHub, the author writes the code owners of the reserved paths.
+- **Check 7 (`tools/check.py`):** a record that names a file of the team's as an input passes after that file has left, if the file was there in the commit that changed the record last. A name that was wrong then fails as before, and so does one in a record that is written or changed later.
+- **Check 8** says that the project holds none of the team's own files. What was left for GitHub after the bridge is a note.
+- **The default checks of a delivery** are `project-tests` and `project-integrity`. A project map that names others under `delivery.checks` is followed as before.
+- **The status page finds what waits for the author itself:** by what a pull request changes and the project map of the default branch, with the same rules as the delivery (`authorlib.only_the_author_merges`). A renamed file counts by both its names. It is judged against the default branch as GitHub has it. A commit that is not on this computer is fetched, without moving a ref; where it does not come, the pull request waits for the author, and the page says that it was not read. Before, the page read the label `needs-author`, which only the team's workflow set.
+- **The commands have one name:** every message, role and skill says `eet role`, `eet bus`, `eet check` and `eet deliver`. The guard gives a delivery its ticket under that name alone, and lets `cd <worktree> &&` stand before it where that leads to the Coordinator's own worktree, as a session of the app in another folder needs it.
+- **A sealed path is the author's to merge** also where the project map does not list it under `reserved` (`tools/delivery.py`). Before, the delivery looked at the sealed paths only where a reserved one was touched.
+- **The author's links to the old commands** `~/.claude/skills/team-deploy` and `~/.claude/skills/team-dashboard` are taken away by the first installation, update or switch with this release, where they lead into the old clone. `/eet:team-dashboard` comes with the plugin.
+- **Writing workers (`hooks/worker_guard.py`):** where git tracks nothing under `.claude/`, the folder of the workers' own worktrees counted as uncommitted work, and no second worker could start.
+- **This repository's own CI:** the job of the status page ran for no change of the page's own files, since the pattern of its paths did not fit them.
+
 ## 0.27.1, 26 Dec 2026
 
 Issues closed since 0.27.0: none. Issue 163, the boundary work, stays open until its last phase.

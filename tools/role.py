@@ -26,8 +26,7 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -133,7 +132,7 @@ def main(arguments):
     if arguments[:1] and arguments[0] in ("release", "decided", "mode-reading", "approval-reading"):
         return recorded(arguments)
     if len(arguments) != 3 or arguments[0] != "set":
-        sys.stderr.write("usage: role.py set <role> <task id>\n")
+        sys.stderr.write("usage: eet role set <role> <task id>\n")
         return 1
     role, task = teamlib.bare(arguments[1]), arguments[2]
     if role not in teamlib.ROLES:
@@ -154,11 +153,6 @@ def main(arguments):
             "The role was NOT set. The command guard records a role when it sees this command, and it did not: "
             "the team's hooks are not active in this session, or it refused the command. "
             "Without a role the guards treat this session as one outside the team.\n")
-        return 2
-    # The guard that saw this command may be the main folder's older copy, which does not compare the two.
-    unlike = teamlib.unlike_the_main_folder(root)
-    if unlike:
-        sys.stderr.write("Do no work as %s: %s.\n" % (role, unlike))
         return 2
     print("Role set: %s · task %s" % (role, task))
     if teamlib.as_plugin():

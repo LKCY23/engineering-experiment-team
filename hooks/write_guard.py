@@ -3,8 +3,8 @@
 
 A role writes only the folders the project map gives it, the folders its brief
 lists under `may_write`, and its own files in the task folder; and a file of the
-project only in one of its own worktrees. Nobody edits a deployed file, the
-project map, the lock, a role marker, a path the map guards, or a sealed path
+project only in one of its own worktrees. Nobody puts a file of the team's own
+there, or edits the project map, a role marker, a path the map guards, or a sealed path
 (docs/DESIGN.md, Section 4.3; docs/task-workflow.md, Section 14; docs/learning.md,
 Section 9; docs/protection.md, Section 5). This file is also the managed-file guard.
 
@@ -21,15 +21,11 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
-    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
-        sys.path.insert(0, os.path.abspath(_folder))
-        break
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "tools"))
 
 import re  # noqa: E402
 
@@ -58,19 +54,19 @@ def for_everyone(path, pmap):
     for folder in teamlib.RECORD_FOLDERS:
         if "/" + folder + "/" in "/" + path:
             raise Refusal("%s is kept by the team's hooks, and no session edits it. %s" % (path, {
-                teamlib.MARKER_FOLDER: "It is a role marker: a role is set with `role.py set`",
+                teamlib.MARKER_FOLDER: "It is a role marker: a role is set with `eet role set`",
                 teamlib.AUTHOR_FOLDER: "It holds what the author typed",
                 teamlib.STATUS_FOLDER: "It holds the status tool's session records",
-                teamlib.BUS_FOLDER: "It holds the signaling bus records: use `%s`" % teamlib.call_of("bus", pmap.root)}[folder]))
+                teamlib.BUS_FOLDER: "It holds the signaling bus records: use `%s`" % teamlib.call_of("bus")}[folder]))
     if teamlib.is_deployed(path):
-        raise Refusal("%s is one of the team's deployed files. It is never edited in a project: a fault in it, "
+        raise Refusal("%s is a place of the team's own files. A project holds none of them, since the plugin has them: a fault in one, "
                       "or an improvement, goes to the Coordinator as a request to the team" % path)
     if path == teamlib.MAP_FILE:
         raise Refusal("%s is the project map. Only the author changes it, outside a session" % path)
     if path == teamlib.LOCK_FILE:
-        raise Refusal("%s is the deployment lock. Only the deployment script writes it" % path)
+        raise Refusal("%s belongs to a project that held the team's files itself. Nobody writes it any more" % path)
     if path in teamlib.SETTINGS_FILES:
-        raise Refusal("%s holds Claude Code's settings for this project, the team's hooks among them. "
+        raise Refusal("%s holds Claude Code's settings for this project, the deny rules on the sealed paths among them. "
                       "Only the author changes it, outside a session" % path)
     if teamlib.matches_any(path, pmap.guarded):
         raise Refusal("%s is guarded by the project map: no session edits it" % path)
@@ -165,7 +161,7 @@ def decide(hook_input):
                               "is open. What has to change there goes to the Coordinator. Where it is your worktree, set your role in "
                               "it first: %s set <role> <task>"
                               % (path, there, "the main folder" if teamlib.is_main_folder(there) else "not your worktree",
-                                 recorded_hint, teamlib.call_of("role", root)))
+                                 recorded_hint, teamlib.call_of("role")))
         if role is not None:  # a session outside the team is held only by the rules for everyone
             for_a_role(path, role, task_id, root, pmap)
 

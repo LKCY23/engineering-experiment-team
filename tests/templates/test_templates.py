@@ -20,13 +20,7 @@ def template(name: str) -> str:
 def test_exactly_these_templates_exist():
     assert sorted(path.name for path in TEMPLATES.iterdir()) == sorted([
         "project.json", "board.md", "delegations.md", "research-plan.md", "decision-log.md",
-        "experiment-log.md", "lessons.md", "models.json", "CLAUDE.block.md", "CODEOWNERS.block", "project-ci"])
-
-
-def test_the_source_tree_of_the_deployment_design_names_the_same_templates():
-    tree = spec.fences(spec.section(DEPLOYMENT, "2. What is deployed"))[0]
-    listed = tree.split("templates/")[1].split("VERSION")[0].split()
-    assert sorted(listed) == sorted(path.name for path in TEMPLATES.iterdir())
+        "experiment-log.md", "lessons.md", "models.json", "project-ci"])
 
 
 # --- the project map ---
@@ -78,7 +72,7 @@ def test_every_role_has_its_folders_and_no_two_roles_share_one():
 def test_the_reserved_classes_are_r1_to_r6_and_r1_holds_the_teams_rules():
     reserved = project_map()["reserved"]
     assert list(reserved) == ["R1", "R2", "R3", "R4", "R5", "R6"]
-    assert {".claude/**", ".github/**", "CLAUDE.md", "team/project.json",
+    assert {".claude/**", ".github/**", "ci/**", "CLAUDE.md", "team/project.json",
             "team/models.json"} <= set(reserved["R1"])
     assert "team/delegations.md" not in reserved["R1"], "judged by what is changed in it (docs/commands-and-modes.md)"
 
@@ -91,27 +85,6 @@ def test_the_model_policy_equals_the_starting_policy_of_the_models_design():
     assert built == design
     assert built["defaults"]["*"]["effort"] == "high"
     assert built["ceiling"] == {"model": "opus", "effort": "xhigh"}
-
-
-# --- the shared files ---
-
-def test_the_claude_block_equals_the_block_of_the_deployment_design():
-    block = next(block for block in spec.fences(spec.section(DEPLOYMENT, "6. The shared files"))
-                 if block.startswith("<!-- engineering-experiment-team: begin"))
-    assert template("CLAUDE.block.md") == block + "\n"
-
-
-def test_the_claude_block_is_marked_at_both_ends():
-    lines = template("CLAUDE.block.md").splitlines()
-    assert lines[0].startswith("<!-- engineering-experiment-team: begin")
-    assert lines[-1] == "<!-- engineering-experiment-team: end -->"
-
-
-def test_the_codeowners_block_is_marked_and_takes_its_entries():
-    lines = template("CODEOWNERS.block").splitlines()
-    assert lines[0].startswith("# engineering-experiment-team: begin")
-    assert lines[1] == "{entries}"
-    assert lines[2] == "# engineering-experiment-team: end"
 
 
 # --- the records ---

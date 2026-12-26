@@ -256,8 +256,7 @@ def main(argv=None):
         elif args.command == "cli-start":
             root = build.teamlib.main_folder(build.teamlib.project_root(args.folder) or args.folder).resolve()
             team_plugin.check_release(root)
-            if not build.teamlib.tracked_installation(root):
-                installed.remember(root)
+            installed.remember(root)
             projects.add(root)
             found = background.running()
             replaced = background.give_way(found)

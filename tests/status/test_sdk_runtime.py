@@ -168,7 +168,7 @@ def test_start_session_enforces_linked_worktree_never_main_folder(project):
         assert wt.is_dir() and not teamlib.is_main_folder(wt)
         assert ".claude/worktrees/developer-s1-t4" in str(wt)
         assert _wait_until(lambda: len(seen_opts) == 1, timeout=5.0)
-        assert seen_opts[0]["agent"] == "developer" and seen_opts[0]["cwd"] == str(wt)
+        assert seen_opts[0]["agent"] == "eet:developer" and seen_opts[0]["cwd"] == str(wt)
         assert seen_opts[0]["session_id"] == started["session_id"] and seen_opts[0]["resume"] is None
         assert runtime.reap_idle(now=time.time() + 1000) in (0, 1)
     finally:

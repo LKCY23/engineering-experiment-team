@@ -1,7 +1,7 @@
 # 工程实验团队（Engineering Experiment Team）：设计
 
-> **版本 1.13，2026 年 12 月 2 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.12 的变化：两种模式改称手动和自动驾驶；在自动驾驶下使角色的会话不等待回答的守卫是 `autopilot_guard.py`（第 3.1、3.3 和 11.4 节，D-70）。1.12 中的变化：并行写入工作单元的上限在作者键入时立即生效，被提升的构建不受上限约束；工作单元的结束只被记录，从不被拒绝（第 5.7 和 11.4 节，D-68）。1.11 中的变化：没有系统级沙箱，以及由什么代替（第 4.3、5.7 和 11.4 节；`docs/protection_ZH.md`，D-66）。1.10 中的变化：状态工具，它向作者显示什么在等待作者、每个项目的计划进行到哪里、每个角色的会话此刻在做什么；它的记录器是又一个钩子（第 4.3 和 10 节；`docs/status.md`，D-49）。1.9 中的变化：工作单元从启动到关闭的生命周期，以及只在必要时才并行工作的调度规则（第 5.7 节；`docs/decision-log.md`，D-42 和 D-43）；Claude Code 的代理团队在项目中被关闭（第 4.1 和 4.2 节；D-44），第 4.2 节指向关于协调的分析（`docs/coordination.md`，D-45）。1.8 中的变化：工作单元拥有其会话的角色，工作单元守卫拒绝启动属于其他角色类型的工作单元，也拒绝由工作单元发起的启动（第 4.1、4.3、5.7 和 11.4 节；`docs/decision-log.md`，D-37）；负责写入的工作单元在 Claude Code 为它建立的工作树中工作（第 5.7 节，D-38）；试运行已检验第 13 节的各项（D-40）。1.7 中的变化：`check.py --accept-note`（第 9.2 节，`docs/decision-log.md`，D-35）。1.6 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 3.3 节，`docs/decision-log.md`，D-33）。1.5 中的变化：第 7.2 节的类型 `index` 和 `check`（`docs/decision-log.md`，D-30）。1.4 中的变化：`check.py --records`（`docs/decision-log.md`，D-29）。1.3 中的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
+> **版本 2.0，2026 年 12 月 26 日。由作者下令（D-80）。由 Claude 起草（AI-drafted）。**
+> 相对 1.13 的变化：团队以插件的形式进入项目，项目中没有它的任何文件（第 2、4、6 至 11 节和决定 6）。1.13 中的变化：两种模式改称手动和自动驾驶；在自动驾驶下使角色的会话不等待回答的守卫是 `autopilot_guard.py`（第 3.1、3.3 和 11.4 节，D-70）。1.12 中的变化：并行写入工作单元的上限在作者键入时立即生效，被提升的构建不受上限约束；工作单元的结束只被记录，从不被拒绝（第 5.7 和 11.4 节，D-68）。1.11 中的变化：没有系统级沙箱，以及由什么代替（第 4.3、5.7 和 11.4 节；`docs/protection_ZH.md`，D-66）。1.10 中的变化：状态工具，它向作者显示什么在等待作者、每个项目的计划进行到哪里、每个角色的会话此刻在做什么；它的记录器是又一个钩子（第 4.3 和 10 节；`docs/status.md`，D-49）。1.9 中的变化：工作单元从启动到关闭的生命周期，以及只在必要时才并行工作的调度规则（第 5.7 节；`docs/decision-log.md`，D-42 和 D-43）；Claude Code 的代理团队在项目中被关闭（第 4.1 和 4.2 节；D-44），第 4.2 节指向关于协调的分析（`docs/coordination.md`，D-45）。1.8 中的变化：工作单元拥有其会话的角色，工作单元守卫拒绝启动属于其他角色类型的工作单元，也拒绝由工作单元发起的启动（第 4.1、4.3、5.7 和 11.4 节；`docs/decision-log.md`，D-37）；负责写入的工作单元在 Claude Code 为它建立的工作树中工作（第 5.7 节，D-38）；试运行已检验第 13 节的各项（D-40）。1.7 中的变化：`check.py --accept-note`（第 9.2 节，`docs/decision-log.md`，D-35）。1.6 中的变化：作者对硬性界限的发话，在采取该步骤的会话中给出（第 3.3 节，`docs/decision-log.md`，D-33）。1.5 中的变化：第 7.2 节的类型 `index` 和 `check`（`docs/decision-log.md`，D-30）。1.4 中的变化：`check.py --records`（`docs/decision-log.md`，D-29）。1.3 中的变化：第 4.3 节以 `docs/protection_ZH.md` 为准：每个角色的 shell 命令留在它自己的工作树之内，九条 `git` 命令在沙箱之外运行（`docs/decision-log.md`，D-24）。1.2 中的变化：第 4.3 节说明了在钩子挡不住的地方靠什么：Claude Code 的沙箱和拒绝规则，以及不放进文件夹、也不放进 git 的留出数据（`docs/decision-log.md`，D-15）。1.1 中的变化：第 10 节的布局增加了 `tools/teamlib.py`，即钩子和工具共用的代码（`docs/decision-log.md`，D-1）。
 > 它已经构建：`README.md` 说明现状，`CHANGELOG.md` 说明每个发布版本改了什么。
 > 第 12 节列出各项决定，均于 2026 年 11 月 28 日做出。
 > 第 13 节列出仅依据文档、尚未实际验证的内容。
@@ -18,7 +18,7 @@
 | 6 | 研究计划必须包含什么，如何发布与变更 |
 | 7 | 记录文件的种类及各自的规程 |
 | 8 | 如何让记录长期保持正确 |
-| 9 | 把团队部署到项目中的部署脚本 |
+| 9 | 插件，以及让项目为它做好准备的脚本 |
 | 10、11 | 本仓库的布局、构建顺序与试运行 |
 | 12、13 | 你的决定事项，以及尚未验证的内容 |
 
@@ -42,11 +42,11 @@
 
 | 层 | 位置 | 内容 | 由谁改动 |
 |---|---|---|---|
-| 团队包 | 本仓库 | 角色文件、技能、钩子、模板、检查工具、部署脚本 | 在这里修改，并给出新的版本号 |
-| 部署 | 项目的 `.claude/` 文件夹和 `team/deploy-lock.json` | 团队包在某一已记录版本下的副本 | 只由部署脚本改动 |
+| 团队包 | 本仓库 | 角色文件、技能、钩子、模板、各种工具和状态服务器 | 在这里修改，并给出新的版本号 |
+| 发布 | `~/.local/share/engineering-experiment-team/versions/<version>/` | 团队包在某个发布标签处的内容，Claude Code 把它作为插件 `eet` 加载 | 无人改动：每个发布有自己的文件夹 |
 | 项目内容 | 项目 | 研究计划、日志、任务文件夹、代码、数据和结果 | 各角色，各按其规程 |
 
-部署的副本会提交到项目仓库。因此项目的历史能显示每个结果出自团队的哪个版本。
+项目不持有团队的任何文件。每次交付的提交在字段 `Team-Version` 中写明结果出自哪个版本。
 
 ---
 
@@ -107,13 +107,13 @@
 
 ### 4.1 一个角色，一个文件
 
-每个角色是 `agents/` 下的一个文件，部署到项目的 `.claude/agents/`。文件包含角色的提示词、工具限制、模型和记忆设置。同一个文件有三种用途：
+每个角色是 `agents/` 下的一个文件，插件把它作为代理 `eet:<role>` 提供。文件包含角色的提示词、工具限制、模型和记忆设置。同一个文件有三种用途：
 
 | 用途 | 角色文件如何生效 | 限制由什么强制 |
 |---|---|---|
-| 角色的会话，以及它启动的子会话 | 任务书指明角色；会话读取该文件。在终端里，`claude --agent <role>` 可直接绑定 | 钩子（第 4.3 节） |
+| 角色的会话，以及它启动的子会话 | 任务书指明角色；会话读取该文件。在终端里，`team-status cli-start` 启动并绑定这些会话 | 钩子（第 4.3 节） |
 | 角色的会话启动的子代理 | 直接生效：该文件就是子代理的定义 | 文件的 `tools` 字段，以及钩子：子代理拥有其会话的角色 |
-| 代理团队中的队友（不用：部署的设置在项目中关闭代理团队，因为队友得不到其角色文件预加载的技能；D-44） | 负责人创建队友时指明该角色文件 | `tools` 字段 |
+| 代理团队中的队友（不用：团队的会话中代理团队是关闭的，因为队友得不到其角色文件预加载的技能；D-44） | 负责人创建队友时指明该角色文件 | `tools` 字段 |
 
 ### 4.2 各角色如何运行（已决定，2026 年 11 月 28 日，决定 5）
 
@@ -121,25 +121,24 @@
 
 | 角色 | 其会话在哪里工作 | 由谁启动 |
 |---|---|---|
-| 协调者 | 作者与之对话的会话。用技能 `/team-coordinate` 启动，或用 `claude --agent coordinator` | 作者 |
+| 协调者 | 作者与之对话的会话。用技能 `/eet:team-coordinate` 启动，或用 `team-status cli-start` | 作者 |
 | 开发者 | 自己的工作树，在当前任务的分支上 | 协调者，在某阶段有代码任务时 |
 | 实验员 | 自己的工作树，在当前运行任务的分支上（任务流程第 10 节） | 协调者，在某阶段有运行时 |
 | 审查者 | 自己的工作树，在待审查分支的干净检出上 | 协调者，随第一个审查请求 |
 | 数学家、文献管理员、分析师 | 各自的工作树，只写自己的文件夹 | 协调者，在首次需要时 |
 
-角色的会话只在某个阶段需要它时才启动，并保留下来处理后续工作。作者可以打开其中任何一个并直接与它对话。在桌面应用中，会话只有在作者发话或点击后才会启动；对某阶段任务清单的批准会写明该阶段需要哪些会话。不使用代理团队，部署的设置把它关闭（D-44）：这里的交接通过文件进行，而且会话恢复时团队不会被恢复。团队为什么只有一个规划者，而没有让空闲角色自行领取的共享工作池，论证见 `docs/coordination.md`。
+角色的会话只在某个阶段需要它时才启动，并保留下来处理后续工作。作者可以打开其中任何一个并直接与它对话。在桌面应用中，会话只有在作者发话或点击后才会启动；对某阶段任务清单的批准会写明该阶段需要哪些会话。不使用代理团队，它在团队的会话中是关闭的（D-44）：这里的交接通过文件进行，而且会话恢复时团队不会被恢复。团队为什么只有一个规划者，而没有让空闲角色自行领取的共享工作池，论证见 `docs/coordination.md`。
 
 ### 4.3 其他部分
 
-| 部分 | 形式 | 在本仓库 | 部署到 |
+| 部分 | 形式 | 在本仓库 | 在会话中 |
 |---|---|---|---|
-| 流程与模板：任务书、报告、审查结论、审计、变更请求、记录文件头、阶段关闭 | 一个技能 `team-protocol`，其参考文件按需加载 | `skills/team-protocol/` | `.claude/skills/team-protocol/` |
-| 把主会话变成协调者 | 一个很薄的技能 `team-coordinate` | `skills/team-coordinate/` | `.claude/skills/team-coordinate/` |
-| 作者用来设定并行写入工作单元上限的命令 | 一个只有作者才能调用的技能 `team-worker-parallel`（第 5.7 节） | `skills/team-worker-parallel/` | `.claude/skills/team-worker-parallel/` |
-| 作者用于模式、批准和更新的命令 | 三个只有作者才能调用的技能 `team-mode`、`team-approve` 和 `team-update`；由一个钩子执行（`docs/commands-and-modes.md`） | `skills/team-mode/`、`skills/team-approve/`、`skills/team-update/` | `.claude/skills/team-mode/`、`.claude/skills/team-approve/`、`.claude/skills/team-update/` |
-| 审查者的配置，每种工作一套 | 五个技能：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math`、`team-review-card` | `skills/team-review-*/` | `.claude/skills/team-review-*/` |
-| 早期强制 | 在工具调用之前运行并可拒绝该调用的钩子 | `hooks/` | `.claude/hooks/team/`，以及 `.claude/settings.json` 中的条目 |
-| 从项目常设规则指向团队的链接 | 一小段带标记的文本块 | `templates/CLAUDE.block.md` | 项目的 `CLAUDE.md` 内 |
+| 流程与模板：任务书、报告、审查结论、审计、变更请求、记录文件头、阶段关闭 | 一个技能 `team-protocol`，其参考文件按需加载 | `skills/team-protocol/` | `eet:team-protocol` |
+| 把主会话变成协调者 | 一个很薄的技能 `team-coordinate` | `skills/team-coordinate/` | `eet:team-coordinate` |
+| 作者用来设定并行写入工作单元上限的命令 | 一个只有作者才能调用的技能 `team-worker-parallel`（第 5.7 节） | `skills/team-worker-parallel/` | `eet:team-worker-parallel` |
+| 作者用于模式、批准和更新的命令 | 三个只有作者才能调用的技能 `team-mode`、`team-approve` 和 `team-update`；由一个钩子执行（`docs/commands-and-modes.md`） | `skills/team-mode/`、`skills/team-approve/`、`skills/team-update/` | `eet:team-mode`、`eet:team-approve`、`eet:team-update` |
+| 审查者的配置，每种工作一套 | 五个技能：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math`、`team-review-card` | `skills/team-review-*/` | `eet:team-review-*` |
+| 早期强制 | 在工具调用之前运行并可拒绝该调用的钩子 | `hooks/` | `hooks/hooks.json` 登记的钩子 |
 | 本项目中各类内容的位置，以及谁可以写哪里 | 项目映射 | `templates/project.json` | `team/project.json`，归项目所有 |
 | 角色学到的工作方法 | 经验文件（第 7.5 节） | `templates/lessons.md` | `team/lessons/<role>.md` |
 
@@ -147,14 +146,14 @@
 
 | 钩子 | 拒绝 | 如何得知角色 |
 |---|---|---|
-| 写入守卫 | 在项目映射分配给该角色的文件夹之外、或在任务书 `may_write` 清单之外的编辑；以及角色在自己的工作树之外对项目文件的编辑 | 会话用 `role.py set` 设定、记在其会话 id 之下的角色。子代理拥有启动它的会话的角色和任务，不论它以什么类型启动；属于其他角色类型的子代理会被拒绝 |
+| 写入守卫 | 在项目映射分配给该角色的文件夹之外、或在任务书 `may_write` 清单之外的编辑；以及角色在自己的工作树之外对项目文件的编辑 | 会话用 `eet role set` 设定、记在其会话 id 之下的角色。子代理拥有启动它的会话的角色和任务，不论它以什么类型启动；属于其他角色类型的子代理会被拒绝 |
 | 封存守卫 | 读取或提及项目映射列为封存的路径 | 适用于所有人 |
-| 受管文件守卫 | 对已部署文件、项目映射或锁文件的编辑，或对映射在 `guarded` 或 `sealed` 之下列出的路径的编辑 | 适用于所有人 |
+| 受管文件守卫 | 把团队自己的文件放进项目、对项目映射的编辑，或对映射在 `guarded` 或 `sealed` 之下列出的路径的编辑 | 适用于所有人 |
 | 命令守卫 | 项目映射列出的命令，例如在位于固定提交上的启动工作树之外运行启动命令，或向默认分支推送；以及角色改动另一角色的工作树或主文件夹的 `git` 命令 | 角色和文件夹 |
 | 工作单元守卫 | 启动属于其他角色类型的子代理，以及从子代理内部发起的任何启动 | 会话的角色 |
 | 经验钩子 | 不拒绝任何东西。它在压缩或恢复之后把角色的经验放进上下文，并在每个工作者启动时放进它的上下文（`docs/learning_ZH.md`，第 9 节） | 会话的角色；工作者的类型 |
 
-上表列出各个守卫和经验钩子；第 11.4 节列出全部钩子。钩子是防止偏离的安全带。它在命令运行之前读取命令的文本，所以挡不住执意为之的 shell 命令，也挡不住不提文件名就接触到文件的命令。团队不在它后面再加一道墙（`docs/protection_ZH.md`，D-66）。在钩子挡不住的地方起作用的有：由部署根据项目映射写出的拒绝规则，它们把封存路径对 Claude Code 自己的工具和它认得的 shell 命令关闭（`docs/deployment_ZH.md`，第 6 节）。在作者开放之前，留出数据和凭据既不放进项目的文件夹，也不放进 git。git 自身拒绝从另一个工作树夺走分支或未保存的工作。此外，审查时对改动文件的检查（第 8 节）之后，还有 CI 的必需检查；对于保留的拉取请求，还有作者的合并。
+上表列出各个守卫和经验钩子；第 11.4 节列出全部钩子。钩子是防止偏离的安全带。它在命令运行之前读取命令的文本，所以挡不住执意为之的 shell 命令，也挡不住不提文件名就接触到文件的命令。团队不在它后面再加一道墙（`docs/protection_ZH.md`，D-66）。在钩子挡不住的地方起作用的有：由 `setup` 根据项目映射写出的拒绝规则，它们把封存路径对 Claude Code 自己的工具和它认得的 shell 命令关闭（`docs/deployment_ZH.md`，第 6 节）。在作者开放之前，留出数据和凭据既不放进项目的文件夹，也不放进 git。git 自身拒绝从另一个工作树夺走分支或未保存的工作。此外，审查时对改动文件的检查（第 8 节）之后，还有 CI 的必需检查；对于保留的拉取请求，还有作者的合并。
 
 ---
 
@@ -236,7 +235,7 @@ Not checked: 本次审查没有覆盖的内容
 | 链条 | 步骤（按顺序） |
 |---|---|
 | 代码 | 协调者撰写任务书（`Numbers: yes` 或 `no`），`Numbers` 为 `yes` 时由审查者做约定检查。数学家为所提出的方法及论文主张提供精简规范说明；文献基线默认走垂直任务，由开发者在同一单内写出精炼卡片、代码与测试。开发者构建，在本会话内自检，并直接交接给审查者。审查者按差异驱动深度审查（并对方法卡片逐条核对源文献）。由 GitHub 合并；保留的拉取请求由作者合并。协调者关闭 |
-| 运行 | 协调者开启实验日志的小节。在单个运行拉取请求中，实验员准备并提交配置，确认 `check.py --launch`，在任务工作树内启动，取回运行记录并记下 `run_commit`，交接给审查者。分析师撰写阶段说明。审查者检查其中的数字。协调者提出后续安排。作者接受 |
+| 运行 | 协调者开启实验日志的小节。在单个运行拉取请求中，实验员准备并提交配置，确认 `eet check --launch`，在任务工作树内启动，取回运行记录并记下 `run_commit`，交接给审查者。分析师撰写阶段说明。审查者检查其中的数字。协调者提出后续安排。作者接受 |
 | 数学 | 协调者陈述问题。数学家撰写条目，并在本会话内逐行自检。审查者用其数学配置检查。参考值成为测试。凡进入论文的内容都交给作者 |
 | 文献 | 角色通过协调者提问。文献管理员为每条陈述附上来源作答，或说明找不到 |
 
@@ -300,8 +299,8 @@ Not checked: 本次审查没有覆盖的内容
 | 启动 | 工作单元属于会话自己的角色，或属于不是角色的类型；工作单元不启动工作单元。对写入工作单元还要求：任务书允许，正在运行的数量少于允许的数量，并且会话自己的工作已经提交，新文件也包括在内，因为未提交的内容工作单元看不到。启动是逐个计数的，因此在同一步中启动的几个工作单元不能都占用最后一个名额 | 工作单元守卫 |
 | 诞生 | 写下一条记录：会话、它的角色和任务、工作单元、它的工作树和分支。写入工作单元的工作树在其第一步之前就被放到它的分支 `<task branch>-w<n>` 上，该分支从任务分支切出。工作单元得到为工作单元写的、填好真实名称的规则，以及其角色的经验 | 工作单元生命周期钩子；经验钩子 |
 | 工作 | 工作单元拥有其会话的角色和任务，不论它以什么类型启动；属于其他角色类型的工作单元会被拒绝。它只在自己的工作树中编辑和运行 `git`，团队的文件和封存路径对它与对会话一样关闭 | 所有守卫；拒绝规则 |
-| 结束 | 工作单元的报告保存在它的记录旁边：在应用中是它交回时的文本，从命令行启动时是它的最后一条消息。git 显示的工作树状态随之记录：分支、最后一次提交，以及未提交的内容。工作单元结束时不拒绝任何事：它留下的未提交内容由它的会话在那里提交或丢弃，`check.py --workers` 打印两种做法 | 工作单元生命周期钩子 |
-| 合并 | 会话阅读报告，并把工作单元的分支合并进任务分支。`check.py --workers` 列出会话的每个工作单元及其状态，并打印出命令 | 会话；检查工具 |
+| 结束 | 工作单元的报告保存在它的记录旁边：在应用中是它交回时的文本，从命令行启动时是它的最后一条消息。git 显示的工作树状态随之记录：分支、最后一次提交，以及未提交的内容。工作单元结束时不拒绝任何事：它留下的未提交内容由它的会话在那里提交或丢弃，`eet check --workers` 打印两种做法 | 工作单元生命周期钩子 |
+| 合并 | 会话阅读报告，并把工作单元的分支合并进任务分支。`eet check --workers` 列出会话的每个工作单元及其状态，并打印出命令 | 会话；检查工具 |
 | 关闭 | 会话移除工作单元的工作树（绝不使用强制选项）及其分支。只要会话的某个工作单元仍有工作树或未合并的分支，离场检查就失败 | 会话；离场检查 |
 
 始终成立的规则：
@@ -330,7 +329,7 @@ Not checked: 本次审查没有覆盖的内容
 | 检查 | 何时 | 由谁 | 产出 |
 |---|---|---|---|
 | 约定检查 | 工作开始之前，针对可能改变数字或主张的任务 | 审查者的会话 | 带着审查者将要运行的检查下发的任务书 |
-| 自检 | 每次交接之前 | 负责人，在自己的会话中 | 运行测试、`Done when` 和 `check.py --task`，逐行通读自己的 `git diff`，并写出精简报告 |
+| 自检 | 每次交接之前 | 负责人，在自己的会话中 | 运行测试、`Done when` 和 `eet check --task`，逐行通读自己的 `git diff`，并写出精简报告 |
 | 外部检查 | 交接时 | 审查者的会话，使用该种工作的配置 | 按差异驱动深度完成的、带结论的审查意见 |
 
 外部检查之后，拉取请求被合并：检查通过后由 GitHub 合并，保留的由作者合并。检查者拿到约定、工作成果、证据和可以实际运行的工具，绝不拿到负责人的推理过程，缺什么就提问。最多三轮。
@@ -355,7 +354,7 @@ Not checked: 本次审查没有覆盖的内容
 | 待定事项 | 作者尚需回答的问题 | 协调者 |
 | 变更历史 | 每个版本一行 | 所有人 |
 
-模板以 `templates/research-plan.md` 的形式部署。已有计划的项目保留自己的计划；协调者报告它缺少上述哪些部分。
+模板是 `templates/research-plan.md`。已有计划的项目保留自己的计划；协调者报告它缺少上述哪些部分。
 
 ### 6.2 两级计划
 
@@ -461,8 +460,8 @@ ai-drafted: true
 | 它从哪里来 | 只能来自由负责人以外的检查判定过的事件：一项经审查者确认的发现、一个被发回的轮次以及后来通过的那个轮次、在通过之后发现的缺陷、一项受阻的任务、一再出现的提级 |
 | 谁来撰写 | 角色提议一条条目，由协调者核实其证据并撰写，因为协调者是记录的唯一撰写者。协调者自己的经验由审查者核实 |
 | 何时生效 | 协调者的记录拉取请求一旦合并，即以 `provisional` 状态生效。作者在阶段复核时批准或拒绝它 |
-| 谁来阅读 | 每个角色在为一项任务设定角色时以及压缩之后，它的每个工作者在启动时，通过 `role.py set` 和两个钩子得到经验。项目映射关闭学习时，什么也不会送到 |
-| Claude Code 的记忆 | 不使用。不依赖角色记忆（第 13 节，假设 4），并且在已部署的项目中关闭自动记忆 |
+| 谁来阅读 | 每个角色在为一项任务设定角色时以及压缩之后，它的每个工作者在启动时，通过 `eet role set` 和两个钩子得到经验。项目映射关闭学习时，什么也不会送到 |
+| Claude Code 的记忆 | 不使用。不依赖角色记忆（第 13 节，假设 4），并且在团队的会话中关闭自动记忆 |
 | 谁看到改动 | 作者，在每次阶段复核时。这些文件不是保留的：它们随协调者的记录拉取请求进入默认分支 |
 
 ---
@@ -477,7 +476,7 @@ ai-drafted: true
 | 生成的索引 | `team/INDEX.md`、`math/INDEX.md` 和 `references/INDEX.md` 列出现有内容及其状态。它们由工具写出，绝不手写 | 随检查工具 |
 | 钩子 | 第 4.3 节 | 每次工具调用之前 |
 | 阶段关闭 | 每项任务都已关闭；两份日志都已完整；标记为待复核的条目已为作者列出；被取代的文件已进入 `archive/`；经验已复查，学习报告已生成（`docs/learning_ZH.md`，第 6 和第 8 节） | 在关口 3，由协调者按 `team-protocol` 中的清单执行 |
-| 部署状态 | 已部署的文件与锁文件一致；团队的版本已知 | 每个阶段开始时；每次涉及 `.claude/` 的审查中 |
+| 团队的文件 | 项目不持有其中任何一个；团队的版本已知 | 每个阶段开始时；每次涉及 `.claude/` 的审查中 |
 
 `team check` 验证的内容：
 
@@ -490,7 +489,7 @@ ai-drafted: true
 | 5 | 与默认分支相比：每个改动的文件都在任务书的 `may_write` 清单和角色的文件夹之内 |
 | 6 | 每个表格和图都有一个来源文件，写明其脚本、脚本的提交和运行编号，且这些运行存在 |
 | 7 | 任务书、阶段说明或卡片指向其他记录的每个链接都能解析 |
-| 8 | 已部署的文件与锁文件一致 |
+| 8 | 项目不持有团队自己的任何文件 |
 | 9 | 检查协议的六项检查，列在该协议的第 8 节 |
 | 10 | 决策权文件的四项检查，列在该文件的第 8 节 |
 | 11 | 每个经验文件最多含有 20 条生效的条目，每条都有全部字段、唯一的编号，以及确实存在的被引用事件（`docs/learning_ZH.md`，第 9 节） |
@@ -501,35 +500,34 @@ ai-drafted: true
 |---|---|
 | 取代，绝不覆盖 | 被替换的文件复制到 `archive/`，文件名中带日期；新文件的文件头指明它 |
 | 经验保存工作方法，不保存事实 | 事实属于记录。经验保存的是诸如"测试套件需要先有许可证文件"这样的习惯（第 7.5 节） |
-| 受管文件在团队仓库中修改 | 项目绝不编辑已部署的文件。在项目中发现的改进成为这里的一次修改，再通过更新到达项目 |
+| 受管文件在团队仓库中修改 | 项目不持有团队的任何文件。在项目中发现的改进成为这里的一次修改，再通过更新到达项目 |
 | 编号绝不重复使用 | 被放弃的任务保留其编号和文件夹 |
 
 ---
 
 ## 9. 部署
 
-一个脚本 `tools/deploy.py` 把团队放进一个项目。它只使用 Python 标准库。完整的设计见 `docs/deployment_ZH.md`。
+团队是 Claude Code 的一个插件。一个发布在一台计算机上安装一次，由一个脚本 `tools/deploy.py` 让项目为它做好准备。完整的设计见 `docs/deployment_ZH.md`；`docs/plugin.md` 说明会话如何获得插件。
 
 ### 9.1 命令
 
 | 命令 | 作用 |
 |---|---|
-| `deploy.py plan --project <path>` | 打印它将创建或更改的每个文件。不做任何改动 |
-| `deploy.py install --project <path> --to <tag>` | 首次部署，使用从 git 中读取的某个发布标签 |
-| `deploy.py status --project <path>` | 把已部署的文件与锁文件比较；报告版本以及任何被手工改动的文件 |
-| `deploy.py update --project <path> --to <tag>` | 用该发布版本的文件替换团队的文件。拒绝替换被手工改动过的文件；没有 `--migrate` 时拒绝跨越主版本 |
-| `deploy.py remove --project <path>` | 删除受管文件及其添加的条目。保留所有记录 |
+| `installed.py install <tag> --repository <owner/name>` | 把一个发布安装在其他发布旁边 |
+| `deploy.py setup --project <path>` | 创建项目自己缺少的文件，以及封存路径的拒绝规则 |
+| `deploy.py status --project <path>` | 报告项目所用的发布、项目映射中的空缺、缺少的拒绝规则，以及团队自己的任何文件 |
+| `deploy.py switch --project <path> --to <tag>` | 在没有人持有角色时，把项目放到另一个发布上。`/team-update` 完成这两步 |
 
 ### 9.2 它管理什么，不碰什么
 
 | 项 | 处理方式 |
 |---|---|
-| `.claude/agents/<role>.md`、`.claude/skills/team-*/`、`.claude/hooks/team/`、`.claude/team/`、`.github/workflows/team-ci.yml`、`.github/workflows/team-ci-check.yml`、`.github/workflows/team-ci-default.yml` | 团队的：复制，更新时替换 |
-| `.claude/settings.json` | 共享：只会触碰脚本自己添加的钩子条目、权限规则、设置 `autoMemoryEnabled` 和变量 `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`；它们列在锁文件中 |
-| `CLAUDE.md` | 共享：两行标记之间的一个文本块；标记之外的文字绝不触碰 |
-| `.github/CODEOWNERS` | 共享，仅在机器账号模式下：一个带标记的文本块，根据保留路径生成 |
+| 团队的角色、技能、钩子和工具 | 位于发布的文件夹中，不在任何项目中 |
+| `.claude/settings.json` | 项目的：缺少封存路径的拒绝规则时加上它，其他内容绝不触碰 |
+| `CLAUDE.md` | 项目的：绝不触碰 |
+| `.github/CODEOWNERS` | 项目的：在机器账号模式下，由作者把保留路径的所有者写进去 |
 | `team/project.json`、`team/board.md`、`team/delegations.md`、`team/models.json`、`team/lessons/`、计划和日志模板 | 项目的：仅在不存在时创建；绝不覆盖 |
-| `team/deploy-lock.json` | 由脚本写出：团队版本、发布标签及其提交、日期、团队的每个文件的校验和，以及共享文件中团队的条目 |
+| `.github/workflows/project-ci.yml`、`ci/integrity.py`、`ci/integrity.json` | 项目的：仅在不存在时创建；绝不覆盖（`docs/project-ci.md`） |
 | 项目中的其他一切 | 绝不读取，绝不写入 |
 
 脚本不做提交，不推送，不读取数据，不使用网络。运行它的会话把结果放到一个分支上，像其他任何改动一样通过拉取请求进入项目。
@@ -540,15 +538,17 @@ ai-drafted: true
 
 角色文件从不写具体路径。它说的是"决策日志"，角色在这里查到对应的路径。
 
-### 9.4 为什么用副本，而不是链接或插件（已决定，决定 6）
+### 9.4 为什么用插件，而不是副本（已决定，决定 6）
+
+团队最初以带锁文件的副本进入项目，提交在项目中。这一点于 2026 年 12 月 26 日改变（D-80）。
 
 | 方式 | 优点 | 缺点 |
 |---|---|---|
-| **带锁文件的副本** | 提交到项目中，因此结果可以对应到团队的某个版本；在每个工作树和每台机器上都能用；文件头中的钩子和工具限制全部生效 | 更新需要有人执行一步操作 |
-| 链接到本仓库 | 始终是最新的 | 在工作树和其他机器上会失效；项目的历史不再显示当时运行的是什么 |
-| 插件 | 一次安装，所有项目可用 | 插件中的角色文件会忽略自身的钩子和权限模式；不提交到项目中 |
+| **插件** | 只加载到以团队身份启动的会话中，不加载到其他会话：项目中的普通工作不受任何约束。一次安装，所有项目可用，更新不改变项目的任何文件 | 不带插件恢复的会话有角色的文字却没有守卫，因此每个角色文件都写明：找不到 `eet` 时就停下。插件中的角色文件会忽略自身的钩子，因此所有钩子都是插件的 |
+| 带锁文件的副本 | 项目的历史显示当时运行的文件；在每台机器上都能用 | 项目的每个会话都带有团队的钩子，包括作者自己的会话；每次更新在每个项目中都是一个拉取请求 |
+| 链接到本仓库 | 始终是最新的 | 在工作树和其他机器上会失效，而且没有固定的版本 |
 
-本仓库把 `agents/`、`skills/` 和 `hooks/` 放在顶层，这正是插件所需的布局。因此以后把它打包成插件只是一小步，也是跨项目使用它的自然途径。
+团队的每个版本在它的文件夹中保持完整不变，因此仍可按交付写明的版本读到当时运行的内容。
 
 ### 9.5 第一个项目
 
@@ -559,7 +559,7 @@ ai-drafted: true
 | 已有文件 | 项目映射把 `plan`、`decision_log` 和 `experiment_log` 指向它们。不会用模板覆盖它们 |
 | 已有规程 | 项目文件顶部的规程优先于团队的默认做法 |
 | 项目的硬性规则 | 成为项目映射中 `sealed`、`guarded` 和 `commands` 的条目 |
-| 进入方式 | 项目自己的计划先写明这次部署；文件通过由作者合并的拉取请求进入 |
+| 进入方式 | 项目自己的计划先写明这次部署；项目自己的文件通过由作者合并的拉取请求进入 |
 
 ---
 
@@ -582,16 +582,14 @@ skills/
 hooks/             write_guard.py  sealed_guard.py  command_guard.py  worker_guard.py  worker_life.py
                    lessons.py  status_recorder.py  status_bridge.py  author_command.py
                    autopilot_guard.py  session_guard.py  mode_line.py
-                   hooks.json  settings-fragment.json
-ci/                team-ci.yml, team-ci-check.yml, team-ci-default.yml
+                   hooks.json
 templates/         project.json  board.md  delegations.md  research-plan.md
                    decision-log.md  experiment-log.md  lessons.md  models.json
-                   CLAUDE.block.md  CODEOWNERS.block  project-ci/
+                   project-ci/
 tools/             deploy.py  selfupdate.py  check.py  role.py  bus.py  slots.py  delivery.py  deliver.py  teamlib.py  authorlib.py  installed.py
-status/            状态工具：Python 写的 server/ 和页面 ui/；从这里运行，不部署到任何地方
-author/            作者自己的命令，team-deploy 和 team-dashboard；不部署到任何地方
+status/            状态工具：Python 写的 server/ 和页面 ui/
+author/            作者的命令 team-dashboard，也由插件提供
 tests/             钩子、工具和部署的测试，以及它们的测试样例
-migrations/        每个主版本发布一份说明
 docs/              DESIGN.md 和七份分项设计，各附其 _ZH 版本
                    decision-log.md  dependencies.md  coordination.md  status.md  commands-and-modes.md
                    plugin.md  project-ci.md
@@ -603,7 +601,7 @@ VERSION  CHANGELOG.md  README.md
 
 ## 11. 构建顺序与试运行
 
-每一部分都按维护设计作为一处改动来构建：一个议题、一个分支、一个由作者合并的拉取请求。
+每个部分都按维护设计作为一次改动来构建：一个议题、一个分支、一个由作者合并的拉取请求。第 11.1、11.2、11.5 和 11.6 节是 2026 年 11 月第一次构建的记录，当时团队仍是项目中的副本。随该副本一起删除的内容见 D-80。
 
 ### 11.1 各个阶段
 
@@ -625,43 +623,43 @@ VERSION  CHANGELOG.md  README.md
 | 基础文件 | `VERSION`（0.1.0）、`CHANGELOG.md`、`docs/decision-log.md`、`docs/dependencies.md`，以及本仓库的 CI 工作流 | 维护设计第 5 至 7 节 |
 | 角色文件 | 七个，在 `agents/` 下：名称、描述、工具、`effort: high`，以及该角色的规则 | 第 3 和 4.1 节；模型设计第 4 节 |
 | 技能 | `team-protocol`、`team-coordinate`、`team-mode`、`team-approve`、`team-update` 和 `team-worker-parallel`；审查者的五种配置：`team-review-code`、`team-review-runs`、`team-review-results`、`team-review-math` 和 `team-review-card` | 第 5 节；检查协议第 5 节 |
-| 模板 | `project.json`、`board.md`、`delegations.md`、`research-plan.md`、`decision-log.md`、`experiment-log.md`、`lessons.md`、`models.json`、`CLAUDE.block.md`、`CODEOWNERS.block` | 第 6 和 7 节；部署设计第 4 和 6 节；学习设计第 9 节 |
-| 设置片段 | `hooks/settings-fragment.json` | 部署设计第 6 节 |
+| 模板 | `project.json`、`board.md`、`delegations.md`、`research-plan.md`、`decision-log.md`、`experiment-log.md`、`lessons.md`、`models.json` | 第 6 和 7 节；部署设计第 4 和 6 节；学习设计第 9 节 |
+| 钩子清单 | `hooks/hooks.json` | `docs/plugin.md`，第 1 节 |
 
 ### 11.3 工具一览
 
 | 工具与命令 | 作用 | 规定于 |
 |---|---|---|
 | `check.py` | `team check` 的各项检查 | 第 8 节 |
-| `check.py --task <id>` | 一项任务的八项检查 | 任务流程第 14 节 |
-| `check.py --task <id> --pr-body` | 写出该任务拉取请求的正文 | 任务流程第 6 节 |
-| `check.py --ci` | CI 的 team-check 作业 | 任务流程第 13.3 节 |
-| `check.py --workers` | 列出某个工作树的各会话所启动的工作单元、每个留下了什么，以及合并和关闭它的命令，或关闭已放弃的尝试的命令。带上工作单元的 id 时：打印团队为该工作单元保存的报告 | 第 5.7 节 |
-| `check.py --leave` | 关闭工作树之前的离场检查 | 任务流程第 12.6 节 |
-| `check.py --launch <task id>` | 确认运行分支包含默认分支，且拥有可启动的干净已提交 HEAD | 任务流程第 10 节 |
-| `check.py --records` | 说明 `records` 分支是否从默认分支重新开始，并打印出命令 | 任务流程第 8 节 |
-| `check.py --accept-note <stage>` | 在 `records` 上、审计通过之后，把某阶段的阶段说明设为 accepted。承载它的拉取请求属于保留 | 任务流程第 13.2 节 |
-| `check.py --reserved-merges <stage>` | 列出本阶段触及保留路径的合并 | 任务流程第 13.5 节 |
-| `check.py --lessons <role>` | 输出生效的经验，从默认分支读取 | 学习设计第 9 节 |
-| `check.py --learning-report` | 阶段关闭时的学习度量；也给出模型设计第 7 节的那张表 | 学习设计第 8 节 |
-| `check.py --request <id> --issue-body` | 输出一项已批准请求的议题部分 | 维护设计第 3.5 节 |
-| `role.py set <role> <task id>` | 通过命令守卫设定会话的角色，并输出它的经验 | 任务流程第 3 节 |
-| `deploy.py plan`、`install`、`status`、`update`、`remove` | 部署命令，带 `--project`、`--to <tag>` 和 `--migrate` | 部署设计第 7 节 |
+| `eet check --task <id>` | 一项任务的八项检查 | 任务流程第 14 节 |
+| `eet check --task <id> --pr-body` | 写出该任务拉取请求的正文 | 任务流程第 6 节 |
+| `eet check --workers` | 列出某个工作树的各会话所启动的工作单元、每个留下了什么，以及合并和关闭它的命令，或关闭已放弃的尝试的命令。带上工作单元的 id 时：打印团队为该工作单元保存的报告 | 第 5.7 节 |
+| `eet check --leave` | 关闭工作树之前的离场检查 | 任务流程第 12.6 节 |
+| `eet check --launch <task id>` | 确认运行分支包含默认分支，且拥有可启动的干净已提交 HEAD | 任务流程第 10 节 |
+| `eet check --records` | 说明 `records` 分支是否从默认分支重新开始，并打印出命令 | 任务流程第 8 节 |
+| `eet check --accept-note <stage>` | 在 `records` 上、审计通过之后，把某阶段的阶段说明设为 accepted。承载它的拉取请求属于保留 | 任务流程第 13.2 节 |
+| `eet check --reserved-merges <stage>` | 列出本阶段触及保留路径的合并 | 任务流程第 13.5 节 |
+| `eet check --lessons <role>` | 输出生效的经验，从默认分支读取 | 学习设计第 9 节 |
+| `eet check --learning-report` | 阶段关闭时的学习度量；也给出模型设计第 7 节的那张表 | 学习设计第 8 节 |
+| `eet check --request <id> --issue-body` | 输出一项已批准请求的议题部分 | 维护设计第 3.5 节 |
+| `eet role set <role> <task id>` | 通过命令守卫设定会话的角色，并输出它的经验 | 任务流程第 3 节 |
+| `deploy.py setup`、`switch`、`status` | 让项目做好准备、把它放到某个发布上，并说明它的状况；带 `--project`，`switch` 还带 `--to <tag>` | 部署设计第 7 节 |
+| `installed.py list`、`install`、`prune` | 这台计算机上的各个发布 | `docs/plugin.md`，第 2 节 |
 
 ### 11.4 钩子一览
 
 | 钩子 | 事件 | 落实什么 | 规定于 |
 |---|---|---|---|
-| `write_guard.py` | PreToolUse，`Edit\|Write` | 角色只写自己的文件夹、任务书的 `may_write` 和它的任务文件夹；任务文件夹中的每个文件只由其撰写者写；经验和请求只由协调者写。项目的文件只在它自己的工作树中写。作为受管文件守卫：不得编辑已部署文件、项目映射、锁文件或角色标记 | 第 4.3 节；任务流程第 14 节；保护设计第 5 节；学习设计第 9 节 |
+| `write_guard.py` | PreToolUse，`Edit\|Write` | 角色只写自己的文件夹、任务书的 `may_write` 和它的任务文件夹；任务文件夹中的每个文件只由其撰写者写；经验和请求只由协调者写。项目的文件只在它自己的工作树中写。作为受管文件守卫：项目中不得放入团队自己的文件，也不得编辑项目映射或角色标记 | 第 4.3 节；任务流程第 14 节；保护设计第 5 节；学习设计第 9 节 |
 | `sealed_guard.py` | PreToolUse，`Read\|Bash` | 任何角色都不读取封存的路径，也不在命令中提及 | 第 4.3 节；保护设计第 5 节 |
-| `command_guard.py` | PreToolUse，`Bash` | 在 `role.py set` 时记录会话的角色。启动命令只在包含默认分支且拥有干净已提交 HEAD 的实验员任务工作树中运行（触及留出路径时还要求零未合并配置差异）。只有持有者推送（草稿拉取请求尚未有审查时允许负责人补推），绝不推送到默认分支，绝不强制推送。不运行改动另一角色的工作树或主文件夹的 `git` 命令。任务流程第 13.4 节的各项拒绝。在团队仓库上只允许一项已批准请求的议题。项目的 `never` 清单 | 任务流程第 3、10 和 13.4 节；保护设计第 5 节；维护设计第 3.5 节 |
+| `command_guard.py` | PreToolUse，`Bash` | 在 `eet role set` 时记录会话的角色。启动命令只在包含默认分支且拥有干净已提交 HEAD 的实验员任务工作树中运行（触及留出路径时还要求零未合并配置差异）。只有持有者推送（草稿拉取请求尚未有审查时允许负责人补推），绝不推送到默认分支，绝不强制推送。不运行改动另一角色的工作树或主文件夹的 `git` 命令。任务流程第 13.4 节的各项拒绝。在团队仓库上只允许一项已批准请求的议题。项目的 `never` 清单 | 任务流程第 3、10 和 13.4 节；保护设计第 5 节；维护设计第 3.5 节 |
 | `worker_guard.py` | PreToolUse，`Agent\|Task` | 会话不启动属于其他角色类型的工作单元，工作单元不启动任何工作单元。写入工作单元只在任务书允许时、在其写明的数量之内、并且从已提交的工作出发才能启动 | 第 5.7 节 |
 | `worker_life.py` | SubagentStart；SubagentStop；PreToolUse，`SubagentHandback` | 在工作单元启动时记录它，把写入工作单元的工作树放到它的分支上，并把它的规则交给它。在它结束时保存报告和 git 显示的状态，不拒绝任何事。在桌面应用中，一次运行以工作单元交回报告而结束，因此钩子从该调用中读取报告；从命令行启动时，则在工作单元停止时起作用 | 第 5.7 节 |
 | `lessons.py` | SessionStart（`resume`、`compact`）；SubagentStart | 把角色的经验放进上下文 | 学习设计第 9 节 |
 | `author_command.py` | UserPromptExpansion，`team-mode\|team-approve\|team-worker-parallel\|team-dashboard\|team-update` | 执行作者键入的命令：模式、批准、写入工作单元的上限、状态页面、更新。它只对人键入的命令运行，并写入 git 文件夹中的作者记录 | `docs/commands-and-modes.md` |
 | `autopilot_guard.py` | PreToolUse，`AskUserQuestion` 和应用的结束框；PermissionRequest | 自动驾驶模式下，任何角色的会话都不等待回答 | `docs/commands-and-modes.md` |
 | `session_guard.py` | PreToolUse，用于启动会话、发送消息、安排提示和键入的工具 | 没有会话替作者键入团队的命令；没有角色使用应用的终端或控制其他程序 | `docs/commands-and-modes.md` |
-| `mode_line.py` | UserPromptSubmit；SessionStart | 自动驾驶模式下告诉角色的会话当前模式，以及它是在较旧的版本下开始的；告诉协调者作者在别处键入了什么；告诉会话团队的命令出现在消息中间而没有运行；告诉新会话有更新的版本 | `docs/commands-and-modes.md` |
+| `mode_line.py` | UserPromptSubmit；SessionStart | 自动驾驶模式下告诉角色的会话当前模式；告诉协调者作者在别处键入了什么；告诉会话团队的命令出现在消息中间而没有运行；告诉新会话有更新的版本 | `docs/commands-and-modes.md` |
 | `status_recorder.py` | SessionStart；UserPromptSubmit；PostToolBatch；PermissionRequest；Notification；Stop；StopFailure；SubagentStart；SubagentStop；SessionEnd | 为状态工具记下会话在做什么：每个事件一行、`transcript_path` 索引以及会话最新的最后一条消息，写在项目的 git 文件夹中。它不拒绝任何东西，在作者没有开启该工具的地方什么也不写 | `docs/status.md` |
 | `status_bridge.py` | PreToolUse，`AskUserQuestion\|mcp__ccd_turn__wrap_up`；PermissionRequest | 手动模式下将桌面端发起的权限请求与提问转发到本地状态服务（`127.0.0.1`）；若服务不可达、超时或处于自动驾驶模式，则静默退出（`exit(0)`）回退至本地弹窗 | `docs/status.md` |
 
@@ -699,7 +697,7 @@ VERSION  CHANGELOG.md  README.md
 | 3 | 分析师的定位 | **已决定（2026 年 11 月 28 日）：** 它分析结果（数据分析和统计分析），以解释、总结、得出结论并与假设作比较。这种比较是结论，不是目标 | — |
 | 4 | 决策类别 | **已决定（2026 年 11 月 28 日）：** 按一个选择改变了什么划分的三个类别、四条硬性界限，以及写在 `team/delegations.md` 中的授权。完整文本见 `docs/decision-rights_ZH.md` | — |
 | 5 | 各角色如何运行 | **已决定（2026 年 11 月 28 日）：** 每个角色只有一个会话，会话自己完成工作。并行在角色内部进行，由会话启动子代理或子会话，绝不使用同一角色的并行副本 | — |
-| 6 | 团队如何进入项目 | **已决定（2026 年 11 月 28 日）：** 带锁文件的副本，从发布标签读取，只在作者发话时安装和更新。完整的设计见 `docs/deployment_ZH.md`，已接受 | — |
+| 6 | 团队如何进入项目 | **已决定（2026 年 11 月 28 日），并于 2026 年 12 月 26 日更改（D-80）：** 作为 Claude Code 的插件，各个发布并排存放，只在作者发话时安装和更新。项目不持有团队的任何文件。完整的设计见 `docs/deployment_ZH.md` 和 `docs/plugin.md` | 每个项目中带锁文件的副本，即最初的决定 |
 | 7 | 一项任务如何保持完整、合并和关闭 | **已决定（2026 年 11 月 28 日）：** 一项任务、一个分支、一个拉取请求、一个文件夹，加接力棒规则；经 CI 合并，除保留的之外自动合并；运行固定在审查者所通过的提交上。完整的设计见 `docs/task-workflow_ZH.md`，已接受 | — |
 | 8 | 两份日志只有一个撰写者 | **已决定（2026 年 11 月 28 日）：** 协调者。角色发送条目文本，等收到编号之后才行动 | — |
 | 9 | 数学插件 `math-proof` | **已决定（2026 年 11 月 28 日）：** 属于审查者数学配置的一部分。交接时附上命令行，由审查者把它作为单独的进程来运行 | — |

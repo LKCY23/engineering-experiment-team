@@ -6,22 +6,22 @@ There are three kinds. Each has its own title and its own body.
 |---|---|---|---|
 | Task | The owner | `S1-T3: loaders for the two data sources` | Produced by the check tool from the task folder |
 | Records | The Coordinator | `Records: stage 1, task list for approval` | Filled from the form below |
-| Deployment | The session that ran the deployment script | `Team: update 0.1.0 to 0.2.0` | Filled from the form below, with the script's own output |
+| Ordinary | Anybody, for what is no work of the team | As the project likes | As the project likes (Section 3) |
 
 ## 1. A task's pull request
 
 | Point | Rule |
 |---|---|
-| Draft and ready | Opened as a draft at the first push, or opened ready right after a single hand-over push (`report-<n>.md` need not carry the pull request's URL because `check.py` resolves it from the branch). One task has one hand-over: once marked ready at the first hand-over, the pull request stays ready through later rounds |
+| Draft and ready | Opened as a draft at the first push, or opened ready right after a single hand-over push (`report-<n>.md` need not carry the pull request's URL because `eet check` resolves it from the branch). One task has one hand-over: once marked ready at the first hand-over, the pull request stays ready through later rounds |
 | Commits | Each message begins with the task id |
 | The body is produced, not typed | `eet check --task <id> --pr-body` writes it. The owner refreshes it at every hand-over, and the Reviewer after every review. Both refresh it before they push, so that the checks GitHub runs on the push read the body that belongs to it |
-| `team-check` before the pass | GitHub's `team-check` job stays green on a sound pre-review pull request while the required commit status `review-gate` stays pending until a review passes. Before every hand-over push, run `eet check --task <id>`: all ten checks pass (including protocol checks and the pull request's `tests` status). The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
+| The checks | GitHub runs the project's own checks, which `delivery.checks` of the project map names; the first is its tests check. None of them knows whether the Reviewer has passed the work: the delivery asks that. Before every hand-over push, run `eet check --task <id>`: all ten checks pass (including protocol checks and the pull request's tests check). The first push carries the brief alone and comes before the pull request exists, so the check cannot pass yet and is not run for it |
 | A pass names its commit | After a pass nobody pushes, so exactly the reviewed state is merged |
 | Merge | A squash merge, at the commit of the review. The Coordinator delivers a pull request that touches no reserved path once its checks have passed; the author approves a reserved one, or the Coordinator delivers it in autopilot. No role merges with `gh` |
 
 The commands below name the remote and the branch, so that each can be run as it stands.
 
-You bring your own worktree up to date yourself: you merge the default branch into your branch, an update of the team included. After every `git switch` and every `git merge`, run `eet check`. If check 8 fails right after it, git could not write the team's files: stop, commit nothing, and tell the Coordinator.
+You bring your own worktree up to date yourself: you merge the default branch into your branch. After every `git switch` and every `git merge`, run `eet check`. If check 8 fails right after it, an old branch brought files of the team's own back: stop, commit nothing, and tell the Coordinator.
 
 The owner, at the start and at the hand-over:
 
@@ -88,28 +88,17 @@ Asked of you:    approve the task list of stage 1
 
 A records pull request merges by itself, unless it changes the plan, sets a stage note to accepted, changes the delegations file in more than a proposal or a withdrawal, or adds, changes or leaves a `standing` lesson; then it is reserved, and the author merges it. In autopilot the Coordinator merges a change of the plan.
 
-## 3. The body of a deployment pull request
+## 3. An ordinary pull request
 
-```
-## Team · update 0.1.0 to 0.2.0
-
-Command:         install | update | remove
-Team version:    0.1.0 (4f2c9e1) to 0.2.0 (a81b33d)
-Team's files:    3 replaced, 1 added, 0 removed
-Shared files:    1 entry changed in .claude/settings.json; the block in CLAUDE.md replaced
-Project map:     fields to add by hand: none
-status:          no difference
-```
-
-A deployment is always reserved: the author merges it.
+What changes no task's folder and does not come from the branch `records` is none of the team's deliveries: a change of the project map, of the settings or of the project's checks, or work that the author did outside the team. The project's own checks judge it, and the author merges it. Nobody of the team merges one. A role that finds one necessary tells the Coordinator, who puts it on the author's list.
 
 ## 4. What is reserved
 
-A pull request that changes a path of one of six classes is reserved: CI gives it the label `needs-author`, and the author merges it. In autopilot the Coordinator merges it at the commit that was reviewed, and the merge stands on the list for the author's review; R1 and R4 wait in every mode.
+A pull request that changes a path of one of six classes is reserved: the status page lists it for the author, and the author merges it. In autopilot the Coordinator merges it at the commit that was reviewed, and the merge stands on the list for the author's review; R1 and R4 wait in every mode.
 
 | Class | The pull request changes... |
 |---|---|
-| R1. The team's rules and guards | Role files, skills, hooks and settings; the CI workflows; the project map; the model policy; `CLAUDE.md`; any other guard the project names. Every deployment |
+| R1. The team's rules and guards | The settings, and hooks, skills and agents of the project's own; the CI workflows and what they run; the project map; the model policy; `CLAUDE.md`; any other guard the project names |
 | R2. The plan and the claims | The research plan, and the documents that state the claims |
 | R3. Frozen items | Frozen configurations and seeds. While the plan's frozen period lasts, also all code and configurations |
 | R4. Held-out data | The sealed data, and results computed on it |

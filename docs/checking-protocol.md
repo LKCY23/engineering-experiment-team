@@ -1,7 +1,7 @@
 # Checking protocol
 
-> **Version 1.4, 6 Dec 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.3: `v0.19.0` workflow slimming (`docs/workflow-slimming.md`, D-73) replaces the routine fresh-worker inner check with owner in-session self-check (keeping `inner-<n>.md` optional for historical tasks), runs the upfront contract check on tasks that can change numbers or claims, sets outer-check depth from `git diff`, enforces one hand-over per task, and clarifies unit-test mutation assertions under item 6 of Section 9. Changes in 1.3: the command line of `math-proof` names a run folder that git ignores (Section 7, D-41). Changes in 1.2: the inner check lists the commands its worker ran (Section 3, D-35). Changes in 1.1: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
+> **Version 1.5, 26 Dec 2026. Accepted by the author. AI-drafted by Claude.**
+> Changes since 1.4: the check tool is called `eet check`, as in a session with the plugin (Section 3, D-80). Changes in 1.4: `v0.19.0` workflow slimming (`docs/workflow-slimming.md`, D-73) replaces the routine fresh-worker inner check with owner in-session self-check (keeping `inner-<n>.md` optional for historical tasks), runs the upfront contract check on tasks that can change numbers or claims, sets outer-check depth from `git diff`, enforces one hand-over per task, and clarifies unit-test mutation assertions under item 6 of Section 9. Changes in 1.3: the command line of `math-proof` names a run folder that git ignores (Section 7, D-41). Changes in 1.2: the inner check lists the commands its worker ran (Section 3, D-35). Changes in 1.1: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
 > This file is the full text of the protocol. `docs/DESIGN.md` summarises it in its Section 5.8 and points here. It replaces decision 14 of the design.
 > Section 9 lists what was settled. Section 10 gives the sources it rests on.
 > The Chinese version is `docs/checking-protocol_ZH.md`, section for section and table for table.
@@ -24,7 +24,7 @@ Work passes up to three checks, at fixed times.
 | Check | When | Who | What it checks | What comes out |
 |---|---|---|---|---|
 | Contract check | Before the work starts, on tasks that can change numbers or claims | The Reviewer's session | The brief's "done when" (and `Runs on` when `compute.host` is set). It adds the checks it will run later, and flags any condition that no command can test | The brief, issued with these additions (skipped when `Numbers` is `no`) |
-| Self-check | Before every hand-over | The owner, in its own session | Verifies tests (green CI `tests` plus any touched `compute.host_tests` on `compute.host` when `ci_tests` is set; single-file tests locally), runs every `Done when` command where `Runs on` places it and `check.py --task`, and reads its own `git diff` against the default branch | A concise `report-<n>.md` in the task folder |
+| Self-check | Before every hand-over | The owner, in its own session | Verifies tests (the project's tests check, the first name under `delivery.checks`, green on the pull request, plus any touched `compute.host_tests` on `compute.host` when `ci_tests` is set; single-file tests locally), runs every `Done when` command where `Runs on` places it and `eet check --task`, and reads its own `git diff` against the default branch | A concise `report-<n>.md` in the task folder |
 | Outer check | At the hand-over | The Reviewer's session | Inspects `git diff` first: checks at diff-driven depth (full reference-value and re-derivation check whenever the diff can alter numbers or claims; light pass otherwise; for `runs`, provenance and checksum audit plus metric recomputation without rerunning jobs or trainings) | A review with a verdict |
 
 After the outer check the pull request is merged: by GitHub once the checks pass, or by the author when it is reserved (task workflow, Section 13).
@@ -50,9 +50,9 @@ Routine rounds run self-check inside the owner's session rather than spawning a 
 | Question | Answer |
 |---|---|
 | Who runs it? | The owner's own session, before every hand-over |
-| What does it run? | The test suite, every `Done when` command of the brief, and `python3 .claude/team/check.py --task <id>` |
+| What does it run? | The test suite, every `Done when` command of the brief, and `eet check --task <id>` |
 | What does it read? | Its own `git diff` against the default branch, line by line, verifying scope, edge cases and tests |
-| Does it write `inner-<n>.md`? | No on routine rounds. `inner-<n>.md` is optional and validated by `check.py` whenever present on historical tasks |
+| Does it write `inner-<n>.md`? | No on routine rounds. `inner-<n>.md` is optional and validated by `eet check` whenever present on historical tasks |
 | What about mutation assertions in tests? | Unit tests inside `tests/` that swap a formula or sign in memory and assert that another test catches the fault are encouraged; planting defects to test a checker remains forbidden |
 
 A role's session may still start workers for wide reading or for parallel pieces where the brief turns them on, as the design allows.
@@ -174,7 +174,7 @@ One example, a code task:
 | Step | What happens |
 |---|---|
 | Contract check | Because the task alters loader alignment (`Numbers: yes`), the draft brief goes to the Reviewer: the loaders build every training day and a test proves that a test day is refused. The Reviewer adds: "I will also build one day by hand and compare" |
-| Self-check & hand-over | The Developer runs `pytest`, the `Done when` commands and `check.py --task`, reads its own `git diff`, catches a hardcoded tolerance and moves it to configuration, opens the pull request with a concise `report-1.md`, and sends the review request directly to the Reviewer's session |
+| Self-check & hand-over | The Developer runs `pytest`, the `Done when` commands and `eet check --task`, reads its own `git diff`, catches a hardcoded tolerance and moves it to configuration, opens the pull request with a concise `report-1.md`, and sends the review request directly to the Reviewer's session |
 | Outer check | The Reviewer inspects `git diff`, runs the commands, and compares its hand-built day. It finds F1: a test day can be opened through a public helper. Weight: blocks. Verdict: changes requested, sent directly back to the Developer's session |
 | Round 2 | The Developer closes the helper, self-checks and pushes `report-2.md`. The Reviewer runs everything again, and no path opens a test day. Verdict: pass, sent to the Coordinator |
 

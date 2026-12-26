@@ -7,8 +7,8 @@ import yaml
 
 import spec
 
-sys.path.insert(0, str(spec.ROOT / "tools"))
-from deploy import as_tracked  # noqa: E402
+sys.path.insert(0, str(spec.ROOT / "tests" / "skills"))
+from _skills import bare  # noqa: E402
 
 AGENTS = spec.ROOT / "agents"
 DESIGN = spec.document("DESIGN.md")
@@ -17,7 +17,7 @@ POSITIONS = {row[0].strip("*").lower(): row for row in spec.table(spec.section(D
 
 
 def role_file(name):
-    text = as_tracked((AGENTS / f"{name}.md").read_text(encoding="utf-8"))
+    text = bare((AGENTS / f"{name}.md").read_text(encoding="utf-8"))
     end = text.index("\n---\n", 4)
     return yaml.safe_load(text[4:end]), text[end + 5:]
 
@@ -59,7 +59,7 @@ def test_the_role_sets_itself_before_anything_else(name):
     _, body = role_file(name)
     steps = spec.table(spec.section(body, "Before you start"), "Step")
     task = "records" if name == "coordinator" else "<task id>"
-    assert f"python3 .claude/team/role.py set {name} {task}" in steps[1][1]
+    assert f"eet role set {name} {task}" in steps[1][1]
     assert "team-protocol" in steps[0][1]
 
 
@@ -116,7 +116,7 @@ def test_the_reviewer_loads_the_configuration_for_each_kind_of_work():
 def test_the_experimenter_pins_and_launches_from_a_snapshot():
     _, body = role_file("experimenter")
     work = dict(spec.table(spec.section(body, "How you work"), "Point"))
-    assert "check.py --launch <task id>" in work["The pin"]
+    assert "eet check --launch <task id>" in work["The pin"]
     assert "Never from the main folder" in work["The snapshot"]
     assert "same budget" in work["The search for settings"]
 

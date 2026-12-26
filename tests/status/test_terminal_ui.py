@@ -149,7 +149,7 @@ def test_broker_deduplicates_simultaneous_sdk_and_bridge_permission_for_same_too
             "role": "coordinator",
             "event_name": "PermissionRequest",
             "tool_name": "Bash",
-            "tool_input": {"command": "python3 .claude/team/bus.py spawn --role developer"},
+            "tool_input": {"command": "eet bus spawn --role developer"},
             "tool_use_id": "",
             "timeout": 10,
         })
@@ -158,7 +158,7 @@ def test_broker_deduplicates_simultaneous_sdk_and_bridge_permission_for_same_too
         sdk_task = asyncio.create_task(
             broker.await_sdk_approval(
                 "p1", root, "sess-1", "coordinator", None,
-                "Bash", {"command": "python3 .claude/team/bus.py spawn --role developer"},
+                "Bash", {"command": "eet bus spawn --role developer"},
                 tool_use_id="toolu_abc", operation_id="msg_123", timeout=10,
             )
         )
@@ -535,3 +535,21 @@ def test_release_cli_host_retires_slots_and_start_cli_host_heals_missing_worktre
         assert s3["coordinator"]["session_id"] != sid2
     finally:
         runtime.close()
+
+
+def test_the_relay_goes_on_when_the_terminal_is_interrupted(monkeypatch, tmp_path):
+    """Ctrl-C in the terminal reaches every process of its group, and the relay serves the ones that stay."""
+    import signal
+
+    class Server:
+        server_address = ("127.0.0.1", 1)
+
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: None
+    monkeypatch.setattr(terminal_ui, "_make_tui_relay_server", lambda port=0: Server())
+    before = signal.getsignal(signal.SIGINT)
+    try:
+        terminal_ui.serve_tui_relay(2 ** 22 + 1, ready_file=str(tmp_path / "ready.json"))
+        assert signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGINT, before)

@@ -226,7 +226,7 @@ def half_merged(records):
     return records.tree
 
 
-@pytest.mark.parametrize("options", [[], ["--records"], ["--leave"], ["--ci"], ["--task", "S1-T5"]])
+@pytest.mark.parametrize("options", [[], ["--records"], ["--leave"], ["--task", "S1-T5"]])
 def test_nothing_is_checked_while_a_merge_is_unfinished(records, options):
     code, _, error = check(records, *options, cwd=half_merged(records))
     assert code == 2 and "a merge is unfinished" in error and "git merge --abort" in error

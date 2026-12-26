@@ -95,7 +95,7 @@ export function mapServerQueue(items: { id: string; text: string; created_at?: s
 interface ServerPrDetail {
   number: number; title: string; branch: string; head_oid: string; url?: string
   draft?: boolean; merged?: boolean; closed?: boolean
-  checks: PrCheck[]; reserved_classes: ReservedClass[]
+  checks: PrCheck[]; reserved_classes: ReservedClass[]; judged?: boolean
   files: { path: string; additions: number; deletions: number; reserved?: ReservedClass | null }[]
   body: string; diff: string
   comments?: { author: string; created_at?: string; body: string }[]
@@ -117,6 +117,7 @@ export function mapServerPrDetail(raw: ServerPrDetail, now = Date.now()): PullDe
     closed: raw.closed,
     checks: raw.checks ?? [],
     reserved: raw.reserved_classes ?? [],
+    ...(raw.judged === false ? { notRead: true } : {}),
     files,
     body: raw.body ?? '',
     diff: raw.diff ?? '',

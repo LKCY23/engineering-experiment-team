@@ -7,9 +7,9 @@
 | 1 | You | Add the task to the board | proposed |
 | 2 | Author | Approves the stage's task list | approved |
 | 3 | You, Reviewer | You draft the brief (`Numbers: yes` or `no`, with reason); when `Numbers` is `yes`, the Reviewer adds the checks it will run | approved |
-| 4 | You | Send the brief, the branch name, and the Reviewer's session (`local_<id>` and name, or its `bus.py` slot when `Transport: cli` is active) to the owner's session | in progress |
+| 4 | You | Send the brief, the branch name, and the Reviewer's session (`local_<id>` and name, or its `eet bus` slot when `Transport: cli` is active) to the owner's session | in progress |
 | 5 | Owner | Opens the branch, the task folder and a draft pull request; does the work; self-checks in its session; writes a concise `report-<n>.md`; marks the pull request ready | handed over |
-| 6 | Owner | Sends the review request directly to the Reviewer's session: the task id, the branch, the kind of work, and the owner's session (`local_<id>` and name, or its `bus.py` slot when `Transport: cli` is active) | in review |
+| 6 | Owner | Sends the review request directly to the Reviewer's session: the task id, the branch, the kind of work, and the owner's session (`local_<id>` and name, or its `eet bus` slot when `Transport: cli` is active) | in review |
 | 7 | Reviewer | Does the diff-driven outer check, commits the review, and sends round-1 "changes requested" directly to the owner, or sends "pass", round-2 "changes requested", "blocked", non-empty `Not checked` or a dispute to you | changes requested, or passed |
 | 8 | You, on "changes requested" | Round 1 went directly from the Reviewer to the owner (`board.md` needs no relay edit). On the second "changes requested" of a task, rule E1 raises the owner's build, which then runs in a writing worker: unless the brief already names a number under `workers`, send `brief-2.md` with `workers: 1` and a line `Parallel` that names the rule, together with the verdict. There are at most three rounds | in progress |
 | 9 | You, on "pass" | Merging, as in Section 2 | passed |
@@ -21,7 +21,7 @@
 | # | Who | Does |
 |---|---|---|
 | 1 | Reviewer | Commits the review with the verdict "pass", and pushes it |
-| 2 | GitHub | Runs CI on that commit. If the pull request touches a reserved path, CI gives it the label `needs-author` and names the paths and their classes |
+| 2 | GitHub | Runs the project's checks on that commit. Whether the pull request touches a reserved path, the delivery says, with the paths and their classes; the status page lists it for the author |
 | 3 | You | Wait until GitHub's checks have passed (`gh pr checks <number> --watch`). Not reserved: run `eet deliver <number> --head <commit>`, as a call of its own, with the whole commit that the pull request is at. Reserved: put the pull request on the author's list, with its classes and the log entries it rests on, and tell the author. This is gate 2. In manual mode where the author has opened its class with `/team-mode allow-reserved` (except `records` edits to the plan), or in autopilot by rule A3 of `reference/autopilot.md`, deliver it yourself |
 | 4 | The delivery, or the author | Checks the review, GitHub's checks, what is reserved, and whether the default branch changed what this work changes or rests on. It merges at exactly that commit, and compares what landed. What it refuses goes back to its owner with its words, or on the author's list; exit code 3 means that a check has not finished. Reserved: the author approves with `/team-approve PR <number>`, which merges at once, or leaves the merge to you where a check still runs: your mode line then says "To deliver" |
 | 5 | You | Read what the delivery says. UNCERTIFIED goes on the author's list. Then start the closing of `reference/closing-worktrees.md` of the skill `eet:team-protocol` |
@@ -34,7 +34,7 @@ You deliver tasks and your own records, and nothing else: a pull request of anyb
 
 The author's list is the section `For the author` of the board: a row for each reserved pull request, each open decision and each step that is the author's, with what it blocks and how the author settles it. A blocked task always has a row. A message to the author names the rows that are new, and does not repeat the list.
 
-In the manual mode you never merge a reserved pull request unless the author has opened its class with `/team-mode allow-reserved` (and even then a `records` pull request that edits the plan waits). In no mode do you merge one that changes the team's own rules or touches held-out data, remove the label `needs-author`, or change a setting of the repository.
+In the manual mode you never merge a reserved pull request unless the author has opened its class with `/team-mode allow-reserved` (and even then a `records` pull request that edits the plan waits). In no mode do you merge one that changes the team's own rules or touches held-out data, or change a setting of the repository.
 
 ## 3. Other paths
 
@@ -76,5 +76,5 @@ The cause is recorded before anything is repaired.
 | Single pull request | Every `runs` task is one branch, one worktree and one pull request: the Experimenter writes or updates any stage configurations, commits cleanly, launches, pulls the run records and hands over once |
 | The launch | Before launching, the Experimenter merges the default branch in, commits all configurations cleanly and runs `eet check --launch <task id>`, which confirms that the branch contains the default branch and has no uncommitted changes to code or configurations. For held-out data, configurations must already be merged on the default branch and the author gives the word in the Experimenter's session (gate 4) |
 | Where | Only from the Experimenter's own task worktree at that clean committed HEAD. Never from the main folder |
-| Afterwards | The run data is pulled into the task worktree, `run_commit` is recorded in `report-<n>.md` (`check.py` verifies no code or configuration the run depends on changed afterwards), and the single pull request goes to the Reviewer. The Analyst then writes the note, the Reviewer audits it, and you propose what follows |
+| Afterwards | The run data is pulled into the task worktree, `run_commit` is recorded in `report-<n>.md` (`eet check` verifies no code or configuration the run depends on changed afterwards), and the single pull request goes to the Reviewer. The Analyst then writes the note, the Reviewer audits it, and you propose what follows |
 | Gate 4 | Before any run that costs money or cannot be repeated, and before held-out data are read, you ask the author, and name the session that will launch or read. The author gives the word in that session. You never pass it on |

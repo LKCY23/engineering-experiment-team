@@ -16,7 +16,7 @@ sys.path.insert(0, str(spec.ROOT))
 sys.path.insert(0, str(spec.ROOT / "tools"))
 import authorlib  # noqa: E402
 
-DELIVER = "python3 .claude/team/deliver.py %d --head %s"
+DELIVER = "eet deliver %d --head %s"
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def hub(project):
 
 def guard(project, command, session="session-C", cwd=None):
     return project.hook("command_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "session_id": session},
-                        cwd=cwd or project.records, deployed=True)
+                        cwd=cwd or project.records)
 
 
 def run(project, number=7, head=None, session="session-C"):
@@ -43,26 +43,26 @@ def run(project, number=7, head=None, session="session-C"):
     head = head or project.hub.head(number)
     seen = guard(project, DELIVER % (number, head), session)
     assert seen.returncode == 0, seen.stderr
-    return project.tool("deliver.py", str(number), "--head", head, cwd=project.records, deployed=True)
+    return project.tool("deliver.py", str(number), "--head", head, cwd=project.records)
 
 
 def audit(project):
-    assert guard(project, "python3 .claude/team/deliver.py --audit").returncode == 0
-    return project.tool("deliver.py", "--audit", cwd=project.records, deployed=True)
+    assert guard(project, "eet deliver --audit").returncode == 0
+    return project.tool("deliver.py", "--audit", cwd=project.records)
 
 
 def test_the_command_goes_the_whole_way(hub):
     done = run(hub)
     assert done.returncode == 0, done.stderr
     assert 'PR 7 "S1-T3: a task" is merged at %s' % hub.head_7[:7] in done.stdout and "exactly what was checked" in done.stdout
-    again = hub.tool("deliver.py", "7", "--head", hub.head_7, cwd=hub.records, deployed=True)
+    again = hub.tool("deliver.py", "7", "--head", hub.head_7, cwd=hub.records)
     assert again.returncode == 2 and "there is no ticket for this delivery" in again.stderr, "a ticket is not used twice"
     assert run(hub, head=hub.head_7).returncode == 0 and len(hub.hub.merges()) == 1, "with a new one it only looks at what landed"
     assert audit(hub).returncode == 0
 
 
 def test_without_the_guard_there_is_no_delivery(hub):
-    done = hub.tool("deliver.py", "7", "--head", hub.head_7, cwd=hub.records, deployed=True)
+    done = hub.tool("deliver.py", "7", "--head", hub.head_7, cwd=hub.records)
     assert done.returncode == 2 and "NOT delivered" in done.stderr and "the hooks are not active" in done.stderr
     assert hub.gh_calls() == [], "nothing is asked before the ticket is taken"
 
@@ -73,14 +73,14 @@ def test_the_exit_code_tells_waiting_from_refused(hub):
     assert done.returncode == 3 and "Not delivered yet" in done.stderr and "gh pr checks 7 --watch" in done.stderr
     hub.hub.set(7, statusCheckRollup=[dict(GREEN[0], conclusion="FAILURE")] + GREEN[1:])
     done = run(hub)
-    assert done.returncode == 2 and "`tests` says failure" in done.stderr and "Nothing was merged" in done.stderr
+    assert done.returncode == 2 and "`project-tests` says failure" in done.stderr and "Nothing was merged" in done.stderr
     assert hub.hub.merges() == []
 
 
 @pytest.mark.parametrize("arguments", [[], ["7"], ["7", "--head"], ["7", "--head", "abc1234"], ["x", "--head", "a" * 40], ["--audit", "7"]])
 def test_a_wrong_call_says_how(hub, arguments):
-    done = hub.tool("deliver.py", *arguments, cwd=hub.records, deployed=True)
-    assert done.returncode == 1 and "usage: deliver.py" in done.stderr
+    done = hub.tool("deliver.py", *arguments, cwd=hub.records)
+    assert done.returncode == 1 and "usage: eet deliver" in done.stderr
 
 
 def uncertified(hub):
@@ -98,7 +98,7 @@ def dependent(hub, *inputs):
 
 
 def set_role(hub, role, task, session, tree):
-    return guard(hub, "python3 .claude/team/role.py set %s %s" % (role, task), session, tree)
+    return guard(hub, "eet role set %s %s" % (role, task), session, tree)
 
 
 def test_a_task_that_rests_on_an_uncertified_one_is_not_taken_up_until_the_author_accepts_it(hub):
@@ -211,7 +211,7 @@ def test_the_bus_starts_no_owner_on_a_brief_that_names_uncertified_work(hub):
     by_hand(hub)
     BusStore().acquire_cli_host(hub.root)
     fixtures.hold(hub.records, "session-C", "coordinator", "records")
-    spawn = "python3 .claude/team/bus.py spawn --role %s --task S1-T4 --prompt go"
+    spawn = "eet bus spawn --role %s --task S1-T4 --prompt go"
     assert guard(hub, spawn % "developer").returncode == 0, "nobody has written the brief yet: it is asked as it is committed"
     tree = dependent(hub, "S1-T3 report-1.md")
     push_brief(hub, tree)
@@ -219,7 +219,7 @@ def test_the_bus_starts_no_owner_on_a_brief_that_names_uncertified_work(hub):
     assert done.returncode == 2 and "the task S1-T4 is not taken up now" in done.stderr
     assert guard(hub, spawn % "reviewer").returncode == 0
     fixtures.hold(hub.tree, "session-D", "developer", "S1-T3")
-    rotate = "python3 .claude/team/bus.py rotate --slot developer --reason stale"
+    rotate = "eet bus rotate --slot developer --reason stale"
     assert guard(hub, rotate).returncode == 0 and guard(hub, rotate + " --task S1-T3").returncode == 0, "going on with its own task"
     assert guard(hub, rotate + " --task S1-T4").returncode == 2
 
@@ -324,7 +324,7 @@ def test_a_record_of_what_landed_that_cannot_be_read_is_told_and_not_taken_for_a
     uncertified(hub)
     (authorlib.folder(hub.root) / "delivered.json").write_text("{broken")
     told = hub.hook("mode_line.py", {"hook_event_name": "UserPromptSubmit", "session_id": "session-C"}, cwd=hub.records)
-    assert "nobody knows what is certified" in told.stdout and "deliver.py --audit" in told.stdout
+    assert "nobody knows what is certified" in told.stdout and "eet deliver --audit" in told.stdout
     assert "uncertified-unknown" in [item["id"] for item in build.project_record(hub.root, ask_github=False)["waiting"]]
     assert audit(hub).returncode == 4, "read again from the default branch"
 

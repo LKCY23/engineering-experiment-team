@@ -1,8 +1,10 @@
-"""Builds a small project with the team in it, fresh in a temporary folder, for the tests of the hooks and tools.
+"""Builds a small project of the team, fresh in a temporary folder, for the tests of the hooks and tools.
 
 The project is a git repository with a default branch and a second repository as its
-remote. It holds the project's team files, written from the templates, and a copy of
-the deployed files, taken from this repository as it is.
+remote. It holds the project's team files, written from the templates, and none of the
+team's own: the hooks and tools run from this repository. Run like this, and not by the
+plugin's `hooks/hooks.json`, a hook holds every session, also one that never had a role;
+`tests/plugin/` runs them as the plugin does.
 """
 from __future__ import annotations
 
@@ -148,7 +150,7 @@ Models:      outer check opus/high
 
 
 class Project:
-    """A project with the team deployed, in a temporary folder."""
+    """A project of the team, in a temporary folder."""
 
     def __init__(self, base, **fields):
         self.base = Path(base)
@@ -157,7 +159,6 @@ class Project:
         self.bin = self.base / "bin"
         self._repositories()
         self._write_project_files(fields)
-        self.copy_deployed_files()
         self.commit("start")
         self.git("push", "-q", "-u", "origin", "main")
 
@@ -224,37 +225,18 @@ class Project:
         self.write("configs/e1.toml", "seed = 1\n")
         self.write(".gitignore", ".scratch/\nruns/*.json\n__pycache__/\n")
 
-    def copy_deployed_files(self, cwd=None):
-        """The team's files, as a deployment puts them into a project, with the lock."""
-        for name in ("authorlib.py", "bus.py", "installed.py", "check.py", "deliver.py", "delivery.py", "role.py", "slots.py", "teamlib.py"):
-            if (ROOT / "tools" / name).exists():
-                self.write(".claude/team/" + name, (ROOT / "tools" / name).read_text(encoding="utf-8"), cwd)
-        self.write(".claude/team/VERSION", (ROOT / "VERSION").read_text(encoding="utf-8"), cwd)
-        for path in sorted((ROOT / "hooks").glob("*.py")):
-            self.write(".claude/hooks/team/" + path.name, path.read_text(encoding="utf-8"), cwd)
-        sys.path.insert(0, str(ROOT / "tools"))
-        from deploy import as_tracked
-        for path in sorted((ROOT / "agents").glob("*.md")):
-            self.write(".claude/agents/" + path.name, as_tracked(path.read_text(encoding="utf-8")), cwd)
-        for path in sorted((ROOT / "skills").rglob("*")):
-            if path.is_file() and path.name != ".gitkeep" and "__pycache__" not in path.parts:
-                self.write(".claude/skills/" + path.relative_to(ROOT / "skills").as_posix(),
-                           as_tracked(path.read_text(encoding="utf-8")), cwd)
-        for source in sorted((ROOT / "ci").glob("team-ci*.yml")):
-            self.write(".github/workflows/" + source.name, source.read_text(encoding="utf-8"), cwd)
-        self.write_lock(cwd)
-
-    def write_lock(self, cwd=None):
-        """The deployment lock: a checksum for each of the team's files, as deploy.py writes it."""
-        import hashlib
-        folder = Path(cwd or self.root)
-        files = {}
-        for start in (".claude", ".github/workflows"):
-            for path in sorted((folder / start).rglob("*")):
-                if path.is_file():
-                    files[path.relative_to(folder).as_posix()] = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-        lock = {"team_version": "0.1.0", "source_tag": "v0.1.0", "source_commit": "0000000",
-                "deployed_on": "2026-12-01", "files": files, "settings_entries": {}, "claude_md_block": ""}
+    def hold_the_files(self, cwd=None, bridge=False):
+        """What a project held of the team's own before 0.28.0: its files and their lock; behind a bridge what GitHub ran alone."""
+        kept = ("check.py", "teamlib.py", "authorlib.py")
+        files = {".claude/team/" + name: ROOT / "tools" / name for name in kept if bridge} or dict(
+            [(".claude/team/" + path.name, path) for path in (ROOT / "tools").glob("*.py")]
+            + [(".claude/hooks/team/" + path.name, path) for path in (ROOT / "hooks").glob("*.py")]
+            + [(".claude/agents/" + path.name, path) for path in (ROOT / "agents").glob("*.md")]
+            + [(".claude/skills/team-protocol/SKILL.md", ROOT / "skills/team-protocol/SKILL.md")])
+        for path, source in files.items():
+            self.write(path, source.read_text(encoding="utf-8"), cwd)
+        self.write(".github/workflows/team-ci.yml", "name: team-ci\n", cwd)
+        lock = dict({"team_version": "0.26.0", "files": {path: "" for path in files}}, **({"bridge": True} if bridge else {}))
         self.write("team/deploy-lock.json", json.dumps(lock, indent=2) + "\n", cwd)
 
     # --- the board and the tasks ---
@@ -354,27 +336,23 @@ class Project:
 
     # --- running the hooks and the tools ---
 
-    def hook(self, name, payload, cwd=None, env=None, deployed=False, python=None):
+    def hook(self, name, payload, cwd=None, env=None, python=None):
         """Run a hook with its input; returns the finished process."""
         folder = Path(cwd or self.root)
-        script = (folder / ".claude/hooks/team" / name) if deployed else (ROOT / "hooks" / name)
         data = {"session_id": "session-1", "cwd": str(folder), "hook_event_name": "PreToolUse",
                 "transcript_path": "", "permission_mode": "default"}
         data.update(payload)
-        return run([python or sys.executable, script], folder, check=False, input=json.dumps(data),
+        return run([python or sys.executable, ROOT / "hooks" / name], folder, check=False, input=json.dumps(data),
                    env=self.env(env))
 
-    def tool(self, name, *args, cwd=None, env=None, deployed=False):
-        folder = Path(cwd or self.root)
-        script = (folder / ".claude/team" / name) if deployed else (ROOT / "tools" / name)
-        return run([sys.executable, script] + list(args), folder, check=False, env=self.env(env))
+    def tool(self, name, *args, cwd=None, env=None):
+        return run([sys.executable, ROOT / "tools" / name] + list(args), Path(cwd or self.root), check=False, env=self.env(env))
 
     def env(self, extra=None):
         """The environment of a hook or a tool under test.
 
         What the machine that runs the tests sets for itself is taken out: on GitHub, the
-        tests run inside a workflow, and the check tool reads GITHUB_HEAD_REF and
-        GITHUB_EVENT_PATH. A test that needs such a variable names it in `extra`.
+        tests run inside a workflow. A test that needs such a variable names it in `extra`.
         """
         env = clean_environment()
         env["PATH"] = str(self.bin) + os.pathsep + env["PATH"]

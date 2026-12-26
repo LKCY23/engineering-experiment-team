@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 from fixtures import clean_environment  # noqa: E402
-SOURCES = ("agents", "skills", "hooks", "ci", "tools", "templates")
+SOURCES = ("agents", "skills", "hooks", "tools", "templates")
 ROLES = ("coordinator", "developer", "experimenter", "reviewer", "mathematician", "librarian", "analyst")
 
 

@@ -142,7 +142,7 @@ def test_declared_heavy_workloads_are_refused_locally(compute_project, command):
 
 def test_fast_read_only_python_not_in_heavy_list_stays_allowed(compute_project):
     assert allowed(bash(compute_project, 'python3 -c "import json; print(json.dumps({}))"'))
-    assert allowed(bash(compute_project, "python3 .claude/team/check.py --lessons developer"))
+    assert allowed(bash(compute_project, "eet check --lessons developer"))
 
 
 # --- background local compute (`&` and `run_in_background`) ---

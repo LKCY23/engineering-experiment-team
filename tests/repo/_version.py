@@ -7,8 +7,8 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-# A change under one of these folders changes what a project receives.
-WATCHED = ("agents/", "skills/", "hooks/", "tools/", "templates/", "ci/", "bin/", ".claude-plugin/")
+# A change under one of these folders changes what a session of the team has, or what a project receives.
+WATCHED = ("agents/", "skills/", "hooks/", "tools/", "templates/", "bin/", ".claude-plugin/")
 
 _VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 

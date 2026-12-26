@@ -1,8 +1,7 @@
 """Shared code of the Engineering Experiment Team's hooks and tools.
 
-It lies beside `check.py` and `role.py`: in the folder `tools/` of the team's plugin (docs/plugin.md), or in `.claude/team/`
-of a project that holds the team's files itself (docs/deployment.md, Sections 2 and 3). The hooks load it from there. It uses
-only Python's standard library.
+It lies beside `check.py` and `role.py` in the folder `tools/` of the team's plugin (docs/plugin.md), and the hooks load it from
+there. It uses only Python's standard library.
 
 It holds what every script needs in the same way: the project map, path patterns,
 the headers and forms of the records, the role markers, and questions to git.
@@ -12,7 +11,6 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import fnmatch
-import hashlib
 import json
 import os
 import re
@@ -55,18 +53,18 @@ _PROJECT_ROOT_WORDS = frozenset({
 
 TASK_ID = re.compile(r"S(\d+)-([TV])(\d+)")
 
-# The team is loaded in one of two ways: as files of the project, where its roles and commands have their bare names, or
-# as the plugin `eet`, where Claude Code writes the plugin's name in front. Both name the same thing, and every hook, tool
-# and guard reads a name through `bare` before it compares it.
+# The team is the plugin `eet`, and Claude Code writes the plugin's name in front of its roles and commands. The records and the
+# author write the bare names. Both name the same thing, and every hook, tool and guard reads a name through `bare` before it
+# compares it.
 PLUGIN = "eet"
 _COMMAND_NAME = r"/(?:%s:)?team-[a-z]" % PLUGIN
 TEAM_COMMAND_LINE = re.compile(r"(?m)^[\s>*`\"'-]*" + _COMMAND_NAME)
 
 MAP_FILE = "team/project.json"
 RECORD_FORMAT = 1  # the form of a project's records that this release reads; a map that names none has the first
-LOCK_FILE = "team/deploy-lock.json"
+LOCK_FILE = "team/deploy-lock.json"  # of a project that held the team's files itself, before 0.28.0
 MARKER_FOLDER = "team-roles"
-DELIVERY_CHECKS = ("tests", "team-check", "review-gate")  # what a delivery waits for, where the map names nothing else
+DELIVERY_CHECKS = ("project-tests", "project-integrity")  # what a delivery waits for, where the map names nothing else
 
 # What the hooks keep in the git folder that all worktrees share: the roles of the sessions with the records of
 # workers, what the author typed, the status tool's records, and the signaling bus records. The write guard closes these
@@ -80,20 +78,19 @@ RECORD_FOLDERS = (MARKER_FOLDER, AUTHOR_FOLDER, STATUS_FOLDER, BUS_FOLDER)
 # Claude Code's settings of a project: the team's hooks are entries there, so no session edits them.
 SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
 
-# The deployed files: whatever begins with one of these belongs to the team, and nobody edits it in a project
-# (docs/deployment.md, Section 3). They name places and no single file: an update is judged by the tool that is
-# already installed, which must also know the files that a later release adds.
+# Where a project held the team's own files before 0.28.0. The plugin holds them now, and no session puts any there again
+# (docs/plugin.md, Section 7).
 DEPLOYED = (".claude/agents/", ".claude/skills/team-", ".claude/hooks/team/", ".claude/team/", ".github/workflows/team-ci")
 
 
 # ---------------------------------------------------------------------------
-# which copy of the team this is: the plugin's, or the project's own
+# whether this process belongs to the plugin, and whether a project still holds the team's files
 
 OWN = Path(os.path.abspath(__file__)).parent  # the folder of this file, as it was named: a link in the way stays one
 PLUGIN_VARIABLE = "EET_PLUGIN"  # the plugin's folder, which `hooks/hooks.json` and `bin/eet` hand to what they start
 TOOLS = ("role", "bus", "check", "deliver")  # what `eet` runs
 
-# The files that GitHub's checks take from the default branch (`ci/team-ci-check.yml`). They load nothing into a session.
+# The files that GitHub ran for the team before 0.28.0, in a project over the bridge. They load nothing into a session.
 FOR_GITHUB = ("check.py", "teamlib.py", "authorlib.py")
 OF_THE_TEAM = "of the Engineering Experiment Team"  # how each role's file begins; an agent of the project's own may bear a role's name
 
@@ -135,11 +132,13 @@ def loads_the_team(place):
 
 
 def came_back(place):
-    """The team's files in one folder that no project over the bridge holds, by their path there: what loads the team, the rest of
-    its folders, and the tools that the plugin has."""
+    """The team's own files in one folder, by their path there: what loads the team, the rest of its folders, its tools and its
+    workflows. Behind a bridge that is still there, what GitHub runs does not count."""
     place = Path(place)
+    kept = FOR_GITHUB if bridged(place) else ()
     found = set(_what_loads_the_team(place)) | {path for path in place.glob(".claude/skills/team-*/**/*")} \
-        | {path for path in place.glob(".claude/hooks/team/**/*")} | {path for path in place.glob(".claude/team/**/*") if path.name not in FOR_GITHUB}
+        | {path for path in place.glob(".claude/hooks/team/**/*")} | {path for path in place.glob(".claude/team/**/*") if path.name not in kept} \
+        | {path for path in place.glob(".github/workflows/team-ci*.yml") if not kept}
     names = [path.relative_to(place) for path in found if path.is_file()]
     return sorted(name.as_posix() for name in names if "__pycache__" not in name.parts and not name.name.startswith("."))
 
@@ -153,8 +152,7 @@ def _places_of(folder):
 
 
 def tracked_installation(folder):
-    """The folder that holds the team as files of the project, this worktree or the project's main folder; or None. The checks that
-    a bridged project keeps for GitHub load nothing into a session, so they are no such installation."""
+    """The folder that holds the team's own files so that a session loads them, this worktree or the project's main folder; or None."""
     return next((place for place in _places_of(folder) if loads_the_team(place)), None)
 
 
@@ -168,22 +166,32 @@ def lock_of(place):
 
 
 def bridged(place):
-    """Whether the lock of one folder is that of a bridge: the project's sessions load the team as a plugin, and of the team's files
-    it keeps only the checks that GitHub runs (docs/plugin.md, Section 7)."""
+    """Whether the lock of one folder is that of a bridge, which a release before 0.28.0 built: of the team's files the project keeps
+    only the checks that GitHub ran (docs/plugin.md, Section 7)."""
     return lock_of(place).get("bridge") is True
 
 
 def holds_the_team(place):
-    """Whether the sessions of a project get the team from the project's own files, or would if these were whole. False where they
-    load it as a plugin, behind a bridge or without one."""
+    """Whether a project still holds the team's own files, whole or in part, and is not over the bridge."""
     return tracked_installation(place) is not None or (Path(place) / LOCK_FILE).is_file() and not bridged(place)
 
 
-def call_of(tool, folder=None):
-    """How a session here runs one of the team's tools: `eet role`, or the file that the project holds."""
-    if as_plugin() or folder is not None and tracked_installation(folder) is None:
-        return "eet " + tool
-    return "python3 .claude/team/%s.py" % tool
+def holds_them(place):
+    """What to say of a project that no release has brought over yet."""
+    return ("%s holds the team's own files, as projects did before 0.28.0, and every hook would run twice with the plugin beside them. "
+            "`deploy.py bridge` of the release 0.27.1 brings such a project over (docs/plugin.md, Section 7)" % place)
+
+
+def beside_an_old_branch(place):
+    """What to say where one folder of a project still has the files, and the project does not."""
+    return ("this project loads the team as the plugin %s, and %s still holds the team's own files from before that. Nothing is done for the "
+            "team until it has the default branch: in a worktree merge it (`git merge origin/<default branch>`), and in the project's main "
+            "folder the author runs `git pull --ff-only`. Then start a fresh session" % (PLUGIN, place))
+
+
+def call_of(tool):
+    """How a session runs one of the team's tools."""
+    return "eet " + tool
 
 
 class TeamError(Exception):
@@ -319,80 +327,6 @@ def main_folder(folder):
     return common_dir(folder).parent
 
 
-def team_differences(root):
-    """What the project's main folder holds differently from this worktree, of what the team put there: the lock,
-    the team's files, and the team's entries in the settings. An empty list where the two agree.
-
-    A session whose worktree the app makes takes its settings, its skills and its hooks from the main folder
-    (docs/protection.md, Section 7; docs/dependencies.md, entry 56).
-    """
-    root = Path(root).resolve()
-    main = main_folder(root).resolve()
-    if main == root:
-        return []
-    if any(bridged(place) for place in (root, main)):
-        # The plugin holds the sessions, and takes nothing from either folder. One that still loads the team is on the other side.
-        return [LOCK_FILE] if any(loads_the_team(place) for place in (root, main)) else []
-    locked = [(place / LOCK_FILE).is_file() for place in (root, main)]
-    if not all(locked):
-        return [LOCK_FILE] if any(locked) else []
-
-    def content(path):
-        return path.read_bytes() if path.is_file() else None
-
-    here = lock_of(root)
-    names = sorted(name for name in (set(here.get("files", {})) | set(lock_of(main).get("files", {})))
-                   if name.startswith(".claude/"))
-    found = [name for name in names if content(root / name) != content(main / name)]
-    # What the project itself adds to its settings does not count: only the team's entries, which the lock records.
-    entries = here.get("settings_entries") or {}
-    if holds_entries(root, entries) and not holds_entries(main, entries):
-        found.append(SETTINGS_FILES[0])
-    return found
-
-
-def holds_entries(place, entries):
-    """Whether the settings in a folder hold the team's entries that a lock records."""
-    try:
-        settings = json.loads((Path(place) / SETTINGS_FILES[0]).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if not isinstance(settings, dict):
-        return False
-    hooks, permissions = [value if isinstance(value, dict) else {}
-                          for value in (settings.get("hooks"), settings.get("permissions"))]
-    return (all(entry["entry"] in (hooks.get(entry["event"]) or []) for entry in entries.get("hooks", []))
-            and all(rule in (permissions.get("deny") or []) for rule in entries.get("deny", []))
-            and all(settings.get(key) == value for key, value in entries.get("settings", {}).items()))
-
-
-def team_version(place):
-    """The team version that a folder's lock names. Where the project does not hold the team, the version of the plugin that
-    this code belongs to, behind a bridge as well. "none" where a lock is missing or cannot be read beside the team's files."""
-    if as_plugin() or bridged(place) and not loads_the_team(place):
-        return loaded_version()
-    try:
-        return str(json.loads((Path(place) / LOCK_FILE).read_text(encoding="utf-8"))["team_version"])
-    except FileNotFoundError:
-        return loaded_version() if tracked_installation(place) is None else "none"
-    except (OSError, ValueError, KeyError, TypeError):
-        return "none"
-
-
-def unlike_the_main_folder(root):
-    """Why no role works in this worktree while the main folder differs from it, or None where the two agree."""
-    found = team_differences(root)
-    if not found:
-        return None
-    return ("the project's main folder and this worktree hold the team differently: team %s there, team %s here; %s. "
-            "A session whose worktree the app makes takes its settings, skills and hooks from the main folder, so it "
-            "may run with older rules. The author brings the main folder up to date with the "
-            "default branch (`git pull --ff-only` there); this worktree merges the default branch if it is the one "
-            "behind. Then the app is restarted, or a fresh session is started, so that the settings are read again"
-            % (team_version(main_folder(root)), team_version(root),
-               ", ".join(found[:3]) + (" and %d more" % (len(found) - 3) if len(found) > 3 else "")))
-
-
 def unfinished(folder):
     """What git has begun in this worktree and not finished: "merge", "cherry-pick", "revert" or "rebase"; or None."""
     done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--absolute-git-dir"], capture_output=True, text=True)
@@ -525,11 +459,6 @@ class ProjectMap:
     def ci_configured(self):
         ci = str(self.data.get("ci_tests") or "").strip()
         return bool(ci and ci != "TODO")
-
-    @property
-    def config_tests(self):
-        cmd = str(self.data.get("config_tests") or "").strip()
-        return "" if cmd == "TODO" else cmd
 
     @property
     def delivery(self):
@@ -1403,65 +1332,6 @@ def _marker_path(folder, session_id):
     return marker_dir(folder) / (safe + ".json")
 
 
-def _role_skill_prefixes(role):
-    prefixes = [".claude/skills/team-protocol/"]
-    if role == "coordinator":
-        prefixes.append(".claude/skills/team-coordinate/")
-    elif role == "reviewer":
-        prefixes.append(".claude/skills/team-review-")
-    return tuple(prefixes)
-
-
-def role_texts_digest(lock, role):
-    """Digest of the deployed files and settings entries that a session of `role` keeps in memory."""
-    if not isinstance(lock, dict) or not role:
-        return ""
-    files = lock.get("files")
-    if not isinstance(files, dict) or not files:
-        return ""
-    agent_path = ".claude/agents/%s.md" % role
-    prefixes = _role_skill_prefixes(role)
-    relevant = {
-        path: sha
-        for path, sha in files.items()
-        if path == agent_path or path.startswith(prefixes)
-    }
-    payload = json.dumps(
-        {"files": relevant, "settings": lock.get("settings_entries") or {}},
-        sort_keys=True,
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def session_texts_digest(folder, role):
-    """Current `role_texts_digest` read from `folder`'s `team/deploy-lock.json`, or `""`."""
-    try:
-        lock = json.loads((Path(folder) / LOCK_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ""
-    return role_texts_digest(lock, role)
-
-
-def historical_texts_digest(folder, version, role):
-    """`role_texts_digest` for an earlier deployed `version` found in git history of `team/deploy-lock.json`, or `""`."""
-    if not version or not role:
-        return ""
-    revs = git(folder, "log", "-n", "30", "--format=%H", "--", LOCK_FILE, check=False).splitlines()
-    for rev in revs:
-        if not rev:
-            continue
-        raw = show(folder, rev, LOCK_FILE)
-        if not raw:
-            continue
-        try:
-            lock = json.loads(raw)
-        except ValueError:
-            continue
-        if isinstance(lock, dict) and str(lock.get("team_version") or "") == version:
-            return role_texts_digest(lock, role)
-    return ""
-
-
 def write_marker(folder, session_id, role, task, by="hook", slot=None):
     """Record what a session says it is. `by` tells who wrote it: a hook, which ran inside that session, or the status
     server, which writes the marker before the session exists. Such a marker counts once a hook of the session has seen
@@ -1470,12 +1340,9 @@ def write_marker(folder, session_id, role, task, by="hook", slot=None):
     path = _marker_path(folder, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     known = read_marker(folder, session_id) or {}
-    # The release and role-resident texts that the session began with: what it has read stays what it is.
-    same_role = bool(known) and known.get("role") == role
-    texts = known.get("texts") if (same_role and known.get("texts")) else session_texts_digest(folder, role)
     data = {"session": session_id, "role": role, "task": task, "folder": str(folder), "set": int(time.time()),
-            "team": known.get("team") if known else team_version(folder),
-            "texts": texts, "by": by, "seen": int(time.time()) if by == "hook" else known.get("seen")}
+            "team": known.get("team") if known else loaded_version(),  # the one that the session began with
+            "by": by, "seen": int(time.time()) if by == "hook" else known.get("seen")}
     if slot or known.get("slot"):
         data["slot"] = slot or known["slot"]
     write_whole(path, json.dumps(data))
@@ -1526,8 +1393,7 @@ DAMAGED = ("the role marker of this session is damaged, so its role cannot be re
 
 def other_version(marker):
     """Why a session does not go on with the plugin that is loaded now, or None. The version is the one it began with: what it
-    read and what holds it then belong together. A project that holds the team's files itself is not asked: its sessions are
-    told of an update and go on (`mode_line.py`)."""
+    read and what holds it then belong together."""
     if not as_plugin() or marker.get("team") == loaded_version():
         return None
     return ("this session began with the release %s of the team, and the plugin that is loaded now is %s. Its guards would be of one "
@@ -1536,15 +1402,14 @@ def other_version(marker):
 
 
 def beside_the_files(folder):
-    """Why the plugin takes nothing up in a project that holds the team's files as well, or None."""
-    there = tracked_installation(folder) if as_plugin() else None
-    if there and any(bridged(place) for place in _places_of(folder)):
-        return ("this project loads the team as the plugin %s, and %s still holds the team's own files from before that. Nothing is done for the "
-                "team until it has the default branch: in a worktree merge it (`git merge origin/<default branch>`), and in the project's main "
-                "folder the author runs `git pull --ff-only`. Then start a fresh session. What is there: %s"
-                % (PLUGIN, there, next(_what_loads_the_team(there)).relative_to(there)))
-    return there and ("the team is loaded twice in this session: as the plugin %s, and from the files that %s holds, so every hook of it would "
-                      "run twice. Open the project from its plain folder: its own copy of the team works there as before" % (PLUGIN, there))
+    """Why the plugin takes nothing up where the team's own files are as well, or None. Every hook would run twice."""
+    places = [place for place in _places_of(folder) if loads_the_team(place)]
+    if not as_plugin() or not places:
+        return None
+    what = "What is there: %s" % next(_what_loads_the_team(places[0])).relative_to(places[0])
+    if len(places) < len(_places_of(folder)):
+        return "%s. %s" % (beside_an_old_branch(places[0]), what)
+    return ("%s. Nothing is done for the team here beside them. %s" % (holds_them(places[0]), what))
 
 
 def marker_problem(folder, session_id):
@@ -1558,7 +1423,7 @@ def marker_problem(folder, session_id):
         return why
     if marker and not is_stamped(marker):
         return ("the team's hooks have not seen the start of this session, so its role is not in force yet. Set it here: "
-                "%s set %s %s" % (call_of("role", folder), marker["role"], marker["task"]))
+                "%s set %s %s" % (call_of("role"), marker["role"], marker["task"]))
     return None
 
 

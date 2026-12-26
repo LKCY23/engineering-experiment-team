@@ -130,22 +130,3 @@ def test_a_second_run_and_a_stage_that_is_not_there_are_refused(closing):
     assert code == 2 and "there is no results/stage-9/NOTE.md" in error
     code, _, error = accept(closing, "../stage-1")
     assert code == 2
-
-
-def test_the_pull_request_that_carries_an_accepted_note_is_reserved(closing, tmp_path):
-    out = tmp_path / "github-output"
-    code, output, _ = check(closing, "--reserved-gate", cwd=closing.tree, env={"GITHUB_OUTPUT": str(out)})
-    assert code == 0 and "No reserved path is changed" in output and "reserved=false" in out.read_text()
-    accept(closing)
-    closing.commit("Records: the note of stage 1 accepted", closing.tree)
-    code, output, _ = check(closing, "--reserved-gate", cwd=closing.tree, env={"GITHUB_OUTPUT": str(out)})
-    assert code == 0 and "**Reserved: the author merges this pull request, or the Coordinator in autopilot.**" in output
-    assert "- The acceptance of a stage note: `results/stage-1/NOTE.md`" in output
-    assert out.read_text().splitlines()[-1] == "reserved=true"
-
-
-def test_a_note_changed_on_a_task_s_branch_is_not_reserved_by_this_rule(closing):
-    tree = closing.worktree("wt", "s1/t9-note")
-    closing.write(NOTE, closing.read(NOTE, tree) + "\nA line of the Analyst.\n", tree)
-    closing.commit("S1-T9: the note", tree)
-    assert "No reserved path is changed" in check(closing, "--reserved-gate", cwd=tree)[1]

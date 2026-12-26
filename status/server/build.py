@@ -7,6 +7,7 @@ the status recorder wrote. Nothing reads this record to decide anything.
 from __future__ import annotations
 
 import calendar
+import contextlib
 import json
 import re
 import subprocess
@@ -31,8 +32,8 @@ STEP = {"proposed": 0, "approved": 1, "in progress": 2, "changes requested": 2, 
 NO_GITHUB = {"code": "github", "text": "GitHub did not answer; pull requests and checks are missing"}
 # An open pull request may wait for the author, so every one is asked for, with its checks and its text. Of the others
 # only the number and the link are shown, for the tasks of the board.
-PR_OPEN = ("open", "number,title,headRefName,headRefOid,state,labels,statusCheckRollup,updatedAt,url,body,files")
-PR_ALL = ("all", "number,title,headRefName,state,labels,updatedAt,url")
+PR_OPEN = ("open", "number,title,headRefName,headRefOid,state,statusCheckRollup,updatedAt,url,body,files")
+PR_ALL = ("all", "number,title,headRefName,state,updatedAt,url")
 PR_LIMIT = "10000"                # `gh` needs a number: it stops at the last pull request, page by page
 _STAGE_HEADING = re.compile(r"^#{2,4}\s*Stage\s+(\d+)\s*[:.·—-]?\s*(.*?)\s*$", re.M)
 
@@ -86,6 +87,12 @@ def pull_requests(root, run=subprocess.run):
         if not isinstance(found, list):
             return None
         by_number.update({pull.get("number") or 0: pull for pull in found})
+    waiting = {number: pull for number, pull in by_number.items() if pull.get("state") == "OPEN"}
+    base = None
+    with contextlib.suppress(teamlib.TeamError):
+        base = authorlib.bring(root, teamlib.ProjectMap.load(root), {number: pull.get("headRefOid") for number, pull in waiting.items()}) if waiting else None
+    for pull in waiting.values():
+        pull["base"] = base  # the default branch as GitHub has it, which this computer's own copy may be behind
     by_branch = PullMap(by_number=by_number)
     for _, pull in sorted(by_number.items()):
         by_branch[pull.get("headRefName")] = pull  # the newest pull request of a branch
@@ -163,34 +170,69 @@ def names_of_checks(pmap):
     return [pmap.delivery_checks] if pmap is not None else []
 
 
-def waiting_pulls(pulls, root=None, pmap=None):
-    """The pull requests that wait for the author: those CI marked `needs-author`."""
-    reserved_map = None
-    if root is not None and pmap is not None:
-        try:
-            reserved_map = teamlib.ProjectMap.at(root, pmap.default_ref())
-        except teamlib.TeamError:
-            reserved_map = pmap
+def base_of(pmap, pull):
+    """What a pull request is judged against. None where GitHub was asked and the tip of the default branch did not come."""
+    return pull["base"] if "base" in pull else pmap.default_ref()
+
+
+def files_of(root, pmap, pull):
+    """The files that a pull request changes, by both names of a renamed one, and whether that is all of them. Where its commits are
+    not on this computer, only GitHub's list is known: it names a renamed file by its new name alone, and at most 100 files."""
+    changed = authorlib.changed_files(root, base_of(pmap, pull), pull.get("headRefOid"))
+    if changed is None:
+        return [item.get("path", "") for item in pull.get("files") or []], False
+    return [path for path, _, _ in changed], True
+
+
+# Why a pull request waits for the author, by what `authorlib.only_the_author_merges` finds in it. The delivery judges by the same.
+HELD = {"sealed": "Sealed path", "delegations": "The delegations file", "lesson": "A standing lesson", "note": "The acceptance of a stage note"}
+NOT_READ = "Not read: its commits are not on this computer"
+
+
+def why_it_waits(root, pmap, pull, names, whole):
+    """Why nobody but the author may merge an open pull request that changes no reserved path, or None. One that could not be read
+    waits as well: what it changes is not known."""
+    head = pull.get("headRefOid")
+    held = authorlib.only_the_author_merges(root, pmap, pull.get("headRefName") or "", names, lambda name: teamlib.show(root, base_of(pmap, pull) or pmap.default_ref(), name),
+                                            lambda name: teamlib.show(root, head, name) if whole else None)
+    found = {what for what, _ in held}
+    return next((words for what, words in HELD.items() if what in found and (whole or what in ("sealed", "note"))), None if whole else NOT_READ)
+
+
+def waiting_pulls(pulls, root, pmap):
+    """The pull requests that wait for the author: the open ones that change a reserved path, by the map of the default branch, or
+    that nobody else may merge for another reason."""
+    if pmap is None:
+        return []
+    tip = next((pull["base"] for pull in (pulls or {}).values() if pull.get("base")), None)
+    try:
+        reserved_map = teamlib.ProjectMap.at(root, tip or pmap.default_ref())
+    except teamlib.TeamError:
+        reserved_map = pmap
     found = []
     for pull in (pulls or {}).values():
-        labels = [label.get("name") for label in pull.get("labels") or []]
-        if pull.get("state") != "OPEN" or "needs-author" not in labels:
+        if pull.get("state") != "OPEN":
+            continue
+        names, whole = files_of(root, reserved_map, pull)
+        classes = sorted({cls for name in names for cls in reserved_map.reserved_classes(name)})
+        why = "Reserved path" if classes else why_it_waits(root, reserved_map, pull, names, whole)
+        if not why:
             continue
         occasion = re.search(r"^Occasion:\s*(.+)$", pull.get("body") or "", re.M)
         approves = bool(occasion and re.search(r"task list|close of the stage", occasion.group(1)))
         task = teamlib.task_of_branch(pull.get("headRefName") or "")
         entry = {"id": "pr-%s" % pull.get("number"), "kind": "approve" if approves else "merge",
-                 "title": pull.get("title") or "", "where": (occasion.group(1).strip() if occasion else "Reserved path"),
+                 "title": pull.get("title") or "", "where": (occasion.group(1).strip() if occasion else why),
                  "occasion": occasion.group(1).strip() if occasion else None, "asks": None, "session": None,
                  "at": pull.get("updatedAt"), "pr": pull.get("number"), "url": pull.get("url"), "task": task, "role": None}
         if pull.get("headRefOid"):
             entry["head_oid"] = pull["headRefOid"]
-        if reserved_map is not None:
-            classes = sorted({cls for item in (pull.get("files") or []) for cls in reserved_map.reserved_classes(item.get("path", ""))})
-            if classes:
-                entry["reserved"] = classes
+        if classes:
+            entry["reserved"] = classes
+        if not whole:
+            entry["not_read"] = True
         if pull.get("statusCheckRollup") is not None:
-            entry["pr_checks"] = authorlib.check_triad(pull.get("statusCheckRollup") or [], *names_of_checks(reserved_map))
+            entry["pr_checks"] = authorlib.check_triad(pull.get("statusCheckRollup") or [], reserved_map.delivery_checks)
         found.append(entry)
     return found
 
@@ -291,10 +333,13 @@ def listed(board, waiting, now, root=None, pmap=None, pulls=None, board_ref=None
                 entry["url"] = pr_obj.get("url")
                 if pr_obj.get("headRefOid"):
                     entry["head_oid"] = pr_obj["headRefOid"]
-                if reserved_map is not None and pr_obj.get("files"):
-                    classes = sorted({cls for item in pr_obj["files"] for cls in reserved_map.reserved_classes(item.get("path", ""))})
+                if reserved_map is not None:
+                    names, whole = files_of(root, reserved_map, pr_obj)
+                    classes = sorted({cls for name in names for cls in reserved_map.reserved_classes(name)})
                     if classes:
                         entry["reserved"] = classes
+                    if not whole:
+                        entry["not_read"] = True
                 if pr_obj.get("statusCheckRollup") is not None:
                     entry["pr_checks"] = authorlib.check_triad(pr_obj.get("statusCheckRollup") or [], *names_of_checks(reserved_map))
             else:

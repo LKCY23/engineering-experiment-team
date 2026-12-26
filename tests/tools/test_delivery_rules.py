@@ -46,6 +46,15 @@ def test_a_reserved_file_that_is_moved_away_or_a_file_moved_into_a_reserved_fold
     waits(project, {"src/model.py": None, "data/train/model.py": project.read("src/model.py")}, "data/train/model.py", "R5")
 
 
+def test_a_sealed_path_waits_where_the_map_does_not_reserve_it_and_in_autopilot(project):
+    project.set_map(sealed=["data/held-out/**"], reserved={"R2": ["plan/research-plan.md"]})
+    project.commit("the map")
+    project.git("push", "-q", "origin", "HEAD:main")
+    for mode in ({"mode": "manual"}, {"mode": "autopilot"}):
+        authorlib.set_mode(project.root, mode)
+        waits(project, {"data/held-out/day.csv": "1\n"}, "reserved", "data/held-out/day.csv (sealed)", "in every mode")
+
+
 def test_the_reserved_paths_are_read_from_the_default_branch_not_from_the_pull_request(project):
     opened = dict(project.map(), reserved={name: [] for name in ("R1", "R2", "R3", "R4", "R5", "R6")})
     waits(project, {"team/project.json": json.dumps(opened), "plan/research-plan.md": "mine\n"}, "R1", "R2")

@@ -1,4 +1,4 @@
-"""P2-8: the workflow commands of `check.py`: --leave, --launch, --ci, --reserved-gate,
+"""P2-8: the workflow commands of `check.py`: --leave, --launch,
 --reserved-merges, --learning-report and --request with --issue-body.
 
 Each command has a project in which it succeeds, and one for each way it must fail.
@@ -403,20 +403,26 @@ def test_launch_refuses_a_word_that_is_no_task_id(project):
 
 
 # ---------------------------------------------------------------------------
-# --ci
+# the gate of a delivery, on the head of the pull request (tests/tools/test_delivery.py has the delivery itself)
 
 
-def ci(project, tree, branch, title, body="", event="pull_request", tmp=None):
-    path = (tmp or project.base) / "event.json"
-    path.write_text(json.dumps({"pull_request": {"title": title, "body": body}} if event == "pull_request" else {}))
-    env = {"GITHUB_EVENT_NAME": event, "GITHUB_EVENT_PATH": str(path), "GITHUB_HEAD_REF": branch if event == "pull_request" else ""}
-    project.fake_gh({})
-    return check(project, "--ci", cwd=tree, env=env)
-
-
-def checkout_of(project, branch, name="ci"):
-    """What CI checks out: the head of the pull request, detached."""
+def checkout_of(project, branch, name="head"):
+    """What a delivery looks at: the head of the pull request, detached."""
     return project.worktree(name, start="origin/" + branch, detach=True)
+
+
+def gate(tree):
+    import check as tool
+    report = tool.merge_gate(tool.Project(tree), "S1-T2")
+    return report.ok(), report.render()
+
+
+def on_the_pull_request(project, tree, body):
+    """The ten checks of the task and the gate: (whether both pass, what they say)."""
+    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body})})
+    code, output, _ = check(project, "--task", "S1-T2", cwd=tree)
+    opens, said = gate(tree)
+    return code == 0 and opens, output + said
 
 
 def passed_and_pushed(project):
@@ -426,16 +432,13 @@ def passed_and_pushed(project):
     return tree
 
 
-def test_ci_a_task_s_pull_request_passes_once_the_reviewer_passed_its_newest_commit(project):
+def test_a_task_passes_once_the_reviewer_passed_its_newest_commit(project):
     tree = passed_and_pushed(project)
-    head = checkout_of(project, "s1/t2-work")
-    code, output, _ = ci(project, head, "s1/t2-work", TITLE, body_of(project, tree))
-    assert code == 0, output
-    assert "10 of 10 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
-    assert project.gh_calls() == [], "CI reads the pull request from its event"
+    passes, said = on_the_pull_request(project, checkout_of(project, "s1/t2-work"), body_of(project, tree))
+    assert passes and "10 of 10 passed" in said and "2 of 2 passed" in said, said
 
 
-def test_ci_a_passed_task_passes_after_records_merged_during_its_review(project):
+def test_a_passed_task_passes_after_records_merged_during_its_review(project):
     """Request TR-13 of the fixture experiment: the logs, the delegations and the lessons gained entries on the
     default branch during the review. The passed branch may take no push, so its checks judge it from its branch point."""
     tree = passed_and_pushed(project)
@@ -445,90 +448,39 @@ def test_ci_a_passed_task_passes_after_records_merged_during_its_review(project)
     project.write(lessons, _sound.under(project.read(lessons), "## In effect", _sound.LESSON))
     project.commit("Records: merged while S1-T2 was in review")
     project.git("push", "-q", "origin", "main")
-    head = checkout_of(project, "s1/t2-work")
-    code, output, _ = ci(project, head, "s1/t2-work", TITLE, body_of(project, tree))
-    assert code == 0, output
-    assert "10 of 10 passed" in output and "2 of 2 passed" in output and "11 of 11 passed" in output
+    passes, said = on_the_pull_request(project, checkout_of(project, "s1/t2-work"), body_of(project, tree))
+    assert passes, said
 
 
-def review_gate(project, tree, branch, title, body="", event="pull_request", tmp=None):
-    path = (tmp or project.base) / "event.json"
-    path.write_text(json.dumps({"pull_request": {"title": title, "body": body}} if event == "pull_request" else {}))
-    env = {"GITHUB_EVENT_NAME": event, "GITHUB_EVENT_PATH": str(path), "GITHUB_HEAD_REF": branch if event == "pull_request" else ""}
-    project.fake_gh({})
-    return check(project, "--review-gate", cwd=tree, env=env)
-
-
-def test_ci_passes_and_review_gate_is_pending_until_the_review_says_pass(project):
-    """I-2 (#105): a sound pre-review task PR keeps team-check green while review-gate stays pending."""
+def test_a_task_that_waits_for_its_review_passes_its_checks_and_not_the_gate(project):
     tree = handed_over(project)
     project.git("push", "-q", cwd=tree)
-    head = checkout_of(project, "s1/t2-work")
-    body = body_of(project, tree)
-    code, output, _ = ci(project, head, "s1/t2-work", TITLE, body)
-    assert code == 0, output
-    assert "10 of 10 passed" in output and "11 of 11 passed" in output
-    code, gate_out, _ = review_gate(project, head, "s1/t2-work", TITLE, body)
-    assert code == 0 and "state=pending" in gate_out, gate_out
+    passes, said = on_the_pull_request(project, checkout_of(project, "s1/t2-work"), body_of(project, tree))
+    assert not passes and "10 of 10 passed" in said and "the Reviewer has not passed the newest hand-over" in said
 
 
-def test_ci_and_review_gate_when_changes_were_requested(project):
-    tree = handed_over(project)
-    finding = "Findings:\nF1\nStatement: seed not passed\nEvidence:  src/model.py:1\nAffects:   every run\nWeight:    blocks\n"
-    project.review("S1-T2", 1, tree, verdict="changes requested", findings=finding)
-    project.git("push", "-q", cwd=tree)
-    head = checkout_of(project, "s1/t2-work")
-    body = body_of(project, tree)
-    code, output, _ = ci(project, head, "s1/t2-work", TITLE, body)
-    assert code == 0, output
-    code, gate_out, _ = review_gate(project, head, "s1/t2-work", TITLE, body)
-    assert code == 0 and "state=pending" in gate_out, gate_out
-
-
-def test_review_gate_succeeds_after_pass_and_on_records_and_fails_on_faults(project):
-    tree = passed_and_pushed(project)
-    head = checkout_of(project, "s1/t2-work")
-    code, gate_out, _ = review_gate(project, head, "s1/t2-work", TITLE, body_of(project, tree))
-    assert code == 0 and "state=success" in gate_out, gate_out
-    project.work("S1-T2", tree, text="VALUE = 3\n")
-    project.git("push", "-q", cwd=tree)
-    code, gate_out, _ = review_gate(project, checkout_of(project, "s1/t2-work", "ci2"), "s1/t2-work", TITLE, body_of(project, tree))
-    assert code == 0 and "state=failure" in gate_out, gate_out
-    records = records_branch(project)
-    code, gate_out, _ = review_gate(project, records, "records", "Records: stage 1, task list for approval")
-    assert code == 0 and "state=success" in gate_out, gate_out
-
-
-def test_ci_fails_when_the_review_was_made_on_another_commit(project):
+def test_the_gate_stays_shut_where_the_review_was_made_on_another_commit(project):
     tree = handed_over(project)
     first = project.head(tree)
     project.work("S1-T2", tree, text="VALUE = 3\n")
     project.review("S1-T2", 1, tree, commit=first)
-    project.git("push", "-q", cwd=tree)
-    code, output, _ = ci(project, checkout_of(project, "s1/t2-work"), "s1/t2-work", TITLE, body_of(project, tree))
-    assert code == 2
-    assert "1 of 2 passed" in output
-    assert "the review was not made on the state that would be merged" in output
+    opens, said = gate(tree)
+    assert not opens and "1 of 2 passed" in said and "the review was not made on the state that would be merged" in said
 
 
-def test_ci_fails_when_a_commit_follows_the_pass(project):
+def test_a_commit_after_the_pass_shuts_it_and_fails_the_checks(project):
     tree = passed_and_pushed(project)
     project.work("S1-T2", tree, text="VALUE = 3\n")
-    project.git("push", "-q", cwd=tree)
-    code, output, _ = ci(project, checkout_of(project, "s1/t2-work"), "s1/t2-work", TITLE, body_of(project, tree))
-    assert code == 2
-    assert "9 of 10 passed" in output and 'commits follow review-1.md, whose verdict is "pass"' in output
+    passes, said = on_the_pull_request(project, tree, body_of(project, tree))
+    assert not passes and "9 of 10 passed" in said and 'commits follow review-1.md, whose verdict is "pass"' in said
 
 
-def test_ci_fails_when_a_check_of_the_project_fails(project):
+def test_a_check_of_the_project_that_fails_holds_the_task(project):
     tree = handed_over(project)
-    project.write(".claude/agents/developer.md", "edited\n", tree)
-    project.commit("S1-T2: a role file, edited", tree)
-    project.inner("S1-T2", 2, tree)
-    project.git("push", "-q", cwd=tree)
-    code, output, _ = ci(project, checkout_of(project, "s1/t2-work"), "s1/t2-work", TITLE, body_of(project, tree))
-    assert code == 2
-    assert ".claude/agents/developer.md was edited by hand" in output
+    project.write(".claude/hooks/team/x.py", "pass\n", tree)
+    project.commit("S1-T2: a file of the team's own", tree)
+    _, said = on_the_pull_request(project, tree, body_of(project, tree))
+    assert "project check 8: 1 files of the team's own are here" in said
 
 
 def records_branch(project):
@@ -539,145 +491,19 @@ def records_branch(project):
     return tree
 
 
-def test_ci_a_records_pull_request(project):
-    tree = records_branch(project)
-    code, output, _ = ci(project, tree, "records", "Records: stage 1, task list for approval")
-    assert code == 0, output
-    assert "the records pull request of the branch records" in output and "1 of 1 passed" in output
-    code, output, _ = ci(project, tree, "records", "Some records")
-    assert code == 2 and "the title is 'Some records'" in output
-
-
-def test_ci_a_records_pull_request_that_changes_code(project):
-    tree = records_branch(project)
-    project.write("src/model.py", "VALUE = 3\n", tree)
-    project.commit("Records: and a fix", tree)
-    code, output, _ = ci(project, tree, "records", "Records: stage 1, task list for approval")
-    assert code == 2
-    assert "src/model.py is not one of the Coordinator's records" in output
-
-
-def test_ci_a_records_pull_request_that_applies_a_plan_change(project):
-    """Issue 24 (request TR-11): the plan change that the Coordinator applies passes the CI form on `records`."""
+def test_records_may_change_the_plan_as_it_was_decided_and_no_code(project):
+    """Issue 24 (request TR-11): the plan change that the Coordinator applies passes on `records`."""
     tree = records_branch(project)
     plan = project.read("plan/research-plan.md")
     project.write("archive/2026-12-01_research-plan-1.0.md", plan, tree)
     project.write("plan/research-plan.md", plan + "\nA change that the author decided.\n", tree)
     project.commit("Records: plan 1.1, as the author decided", tree)
-    code, output, _ = ci(project, tree, "records", "Records: plan 1.1, as the author decided")
+    code, output, _ = check(project, cwd=tree)
     assert code == 0, output
-    assert "not one of the Coordinator's records" not in output
-
-def deployment_branch(project):
-    tree = project.worktree("deployment", "team-update")
-    project.write(".claude/agents/developer.md", project.read(".claude/agents/developer.md") + "\nA new rule.\n", tree)
-    project.write("CLAUDE.md", "The block of the team.\n", tree)
-    project.write_lock(tree)
-    project.commit("Team: update 0.1.0 to 0.2.0", tree)
-    return tree
-
-
-def test_ci_a_deployment_pull_request(project):
-    tree = deployment_branch(project)
-    code, output, _ = ci(project, tree, "team-update", "Team: update 0.1.0 to 0.2.0")
-    assert code == 0, output
-    assert "the deployment pull request of the branch team-update" in output and "2 of 2 passed" in output
-    code, output, _ = ci(project, tree, "team-update", "Update the agents")
-    assert code == 2 and "the title is 'Update the agents'" in output
-
-
-def test_ci_a_deployment_that_also_changes_the_project_s_code(project):
-    tree = deployment_branch(project)
     project.write("src/model.py", "VALUE = 3\n", tree)
-    project.commit("Team: and a fix", tree)
-    code, output, _ = ci(project, tree, "team-update", "Team: update 0.1.0 to 0.2.0")
-    assert code == 2
-    assert "src/model.py is not a file that a deployment changes" in output
-
-
-def test_ci_a_deployment_whose_files_do_not_equal_the_lock(project):
-    tree = deployment_branch(project)
-    project.write(".claude/agents/analyst.md", "edited\n", tree)
-    project.commit("Team: one more file", tree)
-    code, output, _ = ci(project, tree, "team-update", "Team: update 0.1.0 to 0.2.0")
-    assert code == 2 and ".claude/agents/analyst.md was edited by hand" in output
-
-
-def test_ci_a_pull_request_made_by_hand_gets_the_checks_of_the_project(project):
-    tree = project.worktree("hand", "fix-typo")
-    project.write("README.md", "A note.\n", tree)
-    project.commit("A note", tree)
-    code, output, _ = ci(project, tree, "fix-typo", "A note")
-    assert code == 0, output
-    assert "belongs to no task" in output and "11 of 11 passed" in output
-
-
-def test_ci_on_a_push_to_the_default_branch_only_the_checks_of_the_project_run(project):
-    code, output, _ = ci(project, project.root, "", "", event="push")
-    assert code == 0, output
-    assert output.count("passed\n") == 1 and "11 of 11 passed" in output
-
-
-def test_ci_outside_github_it_asks_github_for_the_pull_request(project):
-    tree = passed_and_pushed(project)
-    project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body_of(project, tree)})})
-    code, output, _ = check(project, "--ci", cwd=tree)
-    assert code == 0, output
-    assert project.gh_calls()
-
-
-# ---------------------------------------------------------------------------
-# --reserved-gate
-
-
-def gate(project, tree):
-    output_file = project.base / "github-output"
-    output_file.write_text("")
-    code, output, error = check(project, "--reserved-gate", cwd=tree, env={"GITHUB_OUTPUT": str(output_file)})
-    return code, output, output_file.read_text()
-
-
-def test_gate_a_pull_request_that_changes_no_reserved_path(project):
-    tree = handed_over(project)
-    code, output, signal = gate(project, tree)
-    assert code == 0
-    assert "No reserved path is changed" in output
-    assert signal == "reserved=false\n"
-
-
-def test_gate_names_the_reserved_paths_with_their_classes(project):
-    tree = handed_over(project)
-    project.set_map(tree, ci_tests="true")
-    project.write("plan/research-plan.md", "changed\n", tree)
-    project.write("CLAUDE.md", "changed\n", tree)
-    code, output, signal = gate(project, tree)
-    assert code == 0, "the gate always succeeds"
-    assert "**Reserved: the author merges this pull request, or the Coordinator in autopilot.**" in output
-    assert "- R1: `CLAUDE.md`, `team/project.json`" in output
-    assert "- R2: `plan/research-plan.md`" in output
-    assert signal == "reserved=true\n"
-
-
-def test_gate_reads_what_is_reserved_from_the_default_branch_never_from_the_pull_request(project):
-    tree = handed_over(project)
-    project.set_map(tree, reserved={})
-    project.write("CLAUDE.md", "changed\n", tree)
-    project.commit("S1-T2: nothing is reserved any more", tree)
-    _, output, signal = gate(project, tree)
-    assert "- R1: `CLAUDE.md`, `team/project.json`" in output and signal == "reserved=true\n"
-
-
-def test_gate_at_the_first_deployment_the_default_branch_has_no_map_yet(project):
-    project.git("rm", "-q", "team/project.json")
-    project.commit("before the team")
-    project.git("push", "-q", "origin", "main")
-    tree = project.worktree("install", "team-install")
-    project.write("team/project.json", json.dumps(json.loads((spec.ROOT / "templates/project.json").read_text())), tree)
-    project.commit("Team: install 0.1.0", tree)
-    code, output, signal = gate(project, tree)
-    assert code == 0 and signal == "reserved=true\n"
-    assert "- R1: `team/project.json`" in output
-    assert "The default branch has no project map yet" in output
+    project.commit("Records: and a fix", tree)
+    code, output, _ = check(project, cwd=tree)
+    assert code == 2 and "src/model.py is not one of the Coordinator's records" in output
 
 
 # ---------------------------------------------------------------------------
@@ -689,9 +515,8 @@ def two_stages(tmp_path_factory):
     project = _sound.build(Project(tmp_path_factory.mktemp("stages")))
     project.add_task("S2-T1")
     project.commit("Records: stage 2, task list for approval")
-    project.write(".claude/agents/developer.md", project.read(".claude/agents/developer.md") + "\nA new rule.\n")
-    project.write_lock()
-    project.commit("Team: update 0.1.0 to 0.2.0")
+    project.write(".github/workflows/project-ci.yml", "name: project-ci\n")
+    project.commit("CI: another runner")
     project.write("src/model.py", "VALUE = 5\n")
     project.commit("S2-T1: a task (#9)")
     project.write("plan/research-plan.md", project.read("plan/research-plan.md") + "\nA late change.\n")
@@ -718,9 +543,8 @@ def test_merges_of_a_stage_that_touched_a_reserved_path(two_stages):
 def test_a_merge_that_names_no_stage_belongs_to_the_stage_before_it(two_stages):
     code, titles, output, _ = merges(two_stages, 2)
     assert code == 0
-    assert titles == ["Team: update 0.1.0 to 0.2.0"]
-    assert "      R1  .claude/agents/developer.md, team/deploy-lock.json" not in output, "the lock is not reserved by itself"
-    assert "      R1  .claude/agents/developer.md" in output
+    assert titles == ["CI: another runner"]
+    assert "      R1  .github/workflows/project-ci.yml" in output
     assert "1 of the 3 merges of stage 2 touched a reserved path" in output
 
 
@@ -734,7 +558,7 @@ def test_merges_read_the_default_branch_whatever_the_checkout_holds(two_stages):
     two_stages.set_map(tree, reserved={})
     code, titles, _, _ = merges(two_stages, 2, cwd=tree)
     two_stages.git("worktree", "remove", "--force", str(tree))
-    assert code == 0 and titles == ["Team: update 0.1.0 to 0.2.0"]
+    assert code == 0 and titles == ["CI: another runner"]
 
 
 # ---------------------------------------------------------------------------

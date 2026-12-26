@@ -17,7 +17,7 @@ import slots  # noqa: E402
 import teamlib  # noqa: E402
 from status.server.bus_store import BusConflictError, BusStore  # noqa: E402
 
-SET = "python3 .claude/team/role.py set %s %s"
+SET = "eet role set %s %s"
 
 
 def bash(project, command, session, cwd, **fields):
@@ -88,7 +88,7 @@ def test_no_change_of_two_processes_is_lost(project):
 def test_a_second_session_is_refused_and_told_how_the_role_is_freed(board):
     assert bash(board, SET % ("developer", "S1-T3"), "session-1", board.one).returncode == 0
     assert refused(bash(board, SET % ("developer", "S1-T3"), "session-2", board.two), "another session is the developer on S1-T3",
-                   "role.py release developer S1-T3")
+                   "eet role release developer S1-T3")
     assert teamlib.marker_state(board.root, "session-2")[0] == "missing", "a refused claim leaves no marker"
     assert bash(board, SET % ("reviewer", "S1-T3"), "session-2", board.two).returncode == 0
     assert bash(board, SET % ("developer", "S1-T4"), "session-3", board.worktree("three", "s1/t4-work")).returncode == 0
@@ -122,7 +122,7 @@ def test_two_sessions_never_hold_a_role_in_one_worktree(board, first, second):
     assert bash(board, SET % first, "session-1", board.one).returncode == 0
     for ended in (False, True):  # one that ended may be opened again
         assert refused(bash(board, SET % second, "session-2", board.one), "two sessions never work in one", str(board.one), "a worktree of its own",
-                       "/team-mode release coordinator" if first[0] == "coordinator" else "role.py release %s %s" % first)
+                       "/team-mode release coordinator" if first[0] == "coordinator" else "eet role release %s %s" % first)
         ends(board, "session-1", board.one)
     assert teamlib.marker_state(board.root, "session-2")[0] == "missing" and slots.standing(board.root, "session-1") is None
     assert bash(board, SET % second, "session-2", board.two).returncode == 0, "in its own it is given"
@@ -247,7 +247,7 @@ def test_a_released_session_changes_nothing_and_never_comes_back(board):
     assert bash(board, SET % ("coordinator", "records"), "session-C", board.one).returncode == 0
     dev = board.worktree("dev", "s1/t3-dev")
     assert bash(board, SET % ("developer", "S1-T3"), "session-1", dev).returncode == 0
-    command = 'python3 .claude/team/role.py release developer S1-T3 "its session was closed"'
+    command = 'eet role release developer S1-T3 "its session was closed"'
     assert refused(bash(board, command, "session-1", dev), "only the Coordinator")
     assert refused(bash(board, command, "session-C", board.one, agent_id="a1"), "only the Coordinator")
     assert bash(board, command, "session-C", board.one).returncode == 0
@@ -261,7 +261,7 @@ def test_a_released_session_changes_nothing_and_never_comes_back(board):
                                              "session_id": "session-1"}, cwd=dev)
         assert refused(edit, said)
     for command in ("git commit -m x", "git push origin s1/t3-dev", "gh pr ready 7", SET % ("developer", "S1-T3"),
-                    SET % ("developer", "S1-T4"), "python3 .claude/team/bus.py status"):
+                    SET % ("developer", "S1-T4"), "eet bus status"):
         assert refused(bash(board, command, "session-1", dev), said)
     assert refused(board.hook("session_guard.py", {"tool_name": "SendMessage", "tool_input": {"message": "done"},
                                                    "session_id": "session-1"}, cwd=dev), said)
@@ -274,7 +274,7 @@ def test_a_released_session_changes_nothing_and_never_comes_back(board):
 
 def test_the_coordinator_is_freed_by_the_author_alone(board):
     assert bash(board, SET % ("coordinator", "records"), "session-C", board.one).returncode == 0
-    assert refused(bash(board, 'python3 .claude/team/role.py release coordinator records "it is stuck"', "session-C", board.one),
+    assert refused(bash(board, 'eet role release coordinator records "it is stuck"', "session-C", board.one),
                    "only the author frees the Coordinator's role")
     assert typed(board, "release coordinator").returncode == 0
     assert "was released as the Coordinator" in slots.standing(board.root, "session-C")
