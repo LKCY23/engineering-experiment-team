@@ -1148,6 +1148,89 @@ def pull_request(project, branch):
     return out
 
 
+_WEIGHT = re.compile(r"[`*]*(blocks|to fix|note|question)\b", re.I)
+# Also "(to fix): fixed", as reviews write it. A withdrawal says something after the word: its evidence.
+_CLOSED = re.compile(r"(?:\([^)]*\)\s*:?\s*)?[`*]*(?:fixed\b|withdrawn\b\W*\w)", re.I)
+_OUTSIDE_BRIEF = re.compile(r"\bmay[ _]write\b", re.I)
+
+
+def earlier_entries(this, number):
+    """The entries of `Earlier findings` in review-<number>.md, as (the review that made the finding, its id, what is said).
+
+    An entry may run over several lines. One that names no review means the newest earlier one that holds the id. The review
+    is None where no earlier review holds the finding.
+    """
+    lines = []
+    for line in teamlib.labelled(this.record("review-%d.md" % number)[1]).get("Earlier findings", "").split("\n"):
+        if lines and not teamlib.answers(line):
+            lines[-1] += " " + line.strip()
+        else:
+            lines.append(line)
+    ids = {n: {one["id"] for one in teamlib.findings(this.record("review-%d.md" % n)[1])}
+           for n in this.rounds("review") if n < number}
+    for source, finding_id, said in teamlib.answers("\n".join(lines)):
+        named = [int(source.rsplit("-", 1)[1])] if source else sorted(ids, reverse=True)
+        yield next((n for n in named if finding_id in ids.get(n, ())), None), finding_id, said
+
+
+def open_at_a_pass(this, kind):
+    """What the newest review leaves open although its verdict is "pass" (D-81), one message for each finding.
+
+    A `blocks` is never open at a pass. On a code task neither is a `to fix`, unless the text says that its fix lies outside
+    `May write` and names the other task that carries it. A finding of an earlier review with such a weight is closed by an
+    entry of `Earlier findings`, in this review or in one between: the last entry on it says `fixed`, or `withdrawn`
+    with its evidence, or carries it in the same way. One that no entry names is open. A weight is read by its first words:
+    "to fix. Add a test". A finding whose weight cannot be read is not taken for a note.
+    """
+    reviews = this.rounds("review")
+    if not reviews or this.verdict(reviews[-1]) != "pass":
+        return []  # a pass that a later review replaced is judged by that one
+    name = "review-%d.md" % reviews[-1]
+
+    def weight(finding):
+        match = _WEIGHT.match(finding.get("weight", "").strip())
+        return match.group(1).lower() if match else None
+
+    def carried(text):
+        tasks = {match.group() for match in teamlib.TASK_ID.finditer(text)} - {this.id}
+        return bool(_OUTSIDE_BRIEF.search(text) and tasks)
+
+    problems = []
+    for one in teamlib.findings(this.record(name)[1]):
+        where, given = "%s: %s" % (name, one["id"]), weight(one)
+        if given is None:  # a line between the fields, such as `Fix:`, or a wrapped one with no indent hides it from every tool
+            problems.append("%s has no weight that can be read, and the verdict is \"pass\": its fields are `Statement:`, "
+                            "`Evidence:`, `Affects:` and `Weight:`, with nothing between them and each wrapped line indented" % where)
+        elif given == "blocks":
+            problems.append("%s has the weight `blocks` and is open, and the verdict is \"pass\"" % where)
+        elif given == "to fix" and kind == "code" and not carried(" ".join(str(value) for value in one.values())):
+            problems.append("%s has the weight `to fix` and is open, and the verdict is \"pass\": on a code task it is fixed "
+                            "first, or it says that its fix lies outside `May write` and names the task that carries it" % where)
+
+    last_word = {}
+    for number in reviews:
+        for source, finding_id, said in earlier_entries(this, number):
+            last_word[source, finding_id] = said
+            if source is None and number == reviews[-1] and not _CLOSED.match(said):
+                problems.append("%s: the entry `%s %s` under `Earlier findings` is open and fits no finding of an earlier review"
+                                % (name, finding_id, said))
+    for number in reviews[:-1]:
+        for one in teamlib.findings(this.record("review-%d.md" % number)[1]):
+            given, said = weight(one), last_word.get((number, one["id"]))
+            deferrable = given == "to fix" and kind == "code"
+            if given in ("note", "question") or (given == "to fix" and kind != "code"):
+                continue
+            if said is not None and (_CLOSED.match(said) or (deferrable and carried(said))):
+                continue
+            problems.append(
+                "%s: the earlier finding review-%d %s has %s and is %s, and the verdict is \"pass\": under `Earlier findings`, "
+                "on a line of its own, write `review-%d %s fixed in <commit>` or `review-%d %s withdrawn: <evidence>`%s"
+                % (name, number, one["id"], "the weight `%s`" % given if given else "no weight that can be read",
+                   "named by no entry" if said is None else "not closed by its last entry", number, one["id"], number, one["id"],
+                   ", or that its fix lies outside `May write` and which task carries it" if deferrable else ""))
+    return problems
+
+
 def check_task_protocol_and_project(project, report, task_id, this):
     """Check 9 of --task: task protocol checks, Inner check & finding form, and non-overlapping project checks."""
     for message in compute_map_problems(project.pmap):
@@ -1155,6 +1238,8 @@ def check_task_protocol_and_project(project, report, task_id, this):
     for number, message in protocol_problems(project, task_id):
         if number not in (1, 6):
             report.fail(9, "protocol check %d: %s" % (number, message))
+    for message in open_at_a_pass(this, this.brief().get("kind")):
+        report.fail(9, message)
     for number in this.rounds("report"):
         _, body = this.record("report-%d.md" % number)
         inner_text = teamlib.labelled(body).get("Inner check", "")
@@ -1522,7 +1607,7 @@ def pr_body(project, task_id):
                 name += " (%s%s)" % (verdict, ", on commit %s" % header.get("commit") if verdict == "pass" else "")
             records.append(name)
         lines.append("  round %d:  %s" % (number, " · ".join(records)))
-    lines.extend(["", "Done when, as last run by the Reviewer:"])
+    lines.extend(["", "Done when, as last confirmed by the Reviewer:"])
     reviews = this.rounds("review")
     open_findings = []
     if reviews:
@@ -1534,7 +1619,7 @@ def pr_body(project, task_id):
         open_findings = ["%s (%s)" % (finding["id"], finding.get("weight", ""))
                          for finding in teamlib.findings(body) if finding.get("weight") in ("blocks", "to fix")]
     else:
-        lines.extend("  [ ] %s   not yet run by the Reviewer" % command for command in commands_of_brief(brief_body))
+        lines.extend("  [ ] %s   not yet confirmed by the Reviewer" % command for command in commands_of_brief(brief_body))
     reports = this.rounds("report")
     parts = teamlib.labelled(this.record("report-%d.md" % reports[-1])[1]) if reports else {}
     checks = task_checks(project, task_id, github=False)

@@ -59,7 +59,7 @@ A refusal got around on purpose: that session does no more work, and a spare tak
 
 | Point | Rule |
 |---|---|
-| Messages | Routine hand-overs and round-1 "changes requested" go directly between owner and Reviewer; the Reviewer and owners send you a message on "pass", round-2 "changes requested" (rule E1), "blocked", non-empty `Not checked`, disputes and questions. Do not rely on the app's note of an ended turn |
+| Messages | Routine hand-overs and round-1 "changes requested" go directly between owner and Reviewer; both message you on "pass", round-2 "changes requested" (rule E1), "blocked", non-empty `Not checked`, disputes, code fixes outside `May write` and questions. Do not rely on the app's note of an ended turn |
 | A question | None goes to the author, also not in the app's closing box. A guard refuses it, and a permission question as well: the session puts the matter to you, and you decide |
 | What the author says meanwhile | Counts as the author's word and does not end the mode |
 | Nothing can move any more | Send the author one notification with the rows of the list, and stop. Not one for each task |

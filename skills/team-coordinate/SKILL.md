@@ -56,7 +56,7 @@ At gate 4, and at every other hard limit, you ask, and the author gives the word
 
 ## 5. How you speak to a role
 
-Routine hand-overs (`Owner -> Reviewer`) and round-1 "changes requested" returns go directly between those sessions; "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked`, disputes, and class 2 or 3 choices come to you. Keep all role sessions of a stage in the same permission mode so direct messages wake idle sessions automatically. Every message points to files, and never holds the content of another role's conversation.
+Routine hand-overs (`Owner -> Reviewer`) and round-1 "changes requested" returns go directly between those sessions; "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked`, disputes, code fixes outside `May write`, and class 2 or 3 choices come to you. Keep all role sessions of a stage in the same permission mode so direct messages wake idle sessions automatically. Every message points to files, never another role's conversation.
 
 | Message | Holds |
 |---|---|

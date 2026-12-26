@@ -24,6 +24,11 @@ def test_the_standing_list_holds_every_check_of_its_working_method(row):
     skill = spec.code_terms(row[1])[0]
     text = _skills.text(skill)
     for sentence in sentences(row[3]):
+        if sentence.startswith("Where the diff touches "):  # a triggered check of code: the trigger and the check are one row
+            trigger, check = sentence[len("Where the diff touches "):].split(", confirms ")
+            rows = {cells[0].lower(): cells[1] for cells in spec.table(text, "The diff touches")}
+            assert rows[trigger].startswith("Confirms " + check), sentence
+            continue
         for check in sentence.replace(", and ", ", ").split(", ") if skill == "team-review-runs" else [sentence]:
             check = check if check.startswith("Confirms") else ("Confirms " + check if skill == "team-review-runs" else check)
             assert check in text, f"{skill}: {check}"
@@ -54,8 +59,9 @@ def test_a_configuration_gives_no_tool_to_edit_and_never_the_owners_conversation
 @pytest.mark.parametrize("skill", SKILLS)
 def test_a_configuration_states_the_three_conditions_of_a_pass(skill):
     text = _skills.text(skill)
-    for condition in ("every command of the contract passed when you ran it",
-                      "no finding of the weight `blocks` is open",
+    ran = ("every command of the contract has passed, by your run or by evidence you may accept" if skill == "team-review-code"
+           else "every command of the contract passed when you ran it")
+    for condition in (ran, "no finding of the weight `blocks` is open",
                       "the list of what you could not check is empty or the Coordinator has accepted it in writing"):
         assert condition in text, condition
     assert "`blocks`, `to fix`, `note` or `question`" in text
@@ -64,6 +70,18 @@ def test_a_configuration_states_the_three_conditions_of_a_pass(skill):
 @pytest.mark.parametrize("skill", SKILLS)
 def test_a_configuration_writes_the_review_in_the_form_of_the_protocol(skill):
     assert "`reference/handover.md` of the skill `team-protocol`" in _skills.text(skill)
+
+
+def test_only_code_holds_a_pass_for_an_open_to_fix():
+    """Issue 162: `to fix` had no effect on a verdict. It has one on code; the other four kinds stay as they were."""
+    words = "every `to fix` is fixed, or the finding says that its fix lies outside `May write` and names the Coordinator's task"
+    assert [skill for skill in SKILLS if words in _skills.text(skill)] == ["team-review-code"]
+
+
+def test_the_code_configuration_asks_the_five_questions():
+    rows = spec.table(spec.section(_skills.text("team-review-code"), "The standing list"), "Question")
+    assert [row[0] for row in rows] == ["1. Is it right?", "2. Does it fit together?", "3. Does it work at real size?",
+                                        "4. Does it fail safely?", "5. Is it worth keeping?"]
 
 
 def test_the_runs_configuration_proves_what_ran():

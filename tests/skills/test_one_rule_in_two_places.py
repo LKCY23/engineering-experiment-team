@@ -18,6 +18,7 @@ STAGE_START = _skills.text("team-coordinate", "reference/stage-start.md")
 DECISIONS = _skills.text("team-coordinate", "reference/decisions.md")
 ROLE_FILES = {path.stem: _skills.bare(path.read_text(encoding="utf-8")) for path in sorted((spec.ROOT / "agents").glob("*.md"))}
 CLOSING = _skills.text("team-protocol", "reference/closing-worktrees.md")
+AUTOPILOT = _skills.text("team-coordinate", "reference/autopilot.md")
 TASK_FLOW = _skills.text("team-coordinate", "reference/task-flow.md")
 WORKER_PARALLEL = _skills.text("team-worker-parallel")
 WORKER_LIFE = (spec.ROOT / "hooks" / "worker_life.py").read_text(encoding="utf-8")
@@ -196,3 +197,84 @@ def test_how_a_role_is_started_in_a_worktree_that_is_there():
     for place in (row, guard, design):
         assert "`use_worktree: false`" in place and "`cd <worktree> && eet role set <role> <task>`" in place and "`cd <worktree> &&`" in place
     assert "`preset`" not in row and "`preset`" not in guard and "needs no `preset`" in design
+
+
+REVIEW_CODE = _skills.text("team-review-code")
+CHECKING = spec.document("checking-protocol.md")
+
+
+def test_when_a_change_of_code_gets_the_full_check():
+    """Issue 162: a change that alters no number but the cost of repeated code took the light pass."""
+    places = [sentence(REVIEW_CODE, "| Can alter experiment numbers"), sentence(ROLE_FILES["reviewer"], "| The outer check |"),
+              sentence(PROTOCOL, "| Outer check |"), sentence(CHECKING, "The Reviewer works in one configuration per kind of work."),
+              sentence(spec.document("workflow-slimming.md"), "1. **Reviewer depth follows the `git diff`")]
+    for place in places:
+        assert "the cost of a hot path" in place and "full check" in place, place[:80]
+
+
+def test_the_light_pass_of_code_runs_nothing():
+    """Issue 140: a small change of tooling is read, with CI and the owner's evidence."""
+    assert "Run nothing but `eet check --task <id>`" in sentence(REVIEW_CODE, "| Can alter none of these")
+    assert "for `code`, by reading alone" in sentence(ROLE_FILES["reviewer"], "| The outer check |")
+    assert "even where the brief asks you to run" in sentence(REVIEW_CODE, "| Can alter none of these")
+    for place in (sentence(CHECKING, "The Reviewer works in one configuration per kind of work."),
+                  sentence(spec.document("workflow-slimming.md"), "1. **Reviewer depth follows the `git diff`")):
+        assert "with nothing run" in place
+
+
+def test_what_a_to_fix_does_to_the_verdict_on_code():
+    places = [sentence(REVIEW_CODE, 'The verdict is "pass" only when'), sentence(ROLE_FILES["reviewer"], "| The verdict |"),
+              sentence(HANDOVER, "Only the Reviewer gives a weight"), sentence(TASK_FLOW, "| A `to fix` on code")]
+    for place in places:
+        assert "`to fix`" in place and "`May write`" in place, place[:80]
+    for place in places + [sentence(CHECKING, '2. no finding with the weight "blocks" is open')]:
+        assert "before the next large batch" in place and "`May write`" in place, place[:80]
+    tool = (spec.ROOT / "tools" / "check.py").read_text(encoding="utf-8")
+    assert "fix lies outside `May write` and names the task that carries it" in tool, "and `eet check --task` holds it"
+
+
+def test_what_a_code_review_may_take_as_evidence():
+    """A routine command of a code task rests on green CI or on what the report quotes; the deciding checks are the Reviewer's."""
+    places = [sentence(REVIEW_CODE, "A routine command needs no second run"), sentence(ROLE_FILES["reviewer"], "You are the Reviewer of the"),
+              sentence(HANDOVER, "| `Checks run` |"), sentence(CHECKING, "1. every command of the contract passed"),
+              sentence(spec.document("DESIGN.md"), "Checks run:  each command")]
+    for place in places:
+        assert "routine" in place and "CI" in place and "report" in place, place[:80]
+    for place in places[:2]:
+        for words in ("a number", "a held-out guard", "the cost of a hot path"):
+            assert words in place, (words, place[:80])
+    assert "Quote the output" in sentence(ROLE_FILES["developer"], "| Self-check |")
+
+
+def test_who_gets_a_code_finding_whose_fix_lies_outside_the_brief():
+    """The Coordinator, also in round 1: only it can widen the brief or open the task."""
+    places = [sentence(ROLE_FILES["reviewer"], "| How the review reaches the branch |"), sentence(TASK_FLOW, "| 7 | Reviewer |"),
+              sentence(ROLE_FILES["coordinator"], "| A hand-over |"), sentence(COORDINATE, "Routine hand-overs (`Owner -> Reviewer`)"),
+              sentence(AUTOPILOT, "| Messages |"),
+              sentence(PROTOCOL, "| Direct round-1 hand-overs;"), sentence(spec.document("DESIGN.md"), "Routine hand-overs from owner to Reviewer"),
+              sentence(spec.document("task-workflow.md"), "| 10 | Reviewer |")]
+    for place in places:
+        assert re.search(r"code fix(es)? outside `May write`", place), place[:80]
+    assert "Your role file says who gets the verdict" in REVIEW_CODE
+
+
+def test_the_first_heavy_job_is_the_pilot():
+    places = [sentence(ROLE_FILES["experimenter"], "| The pilot |"), sentence(spec.document("task-workflow.md"), "| Pilot |"),
+              sentence(CHECKING, "| Runs | Experimenter |")]
+    for place in places:
+        for words in ("first heavy job of a batch is the pilot", "deadline miss or slowdown", "CPU time", "elapsed time", "the rest"):
+            assert words in place, (words, place[:80])
+
+
+def test_which_tests_are_never_retired():
+    row = sentence(HANDOVER, "| `Retired tests` |")
+    for words in ("published or frozen numbers", "reference values", "core invariants", "held-out guards", "its reason"):
+        assert words in row, words
+    assert "`Retired tests`" in sentence(ROLE_FILES["developer"], "| Retiring tests |")
+    assert "`Retired tests:`" in sentence(REVIEW_CODE, "| 5. Is it worth keeping? |")
+
+
+def test_the_developers_and_the_reviewers_five_questions_are_the_same():
+    for words in ("is it right", "does it fit together", "does it work at real size", "does it fail safely", "is it worth keeping"):
+        for place in (sentence(ROLE_FILES["developer"], "| Tests |"), REVIEW_CODE, sentence(CHECKING, "| 12 |")):
+            assert words in place.lower(), words
