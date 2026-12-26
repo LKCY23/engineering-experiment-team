@@ -193,7 +193,7 @@ def test_the_coordinator_s_delivery_gets_one_ticket_for_what_it_names(project):
 @pytest.mark.parametrize("command", [
     DELIVER[:-1], DELIVER.replace(COMMIT, "0123456"), DELIVER.replace(COMMIT, "$HEAD"), DELIVER.replace(COMMIT, "$(git rev-parse HEAD)"),
     DELIVER.replace("12", "$N"), DELIVER.replace("12", "012"), DELIVER.replace("12", "12 13"), DELIVER + " && echo done", "true; " + DELIVER,
-    DELIVER + " | tail -3", DELIVER + " 2>&1", DELIVER + " &", "cd src && " + DELIVER, "HEAD=x " + DELIVER, DELIVER + "\n" + DELIVER,
+    DELIVER + " | tail -3", DELIVER + " 2>&1", DELIVER + " &", "HEAD=x " + DELIVER, DELIVER + "\n" + DELIVER,
     "bash -c '%s'" % DELIVER, "python3 %s/tools/deliver.py 12 --head %s" % (spec.ROOT, COMMIT), "python %s/tools/deliver.py 12 --head %s" % (spec.ROOT, COMMIT),
     "eet deliver", "eet deliver --audit --head " + COMMIT, "%s/bin/eet deliver 12 --head %s" % (spec.ROOT, COMMIT),
 ])
@@ -201,6 +201,28 @@ def test_a_delivery_stands_alone_and_is_written_out(project, command):
     as_role(project, "coordinator", "records", session="session-C")
     done = bash(project, command, session="session-C")
     assert refused(done, "a delivery is a call of its own") and tickets(project) == []
+
+
+def test_a_delivery_may_begin_with_the_way_into_the_coordinator_s_own_worktree(project, tmp_path):
+    """A session of the app that stands in another folder is set back there after every command (docs/plugin.md, Section 5)."""
+    own, other = project.worktree("own", "records"), project.worktree("other", "s1/t3-work")
+    fixtures.hold(own, "session-C", "coordinator", "records")
+    (own / "src").mkdir(exist_ok=True)
+    (tmp_path / "link").symlink_to(own)
+    given = 0
+    for way in (str(own), "'%s'" % own, '"%s"' % own, os.path.relpath(own, other), str(tmp_path / "link")):
+        done = project.hook("command_guard.py", {"session_id": "session-C", "tool_name": "Bash", "tool_input": {"command": "cd %s && %s" % (way, DELIVER)}}, cwd=other)
+        given += 1
+        assert done.returncode == 0 and len(tickets(project)) == given, (way, done.stderr)
+    assert allowed(project.hook("command_guard.py", {"session_id": "session-C", "tool_name": "Bash", "tool_input": {
+        "command": "cd %s && eet deliver --audit" % own}}, cwd=other))
+    for way in (str(other), str(project.root), str(own / "src"), str(tmp_path), str(tmp_path / "nowhere"), "''"):
+        done = project.hook("command_guard.py", {"session_id": "session-C", "tool_name": "Bash", "tool_input": {"command": "cd %s && %s" % (way, DELIVER)}}, cwd=other)
+        assert refused(done, "a delivery is run in your own worktree"), way
+    for command in ("cd $HOME && " + DELIVER, "cd %s; %s" % (own, DELIVER), "cd %s && cd %s && %s" % (other, own, DELIVER), "cd %s || %s" % (own, DELIVER)):
+        done = project.hook("command_guard.py", {"session_id": "session-C", "tool_name": "Bash", "tool_input": {"command": command}}, cwd=other)
+        assert refused(done, "a delivery is a call of its own"), command
+    assert len(tickets(project)) == given
 
 
 @pytest.mark.parametrize("role", [None, "developer", "reviewer"])

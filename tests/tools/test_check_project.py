@@ -648,6 +648,29 @@ def test_7_a_brief_written_since_does_not_name_a_file_that_is_gone(left):
     assert "%s: its input %s does not exist" % (path, GONE) in check(left)[1]
 
 
+def test_7_an_old_record_that_is_changed_since_is_not_excused(left):
+    """What an old record says was true then. A name that is put into it now is a new one, committed or not."""
+    path = "team/tasks/S1-T1/brief.md"
+    left.write(path, left.read(path).replace("inputs: [", "inputs: [.claude/hooks/team/lessons.py, "))
+    said = "%s: its input .claude/hooks/team/lessons.py does not exist" % path
+    assert said in check(left)[1], "not committed yet"
+    left.commit("S1-T1: one more input")
+    _, output, _ = check(left)
+    assert said in output and "%s: its input %s does not exist" % (path, GONE) in output
+
+
+def test_7_a_name_may_begin_with_the_folder_that_it_lies_in(left):
+    path = "team/tasks/S1-T1/brief.md"
+    last = left.git("log", "-1", "--format=%H", "--", path)
+    left.git("checkout", "-q", "-b", "then", last)
+    left.write(path, left.read(path).replace(GONE, "./" + GONE))
+    left.commit("S1-T1: as it was written")
+    left.git("rm", "-rq", ".claude", "team/deploy-lock.json")
+    left.commit("the team's own files leave")
+    _, output, _ = check(left)
+    assert 7 not in failed(output), output
+
+
 # --- 8: no file of the team's own (what counts as one: tests/plugin/test_old_files.py) ---
 
 

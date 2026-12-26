@@ -30,7 +30,7 @@ hooks/         hooks.json
 bin/           eet
 tools/         deploy.py  installed.py  selfupdate.py  check.py  role.py  bus.py  slots.py
                delivery.py  deliver.py  teamlib.py  authorlib.py
-status/        the server and the page (docs/status.md)
+status/        服务器和页面（docs/status_ZH.md）
 templates/     project.json  board.md  delegations.md  research-plan.md
                decision-log.md  experiment-log.md  lessons.md  models.json  project-ci
 VERSION        CHANGELOG.md
@@ -77,7 +77,7 @@ VERSION        CHANGELOG.md
 | `learning` | `on` 或 `off`：各角色是否阅读它们的经验（学习设计，第 8 节） |
 | `decision_log_form` | `default`：决策日志采用团队自己的形式，`team check` 检查其中的条目。`own`：项目保留它已有的形式；这些检查不运行，`team check` 会说明这一点（决策权第 8 节）对这样的日志，它只检查已写条目的正文保持原样：标题、表格和代码块可以改变，项目可能在其中保存状态或索引（D-53） |
 | `autopilot` | 自动驾驶模式下适用的内容（`docs/commands-and-modes.md`，第 4 节）。`wait`：此期间拉取请求仍等待作者的保留路径模式；R1 和 R4 始终等待。`off`：在本项目中不适用的 A2 至 A6 规则。没有该字段的映射：每条规则都适用，且没有更多路径等待。较早的条目 `merge` 不起作用 |
-| `request_filing` | `auto` 或 `manual`：协调者在 `check.py --issue-body` 筛查通过后是否直接向 `team_repository` 提交已起草的请求（`auto`，省略时的默认值），或等待作者批准后再提交（`manual`，适用于指向公开团队仓库的涉密项目；维护设计第 3.5 节） |
+| `request_filing` | `auto` 或 `manual`：协调者在 `eet check --issue-body` 筛查通过后是否直接向 `team_repository` 提交已起草的请求（`auto`，省略时的默认值），或等待作者批准后再提交（`manual`，适用于指向公开团队仓库的涉密项目；维护设计第 3.5 节） |
 
 `setup` 起草这个文件（第 7 节）。它查找项目已有的文件，填入找到的内容，无法判断的地方写上 `TODO`。由作者补全并批准。`status` 会报告每一个 `TODO` 以及每一个不存在的路径。
 

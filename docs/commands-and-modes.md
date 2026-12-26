@@ -43,7 +43,7 @@ D-33 rested on "a hook sees no word of the author". That was true of the events 
 
 **What the hook does, each time:** checks the form; acts; writes one line into the author's record (time, session, the line as typed, the result); and hands the session a short text to show. Where the form is wrong it says the right forms and changes nothing. Where it fails it says so, and nothing has changed.
 
-**The author's record** is `<git folder>/team-author/`: `commands.jsonl` and `mode.json`, the author's approvals (`approvals.json`), what became of the team's merges (`delivered.json`), and small files beside them. It lies beside the role markers. The write guard closes it to the edit tools, and the command guard refuses a command that names its folder, also in a here-document. A script that builds the name can write it (`docs/protection.md`, Section 7), so `/team-mode manual` lists what it holds as typed in autopilot. It is written by the hooks, by the team's own tools for what a hook let through (`role.py`, `deliver.py`), and by the status page and `/team-update` for what the author does there; each write is whole, and approvals and landings are changed under a lock. A missing or unreadable `mode.json` means **manual**.
+**The author's record** is `<git folder>/team-author/`: `commands.jsonl` and `mode.json`, the author's approvals (`approvals.json`), what became of the team's merges (`delivered.json`), and small files beside them. It lies beside the role markers. The write guard closes it to the edit tools, and the command guard refuses a command that names its folder, also in a here-document. A script that builds the name can write it (`docs/protection.md`, Section 7), so `/team-mode manual` lists what it holds as typed in autopilot. It is written by the hooks, by the team's own tools for what a hook let through (`eet role`, `eet deliver`), and by the status page and `/team-update` for what the author does there; each write is whole, and approvals and landings are changed under a lock. A missing or unreadable `mode.json` means **manual**.
 
 ## 3. What changes in both modes
 
@@ -102,7 +102,7 @@ Why this is in the design: until 0.11.0 the third hard limit named "a download",
 
 Each decision is a class 3 log entry with the field `Autopilot`, the rule, and every option that was not taken with the reason, written before anything is done about it. `eet role decided A4 D-325 "..."` puts it on the list that `/team-mode manual` shows; a merge on a reserved path is put there by the delivery (`tools/delivery.py`). When the mode is manual again, each is confirmed or overridden. An override opens a task to redo the work, as at a stage's close today. **This is the price of the mode:** what was built on an overridden choice is done again.
 
-A frozen item is never edited in place: a change is a new version, and every run says which version it used. A stage note is accepted and a lesson becomes active at the author's review of the stage; no work waits for either. In autopilot the command guard refuses `check.py --accept-note`: an accepted note makes the records pull request reserved, and every record after it would wait for the author's merge.
+A frozen item is never edited in place: a change is a new version, and every run says which version it used. A stage note is accepted and a lesson becomes active at the author's review of the stage; no work waits for either. In autopilot the command guard refuses `eet check --accept-note`: an accepted note makes the records pull request reserved, and every record after it would wait for the author's merge.
 
 ### 4.4 Starting and ending
 
@@ -142,14 +142,14 @@ A project can narrow the mode in its map, without a release:
 | # | Step |
 |---|---|
 | 1 | The hook switches to autopilot at once and keeps the words as typed. Plain forms — including natural leading verbs such as `8h`, `until 08:00`, `work until 1:00`, `run for 2h`, `工作到 1:00` and `stage 3` — it reads itself |
-| 2 | Any other words the Coordinator reads in the same turn and records as a fixed form with `role.py mode-reading`: an end time, a last stage, tasks that do not start, rules that are off. When an end time is committed, `role.py` also refreshes `caffeinate -t` to match it. It may ask one question, because the author is still there |
+| 2 | Any other words the Coordinator reads in the same turn and records as a fixed form with `eet role mode-reading`: an end time, a last stage, tasks that do not start, rules that are off. When an end time is committed, `eet role` also refreshes `caffeinate -t` to match it. It may ask one question, because the author is still there |
 | 3 | It shows the reading in one line: "Autopilot until 2 Dec 08:00 or the close of stage 3, whichever comes first. The plan waits for you." Retyping the command corrects it |
 
 | Rule | Why |
 |---|---|
 | Words can only narrow the mode, never widen it. "You may also spend money" is refused, with the reason | A misreading can at worst leave plain autopilot. It can give no role a new right |
 | Until the reading is recorded, A2 to A6 do not work | Words that nobody read must not count as no limit |
-| The guards enforce the fixed form: after the end time the mode is manual; `role.py set` refuses a task of a later stage or one that is barred; by a rule that is off nothing is decided | The end does not rest on the Coordinator's memory |
+| The guards enforce the fixed form: after the end time the mode is manual; `eet role set` refuses a task of a later stage or one that is barred; by a rule that is off nothing is decided | The end does not rest on the Coordinator's memory |
 | Words that no guard can check, such as "until something looks odd", are kept as an instruction, and the line says that only the Coordinator watches it | The author knows which ends are firm |
 | Free text is read in the Coordinator's session only. Elsewhere the plain forms work, and the answer says so | One reader |
 | `/team-approve` takes free text too, with one line more (Section 9.1) | A misread end falls back to plain autopilot; a misread approval would merge the wrong thing |
@@ -169,7 +169,7 @@ At an end the team finishes nothing new: running work is handed over and merged 
 eet role decided A4 D-325 "non-working days use the working day before, since no test day is read"
 ```
 
-The command guard validates the call (checking the session's role and arguments) and stages a pending envelope in the git folder, and `role.py` commits it into `mode.json` only when the shell command actually executes — so a host-refused call leaves the author's record untouched. Without the committed record `team check` fails on the entry, on the author's machine, so the list that the author reviews is complete.
+The command guard validates the call (checking the session's role and arguments) and stages a pending envelope in the git folder, and `eet role` commits it into `mode.json` only when the shell command actually executes — so a host-refused call leaves the author's record untouched. Without the committed record `team check` fails on the entry, on the author's machine, so the list that the author reviews is complete.
 
 The Reviewer's checks of the work stay what they are: a task still needs its pass before it merges. What is gone is the Reviewer's yes to a decision.
 
@@ -179,7 +179,7 @@ The Reviewer's checks of the work stay what they are: a task still needs its pas
 |---|---|
 | `author_command.py` (new; `UserPromptExpansion`) | Carries out the typed commands |
 | Write guard, command guard | Close the author's record (`team-author`), role markers (`team-roles`) and status records/secrets (`team-status`) to every session's edit tools, and to commands that name them |
-| The delivery (`tools/delivery.py`), and the command guard | The guard refuses `gh pr merge` and gives the Coordinator's session the ticket for a delivery (`docs/task-workflow.md`, Section 13.7); the delivery judges what is reserved. It reads the mode. Autopilot: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `autopilot.wait`; the merge is recorded; the guard refuses `check.py --accept-note` (Section 4.3). Manual: the Coordinator may also merge a reserved pull request whose classes are all in `allowed_reserved` (set by `/team-mode allow-reserved`), except R1, R4, sealed paths, `autopilot.wait`, and `records` edits to the plan. The delegations rule of Section 3 |
+| The delivery (`tools/delivery.py`), and the command guard | The guard refuses `gh pr merge` and gives the Coordinator's session the ticket for a delivery (`docs/task-workflow.md`, Section 13.7); the delivery judges what is reserved. It reads the mode. Autopilot: the Coordinator merges a reserved pull request with the exact commit named, unless it touches R1, R4, a sealed path or a path under `autopilot.wait`; the merge is recorded; the guard refuses `eet check --accept-note` (Section 4.3). Manual: the Coordinator may also merge a reserved pull request whose classes are all in `allowed_reserved` (set by `/team-mode allow-reserved`), except R1, R4, sealed paths, `autopilot.wait`, and `records` edits to the plan. The delegations rule of Section 3 |
 | Question guard (on `AskUserQuestion` and on the app's closing box, role sessions) | Autopilot: refuses, and says that the Coordinator decides. A closing box without a question passes. Tried for the dialog on the path the app uses: refused, the session went on. Not tried in the app: the closing box |
 | Permission guard (new; on `PermissionRequest`, role sessions) | Autopilot: refuses the request, so that no session hangs on a question nobody answers. A role is told that the Coordinator decides; the Coordinator, that it decides itself. Not tried |
 | Status bridge (`status_bridge.py`; `PreToolUse` `AskUserQuestion\|mcp__ccd_turn__wrap_up` and `PermissionRequest`) | Manual mode: forwards desktop-started permissions and questions to `127.0.0.1` `/api/internal/wait` when the status server is running; exits `0` immediately in autopilot or on timeout/unreachable so the native local prompt appears |
@@ -223,7 +223,7 @@ Evidence:   ...
 | The app stops passing on the notes of ended turns after many of them | A role sends the Coordinator a message at every hand-over, verdict and block. Last night such messages arrived |
 | Every session is idle and nobody notices, or a usage limit stopped one | An hourly check of the Coordinator: read the board, wake who has work. It ends with `/team-mode manual`. Not tried |
 | A permission question hangs a session | The permission guard. The hook also sees the mode of the session where the command was typed, and warns if it is not the automatic one |
-| The Mac falls asleep | The hook starts `caffeinate -i` (with `-t` when an end time is known) and ends it when the mode is manual again; `role.py mode-reading` refreshes `-t` if the Coordinator commits an end time from free text. A closed lid still stops everything |
+| The Mac falls asleep | The hook starts `caffeinate -i` (with `-t` when an end time is known) and ends it when the mode is manual again; `eet role mode-reading` refreshes `-t` if the Coordinator commits an end time from free text. A closed lid still stops everything |
 | Nothing can move any more | One push notification with the list. Not one per task |
 
 ## 9. The commands

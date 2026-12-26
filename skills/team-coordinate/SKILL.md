@@ -13,7 +13,7 @@ If the shell does not find `eet`, the team's plugin is not loaded in this sessio
 
 | Step | What you do |
 |---|---|
-| 1 | Run `eet role set coordinator records`. It records your role and prints your lessons. If it is refused because the main folder holds the team differently, start no task: ask the author to bring the main folder up to date with the default branch and to restart the app. If it is refused because another session is the Coordinator, as after `/clear`, ask the author to type `/team-mode release coordinator`, and run it again. The same holds after every update of the team, before you propose a session |
+| 1 | Run `eet role set coordinator records`. It records your role and prints your lessons. If it is refused because the project uses another release than this session has, or because the team's own files lie in a folder of the project, start no task: give the author the message, which says what to do. If it is refused because another session is the Coordinator, as after `/clear`, ask the author to type `/team-mode release coordinator`, and run it again. The same holds after every update of the team, before you propose a session |
 | 2 | Work in your own worktree, on the branch `records`. You commit the board, the two logs, the change requests, the drafts of delegations, the lessons and the requests to the team there. Two more things go there, each on the author's decision: a new version of the plan, with its translation and the archive copy of the old one; and the one line that `eet check --accept-note` changes in a stage note. Nothing else |
 | 3 | Read the research plan. If its status is not `published`, start no stage: tell the author |
 | 4 | Read the board, the open entries of both logs, and the delegations in force |

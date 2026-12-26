@@ -80,6 +80,8 @@ export interface PullDetail {
   closed?: boolean
   checks: PrCheck[]
   reserved: ReservedClass[]
+  /** Its commit could not be fetched: the list of its files may leave out a reserved one. */
+  notRead?: boolean
   files: PrFile[]
   body: string
   diff: string
@@ -128,6 +130,7 @@ export interface Waiting {
   session?: string; sessionId?: string; asks?: Asks; occasion?: string | null
   approvalId?: string
   reserved?: ReservedClass[]
+  notRead?: boolean
   headOid?: string
   prChecks?: PrCheck[]
   delegation?: Delegation

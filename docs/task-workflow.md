@@ -322,7 +322,7 @@ After a squash merge git sees no merge, and the remote branch is gone. A branch,
 
 | Way | Which pull requests | What happens after the Reviewer's pass |
 |---|---|---|
-| Automatic | Every pull request that touches no reserved path | The Coordinator delivers it with `deliver.py` once its checks have passed |
+| Automatic | Every pull request that touches no reserved path | The Coordinator delivers it with `eet deliver` once its checks have passed |
 | Reserved | Every pull request that touches a reserved path (Section 13.2) | The author decides, as in Section 13.4. In manual mode, classes opened with `/team-mode allow-reserved` (except `records` changes to the plan) may be merged by the Coordinator; in autopilot, with one account for all, the Coordinator merges it at the commit that was reviewed, and the merge is listed for the author's review; R1 and R4 wait |
 
 Either way, no work of the team is merged before the Reviewer's pass: the delivery checks it for every pull request that changes a task's folder, whatever its branch is called (Section 13.7). No check on GitHub shows it. This is a promise about the team's own deliveries. A pull request of anybody else is judged by the project's checks and by the author.
@@ -361,7 +361,7 @@ Neither of them knows the team. Three things that the team's own checks showed o
 
 | What | Where |
 |---|---|
-| Whether the records of a task and of the project are in order | `check.py`, run by the owner before each hand-over and by the Reviewer, and once more by the delivery (Section 13.7). A pull request that is none of the team's is not asked |
+| Whether the records of a task and of the project are in order | `eet check`, run by the owner before each hand-over and by the Reviewer, and once more by the delivery (Section 13.7). A pull request that is none of the team's is not asked |
 | Whether the Reviewer has passed the newest state | The delivery. `gh pr merge` is refused to every role |
 | Whether a pull request is reserved | The delivery, by the map of the default branch. The status page lists every open one that is |
 
@@ -422,11 +422,11 @@ The author changes these on GitHub; no agent may.
 
 ### 13.7 What a delivery checks
 
-`tools/delivery.py` brings every pull request of the team to the default branch: for the Coordinator's `deliver.py` and for the author's `/team-approve` and the page.
+`tools/delivery.py` brings every pull request of the team to the default branch: for the Coordinator's `eet deliver` and for the author's `/team-approve` and the page.
 
 | Step | What is checked |
 |---|---|
-| The ticket | `deliver.py` runs as a call of its own, with the number and the whole commit written out. The command guard gives the session that holds the Coordinator's slot one ticket for them, good once and for 60 seconds. The slot is looked at again right before the merge. The author's own commands need no ticket |
+| The ticket | `eet deliver` runs as a call of its own, with the number and the whole commit written out. Before it only `cd <worktree> &&` may stand, into the Coordinator's own worktree. The command guard gives the session that holds the Coordinator's slot one ticket for them, good once and for 60 seconds. The slot is looked at again right before the merge. The author's own commands need no ticket |
 | What it is | A task: it changes one task's folder. Records: the branch is `records`, and every file is one of the Coordinator's. Anything else the Coordinator delivers only with the author's approval |
 | The review | The newest review says "pass", names the commit before it, and is the last commit of the pull request. The checks of `eet check --task` pass |
 | GitHub's checks | Every name in `delivery.checks` of the project map has passed: the run of it that began last, whatever an older one said, and no run of it still goes on. One that is missing or has not finished stops the delivery, and is named. An empty list, `[]`, asks for none, and the commit's text says so |
@@ -516,7 +516,7 @@ git push origin HEAD:s1/t3-loaders
 
 The owner, at the start of round 2: `git pull --ff-only origin s1/t3-loaders`.
 
-The commands below name the remote and the branch, so that each can be run as it stands. A session brings its own worktree up to date: it merges the default branch in. After every `git switch` and `git merge` it runs `check.py`; if check 8 fails right after it, an old branch brought files of the team's own back, and the session stops and tells the Coordinator.
+The commands below name the remote and the branch, so that each can be run as it stands. A session brings its own worktree up to date: it merges the default branch in. After every `git switch` and `git merge` it runs `eet check`; if check 8 fails right after it, an old branch brought files of the team's own back, and the session stops and tells the Coordinator.
 
 Decisions:
 

@@ -19,7 +19,7 @@ interface ServerWaiting {
   pr: number | null; url: string | null; task: string | null; role: string | null
   occasion: string | null; asks: Asks | null; session: string | null
   session_id?: string | null
-  approval_id?: string; reserved?: ReservedClass[]; head_oid?: string | null
+  approval_id?: string; reserved?: ReservedClass[]; head_oid?: string | null; not_read?: boolean
   pr_checks?: PrCheck[]; delegation?: Delegation
   item_no?: string | null; blocks?: string | null; ref_pr?: number | null; ref_pr_state?: string | null
 }
@@ -119,6 +119,7 @@ function waiting(from: ServerWaiting, now: number): Waiting {
     asks: normalizeAsks(from.asks), occasion: from.occasion,
     ...(from.approval_id ? { approvalId: from.approval_id } : {}),
     ...(from.reserved ? { reserved: from.reserved } : {}),
+    ...(from.not_read ? { notRead: true } : {}),
     ...(from.head_oid ? { headOid: from.head_oid } : {}),
     ...(from.pr_checks ? { prChecks: from.pr_checks } : {}),
     ...(from.delegation ? { delegation: from.delegation } : {}),

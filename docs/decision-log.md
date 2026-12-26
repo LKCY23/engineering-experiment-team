@@ -1820,7 +1820,8 @@ Decision:   (1) The team reaches a project as the plugin alone. This changes dec
             asked by the delivery, and by nothing in GitHub. (3) `deploy.py` has `setup`, `switch` and `status`. A project that
             still holds the files goes over with 0.27.1. (4) Check 8 says that the project holds none of the team's own files.
             (5) A record stays as it was written. Where it names a file of the team's as an input, check 7 takes the name as good
-            if the file was there in the commit that brought the record. A record that is written later is not excused.
+            if the file was there in the commit that changed the record last. A record that is written or changed later is not
+            excused.
             (6) 0.28.0 is the one release of Phase 5
 Changes:    ci/ and author/skills/team-deploy/ are gone, with the settings fragment and the two blocks in templates/; tools/, hooks/,
             status/, skills/, agents/, templates/project.json, docs/ (`_ZH.md`)

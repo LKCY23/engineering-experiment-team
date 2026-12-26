@@ -6,7 +6,9 @@ mode is manual, and nothing is approved.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
+import functools
 import hashlib
 import json
 import os
@@ -355,7 +357,7 @@ def clock(match, now):
 
 
 def reading(arguments, now=None):
-    """The fixed form of the author's words, from the arguments of `role.py mode-reading`:
+    """The fixed form of the author's words, from the arguments of `eet role mode-reading`:
     `--end "2026-12-02 08:00"`, `--stage 3`, `--bar S4-T1`, `--bar "stage 4"`, `--off A4`, `--watch "..."`."""
     now = time.time() if now is None else now
     found, index = {}, 0
@@ -640,6 +642,9 @@ def check_states(rollup):
     return found
 
 
+_SHA = re.compile(r"[0-9a-f]{40}")
+
+
 def check_triad(rollup, names=teamlib.DELIVERY_CHECKS):
     """The checks that a delivery waits for, as the page shows them. One that GitHub does not show is pending."""
     raw = check_states(rollup)
@@ -654,37 +659,61 @@ def check_triad(rollup, names=teamlib.DELIVERY_CHECKS):
     return [{"name": name, "state": map_state(raw.get(name, ""))} for name in names]
 
 
-def _local_pr_numstat(root, base_oid, head_oid):
-    """Return local git `--no-renames --numstat -z` file records if commits exist locally, else None."""
-    if not (re.fullmatch(r"[0-9a-f]{40}", base_oid or "") and re.fullmatch(r"[0-9a-f]{40}", head_oid or "")):
+def bring_heads(root, pmap, heads):
+    """Fetch the commits of open pull requests that are not on this computer, as after a push from another one: {number: commit}.
+    Only objects come; no ref is written. What does not come stays unread, and whoever asks for it is told so."""
+    missing = [number for number, head in heads.items() if _SHA.fullmatch(head or "") and not teamlib.git_ok(root, "cat-file", "-e", head + "^{commit}")]
+    if missing:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(["git", "-C", str(root), "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance",
+                            "--no-recurse-submodules", "--refmap=", pmap.remote] + ["refs/pull/%d/head" % int(number) for number in sorted(missing)],
+                           capture_output=True, timeout=60, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+
+
+class _NotHere(Exception):
+    pass
+
+
+@functools.lru_cache(maxsize=512)
+def _changed_between(root, base, head):
+    """Of two whole commits, so what is read once stays true. One that is not here is asked for again the next time."""
+    done = subprocess.run(["git", "-C", root, "-c", "core.quotePath=false", "diff", "--no-renames", "--numstat", "-z", "%s...%s" % (base, head)],
+                          capture_output=True, encoding="utf-8", errors="surrogateescape")
+    if done.returncode != 0:
+        raise _NotHere
+    records = [record.split("\t", 2) for record in done.stdout.split("\0") if record]
+    return tuple((path, int(adds) if adds.isdigit() else 0, int(dels) if dels.isdigit() else 0) for adds, dels, path in records)
+
+
+def changed_files(root, pmap, head):
+    """What a pull request changes against the default branch, a renamed file under both its names: [(path, lines added, lines
+    taken away)]. None where its commit is not on this computer. GitHub's own list names a renamed file by its new name alone,
+    and at most 100 files."""
+    base = teamlib.git(root, "rev-parse", "--verify", "--quiet", pmap.default_ref() + "^{commit}", check=False).strip()
+    if not (_SHA.fullmatch(base) and _SHA.fullmatch(head or "")):
         return None
-    if not (teamlib.git_ok(root, "cat-file", "-e", base_oid + "^{commit}")
-            and teamlib.git_ok(root, "cat-file", "-e", head_oid + "^{commit}")):
+    try:
+        return list(_changed_between(str(root), base, head))
+    except _NotHere:
         return None
-    mb = subprocess.run(["git", "-C", str(root), "merge-base", base_oid, head_oid], capture_output=True, text=True)
-    merge_base = (mb.stdout or "").strip()
-    if mb.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", merge_base):
-        return None
-    diff = subprocess.run(
-        ["git", "-C", str(root), "-c", "core.quotePath=false", "diff", "--no-renames", "--numstat", "-z", merge_base, head_oid],
-        capture_output=True, encoding="utf-8", errors="surrogateescape",
-    )
-    if diff.returncode != 0:
-        return None
-    items = []
-    for rec in diff.stdout.split("\0"):
-        if not rec:
-            continue
-        parts = rec.split("\t", 2)
-        if len(parts) != 3:
-            continue
-        adds, dels, path = parts
-        items.append({
-            "path": path,
-            "additions": int(adds) if adds.isdigit() else 0,
-            "deletions": int(dels) if dels.isdigit() else 0,
-        })
-    return items or None
+
+
+def only_the_author_merges(root, pmap, branch, files, before, after):
+    """What of a pull request is the author's to merge beside the reserved paths, in every mode: [(what it is, one line)]. The
+    delivery refuses by it, and the page shows by it. `before` and `after` give the text of a file on the default branch and at
+    the pull request's commit; `pmap` is the map of the default branch."""
+    found = [("sealed", name) for name in files if teamlib.matches_any(name, pmap.sealed)]
+    paths = pmap.data.get("paths") or {}
+    if paths.get("delegations") in files:
+        found += [("delegations", line) for line in teamlib.delegation_edits(
+            before(paths["delegations"]) or "", after(paths["delegations"]) or "", lambda text: approved(root, text))]
+    lessons = str(paths.get("lessons") or "").rstrip("/")
+    for name in files if lessons else ():
+        if name.startswith(lessons + "/") and name.endswith(".md"):
+            found += [("lesson", "%s: %s" % (name, line)) for line in teamlib.standing_lesson_edits(before(name) or "", after(name) or "")]
+    if branch == "records":
+        found += [("note", name) for name in files if teamlib.is_stage_note(pmap, name)]
+    return found
 
 
 def inspect_pr(root, number, run=subprocess.run):
@@ -696,18 +725,11 @@ def inspect_pr(root, number, run=subprocess.run):
         reserved_map = teamlib.ProjectMap.at(root, pmap.default_ref())
     except teamlib.TeamError:
         reserved_map = pmap
-    raw_files = data.get("files") or []
-    if not raw_files or len(raw_files) >= 100:
-        base_oid = (data.get("baseRefOid") or "").strip()
-        head_oid = (data.get("headRefOid") or "").strip()
-        if not base_oid:
-            try:
-                base_oid = teamlib.git(root, "rev-parse", pmap.default_ref(), check=False).strip()
-            except teamlib.TeamError:
-                base_oid = ""
-        local = _local_pr_numstat(root, base_oid, head_oid)
-        if local:
-            raw_files = local
+    head = (data.get("headRefOid") or "").strip()
+    bring_heads(root, reserved_map, {number: head})
+    changed = changed_files(root, reserved_map, head)
+    raw_files = (data.get("files") or []) if changed is None else [
+        {"path": path, "additions": added, "deletions": gone} for path, added, gone in changed]
     files = []
     classes = set()
     for item in raw_files:
@@ -743,6 +765,7 @@ def inspect_pr(root, number, run=subprocess.run):
         "body": data.get("body") or "",
         "files": files,
         "reserved_classes": sorted(classes),
+        "judged": changed is not None,  # False: only what GitHub's list says is known, and a reserved file may be missing in it
         "checks": check_triad(data.get("statusCheckRollup") or [], reserved_map.delivery_checks),
         "comments": comments,
     }
@@ -770,6 +793,9 @@ def merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboar
     reserved = detail["reserved_classes"]
     if reserved and not confirm_reserved:
         raise ValueError("confirm_reserved_required: PR %d touches reserved classes (%s)" % (number, ", ".join(reserved)))
+    if not detail["judged"] and not confirm_reserved:
+        raise ValueError("confirm_reserved_required: the commit of PR %d could not be fetched, so it may touch reserved paths that GitHub's "
+                         "list does not name" % number)
     import delivery  # here and not above: it reads this file itself
     try:
         said, outcome = delivery.deliver_for_the_author(root, number, expected_oid, session=session, run=run)

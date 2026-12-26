@@ -417,7 +417,7 @@ def test_the_check_tool_prints_the_report_that_the_team_kept_of_a_worker(project
     both = project.tool("check.py", "--workers", "a1", cwd=tree)
     assert both.returncode == 2 and "2 workers have an id that begins with 'a1'" in both.stderr
     none = project.tool("check.py", "--workers", "zz", cwd=tree)
-    assert none.returncode == 2 and "`check.py --workers` lists the workers" in none.stderr
+    assert none.returncode == 2 and "`eet check --workers` lists the workers" in none.stderr
     assert project.tool("check.py", "--workers", "a1b2c3", cwd=project.root).returncode == 2, "another worktree's session"
 
 

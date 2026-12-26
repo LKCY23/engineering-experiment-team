@@ -51,7 +51,7 @@ def update(folder, tag, show):
         main = teamlib.main_folder(folder)
         has = installed.chosen(main)
         if has and number(tag) == number(has):
-            return "The project uses %s, which is the newest release." % has
+            return "\n".join(["The project uses %s, which is the newest release." % has] + ([] if show else installed.without_the_old_commands()))
         if has and number(tag) < number(has):
             raise Stop("the project uses %s, which is newer than %s. `deploy.py switch` puts it on an older one" % (has, tag))
         notes = changes(has, tag) if has else ""
@@ -64,7 +64,7 @@ def update(folder, tag, show):
     except teamlib.TeamError as why:
         raise Stop(str(why))
     lines += ["Your command %s now comes from this release." % name for name in installed.links(TEAM)]
-    lines += ["Your command /%s led to an old release, and is taken away." % name for name in installed.without_the_old_commands()]
+    lines += installed.without_the_old_commands()
     return "\n".join(lines + (["What it brings:", "", notes] if notes else []))
 
 

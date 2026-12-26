@@ -135,7 +135,7 @@ This release does not write, renew or remove them. A project that was deployed i
 |---|---|
 | After step 2, this release works in such a project | Its sessions run as in any other. `eet check` passes, and says in a note what is left; `deploy.py status` does the same |
 | Before step 1 is merged | No role is set, and `/team-update` and `team-status` refuse: they say to do step 1 |
-| A record of the time before | May name a file of the team's among its `inputs`. It stays as it is: check 7 takes such a name as good where the file was there in the commit that brought the record. A record that is written later is not excused, nor is a name that was wrong when it was written |
+| A record of the time before | May name a file of the team's among its `inputs`. It stays as it is: check 7 takes such a name as good where the file was there in the commit that changed the record last. A record that is written or changed later is not excused, nor is a name that was wrong when it was written |
 
 ## 8. Going back
 

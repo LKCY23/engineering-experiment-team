@@ -154,6 +154,7 @@ def test_pull_requests_give_the_checks_and_what_waits_for_the_author(stage):
     pulls = {
         "s1/t2-work": {"number": 12, "title": "S1-T2: the loader", "headRefName": "s1/t2-work", "state": "OPEN",
                        "url": "https://example.invalid/pull/12", "updatedAt": "2027-01-15T07:59:00Z", "body": "",
+                       "headRefOid": stage.git("rev-parse", "HEAD", cwd=stage.tree),
                        "statusCheckRollup": [{"name": "project-tests", "status": "IN_PROGRESS", "conclusion": ""}]},
         "records": {"number": 13, "title": "Records: stage 1", "headRefName": "records", "state": "OPEN", "files": [{"path": "team/board.md"}, {"path": "plan/research-plan.md"}],
                     "url": "https://example.invalid/pull/13", "updatedAt": "2027-01-15T07:00:00Z", "statusCheckRollup": [],
@@ -199,14 +200,83 @@ def test_a_long_pull_request_is_read_from_git_where_github_cuts_the_list_short(s
     stage.commit("much", tree)
     shown = ["src/m%03d.py" % number for number in range(100)]
     assert waits(stage, an_open_one(stage, tree, shown)) == [("Reserved path", ["R1"])]
-    assert waits(stage, an_open_one(stage, tree, shown, headRefOid="0" * 40)) == [], "a commit that is not here: GitHub's list is all there is"
+    unread = an_open_one(stage, tree, shown, headRefOid="0" * 40)
+    assert waits(stage, unread) == [("Not read: its commit is not on this computer", None)], "GitHub's list is cut short, and nobody knows of the rest"
+    found, = build.waiting_pulls({"long-work": unread}, stage.root, teamlib.ProjectMap.load(stage.root))
+    assert found["not_read"] is True
+
+
+def test_a_reserved_file_that_is_renamed_waits_by_its_old_name_as_well(stage):
+    """GitHub's list, and `git diff` with renames, name the new path alone."""
+    tree = stage.worktree("renamed", "renamed-work")
+    stage.git("mv", "plan/research-plan.md", "src/notes.md", cwd=tree)
+    stage.commit("a move", tree)
+    pull = an_open_one(stage, tree, ["src/notes.md"])
+    assert waits(stage, pull) == [("Reserved path", ["R2"])]
+    board = "## For the author\n\n| No. | Since | What | Blocks | Settle it with |\n|---|---|---|---|---|\n| A-1 | 6 Dec 2026 | A move | x | Merge PR 9 |\n"
+    row, = build.listed(board, [], NOW, root=stage.root, pmap=teamlib.ProjectMap.load(stage.root), pulls={"renamed-work": pull})
+    assert row["reserved"] == ["R2"] and "not_read" not in row
+
+
+def test_a_sealed_path_and_a_change_of_the_delegations_wait_where_the_map_reserves_neither(stage):
+    stage.set_map(sealed=["data/held-out/**"], reserved={"R2": ["plan/research-plan.md"]})
+    stage.commit("the map")
+    stage.git("push", "-q", "origin", "main")
+    tree = stage.worktree("held", "held-work")
+    stage.write("data/held-out/day.csv", "1\n", tree)
+    stage.commit("held-out data", tree)
+    assert waits(stage, an_open_one(stage, tree)) == [("Sealed path", None)]
+    given = stage.worktree("given", "records")
+    entry = "\n## G-4 · Sweeps\nKind of decision: sweeps\nBounds: five seeds\nStatus: %s\n"
+    text = stage.read("team/delegations.md", given)
+    stage.write("team/delegations.md", text + entry % "proposed", given)
+    stage.commit("proposed", given)
+    assert waits(stage, an_open_one(stage, given)) == [], "to propose one needs nobody"
+    stage.write("team/delegations.md", text + entry % "in force", given)
+    stage.commit("in force", given)
+    assert waits(stage, an_open_one(stage, given)) == [("The delegations file", None)]
+
+
+def pushed_from_another_computer(stage, change):
+    """An open pull request whose commit this computer does not have: (its commit, what `gh` lists of it)."""
+    other = stage.base / "another computer"
+    stage.git("clone", "-q", str(stage.remote), str(other), cwd=stage.base)
+    for key, value in (("user.name", "O"), ("user.email", "o@example.invalid")):
+        stage.git("config", key, value, cwd=other)
+    stage.git("switch", "-q", "-c", "far-work", cwd=other)
+    change(other)
+    stage.commit("far work", other)
+    stage.git("push", "-q", "origin", "far-work", "far-work:refs/pull/9/head", cwd=other)
+    head = stage.git("rev-parse", "HEAD", cwd=other)
+    assert not teamlib.git_ok(stage.root, "cat-file", "-e", head)
+    names = [name for name in stage.git("diff", "--name-only", "origin/main...HEAD", cwd=other).split("\n")]
+    return head, {"number": 9, "title": "x", "state": "OPEN", "headRefName": "far-work", "url": "u", "body": "", "headRefOid": head,
+                  "files": [{"path": name} for name in names]}
+
+
+def test_a_commit_from_another_computer_is_fetched_and_moves_no_ref(stage):
+    lesson = "### L-reviewer-7 · 2026-12-06 · stage 1 · from S1-T1\nWhen:      always\nDo:        this\nWhy:       that\nStatus:    standing\n"
+    path = "team/lessons/reviewer.md"
+    head, pull = pushed_from_another_computer(stage, lambda other: stage.write(
+        path, stage.read(path, other).replace("## In effect\n", "## In effect\n\n" + lesson, 1), other))
+    refs, pmap = stage.git("for-each-ref"), teamlib.ProjectMap.load(stage.root)
+    assert waits(stage, pull) == [("Not read: its commit is not on this computer", None)]
+
+    def gh(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps([pull] if "open" in command else []))
+    pulls = build.pull_requests(stage.root, run=gh)
+    assert [item["where"] for item in build.waiting_pulls(pulls, stage.root, pmap)] == ["A standing lesson"]
+    assert teamlib.git_ok(stage.root, "cat-file", "-e", head) and stage.git("for-each-ref") == refs
+    assert not (teamlib.common_dir(stage.root) / "FETCH_HEAD").exists() or head not in (teamlib.common_dir(stage.root) / "FETCH_HEAD").read_text()
 
 
 def test_the_acceptance_of_a_stage_note_and_a_standing_lesson_wait_as_well(stage):
+    noted = stage.worktree("noted", "noted")
+    stage.write("results/stage-1/NOTE.md", "accepted\n", noted)
+    stage.commit("a note", noted)
+    assert waits(stage, an_open_one(stage, noted)) == [], "the Analyst's own, on a task's branch"
+    assert waits(stage, an_open_one(stage, noted, headRefName="records")) == [("The acceptance of a stage note", None)]
     tree = stage.worktree("notes", "notes")
-    note = "results/stage-1/NOTE.md"
-    assert waits(stage, an_open_one(stage, tree, [note])) == [], "the Analyst's own, on a task's branch"
-    assert waits(stage, an_open_one(stage, tree, [note], headRefName="records")) == [("The acceptance of a stage note", None)]
     lesson = "### L-reviewer-%d · 2026-12-06 · stage 1 · from S1-T1\nWhen:      always\nDo:        this\nWhy:       that\nStatus:    %s\n"
     path = "team/lessons/reviewer.md"
     for status, expected in (("provisional", []), ("standing", [("A standing lesson", None)])):

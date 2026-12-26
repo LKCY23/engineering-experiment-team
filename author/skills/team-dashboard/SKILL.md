@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # The dashboard
 
-The author typed this command to open the status control plane, or to stop it. One server on this computer serves every project on its list: live native sessions, approvals and questions, GitHub pull requests, mode switching and worker limits. Writes are allowed on `local` and `public` (Tailscale or `--public-origin`), and read-only by default on unencrypted `lan` unless `--allow-lan-writes` is passed. It is not the team: the roles are started in a project with `/team-coordinate` or from the dashboard's new-session button.
+The author typed this command to open the status control plane, or to stop it. One server on this computer serves every project on its list: live native sessions, approvals and questions, GitHub pull requests, mode switching and worker limits. Writes are allowed on `local` and `public` (Tailscale or `--public-origin`), and read-only by default on unencrypted `lan` unless `--allow-lan-writes` is passed. It is not the team: the roles are started in a project with `/eet:team-coordinate` or from the dashboard's new-session button.
 
 Arguments: `$ARGUMENTS`. A folder is a project to connect. `local`, `lan` or `public` is how far the page is reached; without one, what it was, or `lan`. Optional `--public-origin https://...` admits an explicit HTTPS reverse proxy origin; `--allow-lan-writes` enables mutations over LAN. `stop` ends the page. `forget` takes the folder off the list.
 

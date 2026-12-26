@@ -202,7 +202,8 @@ def role_set_arguments(words):
 
 # In the plugin the command stands alone: the role holds from the next call on, so what stands behind it, or before it in the same
 # line, would run in a session that is one of the team's already and was judged as none, or would keep the role from being set.
-_ROLE_SET = re.compile(r"""(?:cd[ ]+(?:'[^'\n]*'|"[^"$`\\\n]*"|[^\s'"$`;&|<>(){}*?\\]+)[ ]*&&[ ]*)?(?:command[ ]+)?(?:[\w./~-]*/)?eet[ ]+role[ ]+set[ ]+[\w:-]+[ ]+[\w-]+""")
+_CD = r"""(?:cd[ ]+(?P<there>'[^'\n]*'|"[^"$`\\\n]*"|[^\s'"$`;&|<>(){}*?\\]+)[ ]*&&[ ]*)?"""
+_ROLE_SET = re.compile(_CD + r"""(?:command[ ]+)?(?:[\w./~-]*/)?eet[ ]+role[ ]+set[ ]+[\w:-]+[ ]+[\w-]+""")
 
 
 def check_role_set(call, arguments):
@@ -926,7 +927,7 @@ def check_merge(call):
 # ---------------------------------------------------------------------------
 # deliver.py: the session that calls is known here, and gets one ticket for one pull request at one commit
 
-_DELIVER = re.compile(r"eet deliver (?:(?P<audit>--audit)|(?P<number>[1-9]\d*) --head (?P<head>[0-9a-f]{40}))")
+_DELIVER = re.compile(_CD + r"eet deliver (?:(?P<audit>--audit)|(?P<number>[1-9]\d*) --head (?P<head>[0-9a-f]{40}))")
 
 
 def names_deliver(call, words):
@@ -938,15 +939,27 @@ def names_deliver(call, words):
     return os.path.basename(words[0]) not in _READERS and any(is_it(word) for word in words)
 
 
+def check_own_worktree(call, word):
+    """Where a delivery begins with `cd`, as it does in a session that the app sets back to another folder after every command: only
+    into the top folder of the worktree in which this session set its role."""
+    given = shlex.split(word)[0] if word.strip("'\"") else ""
+    there = os.path.realpath(os.path.join(str(call.input.get("cwd") or call.folder), os.path.expanduser(given)))
+    own = teamlib.own_worktrees(call.root, call.input)[:1]
+    if not given or there not in own:
+        raise Refusal("a delivery is run in your own worktree, %s, and `cd %s` does not lead there" % (own[0] if own else "where you set your role", word))
+
+
 def check_deliver(call):
     """The command stands alone and as it is written: what a shell puts in place of a variable is not what was read here."""
     command = ((call.input.get("tool_input") or {}).get("command") or "").strip()
     match = _DELIVER.fullmatch(command)
     if not match:
         raise Refusal("a delivery is a call of its own, with nothing before or behind it, no variable, and the whole commit of 40 "
-                      "characters: %s <number> --head <commit>, from the top folder of your worktree" % teamlib.call_of("deliver"))
+                      "characters: %s <number> --head <commit>, with nothing before it but `cd <your worktree> &&`" % teamlib.call_of("deliver"))
     if call.role != "coordinator" or call.input.get("agent_id"):
         raise Refusal("only the Coordinator's session delivers a pull request, and no worker of it" + missing_role_note(call))
+    if match.group("there"):
+        check_own_worktree(call, match.group("there"))
     if match.group("audit"):
         return
     import delivery  # here and not above: it reads the whole check tool, and few commands need it

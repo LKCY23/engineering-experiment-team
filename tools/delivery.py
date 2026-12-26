@@ -266,23 +266,25 @@ def judge_rules(root, place, pull, files):
     read from the default branch, so that a pull request does not change the rules it is judged by.
     """
     pmap = teamlib.ProjectMap.at(place.place, place.main)
-    touched = sorted({name + " (" + ", ".join(classes) + ")" for name in files for classes in [pmap.reserved_classes(name)] if classes})
-    decided = None
-    if touched:
-        decided = _open_to_the_coordinator(root, pmap, pull, files, touched)
-    path = pmap.data.get("paths", {}).get("delegations")
-    if path in files:
-        found = teamlib.delegation_edits(teamlib.show(place.place, place.main, path) or "", teamlib.show(place.place, pull.head, path) or "",
-                                         lambda text: authorlib.approved(root, text))
-        if found:
-            raise Refused("this pull request is reserved: in the delegations file, %s. The author merges it. Put it on the author's "
-                          "list: /team-approve G-<number> approves an entry" % "; ".join(found[:6]))
-    _standing_lessons(place, pmap, pull, files)
-    notes = [name for name in files if teamlib.is_stage_note(pmap, name)]
-    if notes and pull.branch == "records":
-        raise Refused("this pull request is reserved: it sets a stage note to accepted (%s), and the author's merge is the "
-                      "acceptance. Put it on the author's list" % ", ".join(notes[:3]))
+    held = authorlib.only_the_author_merges(root, pmap, pull.branch, files, lambda name: teamlib.show(place.place, place.main, name),
+                                            lambda name: teamlib.show(place.place, pull.head, name))
+    sealed = {name for what, name in held if what == "sealed"}
+    touched = sorted(name + " (" + ", ".join(pmap.reserved_classes(name) or ["sealed"]) + ")" for name in set(files)
+                     if name in sealed or pmap.reserved_classes(name))
+    decided = _open_to_the_coordinator(root, pmap, pull, files, touched) if touched else None
+    for what, (most, words) in _HELD.items():
+        lines = [line for kind, line in held if kind == what]
+        if lines:
+            raise Refused("this pull request is reserved: " + words % "; ".join(lines[:most]))
     return decided
+
+
+_HELD = {  # what the author alone merges, beside the paths: how many lines are said of it, and how
+    "delegations": (6, "in the delegations file, %s. The author merges it. Put it on the author's list: /team-approve G-<number> "
+                       "approves an entry"),
+    "lesson": (4, "%s. Standing lessons are the author's rules, so the author merges it in every mode. Put it on the author's list"),
+    "note": (3, "it sets a stage note to accepted (%s), and the author's merge is the acceptance. Put it on the author's list"),
+}
 
 
 def _open_to_the_coordinator(root, pmap, pull, files, touched):
@@ -304,21 +306,6 @@ def _open_to_the_coordinator(root, pmap, pull, files, touched):
         raise Refused("this pull request is reserved: %s. In manual mode a `records` pull request that changes the research plan "
                       "waits for the author" % why)
     return "\"%s\" at %s%s; it changes %s" % (pull.title, pull.head[:7], " (manual allow-reserved)" if standing else "", "; ".join(touched[:4]))
-
-
-def _standing_lessons(place, pmap, pull, files):
-    try:
-        folder = pmap.path("lessons")
-    except teamlib.TeamError:
-        return
-    problems = []
-    for path in files:
-        if path.startswith(folder + "/") and path.endswith(".md"):
-            before, after = teamlib.show(place.place, place.main, path) or "", teamlib.show(place.place, pull.head, path) or ""
-            problems += ["%s: %s" % (path, item) for item in teamlib.standing_lesson_edits(before, after)]
-    if problems:
-        raise Refused("this pull request is reserved: %s. Standing lessons are the author's rules, so the author merges it in every "
-                      "mode. Put it on the author's list" % "; ".join(problems[:4]))
 
 
 # ---------------------------------------------------------------------------

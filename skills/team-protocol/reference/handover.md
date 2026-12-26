@@ -161,7 +161,7 @@ Models:      build opus/high
 
 | Field | Rule |
 |---|---|
-| First line | The task and its state (`<id> · handed over`), optionally followed by ` · <pull request link>` when the pull request is already open; `check.py` and the Reviewer resolve the pull request from the branch, so never guess a number or leave a placeholder |
+| First line | The task and its state (`<id> · handed over`), optionally followed by ` · <pull request link>` when the pull request is already open; `eet check` and the Reviewer resolve the pull request from the branch, so never guess a number or leave a placeholder |
 | `Done when` | Every command of the brief, as run, with exit status and key output lines only |
 | `Inner check` | Optional: included only when an `inner-<n>.md` file exists for this round, listing every finding as `fixed in <commit>` or `open: <why>` |
 | `Review <n-1>` | From round 2 on: every finding of the last review, as `fixed in <commit>`, `disputed: <evidence>`, or `answer: <fact>` |

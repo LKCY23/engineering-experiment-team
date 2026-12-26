@@ -27,8 +27,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-if __name__ == "__main__":
-    sys.dont_write_bytecode = True  # a release is not changed once it is there, by a folder of compiled files either
+sys.dont_write_bytecode = True  # a release is not changed once it is there, by a folder of compiled files either
 
 RELEASE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 PAGE = "status-page.tar.gz"  # the built status page, which each release carries
@@ -126,14 +125,15 @@ OLD_COMMANDS = ("team-dashboard", "team-deploy")  # personal commands that lead 
 
 def without_the_old_commands():
     """Take the author's links to `/team-deploy` and `/team-dashboard` away. They lead to an old release: the first would put the
-    team's files into a project again, and the second start its server. A folder or a link of the author's own stays."""
-    gone = []
+    team's files into a project again, and the second start its server. A folder of the author's own stays, and so does a link of
+    theirs to any other place. What to tell the author."""
+    said = []
     for name in () if os.environ.get("TEAM_INSTALLED") else OLD_COMMANDS:
         link = Path("~/.claude/skills").expanduser() / name
-        if link.is_symlink() and os.readlink(link).endswith("/author/skills/" + name):
+        if link.is_symlink() and (link.parent / os.readlink(link)).resolve() == (place() / "author" / "skills" / name).resolve():
             link.unlink()
-            gone.append(name)
-    return gone
+            said.append("Your command /%s led to an old release, and is taken away." % name)
+    return said
 
 
 def links(here):
@@ -293,7 +293,7 @@ def install(repository, tag):
             usable(number)
             if manifest(folder).get("commit") != commit:
                 raise Missing("the tag %s names another commit than the release that is installed. Nothing was changed" % tag)
-            return folder, page_of_a_release(folder, repository, tag)
+            return folder, page_of_a_release(folder, repository, tag) + without_the_old_commands()
         take_away(folder)  # without its last file it is what an interrupted installation left
         folder.mkdir(parents=True)
         with tarfile.open(fileobj=io.BytesIO(run("git", "-C", here, "archive", "--format=tar", "refs/tags/" + tag, raw=True))) as archive:
@@ -314,7 +314,7 @@ def install(repository, tag):
         teamlib.write_whole(folder / MANIFEST, json.dumps(
             {"version": number, "tag": tag, "commit": commit, "record_format": record_format_of(folder), "files": files}, indent=1) + "\n")
         let_write(folders_of(folder), False)
-    return folder, [why[0].upper() + why[1:]] if why else []
+    return folder, ([why[0].upper() + why[1:]] if why else []) + without_the_old_commands()
 
 
 def record_format_of(folder):

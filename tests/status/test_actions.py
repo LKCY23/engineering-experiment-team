@@ -104,6 +104,25 @@ def test_merge_pr_enforces_head_oid_pinning_and_reserved_confirmation_and_audits
     assert entries[-1]["via"] == "dashboard" and "merge PR 56" in entries[-1]["typed"]
 
 
+def test_a_renamed_reserved_file_and_a_commit_that_is_not_here_ask_for_the_confirmation(project):
+    tree = project.worktree("moved", "moved")
+    project.git("mv", "plan/research-plan.md", "src/notes.md", cwd=tree)
+    project.commit("a move", tree)
+    moved = project.git("rev-parse", "HEAD", cwd=tree)
+
+    def shows(oid):
+        return _fake_gh_runner({"number": 58, "title": "x", "state": "OPEN", "headRefOid": oid, "headRefName": "moved", "files": [
+            {"path": "src/notes.md", "additions": 0, "deletions": 0}], "comments": [], "statusCheckRollup": GREEN})[0]
+    detail = authorlib.inspect_pr(project.root, 58, run=shows(moved))
+    assert detail["reserved_classes"] == ["R2"] and detail["judged"] is True
+    assert [item["path"] for item in detail["files"]] == ["plan/research-plan.md", "src/notes.md"]
+    with pytest.raises(ValueError, match="confirm_reserved_required: PR 58 touches reserved classes"):
+        actions.merge_pr(project.root, 58, moved, run=shows(moved))
+    assert authorlib.inspect_pr(project.root, 58, run=shows("0" * 40))["judged"] is False
+    with pytest.raises(ValueError, match="confirm_reserved_required: the commit of PR 58 could not be fetched"):
+        actions.merge_pr(project.root, 58, "0" * 40, run=shows("0" * 40))
+
+
 def test_merge_pr_keeps_the_approval_while_a_check_runs_and_says_why_it_is_refused(project, monkeypatch):
     hub, head = _open_pull(project, monkeypatch, ["src/model.py"], checks=[])
     res = actions.merge_pr(project.root, 56, head)

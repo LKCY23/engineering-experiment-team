@@ -13,10 +13,10 @@ import { useApp } from './state'
 import { since } from './words'
 
 export function ConfirmMergeDialog({
-  open, onOpenChange, prNumber, title, headOid, reserved, onConfirm,
+  open, onOpenChange, prNumber, title, headOid, reserved, notRead, onConfirm,
 }: {
   open: boolean; onOpenChange: (open: boolean) => void
-  prNumber: number; title: string; headOid: string; reserved: ReservedClass[]
+  prNumber: number; title: string; headOid: string; reserved: ReservedClass[]; notRead?: boolean
   onConfirm: () => void
 }) {
   const { words, canWrite } = useApp()
@@ -29,7 +29,7 @@ export function ConfirmMergeDialog({
             {hard && <ShieldAlert className="size-4 text-danger" aria-hidden="true" />}
             {words.confirmMergeTitle(prNumber)}
           </DialogTitle>
-          <DialogDescription>{hard ? words.confirmHardLimit : words.confirmReservedNote}</DialogDescription>
+          <DialogDescription>{hard ? words.confirmHardLimit : notRead ? words.confirmNotRead : words.confirmReservedNote}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 border-y py-3 text-[13px]">
           <p className="font-medium text-foreground">{title}</p>
@@ -86,7 +86,7 @@ function PrSheetBody({ project, detail }: { project: Project; detail: PullDetail
   const [confirmOpen, setConfirmOpen] = useState(false)
 
   const checksReady = detail.checks.every((c) => c.state === 'passing')
-  const needsConfirm = detail.reserved.length > 0
+  const needsConfirm = detail.reserved.length > 0 || Boolean(detail.notRead)
 
   const handleMergeClick = () => {
     if (!canWrite || detail.merged || detail.closed) return
@@ -202,6 +202,7 @@ function PrSheetBody({ project, detail }: { project: Project; detail: PullDetail
         title={detail.title}
         headOid={detail.headOid}
         reserved={detail.reserved}
+        notRead={detail.notRead}
         onConfirm={() => mergePr(project.label, detail.number, detail.headOid, true)}
       />
     </>

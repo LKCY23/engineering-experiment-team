@@ -1136,7 +1136,7 @@ class SDKRuntime:
         """Execute a guard-verified `eet bus` command on `root`."""
         main = teamlib.main_folder(root).resolve()
         if not self.bus.is_cli_active(main):
-            raise BusError("this project is not in `cli` host mode; acquire CLI host mode before using bus.py")
+            raise BusError("this project is not in `cli` host mode; acquire CLI host mode before using `eet bus`")
         if any(teamlib.begins_with_a_command(arg) for arg in (argv or ())):
             raise BusAuthError("a bus message holds a line beginning with `/team-`, and only a person types team commands")
         parsed = parse_bus_argv(argv)

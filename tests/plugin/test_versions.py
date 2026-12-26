@@ -17,6 +17,7 @@ from _team import Team, git, new_project, snapshot  # noqa: E402
 
 import deploy  # noqa: E402
 import installed  # noqa: E402
+import selfupdate  # noqa: E402
 import slots  # noqa: E402
 import teamlib  # noqa: E402
 
@@ -203,8 +204,36 @@ def test_a_release_takes_over_the_program_and_the_commands_that_lead_to_an_old_o
     assert "/team-dashboard led to an old release" in said and "/team-deploy led to an old release" in said
     assert [path.name for path in skills.iterdir()] == ["mine"]
     (skills / "team-deploy").mkdir()
-    (skills / "team-dashboard").symlink_to(tmp_path)
+    (skills / "team-dashboard").symlink_to(tmp_path / "a checkout of the author's/author/skills/team-dashboard")
     assert installed.without_the_old_commands() == [] and len(list(skills.iterdir())) == 3
+
+
+def test_the_old_commands_go_with_an_installation_and_with_an_update_that_finds_nothing_new(both, tmp_path, monkeypatch):
+    link, old = both.home / ".claude/skills/team-deploy", installed.place() / "author/skills/team-deploy"
+    project = plugin_project(tmp_path)
+    installed.switch(project, "0.27.0")
+    monkeypatch.setattr(installed, "place", lambda where=installed.place(): where)
+    monkeypatch.delenv("TEAM_INSTALLED")
+    gone = "Your command /team-deploy led to an old release, and is taken away."
+    link.symlink_to(old)
+    assert gone in installed.install("owner/team", "v0.27.0")[1] and not link.is_symlink(), "a release that is there already"
+    installed.take_away(installed.version_folder("0.26.0"))
+    link.symlink_to(old)
+    assert gone in installed.install("owner/team", "v0.26.0")[1] and not link.is_symlink(), "one that is new here"
+    link.symlink_to(old)
+    assert selfupdate.update(str(project), "v0.27.0", True).endswith("which is the newest release.") and link.is_symlink(), "to show changes nothing"
+    assert gone in selfupdate.update(str(project), "v0.27.0", False) and not link.is_symlink()
+
+
+@pytest.mark.parametrize("name", ["installed", "deploy", "selfupdate"])
+def test_a_tool_that_is_loaded_or_run_compiles_nothing_beside_itself(tmp_path, name):
+    folder = copy_of_the_plugin(tmp_path / "release", "1.0.0")
+    env = {key: value for key, value in fixtures.clean_environment().items() if key != "PYTHONDONTWRITEBYTECODE"}
+    words = {"installed": ["list"], "deploy": ["status", "--project", str(tmp_path)], "selfupdate": ["--help"]}[name]
+    subprocess.run([sys.executable, str(folder / "tools" / (name + ".py")), *words], cwd=tmp_path, capture_output=True, env=env)
+    assert list(folder.rglob("__pycache__")) == []
+    subprocess.run([sys.executable, "-c", "import %s, teamlib, authorlib, slots" % name], cwd=folder / "tools", check=True, env=env)
+    assert {path.name.split(".")[0] for path in folder.rglob("*.pyc")} <= {name}, "Python compiles what is imported before a line of it runs"
 
 
 # --- the project's release: a link that moves only while nobody holds a role ---

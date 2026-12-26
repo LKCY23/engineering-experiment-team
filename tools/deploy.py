@@ -23,6 +23,8 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
+sys.dont_write_bytecode = True  # a release is not changed once it is there, and this loads others of its tools
+
 import argparse  # noqa: E402
 import datetime  # noqa: E402
 import fnmatch  # noqa: E402
@@ -442,7 +444,7 @@ def put_on(project, tag):
         raise Refused(str(why))
     folder = installed.version_folder(installed.chosen(main_folder(project.root)))
     said += "".join(" `%s` in a terminal is now the one of this release." % name for name in installed.links(folder))
-    return said + "".join(" Your command /%s led to an old release, and is taken away." % name for name in installed.without_the_old_commands())
+    return " ".join([said] + installed.without_the_old_commands())
 
 def how_to_start(project):
     import installed

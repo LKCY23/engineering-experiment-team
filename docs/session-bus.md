@@ -190,7 +190,7 @@ eet bus retire --slot <name> --reason "<task-merged|stage-closed>"
 Every signal is durably appended to `mailbox.jsonl` before `eet bus send` exits `0`, eliminating fire-and-forget notification loss:
 
 ```text
-[*] -> queued (persisted by bus.py send)
+[*] -> queued (persisted by eet bus send)
 queued -> delivering (target slot idle; driver starts turn)
 delivering -> delivered (turn completes with Stop or ResultMessage)
 delivering -> retry_wait (StopFailure or crash, retries < 2)
@@ -202,13 +202,13 @@ dead_letter -> escalated (alert queued to coordinator; if coordinator failed, su
 ### 4.2 End-to-end hand-over flow
 
 ```text
-1. Coordinator -> bus.py spawn --role reviewer --task S1-T2 --prompt "Contract check team/tasks/S1-T2/brief.md"
+1. Coordinator -> eet bus spawn --role reviewer --task S1-T2 --prompt "Contract check team/tasks/S1-T2/brief.md"
 2. Daemon      -> creates linked worktree + role marker + runs Reviewer Turn 1
-3. Reviewer    -> commits contract check; calls bus.py send --to coordinator --message "S1-T2 contract check ready"
-4. Coordinator -> bus.py spawn --role developer --task S1-T2 --prompt "Build team/tasks/S1-T2/brief.md"
-5. Developer   -> builds, self-checks, opens PR; calls bus.py send --to reviewer --task S1-T2 --message "report-1.md ready"
-6. Reviewer    -> pushes review-1.md (pass); calls bus.py send --to coordinator --message "S1-T2 passed"
-7. Coordinator -> merges/closes task and calls bus.py retire (or reuses slot per policy)
+3. Reviewer    -> commits contract check; calls eet bus send --to coordinator --message "S1-T2 contract check ready"
+4. Coordinator -> eet bus spawn --role developer --task S1-T2 --prompt "Build team/tasks/S1-T2/brief.md"
+5. Developer   -> builds, self-checks, opens PR; calls eet bus send --to reviewer --task S1-T2 --message "report-1.md ready"
+6. Reviewer    -> pushes review-1.md (pass); calls eet bus send --to coordinator --message "S1-T2 passed"
+7. Coordinator -> merges/closes task and calls eet bus retire (or reuses slot per policy)
 ```
 
 ### 4.3 Watchdog and anti-fission guardrails

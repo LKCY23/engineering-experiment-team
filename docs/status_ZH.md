@@ -179,7 +179,7 @@ flowchart LR
 
 1. **会话槽位（`SessionSlot`）**：保存 `project_root`、原生 `session_id`、工作树 `cwd`、`role`、懒加载 `ClaudeSDKClient`、`active_op_id`、`last_sdk_write_ms`、有界 `live_events` 环形缓冲（`maxlen=500`）、单调 `seq` 与待发 `queue`。
 2. **SDK 启动选项**：显式将 `cli_path` 绑定至经核验的本机 `claude` 可执行文件，传入 `resume=session_id`（新建会话传 `agent=role`）、`setting_sources=["user", "project", "local"]`、`permission_mode="default"`、`include_partial_messages=True` 与 `can_use_tool=broker.await_sdk_approval`。若未安装 `claude_agent_sdk`，运行器接口返回 `503 sdk_unavailable`，不影响只读状态、标准库历史查看与 GitHub 操作。
-3. **新建角色会话（强制链接工作树规则）**：续聊已有会话沿用原工作树 `cwd`；从看板新建角色会话时**绝不使用项目主目录作为 `cwd`**（`docs/protection_ZH.md` 第 7 节）：服务端先确认 `teamlib.team_differences` 为空，在 `.claude/worktrees/<role>-<task>`（Coordinator 为 `records`）创建或选用链接工作树后启动 `ClaudeSDKClient(agent=role, cwd=worktree)`，并登记 `eet role set <role> <task>`。
+3. **新建角色会话（强制链接工作树规则）**：续聊已有会话沿用原工作树 `cwd`；从看板新建角色会话时**绝不使用项目主目录作为 `cwd`**（`docs/protection_ZH.md` 第 7 节）：服务端先确认两个文件夹都不含团队自己的文件（`teamlib.loads_the_team`），在 `.claude/worktrees/<role>-<task>`（Coordinator 为 `records`）创建或选用链接工作树后启动 `ClaudeSDKClient(agent=role, cwd=worktree)`，并登记 `eet role set <role> <task>`。
 4. **提交、幂等、排队与中断**：每次发送携带 `operation_id` 经 `OperationLedger` 去重；以 `/team-` 开头的行不进模型，直通 `actions.py`；槽位运行中或 `is_busy_externally` / 记录器显示电脑端忙碌时自动进入 `slot.queue`（支持编辑与取消），待外部轮次结束且 `.jsonl` 静默满 5 秒后自动出队；`interrupt()` 调用 `await client.interrupt()` 并关闭该轮实例，空闲回收器会关闭 10 分钟无活动的 `ClaudeSDKClient`。
 
 ### 4.4 统一授权与 `AskUserQuestion` 仲裁器（`broker.py`，1.0）
@@ -201,12 +201,12 @@ flowchart LR
 | `stages` | 0.2 | 计划的 `Stage <n>: <title>` 标题与看板：任务全合并/关闭/放弃则为 closed，有其他任务则为 open，无任务则为 ahead |
 | `tasks` | 0.2 | 取最后变更看板的分支（`records` 或默认分支）；进行中任务优先以对应任务分支目录为准（状态、持有者、轮次） |
 | `tasks[].pr`、`checks` | 0.2 | 通过两次 `gh pr list` 获取并缓存 60 秒（1.0 起看板执行 PR 写操作后立即失效该缓存） |
-| `waiting` | 0.2 | 按默认分支的项目映射触及保留路径、接受阶段说明或涉及常设经验的开放 PR（区分 `approve` 或 `merge`）、看板 `For the author` 清单条目及 `waiting` 状态会话 |
+| `waiting` | 0.2 | 只有作者能合并的开放 PR（区分 `approve` 或 `merge`）：按默认分支的项目映射，它改动保留路径或封存路径，重命名的文件按新旧两个名称判断；它接受阶段说明、涉及常设经验，或对委托文件的改动超出作者批准的内容。提交无法取得的 PR 同样列入等待，并标记 `not_read`、看板 `For the author` 清单条目及 `waiting` 状态会话 |
 | `roles` | 0.2 / 1.0 | 各角色最新未久结束的会话，含状态、任务、完整最新回复与工作者；1.0 新增可选 `queued_count` 与 `pending_approval_id` |
 | `events`、`problems` | 0.2 | 最近 60 条动态与非致命读取异常（如 GitHub 不可达），均带结构化代码与英文原文 |
 | `csrf`、`can_write`、`reach`、`projects[].approvals` | 1.0 | 顶层 CSRF 令牌、连接可写标志、当前可达级别，以及完整待批权限与提问载荷 |
 
-本地分支优先于远端副本：会话在同仓库的工作树中工作，服务端在推送前即可看到提交，且从不自动向远端拉取。
+本地分支优先于远端副本：会话在同一仓库的工作树中工作，因此服务端在推送之前就能看到提交。它不移动任何引用。它从 GitHub 只取本机没有的开放 PR 的提交，并且只作为对象存放。
 
 ### 5.2 GitHub 拉取请求与团队控制操作（`authorlib.py` 与 `actions.py`，1.0）
 

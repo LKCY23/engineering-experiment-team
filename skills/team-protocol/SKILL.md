@@ -18,7 +18,7 @@ If the shell does not find `eet`, the team's plugin is not loaded in this sessio
 | 2 | Follow the lessons it printed. A lesson only adds to the rules; an entry with `Status: standing` is a standing rule of the author, read from the default branch even when `learning` is `off`, and holds in every mode, autopilot included. If a lesson seems to conflict with a rule, a brief or another lesson, follow the rule and tell the Coordinator |
 | 3 | Read the brief of the task, and the files it names under "Read first" |
 
-If step 1 is refused because the main folder holds the team differently, do no work: tell the Coordinator, with the message. Run step 1 again whenever you take up another task. Without it a session has no role, and the guards treat it as a session outside the team.
+If step 1 is refused because this session has another release than the project uses, or because the team's own files lie in a folder of the project, do no work: tell the Coordinator, with the message. Run step 1 again whenever you take up another task. Without it a session has no role, and the guards treat it as a session outside the team.
 
 A worker skips step 1, and a guard refuses it there: a worker has the role and the task of the session that started it, and its rules and its role's lessons were put into its context at its start (Section 5). It begins at step 2.
 

@@ -835,13 +835,15 @@ _LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 
 def was_the_team_s(project, record, entry):
-    """Whether an input that is gone was one of the team's own files, and was there when the record was committed. A project whose
-    sessions load the plugin holds none of them any more, and a record says what was: it is not rewritten. A name that was wrong
-    then, or that a record written since gives, is a fault as before."""
+    """Whether an input that is gone was one of the team's own files, and was there when the record was last changed. A project
+    whose sessions load the plugin holds none of them any more, and a record says what was: it is not rewritten. A name that was
+    wrong then is a fault as before, and so is one in a record that is written or changed since, committed or not."""
+    entry = re.sub(r"^(?:\./+)+", "", entry)
     if not teamlib.is_deployed(entry) and entry != teamlib.LOCK_FILE:
         return False
-    added = teamlib.git(project.root, "log", "-1", "--diff-filter=A", "--format=%H", "--", record, check=False).strip()
-    return bool(added) and teamlib.git_ok(project.root, "cat-file", "-e", "%s:%s" % (added, entry.rstrip("/")))
+    last = teamlib.git(project.root, "log", "-1", "--format=%H", "--", record, check=False).strip()
+    return bool(last) and teamlib.git_ok(project.root, "cat-file", "-e", "%s:%s" % (last, entry.rstrip("/"))) \
+        and teamlib.git_ok(project.root, "diff", "--quiet", last, "--", record)
 
 
 def check_links(project, report):
@@ -1448,10 +1450,10 @@ def task_checks(project, task_id, github=True):
         if request["body"].replace("\r\n", "\n").strip() != produced.strip():
             # The body is what a merge goes on: it fails where the task has passed, and is a note until then.
             if this.state() == "passed":
-                report.fail(8, "the pull request's body is not what `check.py --task %s --pr-body` prints: refresh it"
+                report.fail(8, "the pull request's body is not what `eet check --task %s --pr-body` prints: refresh it"
                             % task_id)
             else:
-                report.note("check 8: the pull request's body is not what `check.py --task %s --pr-body` prints: refresh "
+                report.note("check 8: the pull request's body is not what `eet check --task %s --pr-body` prints: refresh "
                             "it at your hand-over" % task_id)
     judged(report, 9, check_task_protocol_and_project, project, report, task_id, this)
     if github and request is not None:
@@ -1899,7 +1901,7 @@ def command_worker_report(project, wanted):
     found = exact or found
     if not found:
         raise teamlib.TeamError("no session of this worktree started a worker whose id begins with %r. "
-                                "`check.py --workers` lists the workers and their ids" % wanted)
+                                "`eet check --workers` lists the workers and their ids" % wanted)
     if len(found) > 1:
         raise teamlib.TeamError("%d workers have an id that begins with %r: %s. Give more of the id"
                                 % (len(found), wanted, ", ".join(record["agent"] for record in found)))
@@ -2325,7 +2327,7 @@ def learning_report(project, stage):
     raises = {(rule, item["id"]) for item in tasks for rule in item["raised"]} | set(events["escalation"])
     head = teamlib.git(project.root, "rev-parse", "--short", "HEAD")
     lines = ["# Learning report · stage %d" % stage, "",
-             "Made by `check.py --learning-report` from the records at commit %s, with no agent's judgment. "
+             "Made by `eet check --learning-report` from the records at commit %s, with no agent's judgment. "
              "Stages differ in difficulty, so a trend is a signal and not proof." % head, "",
              "## Second rounds", ""]
     rows = []

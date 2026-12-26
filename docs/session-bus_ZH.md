@@ -190,7 +190,7 @@ eet bus retire --slot <name> --reason "<task-merged|stage-closed>"
 每条信令在持久追加至 `mailbox.jsonl` 之后，`eet bus send` 才会返回退出码 `0`，彻底消除「发信即忘」：
 
 ```text
-[*] -> queued（bus.py send 落盘确认）
+[*] -> queued（eet bus send 落盘确认）
 queued -> delivering（目标槽位空闲，驱动拉起新一轮 Turn）
 delivering -> delivered（回合以 Stop 或 ResultMessage 正常结束）
 delivering -> retry_wait（发生 StopFailure 或进程崩溃，且 retries < 2）
@@ -202,13 +202,13 @@ dead_letter -> escalated（自动向协调者入队告警；若协调者自身�
 ### 4.2 端到端交接时序
 
 ```text
-1. Coordinator -> bus.py spawn --role reviewer --task S1-T2 --prompt "Contract check team/tasks/S1-T2/brief.md"
+1. Coordinator -> eet bus spawn --role reviewer --task S1-T2 --prompt "Contract check team/tasks/S1-T2/brief.md"
 2. Daemon      -> 创建 linked worktree 与角色标记并启动审查者第 1 轮
-3. Reviewer    -> 提交契约检查，调用 bus.py send --to coordinator --message "S1-T2 contract check ready"
-4. Coordinator -> bus.py spawn --role developer --task S1-T2 --prompt "Build team/tasks/S1-T2/brief.md"
-5. Developer   -> 实现、自检并开 PR，调用 bus.py send --to reviewer --task S1-T2 --message "report-1.md ready"
-6. Reviewer    -> 推送 review-1.md (pass)，调用 bus.py send --to coordinator --message "S1-T2 passed"
-7. Coordinator -> 合并并关闭任务，按策略调用 bus.py retire 或复用槽位
+3. Reviewer    -> 提交契约检查，调用 eet bus send --to coordinator --message "S1-T2 contract check ready"
+4. Coordinator -> eet bus spawn --role developer --task S1-T2 --prompt "Build team/tasks/S1-T2/brief.md"
+5. Developer   -> 实现、自检并开 PR，调用 eet bus send --to reviewer --task S1-T2 --message "report-1.md ready"
+6. Reviewer    -> 推送 review-1.md (pass)，调用 eet bus send --to coordinator --message "S1-T2 passed"
+7. Coordinator -> 合并并关闭任务，按策略调用 eet bus retire 或复用槽位
 ```
 
 ### 4.3 看门狗与防裂变护栏

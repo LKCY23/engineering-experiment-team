@@ -74,7 +74,12 @@ const en = {
   // what waits for the author
   needsYou: 'Needs you', copied: 'Copied', copySession: 'Copy session name', openPull: (number: number) => `Open #${number}`,
   autopilot: (span: string, end: string | null, stage: number | null) => `Autopilot running for ${span}${end ? ` (until ${end})` : ''}${stage !== null ? ` (through stage ${stage})` : ''} · routine work moves ahead automatically; key changes still ask you.`,
-  reservedPath: 'Reserved path', inSession: (name: string) => `Session “${name}”`,
+  waitsBecause: {
+    'Reserved path': 'Reserved path', 'Sealed path': 'Sealed path', 'The delegations file': 'The delegations file',
+    'A standing lesson': 'A standing lesson', 'The acceptance of a stage note': 'The acceptance of a stage note',
+    'Not read: its commit is not on this computer': 'Not read: its commit is not on this computer',
+  } as Record<string, string>,
+  inSession: (name: string) => `Session “${name}”`,
   asks: (asks: Asks) => asks.what === 'answer' ? 'Needs your reply' : `Permission${asks.worker ? ' (worker)' : ''}: ${asks.tool ?? 'tool'}`,
   asksTitle: (role: string, asks: Asks) => asks.what === 'answer' ? `The ${role} asks for your answer` : `The ${role} asks for a permission${asks.worker ? ' for its worker' : ''}: ${asks.tool ?? 'a tool'}`,
   nothingNeedsYou: 'All clear',
@@ -151,6 +156,7 @@ const en = {
   confirmMergeTitle: (number: number) => `Confirm merge of #${number}`,
   confirmHardLimit: 'This pull request touches a hard-limit reserved path (team rules or held-out data). Verify the exact commit and files before merging.',
   confirmReservedNote: 'This pull request touches reserved paths. Merging applies the exact reviewed commit.',
+  confirmNotRead: 'The commit of this pull request could not be fetched, so the list of its files may leave out a reserved one. Look at it on GitHub before merging.',
   headCommit: 'Pinned commit',
   reservedClasses: 'Reserved classes',
   cancel: 'Cancel',
@@ -421,7 +427,12 @@ const zh: Words = {
 
   needsYou: '待你处理', copied: '已复制', copySession: '复制会话名', openPull: (number) => `打开 #${number}`,
   autopilot: (span, end, stage) => `自动托管已运行 ${span}${end ? `（至 ${end}）` : ''}${stage !== null ? `（至阶段 ${stage} 完成）` : ''} · 常规流程自动推进，关键改动会留给你确认。`,
-  reservedPath: '保留路径', inSession: (name) => `会话“${name}”`,
+  waitsBecause: {
+    'Reserved path': '保留路径', 'Sealed path': '封存路径', 'The delegations file': '委托文件',
+    'A standing lesson': '常设经验', 'The acceptance of a stage note': '接受阶段说明',
+    'Not read: its commit is not on this computer': '未读取：它的提交不在这台电脑上',
+  },
+  inSession: (name) => `会话“${name}”`,
   asks: (asks) => asks.what === 'answer' ? '需要你回复' : `${asks.worker ? '子代理' : ''}请求权限：${asks.tool ?? '工具'}`,
   asksTitle: (role, asks) => asks.what === 'answer' ? `${named(ZH_ROLE, role)}需要你的答复` : `${named(ZH_ROLE, role)}${asks.worker ? '为它的工作者' : ''}请求权限：${asks.tool ?? '某个工具'}`,
   nothingNeedsYou: '目前没有待处理事项',
@@ -495,6 +506,7 @@ const zh: Words = {
   confirmMergeTitle: (number) => `确认合并 #${number}`,
   confirmHardLimit: '此改动涉及团队核心规则或留出数据，合并前请核对提交版本与改动文件。',
   confirmReservedNote: '此改动涉及受保护文件，确认后将按当前提交合并。',
+  confirmNotRead: '无法取得此拉取请求的提交，文件列表可能漏掉受保护的文件。合并前请先在 GitHub 上查看。',
   headCommit: '当前提交',
   reservedClasses: '受保护类别',
   cancel: '取消',
@@ -740,7 +752,7 @@ export function waitingTitle(words: Words, item: Pick<Waiting, 'title' | 'asks' 
 }
 export function waitingWhere(words: Words, item: Pick<Waiting, 'where' | 'session' | 'pr' | 'occasion'>): string {
   if (item.session) return words.inSession(item.session)
-  return item.pr && item.occasion === null ? words.reservedPath : item.where
+  return (item.pr && item.occasion === null && words.waitsBecause[item.where.split(' · ')[0]]) || item.where
 }
 
 /** The language to begin with: the one chosen here before, or else the browser's. */

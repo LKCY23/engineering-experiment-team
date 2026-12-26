@@ -556,7 +556,7 @@ def test_8_a_stale_body_before_the_pass_is_a_note(project):
     github(project, tree, body=body_of(project, tree).replace("Not done:        none", "Not done:        nothing at all"))
     code, output, _ = task_check(project, tree)
     assert code == 0 and failed(output) == [], output
-    assert "note: check 8: the pull request's body is not what `check.py --task S1-T2 --pr-body` prints: refresh it at your " \
+    assert "note: check 8: the pull request's body is not what `eet check --task S1-T2 --pr-body` prints: refresh it at your " \
            "hand-over" in output
 
 
