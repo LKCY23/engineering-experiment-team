@@ -1849,14 +1849,16 @@ Decision:   (1) The Developer and the Reviewer work from the same five questions
             its fix lies outside `May write`, and when the Reviewer's run did not reach it.
             (4) On a code task a `to fix` is closed before the pass, or its fix lies outside `May write` and in a named task that
             lands before the next large batch. `eet check --task` refuses a pass otherwise (check 9), and on any task an open
-            `blocks` or a weight that cannot be read; the project's checks do not, so records from before stay as they are. The other four configurations stay as they are: mathematics alone had over 80 such
-            findings, and three rounds would not hold them.
+            `blocks` or a weight that cannot be read. A finding of an earlier review that no entry of `Earlier findings` closes
+            or carries counts as open. The project's checks do not ask this, so records from before stay as they are. The other
+            four configurations stay as they are: mathematics alone had over 80 such findings, and three rounds would not hold
+            them.
             (5) Tests may be retired within the limits of `reference/handover.md`, each listed in the report.
             (6) The first heavy job of a batch is the pilot
 Corrects:   D-73 and `docs/workflow-slimming.md` said that `S2-T7`'s review caught a wrong voltage-unbalance formula. That review
             (F3) says "No number is wrong today": the code was right, and no test could have told it from the wrong formula
-Changes:    skills/team-review-code/, skills/team-protocol/, skills/team-coordinate/reference/task-flow.md,
-            agents/{developer,reviewer,experimenter}.md, tools/check.py, docs/{checking-protocol,DESIGN,task-workflow,
+Changes:    skills/team-review-code/, skills/team-protocol/, skills/team-coordinate/,
+            agents/{coordinator,developer,reviewer,experimenter}.md, tools/check.py, docs/{checking-protocol,DESIGN,task-workflow,
             workflow-slimming}.md (`_ZH.md`); the skill `research-engineering-code` 0.5.0, in its own repository
 Not taken:  a new role, record file or round; limits of time in CI, since times change with the machine; a benchmark for every
             pull request; tiers of review (issue 150)

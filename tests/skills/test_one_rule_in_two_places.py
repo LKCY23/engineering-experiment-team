@@ -18,6 +18,7 @@ STAGE_START = _skills.text("team-coordinate", "reference/stage-start.md")
 DECISIONS = _skills.text("team-coordinate", "reference/decisions.md")
 ROLE_FILES = {path.stem: _skills.bare(path.read_text(encoding="utf-8")) for path in sorted((spec.ROOT / "agents").glob("*.md"))}
 CLOSING = _skills.text("team-protocol", "reference/closing-worktrees.md")
+AUTOPILOT = _skills.text("team-coordinate", "reference/autopilot.md")
 TASK_FLOW = _skills.text("team-coordinate", "reference/task-flow.md")
 WORKER_PARALLEL = _skills.text("team-worker-parallel")
 WORKER_LIFE = (spec.ROOT / "hooks" / "worker_life.py").read_text(encoding="utf-8")
@@ -248,6 +249,8 @@ def test_what_a_code_review_may_take_as_evidence():
 def test_who_gets_a_code_finding_whose_fix_lies_outside_the_brief():
     """The Coordinator, also in round 1: only it can widen the brief or open the task."""
     places = [sentence(ROLE_FILES["reviewer"], "| How the review reaches the branch |"), sentence(TASK_FLOW, "| 7 | Reviewer |"),
+              sentence(ROLE_FILES["coordinator"], "| A hand-over |"), sentence(COORDINATE, "Routine hand-overs (`Owner -> Reviewer`)"),
+              sentence(AUTOPILOT, "| Messages |"),
               sentence(PROTOCOL, "| Direct round-1 hand-overs;"), sentence(spec.document("DESIGN.md"), "Routine hand-overs from owner to Reviewer"),
               sentence(spec.document("task-workflow.md"), "| 10 | Reviewer |")]
     for place in places:
