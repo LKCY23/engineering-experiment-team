@@ -201,7 +201,7 @@ def test_a_long_pull_request_is_read_from_git_where_github_cuts_the_list_short(s
     shown = ["src/m%03d.py" % number for number in range(100)]
     assert waits(stage, an_open_one(stage, tree, shown)) == [("Reserved path", ["R1"])]
     unread = an_open_one(stage, tree, shown, headRefOid="0" * 40)
-    assert waits(stage, unread) == [("Not read: its commit is not on this computer", None)], "GitHub's list is cut short, and nobody knows of the rest"
+    assert waits(stage, unread) == [("Not read: its commits are not on this computer", None)], "GitHub's list is cut short, and nobody knows of the rest"
     found, = build.waiting_pulls({"long-work": unread}, stage.root, teamlib.ProjectMap.load(stage.root))
     assert found["not_read"] is True
 
@@ -260,7 +260,7 @@ def test_a_commit_from_another_computer_is_fetched_and_moves_no_ref(stage):
     head, pull = pushed_from_another_computer(stage, lambda other: stage.write(
         path, stage.read(path, other).replace("## In effect\n", "## In effect\n\n" + lesson, 1), other))
     refs, pmap = stage.git("for-each-ref"), teamlib.ProjectMap.load(stage.root)
-    assert waits(stage, pull) == [("Not read: its commit is not on this computer", None)]
+    assert waits(stage, pull) == [("Not read: its commits are not on this computer", None)]
 
     def gh(command, **kwargs):
         return subprocess.CompletedProcess(command, 0, stdout=json.dumps([pull] if "open" in command else []))
@@ -268,6 +268,35 @@ def test_a_commit_from_another_computer_is_fetched_and_moves_no_ref(stage):
     assert [item["where"] for item in build.waiting_pulls(pulls, stage.root, pmap)] == ["A standing lesson"]
     assert teamlib.git_ok(stage.root, "cat-file", "-e", head) and stage.git("for-each-ref") == refs
     assert not (teamlib.common_dir(stage.root) / "FETCH_HEAD").exists() or head not in (teamlib.common_dir(stage.root) / "FETCH_HEAD").read_text()
+
+
+def test_a_default_branch_that_is_behind_here_hides_nothing(stage):
+    """What came to the default branch since the last fetch, and what a pull request takes away or moves again: against the older
+    copy here neither is a change."""
+    def new_and_reserved(other):
+        stage.write("CLAUDE.md", "a rule\n", other)
+        stage.write("plan/research-plan_ZH.md", "a translation\n", other)
+        stage.commit("rules and a translation", other)
+        stage.git("push", "-q", "origin", "HEAD:main", cwd=other)
+        stage.git("fetch", "-q", "origin", cwd=other)
+        stage.git("rm", "-q", "CLAUDE.md", cwd=other)
+        stage.git("mv", "plan/research-plan_ZH.md", "src/notes.md", cwd=other)
+    stage.set_map(reserved={"R1": ["CLAUDE.md"], "R2": ["plan/**"]})
+    stage.commit("the map")
+    stage.git("push", "-q", "origin", "main")
+    _, pull = pushed_from_another_computer(stage, new_and_reserved)
+    pull["files"] = [{"path": "src/notes.md"}]
+    behind = stage.git("rev-parse", "origin/main")
+
+    def gh(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps([dict(pull)] if "open" in command else []))
+    pulls = build.pull_requests(stage.root, run=gh)
+    item, = build.waiting_pulls(pulls, stage.root, teamlib.ProjectMap.load(stage.root))
+    assert item["reserved"] == ["R1", "R2"] and "not_read" not in item and stage.git("rev-parse", "origin/main") == behind
+    stage.git("remote", "set-url", "origin", str(stage.base / "nowhere"))
+    pulls = build.pull_requests(stage.root, run=gh)
+    item, = build.waiting_pulls(pulls, stage.root, teamlib.ProjectMap.load(stage.root))
+    assert item["not_read"] is True, "without the remote's own tip nothing is taken for whole"
 
 
 def test_the_acceptance_of_a_stage_note_and_a_standing_lesson_wait_as_well(stage):

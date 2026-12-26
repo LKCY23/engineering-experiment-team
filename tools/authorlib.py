@@ -659,15 +659,27 @@ def check_triad(rollup, names=teamlib.DELIVERY_CHECKS):
     return [{"name": name, "state": map_state(raw.get(name, ""))} for name in names]
 
 
-def bring_heads(root, pmap, heads):
-    """Fetch the commits of open pull requests that are not on this computer, as after a push from another one: {number: commit}.
-    Only objects come; no ref is written. What does not come stays unread, and whoever asks for it is told so."""
-    missing = [number for number, head in heads.items() if _SHA.fullmatch(head or "") and not teamlib.git_ok(root, "cat-file", "-e", head + "^{commit}")]
-    if missing:
-        with contextlib.suppress(OSError, subprocess.SubprocessError):
-            subprocess.run(["git", "-C", str(root), "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance",
-                            "--no-recurse-submodules", "--refmap=", pmap.remote] + ["refs/pull/%d/head" % int(number) for number in sorted(missing)],
-                           capture_output=True, timeout=60, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+def bring(root, pmap, heads):
+    """What open pull requests are judged by, from the remote: the tip of the default branch as it is there now, and the commits of
+    the pull requests, {number: commit}. Only objects come that are not on this computer; no ref is written. Returns the tip, or None
+    where it did not come. A pull request whose commit did not come stays unread, and whoever asks for it is told so."""
+    def remote(*words):
+        return subprocess.run(["git", "-C", str(root), *words], capture_output=True, text=True, timeout=60, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+
+    def here(commit):
+        return bool(_SHA.fullmatch(commit or "")) and teamlib.git_ok(root, "cat-file", "-e", commit + "^{commit}")
+    branch = "refs/heads/" + pmap.default_branch
+    try:
+        tip = next((line.split("\t")[0] for line in remote("ls-remote", pmap.remote, branch).stdout.splitlines() if line.endswith("\t" + branch)), None)
+        refs = ["refs/pull/%d/head" % int(number) for number, head in sorted(heads.items()) if _SHA.fullmatch(head or "") and not here(head)]
+        if tip and not here(tip):
+            refs.append(branch)
+        if refs:
+            remote("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--no-recurse-submodules", "--refmap=",
+                   pmap.remote, *refs)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return tip if here(tip) else None
 
 
 class _NotHere(Exception):
@@ -685,11 +697,12 @@ def _changed_between(root, base, head):
     return tuple((path, int(adds) if adds.isdigit() else 0, int(dels) if dels.isdigit() else 0) for adds, dels, path in records)
 
 
-def changed_files(root, pmap, head):
+def changed_files(root, base, head):
     """What a pull request changes against the default branch, a renamed file under both its names: [(path, lines added, lines
-    taken away)]. None where its commit is not on this computer. GitHub's own list names a renamed file by its new name alone,
-    and at most 100 files."""
-    base = teamlib.git(root, "rev-parse", "--verify", "--quiet", pmap.default_ref() + "^{commit}", check=False).strip()
+    taken away)]. None where one of the two is not on this computer. `base` is the default branch as the remote has it (`bring`):
+    against an older one, a file that came since and that the pull request takes away again is no change. GitHub's own list names a
+    renamed file by its new name alone, and at most 100 files."""
+    base = teamlib.git(root, "rev-parse", "--verify", "--quiet", base + "^{commit}", check=False).strip() if base else ""
     if not (_SHA.fullmatch(base) and _SHA.fullmatch(head or "")):
         return None
     try:
@@ -721,13 +734,13 @@ def inspect_pr(root, number, run=subprocess.run):
     fields = "number,title,state,isDraft,headRefOid,headRefName,url,body,files,comments,statusCheckRollup"
     data = json.loads(_gh(root, "pr", "view", str(number), "--json", fields, run=run))
     pmap = teamlib.ProjectMap.load(root)
+    head = (data.get("headRefOid") or "").strip()
+    base = bring(root, pmap, {number: head})
     try:
-        reserved_map = teamlib.ProjectMap.at(root, pmap.default_ref())
+        reserved_map = teamlib.ProjectMap.at(root, base or pmap.default_ref())
     except teamlib.TeamError:
         reserved_map = pmap
-    head = (data.get("headRefOid") or "").strip()
-    bring_heads(root, reserved_map, {number: head})
-    changed = changed_files(root, reserved_map, head)
+    changed = changed_files(root, base, head)
     raw_files = (data.get("files") or []) if changed is None else [
         {"path": path, "additions": added, "deletions": gone} for path, added, gone in changed]
     files = []
@@ -794,7 +807,7 @@ def merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboar
     if reserved and not confirm_reserved:
         raise ValueError("confirm_reserved_required: PR %d touches reserved classes (%s)" % (number, ", ".join(reserved)))
     if not detail["judged"] and not confirm_reserved:
-        raise ValueError("confirm_reserved_required: the commit of PR %d could not be fetched, so it may touch reserved paths that GitHub's "
+        raise ValueError("confirm_reserved_required: the commits of PR %d could not be fetched, so it may touch reserved paths that GitHub's "
                          "list does not name" % number)
     import delivery  # here and not above: it reads this file itself
     try:

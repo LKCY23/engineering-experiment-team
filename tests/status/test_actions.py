@@ -119,8 +119,29 @@ def test_a_renamed_reserved_file_and_a_commit_that_is_not_here_ask_for_the_confi
     with pytest.raises(ValueError, match="confirm_reserved_required: PR 58 touches reserved classes"):
         actions.merge_pr(project.root, 58, moved, run=shows(moved))
     assert authorlib.inspect_pr(project.root, 58, run=shows("0" * 40))["judged"] is False
-    with pytest.raises(ValueError, match="confirm_reserved_required: the commit of PR 58 could not be fetched"):
+    with pytest.raises(ValueError, match="confirm_reserved_required: the commits of PR 58 could not be fetched"):
         actions.merge_pr(project.root, 58, "0" * 40, run=shows("0" * 40))
+
+
+def test_the_confirmation_is_asked_for_against_the_default_branch_as_the_remote_has_it(project):
+    """This computer's copy is behind: the reserved file came since, and the pull request takes it away again."""
+    project.git("rm", "-q", "--ignore-unmatch", "CLAUDE.md")
+    project.commit("without it") if project.git("status", "--porcelain") else None
+    project.git("push", "-q", "origin", "main")
+    behind, tree = project.git("rev-parse", "origin/main"), project.worktree("newer", "newer")
+    project.write("CLAUDE.md", "a rule\n", tree)
+    project.commit("a rule", tree)
+    project.git("push", "-q", "origin", "HEAD:main", cwd=tree)
+    project.git("rm", "-q", "CLAUDE.md", cwd=tree)
+    project.commit("and away", tree)
+    project.git("update-ref", "refs/remotes/origin/main", behind)
+    head = project.git("rev-parse", "HEAD", cwd=tree)
+    run = _fake_gh_runner({"number": 59, "title": "x", "state": "OPEN", "headRefOid": head, "headRefName": "newer", "files": [{"path": "CLAUDE.md"}],
+                           "comments": [], "statusCheckRollup": GREEN})[0]
+    detail = authorlib.inspect_pr(project.root, 59, run=run)
+    assert detail["reserved_classes"] == ["R1"] and detail["judged"] is True
+    with pytest.raises(ValueError, match="confirm_reserved_required"):
+        actions.merge_pr(project.root, 59, head, run=run)
 
 
 def test_merge_pr_keeps_the_approval_while_a_check_runs_and_says_why_it_is_refused(project, monkeypatch):

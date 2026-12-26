@@ -77,7 +77,7 @@ const en = {
   waitsBecause: {
     'Reserved path': 'Reserved path', 'Sealed path': 'Sealed path', 'The delegations file': 'The delegations file',
     'A standing lesson': 'A standing lesson', 'The acceptance of a stage note': 'The acceptance of a stage note',
-    'Not read: its commit is not on this computer': 'Not read: its commit is not on this computer',
+    'Not read: its commits are not on this computer': 'Not read: its commits are not on this computer',
   } as Record<string, string>,
   inSession: (name: string) => `Session “${name}”`,
   asks: (asks: Asks) => asks.what === 'answer' ? 'Needs your reply' : `Permission${asks.worker ? ' (worker)' : ''}: ${asks.tool ?? 'tool'}`,
@@ -430,7 +430,7 @@ const zh: Words = {
   waitsBecause: {
     'Reserved path': '保留路径', 'Sealed path': '封存路径', 'The delegations file': '委托文件',
     'A standing lesson': '常设经验', 'The acceptance of a stage note': '接受阶段说明',
-    'Not read: its commit is not on this computer': '未读取：它的提交不在这台电脑上',
+    'Not read: its commits are not on this computer': '未读取：它的提交不在这台电脑上',
   },
   inSession: (name) => `会话“${name}”`,
   asks: (asks) => asks.what === 'answer' ? '需要你回复' : `${asks.worker ? '子代理' : ''}请求权限：${asks.tool ?? '工具'}`,

@@ -206,7 +206,7 @@ A session is joined to its role and task by the role marker that `eet role set` 
 | `events`, `problems` | 0.2 | Newest 60 activity happenings and non-fatal read errors (e.g. GitHub unreachable), each sent as codes beside English words |
 | `csrf`, `can_write`, `reach`, `projects[].approvals` | 1.0 | Top-level CSRF token, connection write permission flag, active reach level, and full pending approval / question payloads |
 
-A local branch counts before the remote copy: sessions work in worktrees of the same repository, so the server sees commits before push. It moves no ref. From GitHub it fetches only the commits of open PRs that are not on this computer, as objects.
+A local branch counts before the remote copy: sessions work in worktrees of the same repository, so the server sees commits before push. It moves no ref. From GitHub it fetches only the commits of open PRs, and the tip of the default branch that they are judged against, where they are not on this computer, as objects.
 
 ### 5.2 GitHub pull request and team control actions (`authorlib.py` and `actions.py`, 1.0)
 

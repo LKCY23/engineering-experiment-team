@@ -87,9 +87,12 @@ def pull_requests(root, run=subprocess.run):
         if not isinstance(found, list):
             return None
         by_number.update({pull.get("number") or 0: pull for pull in found})
+    waiting = {number: pull for number, pull in by_number.items() if pull.get("state") == "OPEN"}
+    base = None
     with contextlib.suppress(teamlib.TeamError):
-        authorlib.bring_heads(root, teamlib.ProjectMap.load(root), {
-            number: pull.get("headRefOid") for number, pull in by_number.items() if pull.get("state") == "OPEN"})
+        base = authorlib.bring(root, teamlib.ProjectMap.load(root), {number: pull.get("headRefOid") for number, pull in waiting.items()}) if waiting else None
+    for pull in waiting.values():
+        pull["base"] = base  # the default branch as GitHub has it, which this computer's own copy may be behind
     by_branch = PullMap(by_number=by_number)
     for _, pull in sorted(by_number.items()):
         by_branch[pull.get("headRefName")] = pull  # the newest pull request of a branch
@@ -167,10 +170,15 @@ def names_of_checks(pmap):
     return [pmap.delivery_checks] if pmap is not None else []
 
 
+def base_of(pmap, pull):
+    """What a pull request is judged against. None where GitHub was asked and the tip of the default branch did not come."""
+    return pull["base"] if "base" in pull else pmap.default_ref()
+
+
 def files_of(root, pmap, pull):
-    """The files that a pull request changes, by both names of a renamed one, and whether that is all of them. Where its commit is
+    """The files that a pull request changes, by both names of a renamed one, and whether that is all of them. Where its commits are
     not on this computer, only GitHub's list is known: it names a renamed file by its new name alone, and at most 100 files."""
-    changed = authorlib.changed_files(root, pmap, pull.get("headRefOid"))
+    changed = authorlib.changed_files(root, base_of(pmap, pull), pull.get("headRefOid"))
     if changed is None:
         return [item.get("path", "") for item in pull.get("files") or []], False
     return [path for path, _, _ in changed], True
@@ -178,14 +186,14 @@ def files_of(root, pmap, pull):
 
 # Why a pull request waits for the author, by what `authorlib.only_the_author_merges` finds in it. The delivery judges by the same.
 HELD = {"sealed": "Sealed path", "delegations": "The delegations file", "lesson": "A standing lesson", "note": "The acceptance of a stage note"}
-NOT_READ = "Not read: its commit is not on this computer"
+NOT_READ = "Not read: its commits are not on this computer"
 
 
 def why_it_waits(root, pmap, pull, names, whole):
     """Why nobody but the author may merge an open pull request that changes no reserved path, or None. One that could not be read
     waits as well: what it changes is not known."""
     head = pull.get("headRefOid")
-    held = authorlib.only_the_author_merges(root, pmap, pull.get("headRefName") or "", names, lambda name: teamlib.show(root, pmap.default_ref(), name),
+    held = authorlib.only_the_author_merges(root, pmap, pull.get("headRefName") or "", names, lambda name: teamlib.show(root, base_of(pmap, pull) or pmap.default_ref(), name),
                                             lambda name: teamlib.show(root, head, name) if whole else None)
     found = {what for what, _ in held}
     return next((words for what, words in HELD.items() if what in found and (whole or what in ("sealed", "note"))), None if whole else NOT_READ)
@@ -196,8 +204,9 @@ def waiting_pulls(pulls, root, pmap):
     that nobody else may merge for another reason."""
     if pmap is None:
         return []
+    tip = next((pull["base"] for pull in (pulls or {}).values() if pull.get("base")), None)
     try:
-        reserved_map = teamlib.ProjectMap.at(root, pmap.default_ref())
+        reserved_map = teamlib.ProjectMap.at(root, tip or pmap.default_ref())
     except teamlib.TeamError:
         reserved_map = pmap
     found = []
