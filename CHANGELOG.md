@@ -2,7 +2,7 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
-## 0.29.0, not yet released
+## 0.29.0, 26 Dec 2026
 
 Issues closed since 0.28.0: #162, testing and code review; #140, whose first part came with 0.21.0.
 
