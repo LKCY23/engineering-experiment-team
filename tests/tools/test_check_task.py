@@ -776,6 +776,15 @@ def test_9_an_open_entry_that_no_earlier_review_holds(project):
     assert "the earlier finding review-1 F7 is open and in no earlier review" in output and 9 in failed(output)
 
 
+@pytest.mark.parametrize("findings", [
+    (FINDING % "to fix").replace("Weight:", "Fix:       build it once\nWeight:"), (FINDING % "to fix").replace("Weight:    to fix\n", ""),
+    FINDING % "important"], ids=["a line before the weight", "no weight", "an unknown weight"])
+def test_9_a_pass_with_a_finding_whose_weight_cannot_be_read(project, findings):
+    """The replay of S7-T44 wrote `Fix:` before `Weight:`, and the weight was lost: such a finding is not taken for a note."""
+    _, output = passed_with(project, findings=findings)
+    assert "review-1.md: F1 has no weight that can be read" in output and 9 in failed(output), output
+
+
 def test_a_closed_task_that_passed_with_a_to_fix_open_keeps_the_project_s_checks(project):
     """The rule holds from D-81 on: `--task` and the delivery ask it, and the project's checks leave the old records alone."""
     tree, output = passed_with(project, findings=FINDING % "to fix")

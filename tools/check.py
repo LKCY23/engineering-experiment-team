@@ -1159,6 +1159,7 @@ def open_at_a_pass(this, kind):
     A `blocks` is never open at a pass. On a code task neither is a `to fix`, unless the text says that its fix lies outside
     `May write` and names the other task that carries it. The entries of `Earlier findings` count like the findings of the
     review itself, with the weight that the earlier review gave. A weight is read by its first words: "to fix. Add a test".
+    A finding whose weight cannot be read is not taken for a note.
     """
     def weight(finding):
         match = _WEIGHT.match((finding or {}).get("weight", "").strip())
@@ -1193,7 +1194,10 @@ def open_at_a_pass(this, kind):
                 continue
             left.append((where, weight(earlier), said + " " + " ".join(str(value) for value in earlier.values())))
         for where, given, text in left:
-            if given == "blocks":
+            if given is None:  # a line of its own between the fields, such as `Fix:`, hides the weight from every tool
+                problems.append("%s has no weight that can be read, and the verdict is \"pass\": its fields are `Statement:`, "
+                                "`Evidence:`, `Affects:` and `Weight:`, with nothing between them" % where)
+            elif given == "blocks":
                 problems.append("%s has the weight `blocks` and is open, and the verdict is \"pass\"" % where)
             elif given == "to fix" and kind == "code" and not carried(text):
                 problems.append("%s has the weight `to fix` and is open, and the verdict is \"pass\": on a code task it is fixed "

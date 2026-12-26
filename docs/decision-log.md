@@ -1848,8 +1848,8 @@ Decision:   (1) The Developer and the Reviewer work from the same five questions
             are `to fix`. Style is a `note`. A cost finding stays `to fix` when outputs agree, when the estimate is longer, when
             its fix lies outside `May write`, and when the Reviewer's run did not reach it.
             (4) On a code task a `to fix` is closed before the pass, or its fix lies outside `May write` and in a named task that
-            lands before the next large batch. `eet check --task` refuses a pass otherwise (check 9), and an open `blocks` on
-            any task; the project's checks do not, so records from before stay as they are. The other four configurations stay as they are: mathematics alone had over 80 such
+            lands before the next large batch. `eet check --task` refuses a pass otherwise (check 9), and on any task an open
+            `blocks` or a weight that cannot be read; the project's checks do not, so records from before stay as they are. The other four configurations stay as they are: mathematics alone had over 80 such
             findings, and three rounds would not hold them.
             (5) Tests may be retired within the limits of `reference/handover.md`, each listed in the report.
             (6) The first heavy job of a batch is the pilot
