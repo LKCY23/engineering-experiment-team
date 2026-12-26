@@ -85,7 +85,7 @@ Affects:   what depends on it
 Weight:    blocks | to fix | note | question
 ```
 
-Only the Reviewer gives a weight; an inner check gives none. A `question` asks for a fact the report does not give, and the owner answers it in its next report. On a code task a `to fix` is fixed before the pass, or its fix lies outside `May write` and in a named task that lands before the next large batch.
+Only the Reviewer gives a weight; an inner check gives none. A `question` asks for a fact, and the owner answers it in its next report. On a code task a `to fix` is fixed before the pass, or the finding says that its fix lies outside `May write` and names the task that lands it before the next large batch.
 
 ## 4. Historical inner-check record (optional)
 

@@ -722,6 +722,68 @@ def test_9_active_inline_finding_header_and_empty_changes_requested_fail(project
     assert "finding header out of form" in output
 
 
+FINDING = "Findings:\nF1\nStatement: the model is built again at every step\nEvidence:  src/model.py:1\nAffects:   every run\nWeight:    %s\n"
+CARRIED = "to fix. The fix lies outside `May write`, in S1-T9"
+
+
+def passed_with(project, findings=None, earlier=None, first=None, **brief):
+    """What `--task` says of a pass: with these findings in its review, or after a round 1 whose finding had the weight `first`."""
+    tree = handed_over(project, **brief)
+    number = 1
+    if first:
+        project.review("S1-T2", 1, tree, verdict="changes requested", findings=FINDING % first)
+        project.work("S1-T2", tree, text="VALUE = 3\n")
+        project.inner("S1-T2", 2, tree)
+        project.report("S1-T2", 2, tree, review_answers="Review 1:\n  F1 disputed: brief.md\n")
+        number = 2
+    project.review("S1-T2", number, tree, **({"findings": findings} if findings else {}))
+    if earlier:
+        path = "team/tasks/S1-T2/review-%d.md" % number
+        project.write(path, project.read(path, tree).replace("Not checked:", "Earlier findings:\n%s\nNot checked:" % earlier, 1), tree)
+        project.commit("S1-T2: earlier findings", tree)
+        assert "Earlier findings:" in project.read(path, tree)
+    github(project, tree)
+    return tree, task_check(project, tree)[1]
+
+
+@pytest.mark.parametrize("weight, kind, refused", [
+    ("blocks", "code", True), ("blocks", "mathematics", True), ("to fix", "code", True), ("to fix. Build it once", "code", True),
+    ("to fix", "mathematics", False), ("note", "code", False), ("question", "code", False), (CARRIED, "code", False),
+    ("to fix. The fix is in S1-T9", "code", True), ("to fix. The fix lies outside `May write`", "code", True),
+    ("to fix. The fix lies outside `May write`, in S1-T2", "code", True), ("blocks. Outside `May write`, in S1-T9", "code", True),
+], ids=lambda value: str(value)[:44])
+def test_9_what_a_pass_may_not_leave_open(project, weight, kind, refused):
+    """D-81: a `blocks` on any task; on code a `to fix`, unless it names another task for a fix outside `May write`."""
+    _, output = passed_with(project, findings=FINDING % weight, kind=kind)
+    assert ("review-1.md: F1 has the weight" in output) is refused, output
+    assert (9 in failed(output)) is refused, output
+
+
+@pytest.mark.parametrize("first, said, refused", [
+    ("to fix", "  review-1 F1 still open", True), ("to fix", "  F1 open: no time", True), ("blocks", "  review-1 F1 open", True),
+    ("to fix", "  review-1 F1 fixed, confirmed by running the check again", False),
+    ("to fix", "  review-1 F1 withdrawn: brief.md, the first \"done when\"", False), ("note", "  review-1 F1 still open", False),
+    ("to fix", "  review-1 F1 open: the fix lies outside `May write`,\n    in S1-T9", False),
+])
+def test_9_an_earlier_finding_that_a_pass_calls_open(project, first, said, refused):
+    _, output = passed_with(project, first=first, earlier=said)
+    assert ("the earlier finding" in output) is refused, output
+    assert (9 in failed(output)) is refused, output
+
+
+def test_9_an_open_entry_that_no_earlier_review_holds(project):
+    _, output = passed_with(project, first="to fix", earlier="  review-1 F1 fixed\n  review-1 F7 still open")
+    assert "the earlier finding review-1 F7 is open and in no earlier review" in output and 9 in failed(output)
+
+
+def test_a_closed_task_that_passed_with_a_to_fix_open_keeps_the_project_s_checks(project):
+    """The rule holds from D-81 on: `--task` and the delivery ask it, and the project's checks leave the old records alone."""
+    tree, output = passed_with(project, findings=FINDING % "to fix")
+    assert 9 in failed(output)
+    code, whole, _ = check(project, cwd=tree)
+    assert code == 0 and "to fix" not in whole, whole
+
+
 def test_9_inner_check_answer_form_and_project_checks(project):
     project.add_task("S1-T2")
     project.commit("Records: S1-T2 added")

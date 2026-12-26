@@ -1842,12 +1842,14 @@ Decision:   (1) The Developer and the Reviewer work from the same five questions
             at real size, does it fail safely, is it worth keeping? The nine rows of the code configuration become these five and
             the checks that a diff triggers.
             (2) On a code task a routine command may rest on green CI or on the output that the report quotes. What decides a
-            number, a held-out guard or the cost of a hot path the Reviewer checks itself. The light pass runs nothing, and is
-            not for a change of a hot path's cost.
+            number, a held-out guard or the cost of a hot path the Reviewer checks itself. The light pass runs nothing, also
+            where a brief asks for a run of the Reviewer's, and is not for a change of a hot path's cost.
             (3) Unrequested or duplicated code, a key test that cannot fail, and avoidable cost that grows with the problem size
-            are `to fix`. Style is a `note`. Equal outputs or a longer estimate settle no cost finding.
+            are `to fix`. Style is a `note`. A cost finding stays `to fix` when outputs agree, when the estimate is longer, when
+            its fix lies outside `May write`, and when the Reviewer's run did not reach it.
             (4) On a code task a `to fix` is closed before the pass, or its fix lies outside `May write` and in a named task that
-            lands before the next large batch. The other four configurations stay as they are: mathematics alone had over 80 such
+            lands before the next large batch. `eet check --task` refuses a pass otherwise (check 9), and an open `blocks` on
+            any task; the project's checks do not, so records from before stay as they are. The other four configurations stay as they are: mathematics alone had over 80 such
             findings, and three rounds would not hold them.
             (5) Tests may be retired within the limits of `reference/handover.md`, each listed in the report.
             (6) The first heavy job of a batch is the pilot

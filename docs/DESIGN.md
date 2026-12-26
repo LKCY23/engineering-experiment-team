@@ -239,7 +239,7 @@ An optional fourth file, `inner-<n>.md`, holds findings on legacy tasks where an
 | Mathematics | The Coordinator states the question. The Mathematician writes the item and checks it line by line in its own session. The Reviewer checks it in its mathematics configuration. Reference values become tests. Anything that enters the paper goes to the author |
 | Literature | A role asks through the Coordinator. The Librarian answers with a source for each statement, or says that it could not be found |
 
-Routine hand-overs from owner to Reviewer and round-1 "changes requested" returns go directly between their sessions; "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked`, disputes, and class 2 or 3 choices go to the Coordinator (`docs/workflow-slimming.md`, D-73). Every message points to files, never conversation history.
+Routine hand-overs from owner to Reviewer and round-1 "changes requested" returns go directly between their sessions; "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked`, disputes, code fixes outside `May write`, and class 2 or 3 choices go to the Coordinator (`docs/workflow-slimming.md`, D-73, D-81). Every message points to files, never conversation history.
 
 ### 5.5 When work is blocked
 

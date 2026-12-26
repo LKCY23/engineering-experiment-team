@@ -1148,6 +1148,60 @@ def pull_request(project, branch):
     return out
 
 
+_WEIGHT = re.compile(r"[`*]*(blocks|to fix|note|question)\b", re.I)
+_STILL_OPEN = re.compile(r"(?:(?:still|left|remains)\s+)?open\b", re.I)
+_OUTSIDE_BRIEF = re.compile(r"\bmay[ _]write\b", re.I)
+
+
+def open_at_a_pass(this, kind):
+    """What a review with the verdict "pass" leaves open and may not (D-81), one message for each finding.
+
+    A `blocks` is never open at a pass. On a code task neither is a `to fix`, unless the text says that its fix lies outside
+    `May write` and names the other task that carries it. The entries of `Earlier findings` count like the findings of the
+    review itself, with the weight that the earlier review gave. A weight is read by its first words: "to fix. Add a test".
+    """
+    def weight(finding):
+        match = _WEIGHT.match((finding or {}).get("weight", "").strip())
+        return match.group(1).lower() if match else None
+
+    def carried(text):
+        tasks = {match.group() for match in teamlib.TASK_ID.finditer(text)} - {this.id}
+        return bool(_OUTSIDE_BRIEF.search(text) and tasks)
+
+    problems = []
+    reviews = this.rounds("review")
+    for number in (n for n in reviews if this.verdict(n) == "pass"):
+        name = "review-%d.md" % number
+        _, body = this.record(name)
+        left = [("%s: %s" % (name, one["id"]), weight(one), " ".join(str(value) for value in one.values()))
+                for one in teamlib.findings(body)]
+        entries = []  # an entry may run over several lines
+        for line in teamlib.labelled(body).get("Earlier findings", "").split("\n"):
+            if entries and not teamlib.answers(line):
+                entries[-1] += " " + line.strip()
+            else:
+                entries.append(line)
+        for source, finding_id, said in (answer for entry in entries for answer in teamlib.answers(entry)):
+            if not _STILL_OPEN.match(said):
+                continue
+            rounds = [int(source.rsplit("-", 1)[1])] if source else [n for n in reversed(reviews) if n < number]
+            earlier = next((one for n in rounds if n in reviews
+                            for one in teamlib.findings(this.record("review-%d.md" % n)[1]) if one["id"] == finding_id), None)
+            where = "%s: the earlier finding %s" % (name, " ".join(filter(None, (source, finding_id))))
+            if earlier is None:
+                problems.append("%s is open and in no earlier review" % where)
+                continue
+            left.append((where, weight(earlier), said + " " + " ".join(str(value) for value in earlier.values())))
+        for where, given, text in left:
+            if given == "blocks":
+                problems.append("%s has the weight `blocks` and is open, and the verdict is \"pass\"" % where)
+            elif given == "to fix" and kind == "code" and not carried(text):
+                problems.append("%s has the weight `to fix` and is open, and the verdict is \"pass\": on a code task it is fixed "
+                                "first, or it says that its fix lies outside `May write` and names the task that carries it"
+                                % where)
+    return problems
+
+
 def check_task_protocol_and_project(project, report, task_id, this):
     """Check 9 of --task: task protocol checks, Inner check & finding form, and non-overlapping project checks."""
     for message in compute_map_problems(project.pmap):
@@ -1155,6 +1209,8 @@ def check_task_protocol_and_project(project, report, task_id, this):
     for number, message in protocol_problems(project, task_id):
         if number not in (1, 6):
             report.fail(9, "protocol check %d: %s" % (number, message))
+    for message in open_at_a_pass(this, this.brief().get("kind")):
+        report.fail(9, message)
     for number in this.rounds("report"):
         _, body = this.record("report-%d.md" % number)
         inner_text = teamlib.labelled(body).get("Inner check", "")

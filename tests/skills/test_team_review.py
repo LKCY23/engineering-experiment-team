@@ -24,6 +24,11 @@ def test_the_standing_list_holds_every_check_of_its_working_method(row):
     skill = spec.code_terms(row[1])[0]
     text = _skills.text(skill)
     for sentence in sentences(row[3]):
+        if sentence.startswith("Where the diff touches "):  # a triggered check of code: the trigger and the check are one row
+            trigger, check = sentence[len("Where the diff touches "):].split(", confirms ")
+            rows = {cells[0].lower(): cells[1] for cells in spec.table(text, "The diff touches")}
+            assert rows[trigger].startswith("Confirms " + check), sentence
+            continue
         for check in sentence.replace(", and ", ", ").split(", ") if skill == "team-review-runs" else [sentence]:
             check = check if check.startswith("Confirms") else ("Confirms " + check if skill == "team-review-runs" else check)
             assert check in text, f"{skill}: {check}"
@@ -69,7 +74,7 @@ def test_a_configuration_writes_the_review_in_the_form_of_the_protocol(skill):
 
 def test_only_code_holds_a_pass_for_an_open_to_fix():
     """Issue 162: `to fix` had no effect on a verdict. It has one on code; the other four kinds stay as they were."""
-    words = "every `to fix` is fixed, or its fix lies outside `May write` and the Coordinator has named the task"
+    words = "every `to fix` is fixed, or the finding says that its fix lies outside `May write` and names the Coordinator's task"
     assert [skill for skill in SKILLS if words in _skills.text(skill)] == ["team-review-code"]
 
 

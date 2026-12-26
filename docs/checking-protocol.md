@@ -36,7 +36,7 @@ When work is handed over:
 | Work | Owner | Hand-over points |
 |---|---|---|
 | A code task | Developer | Its end. One task has one hand-over |
-| Runs | Experimenter | Before launch: the frozen configuration and a small pilot run. After the runs: the run records, complete |
+| Runs | Experimenter | After the runs: the run records, complete. The first heavy job of a batch is the pilot: a deadline miss or slowdown is explained, with CPU time compared with elapsed time, before the rest is launched |
 | Results | Analyst | The stage note with its tables |
 | A mathematics item | Mathematician | The written item |
 | A method card | Librarian | The card, before the method is built |
@@ -83,11 +83,11 @@ What the Reviewer's session is given:
 | Tools to run and to inspect; no tool to edit the work | Yes |
 | The owner's conversation | Never |
 
-The Reviewer works in one configuration per kind of work. The hand-over names the kind, and the Reviewer's session loads that configuration and inspects `git diff` against the default branch first: whenever the diff can alter numbers, model behaviour, data selection or claims, or for code the cost of a hot path (code that runs per step, row, candidate or round), it runs the full check (reference values, re-derivation) regardless of what the brief's `Numbers` line stated; only when the diff can alter none of these does it take the light pass (contract commands, folder bounds, green CI; for code, by reading the diff, CI and the output that the report quotes, with nothing run). Each configuration is a skill of its own, which carries the tools it uses and its working method. A new kind of work needs a new configuration; the role file stays as it is.
+The Reviewer works in one configuration per kind of work. The hand-over names the kind, and the Reviewer's session loads that configuration and inspects `git diff` against the default branch first: whenever the diff can alter numbers, model behaviour, data selection or claims, or for code the cost of a hot path (code that runs per step, row, candidate or round), it runs the full check (reference values, re-derivation) regardless of what the brief's `Numbers` line stated; only when the diff can alter none of these does it take the light pass (contract commands, folder bounds, green CI; for code, by reading the diff, CI and the output that the report quotes, with nothing run, also where the brief asks for a run of the Reviewer's). Each configuration is a skill of its own, which carries the tools it uses and its working method. A new kind of work needs a new configuration; the role file stays as it is.
 
 | Configuration | Skill | Tools | Working method |
 |---|---|---|---|
-| Code | `team-review-code` | The project's test runner; git; Python | Works out at least one key value itself. Follows the change from the entry point to the record it writes. Finds avoidable work that grows with the problem size. Tries bad input at each boundary that the change touches. Looks for code that nobody asked for and for key tests that cannot fail. Confirms no setting sits in the code and no test's expected value changed without a log entry. Confirms the same seed gives the same output twice. Confirms no input is given another input's result. Confirms every held-out item is still refused and nothing new is opened. Confirms every statement of the card against the source |
+| Code | `team-review-code` | The project's test runner; git; Python | Works out at least one key value itself. Follows the change from the entry point to the record it writes. Finds avoidable work that grows with the problem size. Tries bad input at each boundary that the change touches. Looks for code that nobody asked for or that exists already, and for key tests that cannot fail. Where the diff touches a setting or an expected value, confirms no setting sits in the code and no test's expected value changed without a log entry. Where the diff touches seeds or random draws, confirms the same seed gives the same output twice. Where the diff touches a cache, a key or parallel code, confirms no input is given another input's result. Where the diff touches what keeps held-out data from being read, confirms every held-out item is still refused and nothing new is opened. Where the diff touches a method card, confirms every statement of the card against the source |
 | Runs | `team-review-runs` | git; the configuration files; the run records | Confirms the code is the merged version, the configuration matches the plan, every method has the same search budget, the run records are complete, and each run executed the recorded commit |
 | Results | `team-review-results` | The table scripts, in a clean checkout; the run records | Traces each number to its run, its code commit, its frozen configuration and its data. Confirms the count of runs is complete, failed runs included. Makes the tables again. Recomputes one cell by hand from raw output. Confirms each metric equals its definition |
 | Mathematics | `team-review-math` | Python for numeric and symbolic work; the `math-proof` command, run as a separate process | Section 7 |
@@ -116,7 +116,7 @@ How a finding ends:
 The verdict is "pass" only when all three hold:
 
 1. every command of the contract passed when the Reviewer ran it; on a code task a routine command may rest on green CI for the reviewed commit, or on its output quoted in the report for the same code;
-2. no finding with the weight "blocks" is open; on a code task no "to fix" either, unless its fix lies outside the brief's folders and in a named task that lands before the next large batch;
+2. no finding with the weight "blocks" is open; on a code task no "to fix" either, unless the finding says that its fix lies outside `May write` and names the task that lands it before the next large batch (`eet check --task` refuses a pass otherwise);
 3. the list of what could not be checked is empty, or the Coordinator has accepted it in writing.
 
 There are at most three rounds. After the third round without a pass the task is blocked and goes to the Coordinator (Section 5.5 of the design).
@@ -203,7 +203,7 @@ Settled by the author on 28 Nov 2026, with items 1, 2, 4 and 6 revised in `v0.19
 | 9 | The Reviewer works in one configuration per kind of work, each with its own tools and working method |
 | 10 | For a mathematics item the hand-over carries the `math-proof` command line, and the Reviewer runs it as a separate process |
 | 11 | The Reviewer checks that the Analyst's numbers are correct, in its results configuration. The Coordinator then decides what they mean for the plan |
-| 12 | Testing and the review of code share five questions: is it right, does it fit together, does it work at real size, does it fail safely, is it worth keeping? Code that is unrequested or duplicated, a key test that cannot fail, and avoidable cost that grows with the problem size are "to fix"; equal outputs or a longer estimate settle no cost finding. Tests may be retired only as `reference/handover.md` of the skill `team-protocol` says, each listed in the report |
+| 12 | Testing and the review of code share five questions: is it right, does it fit together, does it work at real size, does it fail safely, is it worth keeping? Code that is unrequested or duplicated, a key test that cannot fail, and avoidable cost that grows with the problem size are "to fix"; equal outputs, a longer estimate, a fix outside the brief's folders or a run that did not reach it lower no cost finding. Tests may be retired only as `reference/handover.md` of the skill `team-protocol` says, each listed in the report |
 
 No decision is open.
 

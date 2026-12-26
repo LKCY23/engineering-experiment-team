@@ -10,7 +10,7 @@
 | 4 | You | Send the brief, the branch name, and the Reviewer's session (`local_<id>` and name, or its `eet bus` slot when `Transport: cli` is active) to the owner's session | in progress |
 | 5 | Owner | Opens the branch, the task folder and a draft pull request; does the work; self-checks in its session; writes a concise `report-<n>.md`; marks the pull request ready | handed over |
 | 6 | Owner | Sends the review request directly to the Reviewer's session: the task id, the branch, the kind of work, and the owner's session (`local_<id>` and name, or its `eet bus` slot when `Transport: cli` is active) | in review |
-| 7 | Reviewer | Does the diff-driven outer check, commits the review, and sends round-1 "changes requested" directly to the owner, or sends "pass", round-2 "changes requested", "blocked", non-empty `Not checked` or a dispute to you | changes requested, or passed |
+| 7 | Reviewer | Does the diff-driven outer check, commits the review, and sends round-1 "changes requested" directly to the owner, or sends "pass", round-2 "changes requested", "blocked", non-empty `Not checked`, a dispute or a code fix outside `May write` to you | changes requested, or passed |
 | 8 | You, on "changes requested" | Round 1 went directly from the Reviewer to the owner (`board.md` needs no relay edit). On the second "changes requested" of a task, rule E1 raises the owner's build, which then runs in a writing worker: unless the brief already names a number under `workers`, send `brief-2.md` with `workers: 1` and a line `Parallel` that names the rule, together with the verdict | in progress |
 | 9 | You, on "pass" | Merging, as in Section 2 | passed |
 | 10 | GitHub, or the author | Merges | merged |
@@ -40,9 +40,9 @@ In the manual mode you never merge a reserved pull request unless the author has
 
 | Case | What you do |
 |---|---|
-| Multi-part work | One task has one hand-over. Split work that needs staggered merges into separate tasks |
+| Multi-part work | One task has one hand-over. Work that needs staggered merges becomes separate tasks |
 | The brief must change | Send the change as `brief-2.md`, which names what it replaces |
-| A `to fix` on code whose fix lies outside `May write` | Widen the brief with `brief-2.md`, or name to the Reviewer a task that lands before the next large batch. More time in the plan settles no cost finding |
+| A `to fix` on code whose fix lies outside `May write` | Widen the brief with `brief-2.md`, or name the Reviewer a task that lands before the next large batch. A longer estimate settles nothing |
 | A dispute the Reviewer does not withdraw | Both positions are on file. You decide; a dispute about what the contract means goes to whoever wrote that part |
 | The list "not checked" of a review is not empty | Accept it in writing, with a log entry, or send the task back |
 | Blocked after three rounds | The pull request stays an open draft. Diagnose the cause as in Section 4, then drop the task (`dropped.md`); if the work continues, open a new task id whose brief cites the dropped task (never send a changed brief on the same task id after round 3) |
