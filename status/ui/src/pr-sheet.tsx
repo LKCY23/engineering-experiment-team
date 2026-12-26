@@ -85,7 +85,6 @@ function PrSheetBody({ project, detail }: { project: Project; detail: PullDetail
   const [comment, setComment] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const reviewGate = detail.checks.find((c) => c.name === 'review-gate')
   const checksReady = detail.checks.every((c) => c.state === 'passing')
   const needsConfirm = detail.reserved.length > 0
 
@@ -192,7 +191,7 @@ function PrSheetBody({ project, detail }: { project: Project; detail: PullDetail
         </div>
         <Button size="sm" disabled={!canWrite || !checksReady || detail.merged || detail.closed} className="max-md:h-10 max-md:w-full" onClick={handleMergeClick}>
           <GitMerge data-icon="inline-start" aria-hidden="true" />
-          {!checksReady && reviewGate?.state === 'pending' ? words.prWaitingReviewGate : words.mergeAtCommit(detail.headOid.slice(0, 7))}
+          {words.mergeAtCommit(detail.headOid.slice(0, 7))}
         </Button>
       </footer>
 

@@ -106,11 +106,10 @@ def test_the_baton_is_the_baton_of_the_task_workflow():
 
 # --- the pull requests ---
 
-def test_the_bodies_of_records_and_deployment_pull_requests_equal_the_task_workflow():
+def test_the_body_of_a_records_pull_request_equals_the_task_workflow():
     design = spec.fences(spec.section(WORKFLOW, "6. Pull requests"))
     built = spec.fences(PULLS)
-    for start in ("## Records ·", "## Team ·"):
-        assert next(b for b in built if b.startswith(start)) == next(d for d in design if d.startswith(start))
+    assert next(b for b in built if b.startswith("## Records ·")) == next(d for d in design if d.startswith("## Records ·"))
 
 
 def test_the_commands_of_owner_and_reviewer_are_those_of_the_task_workflow():
@@ -123,8 +122,8 @@ def test_the_commands_of_owner_and_reviewer_are_those_of_the_task_workflow():
             continue
         for command in line.split(" && "):
             assert command in commands, command
-    assert owner.splitlines()[0].startswith("python3 .claude/team/role.py set"), "the role is set first"
-    assert reviewer.splitlines()[0].startswith("python3 .claude/team/role.py set")
+    assert owner.splitlines()[0].startswith("eet role set"), "the role is set first"
+    assert reviewer.splitlines()[0].startswith("eet role set")
 
 
 # --- closing worktrees ---
@@ -183,7 +182,7 @@ def test_the_request_and_the_lesson_have_the_forms_of_their_designs():
 
 def test_a_role_starts_every_task_by_setting_its_role():
     first = spec.table(spec.section(SKILL, "1. Before anything else"), "Step")[0]
-    assert "role.py set <role> <task id>" in first[1]
+    assert "eet role set <role> <task id>" in first[1]
 
 
 def test_the_decision_request_and_the_change_request_have_the_forms_of_their_designs():

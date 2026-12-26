@@ -154,8 +154,3 @@ def test_outside_a_project_of_the_team_the_guard_stays_out_of_the_way(sealed, tm
 def test_a_broken_project_map_refuses_and_says_why(sealed):
     sealed.write("team/project.json", "{ not json")
     assert refused(read(sealed, "src/model.py"), "could not decide")
-
-
-def test_the_deployed_copy_works_from_where_deployment_puts_it(sealed):
-    payload = {"tool_name": "Read", "tool_input": {"file_path": str(sealed.root / "data/test/day1.csv")}}
-    assert refused(sealed.hook("sealed_guard.py", payload, deployed=True), "may not be read")

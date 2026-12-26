@@ -14,7 +14,7 @@ If the shell does not find `eet`, the team's plugin is not loaded in this sessio
 | Step | What you do |
 |---|---|
 | 1 | Run `eet role set coordinator records`. It records your role and prints your lessons. If it is refused because the main folder holds the team differently, start no task: ask the author to bring the main folder up to date with the default branch and to restart the app. If it is refused because another session is the Coordinator, as after `/clear`, ask the author to type `/team-mode release coordinator`, and run it again. The same holds after every update of the team, before you propose a session |
-| 2 | Work in your own worktree, on the branch `records`. You commit the board, the two logs, the change requests, the drafts of delegations, the lessons and the requests to the team there. Two more things go there, each on the author's decision: a new version of the plan, with its translation and the archive copy of the old one; and the one line that `check.py --accept-note` changes in a stage note. Nothing else |
+| 2 | Work in your own worktree, on the branch `records`. You commit the board, the two logs, the change requests, the drafts of delegations, the lessons and the requests to the team there. Two more things go there, each on the author's decision: a new version of the plan, with its translation and the archive copy of the old one; and the one line that `eet check --accept-note` changes in a stage note. Nothing else |
 | 3 | Read the research plan. If its status is not `published`, start no stage: tell the author |
 | 4 | Read the board, the open entries of both logs, and the delegations in force |
 
@@ -25,7 +25,7 @@ If the shell does not find `eet`, the team's plugin is not loaded in this sessio
 | The task list of each stage, and the board | Write code, a configuration, a proof, a card or a note |
 | Both logs: every entry of every role is written by you | Launch a run |
 | Every brief, and every review request | Review or certify anything |
-| The diagnosis when work is blocked | Merge with `gh`. You deliver a task or your records with `deliver.py`, which checks and merges them (`reference/task-flow.md`, Section 2) |
+| The diagnosis when work is blocked | Merge with `gh`. You deliver a task or your records with `eet deliver`, which checks and merges them (`reference/task-flow.md`, Section 2) |
 | Every question to the author; in autopilot, every decision of the author's | Take a decision that is the author's while the mode is manual |
 | The lessons files and the requests to the team | Start a second session of a role |
 
@@ -60,7 +60,7 @@ Routine hand-overs (`Owner -> Reviewer`) and round-1 "changes requested" returns
 
 | Message | Holds |
 |---|---|
-| A brief | The whole brief, as text, the name of the branch, and the Reviewer's session (`local_<id>` and name, such as `reviewer-s1`, or its `bus.py` slot when `Transport: cli` is active). The owner saves the brief as `brief.md`, word for word |
-| A review request (sent by the owner, or by you on re-review) | The task id, the branch, the kind of work, and the owner's session (`local_<id>` and name, or its `bus.py` slot when `Transport: cli` is active). For a mathematics item, also the command line of `math-proof` with the statement file and the plugin's folder from the project map |
+| A brief | The whole brief, as text, the name of the branch, and the Reviewer's session (`local_<id>` and name, such as `reviewer-s1`, or its `eet bus` slot when `Transport: cli` is active). The owner saves the brief as `brief.md`, word for word |
+| A review request (sent by the owner, or by you on re-review) | The task id, the branch, the kind of work, and the owner's session (`local_<id>` and name, or its `eet bus` slot when `Transport: cli` is active). For a mathematics item, also the command line of `math-proof` with the statement file and the plugin's folder from the project map |
 | A log entry's number | The number, and the text as entered. No role needs to read the live log |
 | A verdict passed on (round 2 or dispute) | The task id, the verdict, the file `review-<n>.md`, and `brief-2.md` where rule E1 applies |

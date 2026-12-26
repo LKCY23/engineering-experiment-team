@@ -88,7 +88,7 @@ def test_a_passed_task_is_delivered_and_certified(hub):
     assert text.startswith("S1-T3: a task (#7)\n") and fields["Task"] == TASK and fields["Review"] == "review-1.md"
     assert reviewed.startswith(fields["Reviewed-Commit"]), "the review names the commit before it, and the head is the review's own"
     assert fields["Delivered-Head"] == hub.head_7 and fields["Authority"] == "the Coordinator" and fields["Kind"] == "task"
-    assert fields["Team-Version"] == "0.1.0"
+    assert fields["Team-Version"] == (fixtures.ROOT / "VERSION").read_text().strip()
     hub.git("fetch", "-q", "origin")
     assert teamlib.merge_commit(hub.root, teamlib.ProjectMap.load(hub.root), TASK) == done.commit, "the other tools find it by its title"
     assert list(hub.temporary.iterdir()) == [], "the scratch repository is gone"
@@ -142,12 +142,12 @@ def test_a_passed_task_on_a_branch_that_does_not_name_it_is_refused(hub):
     refused(hub, "does not carry the id S1-T3", number=8)
 
 
-@pytest.mark.parametrize("steps, gate", [
-    ("brief", "pending"), ("brief work report", "pending"), ("brief work report review:changes requested", "pending"),
-    ("brief work report review:pass", "success"), ("brief work report review:pass work", "failure"),
-    ("brief work report wrong:pass", "failure"), ("brief work report review:changes requested work2 report2 review2:pass", "success"),
+@pytest.mark.parametrize("steps, opens", [
+    ("brief", False), ("brief work report", False), ("brief work report review:changes requested", False),
+    ("brief work report review:pass", True), ("brief work report review:pass work", False),
+    ("brief work report wrong:pass", False), ("brief work report review:changes requested work2 report2 review2:pass", True),
 ])
-def test_on_a_task_s_own_branch_the_delivery_and_the_review_gate_say_the_same(hub, steps, gate):
+def test_the_gate_of_a_task_opens_for_a_passing_review_of_the_very_state(hub, steps, opens):
     import check
     tree = hub.worktree("t4", hub.branch_of("S1-T4"))
     hub.write("team/tasks/S1-T4/brief.md", hub.brief("S1-T4"), tree)
@@ -163,10 +163,7 @@ def test_on_a_task_s_own_branch_the_delivery_and_the_review_gate_say_the_same(hu
             finding = "Findings:\nF1\nWeight: to fix\nWhere: src/model.py\nWhat: wrong\nWhy: it is\nTry: again\n"
             hub.review("S1-T4", round_number, tree, verdict=verdict, findings=finding if "changes" in verdict else "Findings: none\n",
                        commit="0123456789" if what == "wrong" else None)
-    state, _ = check.review_gate_status(check.Project(tree))
-    assert state == gate
-    report = check.merge_gate(check.Project(tree), "S1-T4")
-    assert report.ok() is (gate == "success"), "the gate that a delivery asks"
+    assert check.merge_gate(check.Project(tree), "S1-T4").ok() is opens
 
 
 def test_a_commit_after_the_review_is_refused(hub):
@@ -213,16 +210,15 @@ def test_a_delivery_names_the_whole_commit(hub, head):
 # --- the checks ---
 
 def rollup(**states):
-    named = {"tests": "SUCCESS", "team_check": "SUCCESS", "review_gate": "SUCCESS"}
-    named.update(states)
-    return [{"name": name.replace("_", "-"), "conclusion": state} for name, state in named.items() if state != "missing"]
+    named = dict({"tests": "SUCCESS", "integrity": "SUCCESS"}, **states)
+    return [{"name": "project-" + name, "conclusion": state} for name, state in named.items() if state != "missing"]
 
 
 @pytest.mark.parametrize("states, kind, word", [
-    ({"tests": "FAILURE"}, delivery.Refused, "`tests` says failure"), ({"tests": "missing"}, delivery.Pending, "`tests` is not reported"),
-    ({"review_gate": "missing"}, delivery.Pending, "`review-gate` is not reported"), ({"tests": "IN_PROGRESS"}, delivery.Pending, "has not finished"),
-    ({"tests": "SKIPPED"}, delivery.Refused, "`tests` says skipped"), ({"team_check": "PENDING"}, delivery.Pending, "`team-check` has not finished"),
-    ({"tests": "FAILURE", "team_check": "QUEUED"}, delivery.Refused, "`team-check` has not finished"),
+    ({"tests": "FAILURE"}, delivery.Refused, "`project-tests` says failure"), ({"tests": "missing"}, delivery.Pending, "`project-tests` is not reported"),
+    ({"integrity": "missing"}, delivery.Pending, "`project-integrity` is not reported"), ({"tests": "IN_PROGRESS"}, delivery.Pending, "has not finished"),
+    ({"tests": "SKIPPED"}, delivery.Refused, "`project-tests` says skipped"), ({"integrity": "PENDING"}, delivery.Pending, "`project-integrity` has not finished"),
+    ({"tests": "FAILURE", "integrity": "QUEUED"}, delivery.Refused, "`project-integrity` has not finished"),
 ])
 def test_a_check_that_has_not_passed_is_named(hub, states, kind, word):
     hub.hub.set(7, statusCheckRollup=rollup(**states))
@@ -231,9 +227,10 @@ def test_a_check_that_has_not_passed_is_named(hub, states, kind, word):
 
 def test_the_map_names_the_checks_and_the_default_branch_s_map_counts(hub):
     on_main(hub, "team/project.json", json.dumps(dict(hub.map(), delivery={"checks": ["project-tests"], "since": ""}), indent=2) + "\n")
+    hub.hub.set(7, statusCheckRollup=rollup(tests="missing"))
     refused(hub, "`project-tests` is not reported", kind=delivery.Pending)
     hub.hub.set(7, statusCheckRollup=[{"name": "project-tests", "conclusion": "SUCCESS"}])
-    assert deliver(hub).certified, "the checks of the team's own workflows are not asked for any more"
+    assert deliver(hub).certified, "the other one is not asked for any more"
 
 
 def test_an_unreviewed_task_with_unfinished_checks_is_refused_and_not_pending(hub):
@@ -323,7 +320,7 @@ def test_the_coordinator_delivers_only_what_is_the_team_s(hub):
     hub.commit("a feature", tree)
     hub.git("push", "-q", "origin", "feature", cwd=tree)
     head = hub.hub.open(9, "feature", "A feature")
-    refused(hub, "none of the team's deliveries", "the author merges it", number=9)
+    refused(hub, "none of the team's deliveries", "The author merges it", number=9)
     authorlib.approve_pull(hub.root, 9, head)
     done = deliver(hub, 9)
     assert done.certified and done.kind == "ordinary"
@@ -517,19 +514,19 @@ def test_the_green_checks_of_the_fake_are_the_ones_a_delivery_waits_for():
 # --- which run of a check counts ---
 
 BEGAN, LATER, NEVER = "2026-12-24T10:00:00Z", "2026-12-24T11:00:00Z", "0001-01-01T00:00:00Z"
-OLD = {"__typename": "CheckRun", "name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": BEGAN, "completedAt": "2026-12-24T10:05:00Z"}
+OLD = {"__typename": "CheckRun", "name": "project-tests", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": BEGAN, "completedAt": "2026-12-24T10:05:00Z"}
 
 
 def ran(status, conclusion="", ended=NEVER, **fields):
-    return dict({"__typename": "CheckRun", "name": "tests", "status": status, "conclusion": conclusion, "startedAt": LATER, "completedAt": ended}, **fields)
+    return dict({"__typename": "CheckRun", "name": "project-tests", "status": status, "conclusion": conclusion, "startedAt": LATER, "completedAt": ended}, **fields)
 
 
 @pytest.mark.parametrize("newer, code, kind", [
     (ran("IN_PROGRESS"), "IN_PROGRESS", delivery.Pending), (ran("QUEUED"), "QUEUED", delivery.Pending),  # as `gh` 2.107 shows them: with the year 1
     (ran("IN_PROGRESS", ended=""), "IN_PROGRESS", delivery.Pending), (ran("PENDING"), "PENDING", delivery.Pending),
     (ran("QUEUED", startedAt=NEVER), "QUEUED", delivery.Pending),
-    ({"__typename": "StatusContext", "context": "tests", "state": "PENDING", "startedAt": LATER}, "PENDING", delivery.Pending),
-    ({"__typename": "StatusContext", "context": "tests", "state": "EXPECTED", "startedAt": LATER}, "EXPECTED", delivery.Pending),
+    ({"__typename": "StatusContext", "context": "project-tests", "state": "PENDING", "startedAt": LATER}, "PENDING", delivery.Pending),
+    ({"__typename": "StatusContext", "context": "project-tests", "state": "EXPECTED", "startedAt": LATER}, "EXPECTED", delivery.Pending),
     (ran("COMPLETED", "CANCELLED", "2026-12-24T11:01:00Z"), "CANCELLED", delivery.Refused),
     (ran("COMPLETED", "STARTUP_FAILURE", "2026-12-24T11:01:00Z"), "STARTUP_FAILURE", delivery.Refused),
     (ran("COMPLETED", "STALE", "2026-12-24T11:01:00Z"), "STALE", delivery.Refused),
@@ -538,28 +535,28 @@ def ran(status, conclusion="", ended=NEVER, **fields):
 @pytest.mark.parametrize("turned", [False, True])
 def test_an_older_success_does_not_stand_for_a_newer_run(hub, newer, code, kind, turned):
     runs = [newer, OLD] if turned else [OLD, newer]
-    assert authorlib.check_states(runs) == {"tests": code}
+    assert authorlib.check_states(runs) == {"project-tests": code}
     if not turned:
         hub.hub.set(7, statusCheckRollup=runs + GREEN[1:])
-        refused(hub, "`tests`", kind=kind)
+        refused(hub, "`project-tests`", kind=kind)
 
 
 def test_a_newer_success_stands_whatever_was_before(hub):
     for older in (ran("COMPLETED", "CANCELLED", "2026-12-24T10:59:00Z", startedAt="2026-12-24T09:00:00Z"),
                   ran("COMPLETED", "FAILURE", "2026-12-24T12:00:00Z", startedAt="2026-12-24T09:00:00Z")):  # it began first and ended last
-        assert authorlib.check_states([OLD, older]) == {"tests": "SUCCESS"}
+        assert authorlib.check_states([OLD, older]) == {"project-tests": "SUCCESS"}
     hub.hub.set(7, statusCheckRollup=[older, OLD] + GREEN[1:])
     assert deliver(hub).certified
 
 
-def test_a_map_that_asks_for_no_check_gets_none_and_one_that_does_not_say_gets_the_three(hub):
+def test_a_map_that_asks_for_no_check_gets_none_and_one_that_does_not_say_gets_the_two_of_the_project(hub):
     def names(**delivery_field):
         return teamlib.ProjectMap(dict(hub.map(), **delivery_field), hub.root).delivery_checks
     assert names(delivery={"checks": []}) == [] and names(delivery={"checks": ["a", "b"]}) == ["a", "b"]
-    for unsaid in ({}, {"checks": "tests"}, {"checks": [""]}):
+    for unsaid in ({}, {"checks": "project-tests"}, {"checks": [""]}):
         assert names(delivery=unsaid) == list(teamlib.DELIVERY_CHECKS)
     hub.hub.set(7, statusCheckRollup=[])
-    refused(hub, "`tests` is not reported", kind=delivery.Pending)
+    refused(hub, "`project-tests` is not reported", kind=delivery.Pending)
     on_main(hub, "team/project.json", json.dumps(dict(hub.map(), delivery={"checks": [], "since": ""}), indent=2) + "\n")
     assert deliver(hub).certified
     assert delivery.fields_of(hub.git("--git-dir", hub.remote, "show", "-s", "--format=%B", "main"))["Checks"] == "none, by the project map"

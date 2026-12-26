@@ -51,7 +51,7 @@ export interface TurnMessage {
 }
 
 export interface PrCheck {
-  name: 'tests' | 'team-check' | 'review-gate'
+  name: string  // as `delivery.checks` of the project map names it
   state: CheckState
   detail?: string
 }

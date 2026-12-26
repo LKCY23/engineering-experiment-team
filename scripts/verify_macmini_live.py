@@ -340,13 +340,13 @@ def verify_bus_loop():
             proj.add_task("S1-T1", owner="developer")
             settings_path = proj.root / ".claude" / "settings.json"
             settings = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.is_file() else {}
+            settings_path.parent.mkdir(exist_ok=True)
             settings["env"] = {
                 "ANTHROPIC_BASE_URL": api_url,
                 "ANTHROPIC_API_KEY": "sk-ant-fake-macmini-verify",
                 "ANTHROPIC_AUTH_TOKEN": "",
             }
             settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
-            proj.write_lock()
             proj.commit("add S1-T1 and fake anthropic env")
             proj.git("push", "-q", "origin", "main")
 
@@ -367,7 +367,7 @@ def verify_bus_loop():
             bridge_hdrs = {"X-Team-Bridge": web.bridge_secret()}
 
             def _run_bus(cwd, sid, argv):
-                cmd_str = "python3 .claude/team/bus.py " + " ".join(
+                cmd_str = "eet bus " + " ".join(
                     ("'%s'" % a.replace("'", "'\"'\"'")) if (" " in a or not a) else a for a in argv
                 )
                 guard = proj.hook(
@@ -377,17 +377,22 @@ def verify_bus_loop():
                 )
                 assert guard.returncode == 0, "command_guard refused %r: %s" % (argv, guard.stderr)
                 done = subprocess.run(
-                    [sys.executable, str(Path(cwd) / ".claude" / "team" / "bus.py"), *argv],
+                    [sys.executable, str(ROOT / "tools" / "bus.py"), *argv],
                     cwd=str(cwd), capture_output=True, text=True, env=dict(os.environ),
                 )
                 assert done.returncode == 0, "bus.py %r failed (%d): %s %s" % (argv, done.returncode, done.stdout, done.stderr)
                 return done.stdout
 
             def _began(cwd, sid):
-                """This project holds no hooks of its own, so the hook that a session runs as it starts is run here: it is what
-                puts the marker in force that the server wrote before the session began."""
-                seen = proj.hook("mode_line.py", {"hook_event_name": "SessionStart", "source": "startup", "session_id": sid}, cwd=cwd)
-                assert seen.returncode == 0, seen.stderr
+                """The server gives every session the plugin of this folder. The hook that runs as the session starts puts the marker
+                in force that the server wrote before it; until then the guard lets nothing through."""
+                deadline = time.monotonic() + 30.0
+                while True:
+                    seen = proj.hook("command_guard.py", {"tool_name": "Bash", "tool_input": {"command": "eet bus status"}, "session_id": sid}, cwd=cwd)
+                    if seen.returncode == 0:
+                        return
+                    assert "have not seen the start of this session" in seen.stderr and time.monotonic() < deadline, seen.stderr
+                    time.sleep(0.2)
 
             def _refused(cwd, sid, command, *words):
                 done = proj.hook("command_guard.py", {"tool_name": "Bash", "tool_input": {"command": command}, "session_id": sid}, cwd=cwd)
@@ -428,7 +433,6 @@ def verify_bus_loop():
                 rev_slot = next(s for s in snap["slots"] if s["slot"] == "reviewer")
                 rev_sid = rev_slot["session_id"]
                 rev_wt = Path(rev_slot["worktree"])
-                _refused(rev_wt, rev_sid, "python3 .claude/team/bus.py status", "have not seen the start of this session")
                 _began(rev_wt, rev_sid)
 
                 r_ev1 = _wait_for_turn_done(base, rev_sid, cookie, after=0, timeout=45.0)
@@ -483,8 +487,8 @@ def verify_bus_loop():
                 new_sid, new_wt = new_slot["session_id"], Path(new_slot["worktree"])
                 assert new_sid != dev_sid and new_slot["status"] == "active", new_slot
                 gone = "was released as the developer on S1-T1"
-                for command in ("git push origin s1/t1-dev", "python3 .claude/team/bus.py send --to reviewer --message late",
-                                "python3 .claude/team/role.py set developer S1-T1"):
+                for command in ("git push origin s1/t1-dev", "eet bus send --to reviewer --message late",
+                                "eet role set developer S1-T1"):
                     _refused(dev_wt, dev_sid, command, gone)
                 _began(new_wt, new_sid)
                 n_ev1 = _wait_for_turn_done(base, new_sid, cookie, after=0, timeout=45.0)
@@ -493,7 +497,7 @@ def verify_bus_loop():
                 print("  rotation & refusal of the old session OK (%s -> %s)" % (dev_sid, new_sid))
 
                 # The Coordinator rotates nobody of its own role: the guard refuses it, and the server too where no guard asked
-                _refused(coord_wt, coord_sid, "python3 .claude/team/bus.py rotate --slot coordinator --reason compaction",
+                _refused(coord_wt, coord_sid, "eet bus rotate --slot coordinator --reason compaction",
                          "cannot be rotated", "/team-mode release coordinator")
                 try:
                     runtime.handle_bus_command("p1", proj.root, {"role": "coordinator", "session": coord_sid, "task": "records"},
@@ -653,18 +657,12 @@ def verify_real_bus():
             proj, page = _make_throwaway_project(tmp)
             proj.add_task("S1-T1", owner="developer")
 
-            fragment = json.loads((ROOT / "hooks" / "settings-fragment.json").read_text(encoding="utf-8"))
-            main_q = shlex.quote(proj.root.as_posix())
-            for entries in fragment.get("hooks", {}).values():
-                for entry in entries:
-                    for hook in entry.get("hooks", []):
-                        hook["command"] = hook["command"].replace("<main folder>", main_q)
-            fragment.setdefault("env", {})["TEAM_STATUS_HOME"] = str(status_home)
-            fragment["env"]["TEAM_BUS_NO_AUTOSTART"] = "1"
+            # The server gives each session the plugin of this folder, and with it the hooks. The project gives the variables alone.
             settings_path = proj.root / ".claude" / "settings.json"
-            settings_path.write_text(json.dumps(fragment, indent=2) + "\n", encoding="utf-8")
-            proj.write_lock()
-            proj.commit("add S1-T1 and deployed settings hooks")
+            settings_path.parent.mkdir(exist_ok=True)
+            settings_path.write_text(json.dumps({"env": {"TEAM_STATUS_HOME": str(status_home), "TEAM_BUS_NO_AUTOSTART": "1"}}, indent=2) + "\n",
+                                     encoding="utf-8")
+            proj.commit("add S1-T1 and the settings")
             proj.git("push", "-q", "origin", "main")
 
             web.Projects().add(proj.root)
@@ -713,12 +711,12 @@ def verify_real_bus():
                 rev_prompt = (
                     "Integration smoke test: your role marker is already set. "
                     "Run this exact Bash command once (run no other tools and edit no files), then reply DONE: "
-                    "python3 .claude/team/bus.py send --to coordinator --message 'S1-T1 smoke signal ok — reply DONE and run no tools.'"
+                    "eet bus send --to coordinator --message 'S1-T1 smoke signal ok — reply DONE and run no tools.'"
                 )
                 coord_prompt = (
                     "Integration smoke test: your role marker is already set. "
                     "Run this exact Bash command once (run no other tools and edit no files), then reply DONE: "
-                    "python3 .claude/team/bus.py spawn --role reviewer --task S1-T1 --prompt %s"
+                    "eet bus spawn --role reviewer --task S1-T1 --prompt %s"
                     % shlex.quote(rev_prompt)
                 )
 

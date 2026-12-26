@@ -4,9 +4,6 @@
     check.py [--closing]                     the checks of the whole project; at the close of a stage, with --closing
     check.py --task <id> [--offline]         the ten checks of one task
     check.py --task <id> --pr-body           print the body of the task's pull request
-    check.py --ci                            the team-check job of CI
-    check.py --review-gate                   the review-gate status of CI
-    check.py --reserved-gate                 the reserved gate of CI
     check.py --workers                       list the workers that sessions of this worktree started, and what each left
     check.py --workers <worker id>           print the report that the team kept of one of them
     check.py --leave                         the leave check before a worktree is closed
@@ -30,8 +27,7 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` beside `teamlib.py`.
 sys.dont_write_bytecode = True
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -69,7 +65,6 @@ class Report:
         self.title = title
         self.checks = checks
         self.failures = {number: [] for number, _ in checks}
-        self.warnings = {number: [] for number, _ in checks}  # what is wrong, and does not hold this pull request
         self.notes = []
 
     def fail(self, number, message):
@@ -78,29 +73,21 @@ class Report:
     def note(self, message):
         self.notes.append(message)
 
-    def only_warn(self, numbers):
-        """What these checks found is said, and fails nothing."""
-        for number in numbers:
-            self.warnings[number] += self.failures[number]
-            self.failures[number] = []
-
     @property
     def passed(self):
-        return sum(1 for number, _ in self.checks if not self.failures[number] and not self.warnings[number])
+        return sum(1 for number, _ in self.checks if not self.failures[number])
 
     def ok(self):
         return not any(self.failures.values())
 
     def summary(self):
-        warned = sum(1 for number, _ in self.checks if self.warnings[number] and not self.failures[number])
-        return "%d of %d passed" % (self.passed, len(self.checks)) + (", %d with a warning" % warned if warned else "")
+        return "%d of %d passed" % (self.passed, len(self.checks))
 
     def render(self):
         lines = [self.title]
         for number, text in self.checks:
-            lines.append("  [%s] %2d  %s" % (" " if self.failures[number] else "!" if self.warnings[number] else "x", number, text))
+            lines.append("  [%s] %2d  %s" % (" " if self.failures[number] else "x", number, text))
             lines.extend("          " + message for message in self.failures[number])
-            lines.extend("          warning: " + message for message in self.warnings[number])
         lines.extend("  note: " + note for note in self.notes)
         lines.append(self.summary())
         return "\n".join(lines) + "\n"
@@ -127,9 +114,7 @@ def judged(report, number, check, *args, **fields):
 
 
 def current_branch(project):
-    """The branch of this checkout; for a detached checkout, the remote branch it stands on; in CI, the pull request's."""
-    if os.environ.get("GITHUB_HEAD_REF"):
-        return os.environ["GITHUB_HEAD_REF"]
+    """The branch of this checkout; for a detached checkout, the remote branch it stands on."""
     branch = teamlib.git(project.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
     if branch:
         return branch
@@ -156,13 +141,12 @@ def branch_point(project):
     return teamlib.git(project.root, "merge-base", project.pmap.default_ref(), "HEAD", check=False) or None
 
 
-def changed_files(project, both_names=False):
-    """The files this checkout changed against the default branch, uncommitted and new files included. With `both_names` a file
-    that was moved counts under the name it had as well."""
+def changed_files(project):
+    """The files this checkout changed against the default branch, uncommitted and new files included."""
     base = branch_point(project)
     if not base:
         return []
-    names = set(teamlib.git(project.root, "diff", *(["--no-renames"] if both_names else []), "--name-only", base).split("\n"))
+    names = set(teamlib.git(project.root, "diff", "--name-only", base).split("\n"))
     names |= set(teamlib.git(project.root, "ls-files", "--others", "--exclude-standard").split("\n"))
     return sorted(name for name in names if name)
 
@@ -364,7 +348,7 @@ def brief_predates_task_folder_rule(project, rel_path):
         return False
     raw_lock = teamlib.show(project.root, added, teamlib.LOCK_FILE)
     if not raw_lock:
-        return True
+        return False  # the project loaded the team as a plugin already, and no release that does is without the rule
     try:
         lock = json.loads(raw_lock)
     except ValueError:
@@ -409,10 +393,8 @@ def delivery_map_problems(pmap):
 
 
 def compute_map_problems(pmap):
-    """Structural problems in `compute`, `config_tests` and `delivery` of `team/project.json`, when present."""
+    """Structural problems in `compute` and `delivery` of `team/project.json`, when present."""
     problems = delivery_map_problems(pmap)
-    if "config_tests" in pmap.data and not isinstance(pmap.data.get("config_tests"), str):
-        problems.append("team/project.json: `config_tests` must be a string")
     if "compute" not in pmap.data:
         return problems
     raw = pmap.data.get("compute")
@@ -526,7 +508,7 @@ TEAM_CHECKS = [
     (5, "Against the default branch: every changed file lies inside the brief's `may_write` list and the role's folders"),
     (6, "Every table and figure has a provenance file naming its script, the script's commit and the run ids, and those runs exist"),
     (7, "Every link from a brief, a note or a card to another record resolves"),
-    (8, "The deployed files equal the lock"),
+    (8, "The project holds none of the team's own files"),
     (9, "The six checks of the checking protocol, listed in its Section 8"),
     (10, "The four checks of the decision-rights document, listed in its Section 8"),
     (11, "Every lessons file holds at most 20 entries in effect, each with all its fields, a unique id and cited events that exist (`docs/learning.md`, Section 9)"),
@@ -808,51 +790,36 @@ def run_exists(project, run_id):
 
 
 def provenance_faults(project, path):
-    """(what is wrong with the provenance of one table or figure, the files that it rests on)."""
+    """What is wrong with the provenance of one table or figure."""
     relative = teamlib.relative(path, project.root)
     beside = [path.with_name(name + ".provenance.json") for name in (path.name, path.stem)]
-    rests_on = {relative} | {teamlib.relative(one, project.root) for one in beside}
     provenance = next((one for one in beside if one.is_file()), None)
     if provenance is None:
-        return ["%s has no provenance file beside it" % relative], rests_on
+        return ["%s has no provenance file beside it" % relative]
     faults = []
     try:
         data = json.loads(read(provenance))
         if not isinstance(data, dict):
             raise ValueError
     except teamlib.Unreadable as error:
-        return [str(error)], rests_on
+        return [str(error)]
     except ValueError:
-        return ["%s.provenance.json is not valid JSON" % relative], rests_on
+        return ["%s.provenance.json is not valid JSON" % relative]
     for field in ("script", "commit", "runs"):
         if not data.get(field):
             faults.append("%s.provenance.json names no %s" % (relative, field))
-    if data.get("script"):
-        rests_on.add(str(data["script"]))
-        if not (project.root / str(data["script"])).is_file():
-            faults.append("%s.provenance.json names the script %s, which does not exist" % (relative, data["script"]))
-    runs = str((project.pmap.data.get("paths") or {}).get("runs") or "runs").strip("/") + "/"
+    if data.get("script") and not (project.root / str(data["script"])).is_file():
+        faults.append("%s.provenance.json names the script %s, which does not exist" % (relative, data["script"]))
     for run_id in data.get("runs") or []:
-        rests_on.add("%s%s" % (runs, run_id))
         try:
             if not run_exists(project, run_id):
                 faults.append("%s.provenance.json names the run %s, which has no record" % (relative, run_id))
         except teamlib.Unreadable as error:
             faults.append(str(error))
-    return faults, rests_on
+    return faults
 
 
-def touches(project, changed, rests_on):
-    """Whether one of the changed files is one that a table or a figure rests on. A run is named without the ending of its record,
-    and a list of checksums may hold any run."""
-    runs = str((project.pmap.data.get("paths") or {}).get("runs") or "runs").strip("/") + "/"
-    return any(name in rests_on or name.startswith(runs) and (
-        name.endswith((".sha256", "SHA256SUMS")) or any(name.startswith((one + ".", one + "/")) for one in rests_on if one.startswith(runs)))
-        for name in changed)
-
-
-def check_provenance(project, report, changed=None):
-    """Every table and figure. Where the changed files are given, one that rests on none of them is only warned of."""
+def check_provenance(project, report):
     results = folder_of(project, "results")
     if results is None or not results.is_dir():
         return
@@ -860,11 +827,21 @@ def check_provenance(project, report, changed=None):
         for path in sorted(folder.rglob("*")):
             if not path.is_file() or path.name.endswith(".provenance.json") or path.name.startswith("."):
                 continue
-            faults, rests_on = provenance_faults(project, path)
-            (report.failures if changed is None or touches(project, changed, rests_on) else report.warnings)[6].extend(faults)
+            for fault in provenance_faults(project, path):
+                report.fail(6, fault)
 
 
 _LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def was_the_team_s(project, record, entry):
+    """Whether an input that is gone was one of the team's own files, and was there when the record was committed. A project whose
+    sessions load the plugin holds none of them any more, and a record says what was: it is not rewritten. A name that was wrong
+    then, or that a record written since gives, is a fault as before."""
+    if not teamlib.is_deployed(entry) and entry != teamlib.LOCK_FILE:
+        return False
+    added = teamlib.git(project.root, "log", "-1", "--diff-filter=A", "--format=%H", "--", record, check=False).strip()
+    return bool(added) and teamlib.git_ok(project.root, "cat-file", "-e", "%s:%s" % (added, entry.rstrip("/")))
 
 
 def check_links(project, report):
@@ -892,7 +869,7 @@ def check_links(project, report):
                 target = project.root / entry
             elif re.fullmatch(r"[a-z]+(-\d+)?\.md", entry):
                 target = path.parent / entry
-            if target is not None and not target.exists():
+            if target is not None and not target.exists() and not was_the_team_s(project, relative, entry):
                 report.fail(7, "%s: its input %s does not exist" % (relative, entry))
         in_fence = False
         for line in body.split("\n"):
@@ -907,45 +884,22 @@ def check_links(project, report):
                     report.fail(7, "%s: the link to %s leads nowhere" % (relative, link))
 
 
-def team_files_here(project):
-    """The team's own files that this checkout holds, whatever the lock says."""
-    listed = teamlib.git(project.root, "ls-files", "--cached", "--others", "--exclude-standard", check=False) or ""
-    roles = [".claude/agents/%s.md" % role for role in teamlib.ROLES]
-    return sorted(name for name in listed.split("\n")
-                  if name and (project.root / name).is_file() and teamlib.is_deployed(name)
-                  and (not name.startswith(".claude/agents/") or name in roles))
+BLOCK = re.compile(r"^<!-- engineering-experiment-team: begin.*?^<!-- engineering-experiment-team: end -->", re.M | re.S)
 
 
-def check_lock(project, report):
-    path = project.root / teamlib.LOCK_FILE
-    if not path.is_file():
-        left = team_files_here(project)
-        if left:
-            report.fail(8, "there is no %s, but %d of the team's files are here (first: %s): the lock was removed "
-                           "by hand, or a removal is not complete" % (teamlib.LOCK_FILE, len(left), left[0]))
-        else:
-            report.note("check 8: this checkout holds none of the team's files and no %s: the team is removed in this checkout, "
-                        "or loaded as a plugin" % teamlib.LOCK_FILE)
-        return
-    try:
-        files = json.loads(read(path)).get("files", {})
-    except ValueError:
-        report.fail(8, "%s is not valid JSON" % teamlib.LOCK_FILE)
-        return
+def check_no_team_files(project, report):
+    """The team is loaded as a plugin. Files of its own in the project, as an old branch may bring them, load it a second time."""
+    back = teamlib.came_back(project.root)
+    if back:
+        report.fail(8, "%d files of the team's own are here (first: %s). What loads the team beside the plugin runs every hook twice, and "
+                       "settings that name a hook which is gone stop every tool call. Take them out" % (len(back), back[0]))
+    claude = project.root / "CLAUDE.md"
+    if claude.is_file() and BLOCK.search(claude.read_text(encoding="utf-8", errors="replace")):
+        report.fail(8, "CLAUDE.md holds the team's block: the plugin gives its sessions what it said. Take it out")
     if teamlib.bridged(project.root):
-        back = teamlib.came_back(project.root)
-        if back:
-            report.fail(8, "this project loads the team as a plugin, and %d files of the team's own are here again (first: %s). What loads the team "
-                           "beside the plugin runs every hook twice, and settings that name a hook which is gone stop every tool call. Take them "
-                           "out" % (len(back), back[0]))
-        if team_block(folder_text(project, "CLAUDE.md")):
-            report.fail(8, "CLAUDE.md holds the team's block again: the plugin gives its sessions what it said. Take it out")
-    for name, expected in sorted(files.items()):
-        target = project.root / name
-        if not target.is_file():
-            report.fail(8, "%s is in the lock, but missing" % name)
-        elif teamlib.checksum(target) != expected:
-            report.fail(8, "%s was edited by hand: it no longer equals the lock" % name)
+        report.note("check 8: the checks that GitHub ran for the team before are still here, with %s. No session needs them" % teamlib.LOCK_FILE)
+    elif (project.root / teamlib.LOCK_FILE).is_file():
+        report.fail(8, "%s is here: it belongs to a project that held the team's files itself. Take it out" % teamlib.LOCK_FILE)
 
 
 def check_protocol(project, report):
@@ -993,7 +947,7 @@ def check_autopilot(project, report, entry):
     elif authorlib.kept(project.root) and not authorlib.was_decided(project.root, rule, entry["id"]):
         # Only the author's computer holds the record; on GitHub the fields alone are read.
         report.fail(10, "rights check 2: %s was decided in autopilot and is not on the list for the author's "
-                        "review: %s decided %s %s \"...\"" % (entry["id"], teamlib.call_of("role", project.root), rule, entry["id"]))
+                        "review: %s decided %s %s \"...\"" % (entry["id"], teamlib.call_of("role"), rule, entry["id"]))
 
 
 def check_decisions(project, report, closing):
@@ -1136,17 +1090,16 @@ def check_lessons(project, report):
                             "`Applied` lines change" % (relative, old["id"]))
 
 
-def team_check(project, closing=False, changed=None):
-    """The checks of the project. `changed` is given for an ordinary pull request: what it changes."""
+def team_check(project, closing=False):
     report = Report("team check: the %d checks of the project" % len(TEAM_CHECKS), TEAM_CHECKS)
     judged(report, 1, check_headers, project, report, 1)
     judged(report, 2, check_board, project, report)
     judged(report, 3, check_notes, project, report)
     judged(report, 4, check_logs_and_archive, project, report)
     judged(report, 5, check_changed_files, project, report)
-    judged(report, 6, check_provenance, project, report, changed)
+    judged(report, 6, check_provenance, project, report)
     judged(report, 7, check_links, project, report)
-    judged(report, 8, check_lock, project, report)
+    judged(report, 8, check_no_team_files, project, report)
     judged(report, 9, check_protocol, project, report)
     judged(report, 10, check_decisions, project, report, closing)
     judged(report, 11, check_lessons, project, report)
@@ -1175,13 +1128,6 @@ _FAIL_CONCLUSIONS = ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUI
 
 def pull_request(project, branch):
     """The title, body, url, draft flag, head commit and checks of the pull request of a branch."""
-    event = os.environ.get("GITHUB_EVENT_PATH")
-    if event and os.path.isfile(event):
-        data = json.loads(read(event)).get("pull_request")
-        if data:
-            return {"title": data.get("title") or "", "body": data.get("body") or "",
-                    "url": data.get("html_url") or data.get("url") or "",
-                    "isDraft": bool(data.get("draft"))}
     try:
         done = subprocess.run(["gh", "pr", "view", branch, "--json", "title,body,url,isDraft,headRefOid,statusCheckRollup"],
                               cwd=str(project.root), capture_output=True, text=True, timeout=60)
@@ -1234,7 +1180,7 @@ def check_task_protocol_and_project(project, report, task_id, this):
     judged(sub, 4, check_logs_and_archive, project, sub)
     judged(sub, 6, check_provenance, project, sub)
     judged(sub, 7, check_links, project, sub)
-    judged(sub, 8, check_lock, project, sub)
+    judged(sub, 8, check_no_team_files, project, sub)
     judged(sub, 10, check_decisions, project, sub, False)
     judged(sub, 11, check_lessons, project, sub)
     for number, messages in sub.failures.items():
@@ -1367,8 +1313,7 @@ def check_pr_tests(project, report, this, request):
         return
     if this.state() == "passed":
         if request.get("isDraft"):
-            report.fail(10, "before a verdict of pass, the pull request must be marked ready for review so `tests` "
-                            "runs in full (pull request is still a draft)")
+            report.fail(10, "before a verdict of pass, the pull request must be marked ready for review (it is still a draft)")
             return
         pr_head = request.get("headRefOid") or ""
         head = teamlib.git(project.root, "rev-parse", "HEAD", check=False)
@@ -1600,24 +1545,12 @@ def pr_body(project, task_id):
 
 
 # ---------------------------------------------------------------------------
-# --ci: the team-check job of CI (docs/task-workflow.md, Section 13.3)
+# the gate of a task's delivery (docs/task-workflow.md, Section 13.7)
 
 GATE_CHECKS = [
     (1, "The newest record of the task is a review with the verdict \"pass\""),
     (2, "That review names the commit before it"),
 ]
-
-# What a deployment may change besides the team's own files (docs/deployment.md, Section 3).
-DEPLOYMENT_FILES = ("team/**", ".claude/settings.json", "CLAUDE.md", ".github/CODEOWNERS", ".gitignore")
-# What a deployment creates from a template where the project has none, by its key in the map's `paths`.
-DEPLOYMENT_CREATES = ("plan", "decision_log", "experiment_log")
-
-
-def created_by_deployment(project, name):
-    """Whether a changed file is the plan or a log that this pull request creates: the default branch has none."""
-    if name not in [project.pmap.path(key) for key in DEPLOYMENT_CREATES]:
-        return False
-    return not teamlib.git_ok(project.root, "cat-file", "-e", "%s:%s" % (project.pmap.default_ref(), name))
 
 
 def merge_gate(project, task_id):
@@ -1645,213 +1578,6 @@ def merge_gate(project, task_id):
             report.fail(2, "%s names the commit %r, and the commit before the review is %s: the review was "
                         "not made on the state that would be merged" % (name, named, before[:12]))
     return report
-
-
-def gate_faults(project, task_id):
-    """Real faults of the merge gate alone: fails only if a passing review is mismatched or followed by a commit.
-    While a task is still awaiting a passing review, this passes with a note so `team-check` stays green and
-    `review-gate` reports `pending` (issue 105 / TR-6)."""
-    report = Report("team check: the gate of the pull request of %s" % task_id, GATE_CHECKS)
-    this = task(project, task_id)
-    passes = [number for number in this.rounds("review") if this.verdict(number) == "pass"]
-    if not passes:
-        report.note("waiting for a passing review on this commit (reported as `pending` by `review-gate`)")
-        return report
-    name = "review-%d.md" % passes[-1]
-    if this.state() != "passed":
-        report.fail(1, "%s has verdict \"pass\", but the task's folder now shows \"%s\"" % (name, this.state()))
-    header, _ = this.record(name)
-    added = commit_that_added(project, project.pmap.path("tasks") + "/" + task_id + "/" + name)
-    head = teamlib.git(project.root, "rev-parse", "HEAD")
-    before = teamlib.git(project.root, "rev-parse", "--verify", "--quiet", added + "^", check=False) if added else ""
-    named = str(header.get("commit") or "")
-    if not added:
-        report.fail(2, "%s is not committed" % name)
-    else:
-        if added != head:
-            later = teamlib.git(project.root, "rev-list", "--count", added + "..HEAD")
-            report.fail(2, "%s commits follow %s, whose verdict is \"pass\"" % (later, name))
-        if len(named) < 7 or not before.startswith(named):
-            report.fail(2, "%s names the commit %r, and the commit before the review is %s: the review was "
-                        "not made on the state that would be merged" % (name, named, before[:12]))
-    return report
-
-
-def review_gate_status(project):
-    """Commit status `(state, description)` for the `review-gate` required check on a pull request."""
-    branch = current_branch(project)
-    task_id = teamlib.task_of_branch(branch) if branch else None
-    if not task_id:
-        return "success", "No task review gate applies"
-    this = task(project, task_id)
-    if not this.exists():
-        return "pending", "Waiting for the task's brief and passing review"
-    faults = gate_faults(project, task_id)
-    if not faults.ok():
-        return "failure", "Passing review does not cover the head commit"
-    gate = merge_gate(project, task_id)
-    if gate.ok():
-        return "success", "Passing review recorded for this commit"
-    return "pending", "Waiting for a passing review on this commit"
-
-
-def command_review_gate(project):
-    state, description = review_gate_status(project)
-    sys.stdout.write("state=%s\ndescription=%s\n" % (state, description))
-    return 0
-
-
-def other_pull_request(project, branch):
-    """The checks of a pull request that belongs to no task: records, a deployment, or one made by hand."""
-    changed = changed_files(project)
-    deployment = any(teamlib.is_deployed(name) or name == teamlib.LOCK_FILE for name in changed)
-    if branch != "records" and not deployment:
-        report = Report("team check: the pull request of the branch %s" % (branch or "(none)"), [])
-        report.note("this pull request belongs to no task, and is neither a records nor a deployment pull "
-                    "request: only the checks of the project run")
-        return report
-    kind, word = ("deployment", "Team: ") if deployment else ("records", "Records: ")
-    checks = [(1, "The title begins with \"%s\"" % word)]
-    if deployment:
-        checks.append((2, "It changes only the team's files, the lock, the project's team files, the shared files, "
-                          "and a plan or log that the deployment creates"))
-    report = Report("team check: the %s pull request of the branch %s" % (kind, branch), checks)
-    try:
-        title = pull_request(project, branch)["title"]
-        if not title.startswith(word):
-            report.fail(1, "the title is %r" % title)
-    except teamlib.TeamError as error:
-        report.fail(1, str(error))
-    if deployment:
-        for name in changed:
-            if (not teamlib.is_deployed(name) and not teamlib.matches_any(name, DEPLOYMENT_FILES)
-                    and not created_by_deployment(project, name)):
-                report.fail(2, "%s is not a file that a deployment changes" % name)
-    return report
-
-
-# The checks that judge what the team's records say, and not what the pull request does. The other three do: the logs and the
-# archive against the default branch (4), the files of a task (5), and what a table or a figure rests on (6), where the pull
-# request changes any of it.
-OF_THE_RECORDS = (1, 2, 3, 7, 8, 9, 10, 11)
-
-
-BLOCK = re.compile(r"^<!-- engineering-experiment-team: begin.*?^<!-- engineering-experiment-team: end -->", re.M | re.S)
-
-
-def team_block(text):
-    found = BLOCK.search(text or "")
-    return found.group(0) if found else ""
-
-
-def folder_text(project, name):
-    path = project.root / name
-    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-
-
-def changes_the_team_s_part(project, name):
-    """Whether a change of a file that the project shares with the team concerns the team: settings that name its hooks, before or
-    after, and its block in CLAUDE.md."""
-    if name not in (*teamlib.SETTINGS_FILES, "CLAUDE.md"):
-        return False
-    before, now = teamlib.show(project.root, branch_point(project), name) or "", folder_text(project, name)
-    if name == "CLAUDE.md":
-        return team_block(before) != team_block(now)
-    return ".claude/hooks/team/" in before + now
-
-
-def of_the_team(project, names):
-    """Those of a list of files that belong to the team's records, to its files in the project, or to what governs them."""
-    paths = project.pmap.data.get("paths") or {}
-    patterns = ["team/**"]
-    for key in ("board", "delegations", "decision_log", "experiment_log", "plan"):
-        patterns += [str(paths[key])] if paths.get(key) else []
-    for key, inside in (("tasks", "**"), ("changes", "**"), ("lessons", "**"), ("requests", "**"), ("results", "*/NOTE.md"),
-                        ("results", "*/AUDIT.md"), ("math", "*/statement.md"), ("references", "cards/**"), ("references", "answers/**"),
-                        ("references", "index.md")):
-        patterns += [str(paths[key]).rstrip("/") + "/" + inside] if paths.get(key) else []
-    return [name for name in names if teamlib.is_deployed(name) or teamlib.matches_any(name, patterns) or teamlib.is_the_plan(project.pmap, name)
-            or changes_the_team_s_part(project, name)]
-
-
-def warn_of_the_records(project, report):
-    """An ordinary pull request, which changes nothing of the team's, is not held by a fault that lies in its records already, nor by
-    one in a table or a figure that it does not touch. The team's hooks or skills beside the plugin hold every pull request."""
-    doubled = teamlib.bridged(project.root) and teamlib.loads_the_team(project.root)
-    report.only_warn([number for number in OF_THE_RECORDS if not (doubled and number == 8)])
-    found = ["check %d: %s" % (number, message) for number, messages in sorted(report.warnings.items()) for message in messages]
-    if found:
-        report.note("this pull request changes none of the team's records, so what is wrong in them does not hold it, nor what is wrong in "
-                    "results that it does not touch. The Coordinator puts it right in a records pull request")
-    if os.environ.get("GITHUB_ACTIONS") == "true":  # GitHub shows these on the pull request
-        for message in found[:10]:
-            sys.stdout.write("::warning title=team records::%s\n" % message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
-
-
-def command_ci(project):
-    event = os.environ.get("GITHUB_EVENT_NAME", "")
-    branch = current_branch(project)
-    reports, whole = [], None
-    if event.startswith("pull_request") or (not event and branch and branch != project.pmap.default_branch):
-        task_id = teamlib.task_of_branch(branch) if branch else None
-        if task_id:
-            reports.append(task_checks(project, task_id))
-            reports.append(gate_faults(project, task_id))
-        else:
-            reports.append(other_pull_request(project, branch))
-            changed = changed_files(project, both_names=True)
-            # Without a common commit nobody can say what it changes, and then it is held like any other.
-            if branch and branch != "records" and branch_point(project) and not of_the_team(project, changed):
-                whole = team_check(project, changed=changed)
-                warn_of_the_records(project, whole)
-    reports.append(whole or team_check(project))
-    sys.stdout.write("\n".join(report.render() for report in reports))
-    return 0 if all(report.ok() for report in reports) else 2
-
-
-def command_reserved_gate(project):
-    """List the changed files that are reserved, by the map of the default branch. It always succeeds."""
-    note = ""
-    try:
-        reserved = teamlib.ProjectMap.at(project.root, project.pmap.default_ref())
-    except (teamlib.TeamError, ValueError):
-        reserved = project.pmap
-        note = ("\nThe default branch has no project map yet, so the map of this pull request was read. "
-                "That is right only for the first deployment.\n")
-    found = {}
-    # On `records` a stage note changes in one way only: `--accept-note` sets it to accepted (check 5).
-    # The author's merge of that pull request is the acceptance.
-    on_records = current_branch(project) == "records"
-    lessons_dir = ""
-    try:
-        lessons_dir = reserved.path("lessons")
-    except teamlib.TeamError:
-        lessons_dir = ""
-    for name in changed_files(project):
-        for group in reserved.reserved_classes(name):
-            found.setdefault(group, []).append(name)
-        if on_records and teamlib.is_stage_note(reserved, name):
-            found.setdefault("The acceptance of a stage note", []).append(name)
-        if lessons_dir and name.startswith(lessons_dir + "/") and name.endswith(".md"):
-            before = teamlib.show(project.root, project.pmap.default_ref(), name) or ""
-            after = read(project.root / name) if (project.root / name).is_file() else ""
-            if teamlib.standing_lesson_edits(before, after):
-                found.setdefault("A standing lesson of the author", []).append(name)
-    if found:
-        lines = ["**Reserved: the author merges this pull request, or the Coordinator in autopilot.**", "",
-                 "It changes paths that are the author's to decide (the protocol, `reference/pull-requests.md`, Section 4):", ""]
-        for group in sorted(found):
-            names = found[group]
-            shown = ", ".join("`%s`" % name for name in names[:10])
-            lines.append("- %s: %s%s" % (group, shown, " and %d more" % (len(names) - 10) if len(names) > 10 else ""))
-    else:
-        lines = ["No reserved path is changed: this pull request merges by itself once its checks pass."]
-    sys.stdout.write("\n".join(lines) + "\n" + note)
-    output = os.environ.get("GITHUB_OUTPUT")
-    if output:
-        with open(output, "a", encoding="utf-8") as handle:
-            handle.write("reserved=%s\n" % ("true" if found else "false"))
-    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -2120,7 +1846,7 @@ def command_workers(project):
                 if left else "nothing left that is not merged into this checkout"))
         if teamlib.worker_report(project.root, record["agent"]).is_file():
             # The file lies beside the role markers, which no command of a session may name: the tool prints it.
-            lines.append("      report    kept by the team: %s --workers %s" % (teamlib.call_of("check", project.root), record["agent"]))
+            lines.append("      report    kept by the team: %s --workers %s" % (teamlib.call_of("check"), record["agent"]))
         if worker["there"] and not ended:
             lines.append("      It has not ended. Wait for its report.")
             continue
@@ -2379,7 +2105,7 @@ def command_records(project):
              "  git switch -C records --no-track %s" % default]
     if replay:
         lines.append("  git cherry-pick " + " ".join(commit[:12] for commit in replay))
-    lines.append("  " + teamlib.call_of("check", project.root))
+    lines.append("  " + teamlib.call_of("check"))
     if teamlib.git_ok(project.root, "rev-parse", "--verify", "--quiet", "refs/remotes/" + there):
         if not teamlib.git_ok(project.root, "merge-base", "--is-ancestor", there, old):
             raise teamlib.TeamError("%s holds commits that this worktree does not have. Bring them in first: "
@@ -2741,14 +2467,11 @@ def finish(report):
 
 
 def parser():
-    parse = argparse.ArgumentParser(prog="check.py", description="The check tool of the Engineering Experiment Team.")
+    parse = argparse.ArgumentParser(prog="eet check", description="The check tool of the Engineering Experiment Team.")
     parse.add_argument("--task", metavar="ID", help="the ten checks of one task")
     parse.add_argument("--offline", action="store_true", help="with --task: skip the GitHub checks")
     parse.add_argument("--pr-body", action="store_true", help="with --task: print the body of the task's pull request")
     parse.add_argument("--closing", action="store_true", help="at the close of a stage: unmarked entries fail")
-    parse.add_argument("--ci", action="store_true", help="the team-check job of CI")
-    parse.add_argument("--review-gate", action="store_true", help="the review-gate status of CI")
-    parse.add_argument("--reserved-gate", action="store_true", help="the reserved gate of CI: list the reserved paths a pull request changes")
     parse.add_argument("--workers", metavar="WORKER", nargs="?", const="", default=None,
                        help="list the workers that sessions of this worktree started; with a worker's id, or the "
                             "start of one: print the report that the team kept of that worker")
@@ -2799,12 +2522,6 @@ def main(arguments):
             return command_records(project)
         if options.accept_note:
             return command_accept_note(project, options.accept_note)
-        if options.reserved_gate:
-            return command_reserved_gate(project)
-        if options.review_gate:
-            return command_review_gate(project)
-        if options.ci:
-            return command_ci(project)
         if options.workers is not None:
             return command_workers(project)
         if options.leave:

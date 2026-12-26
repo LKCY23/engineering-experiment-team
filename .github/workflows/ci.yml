@@ -82,7 +82,7 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
             if changed="$(git diff --no-renames --name-only "$BASE_SHA...HEAD" 2>/dev/null)" \
                && [ -n "$changed" ] \
-               && ! printf '%s\n' "$changed" | grep -qE '^(status/ui/|\.github/workflows/ci\.yml)$'; then
+               && ! printf '%s\n' "$changed" | grep -qE '^(status/ui/.*|\.github/workflows/ci\.yml)$'; then
               echo "status/ui unchanged; skipping build."
               echo "run=false" >> "$GITHUB_OUTPUT"
               exit 0

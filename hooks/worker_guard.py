@@ -26,15 +26,11 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
-    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
-        sys.path.insert(0, os.path.abspath(_folder))
-        break
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "tools"))
 
 import slots  # noqa: E402
 import teamlib  # noqa: E402
@@ -89,8 +85,9 @@ def a_writing_worker(root, hook_input, role, task):
         raise Refusal("a worker in a worktree of its own is a writing worker, and %s. Do the piece in your session. "
                       "If the task needs parallel pieces, tell the Coordinator: it is turned on in the brief, under "
                       "`workers`. A worker that only reads or checks is started without `isolation`" % why)
-    # A file that git does not track yet is work as well. The folder of workers' worktrees is none, ignored or not.
-    changed = [line for line in teamlib.git(root, "status", "--porcelain", check=False).split("\n")
+    # A file that git does not track yet is work as well. The folder of workers' worktrees is none, ignored or not. All the files are
+    # listed: where git tracks nothing under `.claude/`, it would name that folder alone, and not what lies in it.
+    changed = [line for line in teamlib.git(root, "status", "--porcelain", "--untracked-files=all", check=False).split("\n")
                if line and not line[3:].startswith(".claude/worktrees/")]
     if changed:
         raise Refusal("this worktree holds uncommitted changes, which a worker in a worktree of its own would not "
@@ -101,7 +98,7 @@ def a_writing_worker(root, hook_input, role, task):
     if len(running) >= allowed:
         raise Refusal("the brief of %s allows %d writing worker%s, and %d %s not ended (`%s "
                       "--workers` lists them). Wait for one to end, or do the piece in your session"
-                      % (task, allowed, "" if allowed == 1 else "s", len(running), "is" if len(running) == 1 else "are", teamlib.call_of("check", root)))
+                      % (task, allowed, "" if allowed == 1 else "s", len(running), "is" if len(running) == 1 else "are", teamlib.call_of("check")))
 
 
 if __name__ == "__main__":

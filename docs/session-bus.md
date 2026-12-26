@@ -1,6 +1,6 @@
 # Dual-host session runtime and signaling bus
 
-> **Version 1.1, 10 Dec 2026. Architecture specification for the dual-host (`desktop` and `cli`) multi-agent session runtime and persistent signaling bus (`#133`, `#138`, `#145`).**
+> **Version 1.2, 26 Dec 2026. Architecture specification for the dual-host (`desktop` and `cli`) multi-agent session runtime and persistent signaling bus (`#133`, `#138`, `#145`).**
 > Cross-references: `docs/DESIGN.md`, `docs/status.md`, `docs/deployment.md`, `docs/protection.md`, `docs/task-workflow.md`, `docs/checking-protocol.md`, `docs/maintenance.md`, `docs/workflow-slimming.md`, `docs/coordination.md`, `docs/commands-and-modes.md`, `docs/decision-log.md`, and `docs/dependencies.md`.
 > The Chinese version is `docs/session-bus_ZH.md`, section for section and table for table.
 
@@ -20,8 +20,8 @@ The governance protocol (role separation, file-based hand-overs, Git branch bato
 
 | # | Constraint | Enforcement |
 |---|---|---|
-| 1 | Zero protocol bifurcation: the seven role files (`agents/*.md`) and skills (`skills/team-*/`) never fork into parallel Desktop and CLI rulebooks; hand-over files (`brief.md`, `report-<n>.md`, `review-<n>.md`), `check.py`, and all guards remain shared | Host-specific transport instructions are injected thinly at turn start by `hooks/mode_line.py` |
-| 2 | Pure stdlib in deployed project files: every script deployed under `.claude/team/` and `.claude/hooks/team/` uses Python 3.12 stdlib only and never imports `claude-agent-sdk` or touches the project's research `.venv` | `tools/bus.py` talks over `127.0.0.1` to `status.server`, which runs inside `<installed>/.venv` |
+| 1 | Zero protocol bifurcation: the seven role files (`agents/*.md`) and skills (`skills/team-*/`) never fork into parallel Desktop and CLI rulebooks; hand-over files (`brief.md`, `report-<n>.md`, `review-<n>.md`), `eet check`, and all guards remain shared | Host-specific transport instructions are injected thinly at turn start by `hooks/mode_line.py` |
+| 2 | Pure stdlib in what a session runs: every script under `tools/` and `hooks/` of the plugin uses Python 3.12 stdlib only and never imports `claude-agent-sdk` or touches the project's research `.venv` | `tools/bus.py` talks over `127.0.0.1` to `status.server`, which runs inside `<installed>/.venv` |
 | 3 | Host-agnostic visualization: `/team-dashboard` (`status/ui/`) renders Desktop and CLI sessions identically with no host-branching UI logic | All hosts emit the same `.git/team-roles/*.json`, `team-status/events.jsonl`, native `~/.claude/projects/<slug>/<uuid>.jsonl`, and `status/server/broker.py` approval records |
 | 4 | Single planner and anti-fission bounds: keep `docs/coordination.md` intact; only `coordinator` (and the author) may spawn, rotate, or retire role sessions, subject to hard concurrency caps and a rate circuit breaker | Enforced jointly by `hooks/command_guard.py` (caller role verification) and `status/server/bus_store.py` |
 | 5 | Project-agnostic framework: never hardcode project names, machine names, or branch literals such as `main` | Verified by `tests/repo/` and review checks |
@@ -54,7 +54,7 @@ The governance protocol (role separation, file-based hand-overs, Git branch bato
                           v                       v
 +-------------------------------+   +-----------------------------------------+
 | Layer 1A: Desktop Adapter     |   | Layer 1B: CLI Bus Adapter               |
-| (existing v0.22.1 behaviour)  |   | • deployed stdlib .claude/team/bus.py   |
+| (existing v0.22.1 behaviour)  |   | • eet bus: tools/bus.py, stdlib only    |
 | • built-in start_session      |   | • status.server mailbox + watchdog      |
 | • built-in SendMessage        |   | • execution modes (tui / headless)      |
 +-------------------------------+   +-----------------------------------------+
@@ -71,8 +71,8 @@ The governance protocol (role separation, file-based hand-overs, Git branch bato
 
 | Module | Runtime environment | Responsibility |
 |---|---|---|
-| `tools/bus.py` (deployed as `.claude/team/bus.py`) | Deployed project (Python 3.12 stdlib) | Agent-facing CLI for `send`, `status`, and Coordinator-only `spawn`, `rotate`, and `retire`; communicates with loopback `status.server` using a short-lived guard-verified ticket |
-| `hooks/command_guard.py` | `PreToolUse` (`Bash`) | Intercepts `bus.py` commands before execution, verifies caller `session_id` and role from `.git/team-roles/`, blocks non-Coordinator lifecycle calls, rejects `/team-*` injection, and writes a signed pending ticket (same idiom as `tools/role.py`) |
+| `tools/bus.py` (run as `eet bus`) | The plugin (Python 3.12 stdlib) | Agent-facing CLI for `send`, `status`, and Coordinator-only `spawn`, `rotate`, and `retire`; communicates with loopback `status.server` using a short-lived guard-verified ticket |
+| `hooks/command_guard.py` | `PreToolUse` (`Bash`) | Intercepts `eet bus` commands before execution, verifies caller `session_id` and role from `.git/team-roles/`, blocks non-Coordinator lifecycle calls, rejects `/team-*` injection, and writes a signed pending ticket (same idiom as `tools/role.py`) |
 | `hooks/session_guard.py` and `hooks/mode_line.py` | `PreToolUse`, `SessionStart`, `UserPromptSubmit` | Enforces active-host mutual exclusion and injects a concise `[Transport: cli]` usage hint into role turns when `host_mode` is `cli`, leaving `desktop` mode unchanged |
 | `status/server/bus_store.py` (new) | Daemon (`<installed>/.venv`) | Manages `<git-common-dir>/team-bus/` state: `host.json` active-host lock, `registry.json` logical slot table, `mailbox.jsonl` persistent delivery ledger, concurrency caps, and spawn circuit breaker |
 | `status/server/sdk_runtime.py` | Daemon (`<installed>/.venv`) | Abstracts CLI execution modes (`tui` and `headless`), runs asynchronous mailbox draining, captures turn errors, and executes the anti-stall watchdog |
@@ -83,7 +83,7 @@ The governance protocol (role separation, file-based hand-overs, Git branch bato
 
 ### 3.1 Active-host mutual-exclusion lock (`<git-common-dir>/team-bus/host.json`)
 
-Each deployed project holds at most one active host mode at a time to prevent simultaneous writes from Desktop and CLI sessions to the same worktrees or `records` branch:
+Each project holds at most one active host mode at a time to prevent simultaneous writes from Desktop and CLI sessions to the same worktrees or `records` branch:
 
 ```json
 {
@@ -107,14 +107,14 @@ One session at a time holds a role on a task, on both hosts. A role marker is wh
 
 | Point | Rule |
 |---|---|
-| One worktree for each session | Two sessions that hold a slot never stand in one worktree, whatever their roles and tasks are. `role.py set` is refused in a worktree where another session holds a slot, also where that session has ended: only a session of the same role on the same task takes that over (below). A session that holds a role stays in its worktree, for another task as well: elsewhere `role.py set` is refused |
-| Who writes it | The status server, and the command guard of every session as it sees `role.py set`. A Desktop session claims its slot with no server running. Every change is made under a lock of the operating system (`registry.lock`); reading takes none, since the file is replaced whole |
+| One worktree for each session | Two sessions that hold a slot never stand in one worktree, whatever their roles and tasks are. `eet role set` is refused in a worktree where another session holds a slot, also where that session has ended: only a session of the same role on the same task takes that over (below). A session that holds a role stays in its worktree, for another task as well: elsewhere `eet role set` is refused |
+| Who writes it | The status server, and the command guard of every session as it sees `eet role set`. A Desktop session claims its slot with no server running. Every change is made under a lock of the operating system (`registry.lock`); reading takes none, since the file is replaced whole |
 | States | `starting`, `active`, `released` (`retired` in releases before 0.25.0) |
 | Starting a session | The server reserves the slot, lets go of the lock, starts the session, and then confirms it. The lock is never held while a session starts: the new session's own hook takes it. A start that fails leaves the slot free |
 | Rotation | The old session is released before the new one is started, so two never hold one slot, whatever fails between |
 | A released session | May read and say what it knows: of `git` and `gh` only what reads, no scheduled prompt, no terminal of the app, no worker of a role. The same holds for a session whose marker is missing or damaged, or was not seen by a hook yet. It never holds a slot again, under any role: new work takes a fresh session |
-| A session that ended | Still holds its slot, since it may be opened again. A session that goes on in the same worktree, as after `/clear` or a restart of the app, takes the slot over with `role.py set`, and the ended one is released. The Coordinator's slot is not taken over: after `/clear`, or where the app was killed, the author types `/team-mode release coordinator` first. A session that the app opens again under its own id needs neither |
-| Freeing a role by hand | The Coordinator: `role.py release <role> <task> "why"`, or `bus.py retire`. The Coordinator's own role: the author alone, with `/team-mode release coordinator`; `bus.py rotate` and `bus.py retire` refuse it. On the command line, `cli-start` then starts a fresh one |
+| A session that ended | Still holds its slot, since it may be opened again. A session that goes on in the same worktree, as after `/clear` or a restart of the app, takes the slot over with `eet role set`, and the ended one is released. The Coordinator's slot is not taken over: after `/clear`, or where the app was killed, the author types `/team-mode release coordinator` first. A session that the app opens again under its own id needs neither |
+| Freeing a role by hand | The Coordinator: `eet role release <role> <task> "why"`, or `eet bus retire`. The Coordinator's own role: the author alone, with `/team-mode release coordinator`; `eet bus rotate` and `eet bus retire` refuse it. On the command line, `cli-start` then starts a fresh one |
 | A change of the host | `cli-start` from the Desktop, and `cli-stop`, release every slot |
 | A registry that cannot be read | Is not an empty one. The team's sessions do nothing for the team, sessions outside it are not held, and nothing writes over it. `/team-mode release all` keeps it aside and begins a new one, and no session whose role was set before that is let in again |
 
@@ -160,7 +160,7 @@ Agents address peers by logical role, slot, or task rather than raw Desktop `loc
 | 2 | Role plus task (`--to reviewer --task <task_id>`, or inferred from caller marker) | Prefers an active `<role>` slot bound to `<task_id>`, falling back to the primary `<role>` slot |
 | 3 | Missing active slot | Returns exit code `2` with a clear error asking the Coordinator to `spawn` the role first; never silently drops a message |
 
-### 3.3 Agent CLI contract (`.claude/team/bus.py`)
+### 3.3 Agent CLI contract (`eet bus`)
 
 ```text
 # Author entrypoints (`team-status`, installed editable via `uv sync`): start (`tui` default or `--headless`) or release CLI host mode
@@ -169,25 +169,25 @@ team-status cli-stop <project>
 team-status resume <slot> [--project <folder>]
 
 # Any registered role: send a pointer-only signal to a peer session
-python3 .claude/team/bus.py send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
+eet bus send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
 
 # Any registered role: inspect active slots and queued signals
-python3 .claude/team/bus.py status
+eet bus status
 
 # Coordinator only (enforced by command_guard.py via verified session marker):
-python3 .claude/team/bus.py spawn --role <role> [--slot <name>] --task <task_id> [--prompt "<pointer>"]
-python3 .claude/team/bus.py rotate --slot <name> --task <task_id> --reason "<compaction|failed|stale>" [--prompt "<pointer>"]
-python3 .claude/team/bus.py retire --slot <name> --reason "<task-merged|stage-closed>"
+eet bus spawn --role <role> [--slot <name>] --task <task_id> [--prompt "<pointer>"]
+eet bus rotate --slot <name> --task <task_id> --reason "<compaction|failed|stale>" [--prompt "<pointer>"]
+eet bus retire --slot <name> --reason "<task-merged|stage-closed>"
 ```
 
-- **Caller verification**: before `bus.py` executes, `hooks/command_guard.py` reads the unforgeable `session_id` from hook `stdin`, verifies its marker in `.git/team-roles/`, checks `/team-*` command-injection rules, and writes a 30-second single-use ticket under `<git-common-dir>/team-bus/pending/<nonce>.json`.
-- **Loopback transport**: `bus.py` consumes that ticket and calls `POST http://127.0.0.1:<port>/api/internal/bus/<action>` authenticated with `bridge.secret`, auto-starting `status.server` via `tools/installed.py` if needed.
+- **Caller verification**: before `eet bus` executes, `hooks/command_guard.py` reads the unforgeable `session_id` from hook `stdin`, verifies its marker in `.git/team-roles/`, checks `/team-*` command-injection rules, and writes a 30-second single-use ticket under `<git-common-dir>/team-bus/pending/<nonce>.json`.
+- **Loopback transport**: `eet bus` consumes that ticket and calls `POST http://127.0.0.1:<port>/api/internal/bus/<action>` authenticated with `bridge.secret`, auto-starting `status.server` via `tools/installed.py` if needed.
 
 ## 4. Persistent mailbox, delivery state machine and watchdog
 
 ### 4.1 Mailbox state machine (`<git-common-dir>/team-bus/mailbox.jsonl`)
 
-Every signal is durably appended to `mailbox.jsonl` before `bus.py send` exits `0`, eliminating fire-and-forget notification loss:
+Every signal is durably appended to `mailbox.jsonl` before `eet bus send` exits `0`, eliminating fire-and-forget notification loss:
 
 ```text
 [*] -> queued (persisted by bus.py send)

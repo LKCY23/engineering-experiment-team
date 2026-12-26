@@ -1,7 +1,4 @@
-"""How the command line and the SDK start a session of the team where the project loads the team as a plugin (docs/plugin.md, Section 4).
-
-A project that holds the team's files itself gives them to every session, and gets nothing from here.
-"""
+"""How the command line and the SDK start a session of the team, with the plugin of this release (docs/plugin.md, Section 4)."""
 from __future__ import annotations
 
 import json
@@ -31,20 +28,10 @@ def keep_to_itself(environment=None):
         environment.pop(name, None)
 
 
-def folder_for(root):
-    """The plugin's folder for the sessions of a project, or None where the project holds the team's files itself."""
-    if teamlib.tracked_installation(root):
-        return None
-    if TEAM == installed.place().resolve():
-        raise teamlib.TeamError("%s moves from release to release, so no session loads its plugin from there. Install the release beside "
-                                "it, with %s, and start with the `team-status` of that folder" % (TEAM, TEAM / "tools/installed.py install"))
-    return TEAM
-
-
 def check_release(root):
     """A project's sessions are started with the release that it was put on, which must be this one."""
     if teamlib.tracked_installation(root):
-        return
+        raise teamlib.TeamError(teamlib.holds_them(root))
     wanted, here = installed.chosen(root), teamlib.loaded_version()
     if wanted and wanted != here:
         raise teamlib.TeamError("%s uses the release %s of the team, and this is %s. Run %s, or put the project on %s with `deploy.py switch`"
@@ -52,16 +39,14 @@ def check_release(root):
     if teamlib.record_format(root) != teamlib.RECORD_FORMAT:
         raise teamlib.TeamError("the records of %s have the form %s, and the release %s reads the form %d"
                                 % (root, teamlib.record_format(root), here, teamlib.RECORD_FORMAT))
-    folder_for(root)
 
 
 def options_for(root, role):
-    """What starts or resumes a session of a role, or {} where the project gives it all. Every start and every resume says it
-    again: a session that is resumed without the plugin has the text of its role and none of the guards."""
-    folder = folder_for(root)
-    if folder is None:
-        return {}
-    return {"plugin_dir": str(folder), "agent": "%s:%s" % (teamlib.PLUGIN, teamlib.bare(role)) if role else None, "settings": json.dumps(SETTINGS)}
+    """What starts or resumes a session of a role. Every start and every resume says it again: a session that is resumed without
+    the plugin has the text of its role and none of the guards."""
+    if teamlib.tracked_installation(root):
+        raise teamlib.TeamError(teamlib.holds_them(root))
+    return {"plugin_dir": str(TEAM), "agent": "%s:%s" % (teamlib.PLUGIN, teamlib.bare(role)) if role else None, "settings": json.dumps(SETTINGS)}
 
 
 def options_of_session(root, session):

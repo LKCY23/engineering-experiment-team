@@ -9,32 +9,27 @@ import pytest
 import spec
 from _plugin import ROOT, copy_of_the_plugin, fits, hooks_of
 
-from deploy import ONLY_IN_THE_PLUGIN, as_tracked
-
-FRAGMENT = json.loads((ROOT / "hooks" / "settings-fragment.json").read_text(encoding="utf-8"))["hooks"]
+ONLY_WITH_THE_PLUGIN = (
+    "If the shell does not find `eet`, the team's plugin is not loaded in this session, and none of the team's guards are here "
+    "either: stop, change nothing, and tell the author to open the session again through the team, with `team-status resume <slot>` "
+    "in a terminal or from the project's team environment in the app.\n\n")
 COMMANDS = ("team-mode", "team-approve", "team-worker-parallel", "team-dashboard", "team-update")
 TEXTS = sorted((ROOT / "agents").glob("*.md")) + sorted((ROOT / "skills").rglob("*.md"))
 
 
-def registered(hooks):
-    """(event, matcher, script, timeout, async) of every hook."""
-    return [(event, entry.get("matcher"), re.search(r"(\w+\.py)", hook["command"]).group(1), hook.get("timeout"), hook.get("async"))
-            for event, entries in hooks.items() for entry in entries for hook in entry["hooks"]]
+def registered():
+    """(event, matcher, script) of every hook of the plugin."""
+    return [(event, entry.get("matcher"), re.search(r"(\w+\.py)", hook["command"]).group(1))
+            for event, entries in hooks_of(ROOT).items() for entry in entries for hook in entry["hooks"]]
 
 
 def test_the_manifest_names_the_plugin_as_the_guards_read_it():
     import teamlib
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == teamlib.PLUGIN == "eet"
-    assert manifest["skills"] == ["./author/skills/team-dashboard"], "beside those of `skills/`: a project without the files has it from here"
+    assert manifest["skills"] == ["./author/skills/team-dashboard"], "beside those of `skills/`"
     assert (ROOT / manifest["skills"][0] / "SKILL.md").is_file()
     assert manifest["version"] == (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-
-
-def test_the_plugin_registers_every_hook_that_a_project_s_settings_do():
-    ours, theirs = registered(hooks_of(ROOT)), registered(FRAGMENT)
-    assert [entry for entry in ours if entry[0] != "UserPromptExpansion"] == [entry for entry in theirs if entry[0] != "UserPromptExpansion"]
-    assert [entry[2:] for entry in ours if entry[0] == "UserPromptExpansion"] == [entry[2:] for entry in theirs if entry[0] == "UserPromptExpansion"]
 
 
 def test_every_hook_runs_the_plugin_s_own_file_and_says_so():
@@ -51,6 +46,37 @@ def test_the_author_s_commands_are_met_by_both_their_names(name):
     assert matcher == "^(eet:)?(team-mode|team-approve|team-worker-parallel|team-dashboard|team-update)$"
     assert fits(matcher, name) and fits(matcher, "eet:" + name)
     assert not fits(matcher, "other:" + name) and not fits(matcher, name + "-x") and not fits(matcher, "my-" + name)
+
+
+def test_each_guard_sees_the_tools_it_must_judge():
+    by_script = {script: matcher for event, matcher, script in registered() if event == "PreToolUse" and script != "worker_life.py"}
+    assert by_script["write_guard.py"] == "Edit|Write|NotebookEdit" and by_script["command_guard.py"] == "Bash"
+    assert by_script["sealed_guard.py"] == "Read|Bash", "the deny rules hold Grep and Glob"
+    assert by_script["worker_guard.py"] == "Agent|Task|TeamCreate|TeamDelete", \
+        "the tool that starts a worker, under both its names, and those of Claude Code's own agent teams"
+    assert by_script["autopilot_guard.py"] == by_script["status_bridge.py"] == "AskUserQuestion|mcp__ccd_turn__wrap_up"
+    assert set(by_script["session_guard.py"].split("|")) >= {
+        "SendMessage", "CronCreate", "mcp__ccd_session__start_session", "mcp__ccd_session_mgmt__send_message", "mcp__terminal__.*"}
+    for entry in (("PermissionRequest", None, "autopilot_guard.py"), ("PermissionRequest", None, "status_bridge.py"),
+                  ("UserPromptSubmit", None, "mode_line.py"), ("SessionStart", None, "mode_line.py")):
+        assert entry in registered()
+
+
+def test_a_matcher_of_tools_is_a_list_of_exact_names():
+    """Letters, `_` and `|` only: Claude Code then reads it as exact names, not as a pattern."""
+    for _, matcher, script in registered():
+        if matcher is not None and script not in ("session_guard.py", "author_command.py"):
+            assert re.fullmatch(r"[A-Za-z_]+(\|[A-Za-z_]+)*", matcher), matcher
+
+
+def test_the_lessons_come_after_a_compaction_and_a_resume_and_for_every_worker():
+    assert [(event, matcher) for event, matcher, script in registered() if script == "lessons.py"] == [("SessionStart", "resume|compact"), ("SubagentStart", None)]
+
+
+def test_the_life_of_a_worker_is_seen_at_its_start_and_at_its_end():
+    assert [(event, matcher) for event, matcher, script in registered() if script == "worker_life.py"] == [
+        ("PreToolUse", "SubagentHandback"), ("SubagentStart", None), ("SubagentStop", None)], \
+        "in the desktop app a worker's run ends with its hand-back, and SubagentStop comes after it"
 
 
 # --- the hooks, as they run in a session ---
@@ -148,8 +174,8 @@ def test_eet_runs_the_four_tools_and_nothing_else(tmp_path):
     for words in ((), ("installed",), ("../hooks/lessons",), ("role.py",)):
         done = eet(*words)
         assert done.returncode == 1 and "usage: eet role | bus | check | deliver" in done.stderr
-    assert "usage: role.py set" in eet("role").stderr
-    assert "usage: deliver.py" in eet("deliver", cwd=copied_project(tmp_path)).stderr
+    assert "usage: eet role set" in eet("role").stderr
+    assert "usage: eet deliver" in eet("deliver", cwd=copied_project(tmp_path)).stderr
 
 
 def copied_project(tmp_path):
@@ -183,16 +209,14 @@ def test_the_texts_name_the_plugin_s_tools_and_skills(path):
     text = path.read_text(encoding="utf-8")
     assert ".claude/team/" not in text and ".claude/agents" not in text and ".claude/skills" not in text
     assert not re.search(r"`team-(protocol|coordinate|review-[a-z]+)`", text), "a skill of the plugin is loaded by its whole name"
-    left = as_tracked(text)
-    assert not re.search(r"\beet\b", left), "a project that holds the team's files has no `eet`"
 
 
 @pytest.mark.parametrize("path", [path for path in TEXTS if path.parent.name == "agents"] + [
     ROOT / "skills/team-protocol/SKILL.md", ROOT / "skills/team-coordinate/SKILL.md"], ids=lambda path: path.parent.name + "/" + path.name)
 def test_a_session_without_the_plugin_is_told_to_stop(path):
     text = path.read_text(encoding="utf-8")
-    assert ONLY_IN_THE_PLUGIN in text and "team-status resume <slot>" in ONLY_IN_THE_PLUGIN
-    assert text.index(ONLY_IN_THE_PLUGIN) < text.index("eet role set"), "before the first command"
+    assert ONLY_WITH_THE_PLUGIN in text
+    assert text.index(ONLY_WITH_THE_PLUGIN) < text.index("eet role set"), "before the first command"
 
 
 @pytest.mark.parametrize("name", [path.stem for path in (ROOT / "agents").glob("*.md")])
@@ -201,17 +225,3 @@ def test_a_role_file_loads_the_protocol_by_the_plugin_s_name(name):
     assert re.search(r"^skills: eet:team-protocol(, eet:team-coordinate)?$", text, re.M), "a worker gets it before it starts"
     steps = spec.table(spec.section(text, "Before you start"), "Step")
     assert "`eet:team-protocol`" in steps[0][1], "a session gets none by itself, and loads it"
-
-
-def test_the_texts_of_an_installed_project_keep_the_words_they_had():
-    said = as_tracked("Run `eet role set x`, `eet check --task <id>`; load `eet:team-protocol`; a kind `eet:<role>`; `/eet:team-mode`; feet role")
-    assert said == ("Run `python3 .claude/team/role.py set x`, `python3 .claude/team/check.py --task <id>`; load `team-protocol`; a kind "
-                    "`<role>`; `/team-mode`; feet role")
-
-
-@pytest.mark.parametrize("path", sorted([*(ROOT / "agents").glob("*.md"), *(ROOT / "skills").rglob("*.md")]), ids=lambda path: path.relative_to(ROOT).as_posix())
-def test_none_of_them_speaks_of_the_plugin_there(path):
-    """`math-proof` is another plugin, which a project may have under `tools`."""
-    lines = [line for line in as_tracked(path.read_text(encoding="utf-8")).splitlines() if "math-proof" not in line and "independent derivation" not in line]
-    found = [line for line in lines if re.search(r"team's plugin|`preset`|team environment|use_worktree|\beet\b|team-status resume", line)]
-    assert not found

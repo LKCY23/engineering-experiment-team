@@ -1,6 +1,6 @@
 # 双宿主会话运行时与信令总线
 
-> **版本 1.1，2026 年 12 月 10 日。本文规定双宿主（`desktop` 与 `cli`）多智能体会话运行时与持久化信令总线架构规范（`#133`、`#138`、`#145`）。**
+> **版本 1.2，2026 年 12 月 26 日。本文规定双宿主（`desktop` 与 `cli`）多智能体会话运行时与持久化信令总线架构规范（`#133`、`#138`、`#145`）。**
 > 关联规范：`docs/DESIGN_ZH.md`、`docs/status_ZH.md`、`docs/deployment_ZH.md`、`docs/protection_ZH.md`、`docs/task-workflow_ZH.md`、`docs/checking-protocol_ZH.md`、`docs/maintenance_ZH.md`、`docs/workflow-slimming_ZH.md`、`docs/coordination.md`、`docs/commands-and-modes.md`、`docs/decision-log.md` 与 `docs/dependencies.md`。
 > 英文版是 `docs/session-bus.md`，本文与它逐节、逐表对应。
 
@@ -20,8 +20,8 @@
 
 | # | 约束 | 保障方式 |
 |---|---|---|
-| 1 | 业务协议零分叉：七个角色文件（`agents/*.md`）与技能（`skills/team-*/`）绝不分裂成 Desktop 与 CLI 两套业务规则；交接文件（`brief.md`、`report-<n>.md`、`review-<n>.md`）、`check.py` 与全部守卫保持完全共用 | 宿主相关的通信方式由 `hooks/mode_line.py` 在回合入口动态注入薄提示 |
-| 2 | 部署侧纯标准库：部署到项目 `.claude/team/` 与 `.claude/hooks/team/` 下的所有脚本仅使用 Python 3.12 标准库，绝不导入 `claude-agent-sdk` 或污染项目的科研 `.venv` | `tools/bus.py` 通过 `127.0.0.1` 与运行在 `<installed>/.venv` 中的 `status.server` 通信 |
+| 1 | 业务协议零分叉：七个角色文件（`agents/*.md`）与技能（`skills/team-*/`）绝不分裂成 Desktop 与 CLI 两套业务规则；交接文件（`brief.md`、`report-<n>.md`、`review-<n>.md`）、`eet check` 与全部守卫保持完全共用 | 宿主相关的通信方式由 `hooks/mode_line.py` 在回合入口动态注入薄提示 |
+| 2 | 会话所运行部分为纯标准库：插件 `tools/` 与 `hooks/` 下的所有脚本仅使用 Python 3.12 标准库，绝不导入 `claude-agent-sdk` 或污染项目的科研 `.venv` | `tools/bus.py` 通过 `127.0.0.1` 与运行在 `<installed>/.venv` 中的 `status.server` 通信 |
 | 3 | 可视化层宿主无感：`/team-dashboard`（`status/ui/`）对 Desktop 与 CLI 会话采用完全一致的渲染逻辑，前端不写任何宿主分支 | 所有宿主均产出统一的 `.git/team-roles/*.json`、`team-status/events.jsonl`、原生 `~/.claude/projects/<slug>/<uuid>.jsonl` 与 `status/server/broker.py` 审批记录 |
 | 4 | 单规划者与防裂变边界：保持 `docs/coordination.md` 不变；仅 `coordinator`（及作者）有权创建、轮换或退役角色会话，并受硬性并发上限与速率熔断器约束 | 由 `hooks/command_guard.py`（调用者角色核验）与 `status/server/bus_store.py` 双重强制 |
 | 5 | 框架项目无关性：绝不硬编码任何具体科研项目名、机器名或 `main` 等分支字面量 | 由 `tests/repo/` 与代码审查保障 |
@@ -54,7 +54,7 @@
                           v                       v
 +-------------------------------+   +-----------------------------------------+
 | 第 1A 层：Desktop 适配器      |   | 第 1B 层：CLI 总线适配器                |
-| （完整保留 v0.22.1 行为）     |   | • 部署侧纯标准库 .claude/team/bus.py    |
+| （完整保留 v0.22.1 行为）     |   | • eet bus：tools/bus.py，纯标准库       |
 | • 内置 start_session          |   | • status.server 持久化邮局 + 看门狗     |
 | • 内置 SendMessage            |   | • 执行模式（tui / headless）            |
 +-------------------------------+   +-----------------------------------------+
@@ -71,8 +71,8 @@
 
 | 模块 | 运行环境 | 职责 |
 |---|---|---|
-| `tools/bus.py`（部署为 `.claude/team/bus.py`） | 目标项目（Python 3.12 标准库） | 面向角色的命令行接口，提供 `send`、`status` 以及仅限协调者的 `spawn`、`rotate` 与 `retire`；持守卫签发的短期票据访问本地回环 `status.server` |
-| `hooks/command_guard.py` | `PreToolUse`（`Bash`） | 在 `bus.py` 执行前拦截命令，依据真实 `session_id` 从 `.git/team-roles/` 校验调用者角色，拦截非协调者的生命周期调用与 `/team-*` 注入，并写入防伪造待办票据（与 `tools/role.py` 同构） |
+| `tools/bus.py`（以 `eet bus` 运行） | 插件（Python 3.12 标准库） | 面向角色的命令行接口，提供 `send`、`status` 以及仅限协调者的 `spawn`、`rotate` 与 `retire`；持守卫签发的短期票据访问本地回环 `status.server` |
+| `hooks/command_guard.py` | `PreToolUse`（`Bash`） | 在 `eet bus` 执行前拦截命令，依据真实 `session_id` 从 `.git/team-roles/` 校验调用者角色，拦截非协调者的生命周期调用与 `/team-*` 注入，并写入防伪造待办票据（与 `tools/role.py` 同构） |
 | `hooks/session_guard.py` 与 `hooks/mode_line.py` | `PreToolUse`、`SessionStart`、`UserPromptSubmit` | 强制活跃宿主互斥，并在 `host_mode` 为 `cli` 时向角色回合注入精简的 `[Transport: cli]` 通信指引；`desktop` 模式保持不变 |
 | `status/server/bus_store.py`（新增） | 守护进程（`<installed>/.venv`） | 管理 `<git-common-dir>/team-bus/` 状态：`host.json` 活跃宿主锁、`registry.json` 逻辑槽位表、`mailbox.jsonl` 持久化投递台账、并发上限与裂变熔断器 |
 | `status/server/sdk_runtime.py` | 守护进程（`<installed>/.venv`） | 抽象 CLI 执行模式（`tui` 与 `headless`），驱动异步邮箱队列消费、捕获回合异常并执行防停摆看门狗 |
@@ -83,7 +83,7 @@
 
 ### 3.1 活跃宿主互斥锁（`<git-common-dir>/team-bus/host.json`）
 
-每个已部署项目在同一时刻最多只激活一种宿主模式，防止 Desktop 与 CLI 会话同时写入同一工作树或 `records` 分支：
+每个项目在同一时刻最多只激活一种宿主模式，防止 Desktop 与 CLI 会话同时写入同一工作树或 `records` 分支：
 
 ```json
 {
@@ -107,14 +107,14 @@
 
 | 要点 | 规则 |
 |---|---|
-| 一个会话一个工作树 | 两个持有槽位的会话绝不处在同一工作树中，无论角色和任务是什么。若另一个会话在该工作树中持有槽位，`role.py set` 会被拒绝，即使那个会话已经结束：只有同一角色、同一任务的会话可以接管（见下）。持有角色的会话留在自己的工作树中，改做另一项任务时也一样：在别处 `role.py set` 会被拒绝 |
-| 谁来写 | 状态服务器，以及每个会话的命令守卫（在看到 `role.py set` 时）。Desktop 会话无需服务器即可占用槽位。每次改动都在操作系统锁（`registry.lock`）内进行；读取不加锁，因为文件是整体替换的 |
+| 一个会话一个工作树 | 两个持有槽位的会话绝不处在同一工作树中，无论角色和任务是什么。若另一个会话在该工作树中持有槽位，`eet role set` 会被拒绝，即使那个会话已经结束：只有同一角色、同一任务的会话可以接管（见下）。持有角色的会话留在自己的工作树中，改做另一项任务时也一样：在别处 `eet role set` 会被拒绝 |
+| 谁来写 | 状态服务器，以及每个会话的命令守卫（在看到 `eet role set` 时）。Desktop 会话无需服务器即可占用槽位。每次改动都在操作系统锁（`registry.lock`）内进行；读取不加锁，因为文件是整体替换的 |
 | 状态 | `starting`、`active`、`released`（0.25.0 之前的版本写作 `retired`） |
 | 启动会话 | 服务器先预留槽位，放开锁，启动会话，然后确认。启动会话期间绝不持锁：新会话自己的钩子要取这把锁。启动失败则槽位空出 |
 | 轮换 | 先释放旧会话，再启动新会话，因此无论中途哪里失败，都不会有两个会话持有同一槽位 |
 | 已释放的会话 | 可以读取并说明它所知道的：`git` 与 `gh` 只限读取的命令，不得安排定时提示、使用应用的终端或启动角色的工作者。标记缺失、损坏或尚未被钩子看到的会话同样如此。它不再以任何角色持有槽位：新工作使用全新会话 |
-| 已结束的会话 | 仍持有槽位，因为它可能被重新打开。在同一工作树中继续的会话（例如 `/clear` 或应用重启之后）用 `role.py set` 接管槽位，已结束的会话随即被释放。协调者的槽位不可接管：`/clear` 之后，或应用被强制结束时，作者须先输入 `/team-mode release coordinator`。应用以原有编号重新打开的会话两者都不需要 |
-| 手动空出角色 | 协调者：`role.py release <role> <task> "why"` 或 `bus.py retire`。协调者自己的角色只能由作者空出：`/team-mode release coordinator`；`bus.py rotate` 与 `bus.py retire` 会拒绝它。在命令行模式下，随后由 `cli-start` 启动新的协调者 |
+| 已结束的会话 | 仍持有槽位，因为它可能被重新打开。在同一工作树中继续的会话（例如 `/clear` 或应用重启之后）用 `eet role set` 接管槽位，已结束的会话随即被释放。协调者的槽位不可接管：`/clear` 之后，或应用被强制结束时，作者须先输入 `/team-mode release coordinator`。应用以原有编号重新打开的会话两者都不需要 |
+| 手动空出角色 | 协调者：`eet role release <role> <task> "why"` 或 `eet bus retire`。协调者自己的角色只能由作者空出：`/team-mode release coordinator`；`eet bus rotate` 与 `eet bus retire` 会拒绝它。在命令行模式下，随后由 `cli-start` 启动新的协调者 |
 | 更换宿主 | 从 Desktop 执行 `cli-start`，以及执行 `cli-stop`，都会释放所有槽位 |
 | 无法读取的注册表 | 不等于空注册表。团队会话不再为团队做任何事，团队之外的会话不受限制，也没有任何程序覆盖它。`/team-mode release all` 把它另存并新建一份，在此之前设置过角色的会话都不再被接纳 |
 
@@ -160,7 +160,7 @@
 | 2 | 角色名加任务号（`--to reviewer --task <任务号>`，未显式传入时从调用者标记推断） | 优先匹配绑定 `<任务号>` 的活跃 `<角色>` 槽位，否则回退到该角色的默认主槽位 |
 | 3 | 目标无活跃槽位 | 返回退出码 `2` 并明确提示先由协调者执行 `spawn`，绝不静默丢信 |
 
-### 3.3 角色侧命令行契约（`.claude/team/bus.py`）
+### 3.3 角色侧命令行契约（`eet bus`）
 
 ```text
 # 作者入口命令（`team-status`，经 `uv sync` 可编辑安装）：启动（默认 `tui` 或 `--headless`）或释放 CLI 宿主模式
@@ -169,25 +169,25 @@ team-status cli-stop <project>
 team-status resume <slot> [--project <folder>]
 
 # 任意已注册角色：向搭档会话发送仅含文件指针的信令
-python3 .claude/team/bus.py send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
+eet bus send --to <role_or_slot> [--task <task_id>] --message "<pointer>"
 
 # 任意已注册角色：查看当前活跃槽位与排队信令
-python3 .claude/team/bus.py status
+eet bus status
 
 # 仅协调者可调（由 command_guard.py 通过真实会话标记强制校验）：
-python3 .claude/team/bus.py spawn --role <role> [--slot <name>] --task <task_id> [--prompt "<pointer>"]
-python3 .claude/team/bus.py rotate --slot <name> --task <task_id> --reason "<compaction|failed|stale>" [--prompt "<pointer>"]
-python3 .claude/team/bus.py retire --slot <name> --reason "<task-merged|stage-closed>"
+eet bus spawn --role <role> [--slot <name>] --task <task_id> [--prompt "<pointer>"]
+eet bus rotate --slot <name> --task <task_id> --reason "<compaction|failed|stale>" [--prompt "<pointer>"]
+eet bus retire --slot <name> --reason "<task-merged|stage-closed>"
 ```
 
-- **调用者身份防伪造**：在 `bus.py` 执行前，`hooks/command_guard.py` 从钩子 `stdin` 读取不可伪造的 `session_id`，校验 `.git/team-roles/` 中的角色标记并检查 `/team-*` 注入规则，随后在 `<git-common-dir>/team-bus/pending/<随机数>.json` 写入有效期 30 秒的一次性票据。
-- **本地回环传输**：`bus.py` 消费该票据并携带 `bridge.secret` 鉴权调用 `POST http://127.0.0.1:<端口>/api/internal/bus/<动作>`；若后台服务未启动，则通过 `tools/installed.py` 自动拉起 `status.server`。
+- **调用者身份防伪造**：在 `eet bus` 执行前，`hooks/command_guard.py` 从钩子 `stdin` 读取不可伪造的 `session_id`，校验 `.git/team-roles/` 中的角色标记并检查 `/team-*` 注入规则，随后在 `<git-common-dir>/team-bus/pending/<随机数>.json` 写入有效期 30 秒的一次性票据。
+- **本地回环传输**：`eet bus` 消费该票据并携带 `bridge.secret` 鉴权调用 `POST http://127.0.0.1:<端口>/api/internal/bus/<动作>`；若后台服务未启动，则通过 `tools/installed.py` 自动拉起 `status.server`。
 
 ## 4. 持久化信令邮箱、投递状态机与看门狗
 
 ### 4.1 邮箱状态机（`<git-common-dir>/team-bus/mailbox.jsonl`）
 
-每条信令在持久追加至 `mailbox.jsonl` 之后，`bus.py send` 才会返回退出码 `0`，彻底消除「发信即忘」：
+每条信令在持久追加至 `mailbox.jsonl` 之后，`eet bus send` 才会返回退出码 `0`，彻底消除「发信即忘」：
 
 ```text
 [*] -> queued（bus.py send 落盘确认）

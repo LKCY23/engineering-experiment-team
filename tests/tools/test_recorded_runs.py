@@ -155,6 +155,6 @@ def test_a_list_that_is_no_text_is_said_for_each_run_and_read_once(empty, reads)
     empty.write("results/stage-1/tables/a.csv", "x\n")
     empty.write("results/stage-1/tables/a.csv.provenance.json", json.dumps({"script": "tools/t.py", "commit": "1", "runs": ["r-1", "r-2"]}))
     asked = check.Project(empty.root)
-    faults, _ = check.provenance_faults(asked, empty.root / "results/stage-1/tables/a.csv")
+    faults = check.provenance_faults(asked, empty.root / "results/stage-1/tables/a.csv")
     assert faults == ["%s is not text in UTF-8, so it cannot be judged" % os.path.join(asked.root, "runs/T1.sha256")] * 2
     assert reads == ["runs", "T1.sha256"]

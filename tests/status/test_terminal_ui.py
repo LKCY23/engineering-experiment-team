@@ -149,7 +149,7 @@ def test_broker_deduplicates_simultaneous_sdk_and_bridge_permission_for_same_too
             "role": "coordinator",
             "event_name": "PermissionRequest",
             "tool_name": "Bash",
-            "tool_input": {"command": "python3 .claude/team/bus.py spawn --role developer"},
+            "tool_input": {"command": "eet bus spawn --role developer"},
             "tool_use_id": "",
             "timeout": 10,
         })
@@ -158,7 +158,7 @@ def test_broker_deduplicates_simultaneous_sdk_and_bridge_permission_for_same_too
         sdk_task = asyncio.create_task(
             broker.await_sdk_approval(
                 "p1", root, "sess-1", "coordinator", None,
-                "Bash", {"command": "python3 .claude/team/bus.py spawn --role developer"},
+                "Bash", {"command": "eet bus spawn --role developer"},
                 tool_use_id="toolu_abc", operation_id="msg_123", timeout=10,
             )
         )

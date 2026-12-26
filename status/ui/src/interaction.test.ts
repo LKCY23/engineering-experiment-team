@@ -49,7 +49,7 @@ describe('liveApi CSRF, credentials and payload contract', () => {
   it('fetches paginated messages, live events, tool output and maps PR detail', async () => {
     const spy = mockFetchJson({
       number: 55, title: 'PR 55', branch: 's1/t2-work', head_oid: 'abcdef1234', url: 'https://example.invalid/55',
-      checks: [{ name: 'tests', state: 'passing' }, { name: 'team-check', state: 'passing' }, { name: 'review-gate', state: 'passing' }],
+      checks: [{ name: 'project-tests', state: 'passing' }, { name: 'project-integrity', state: 'passing' }],
       reserved_classes: ['R2', 'R3'],
       files: [{ path: 'plan/research-plan.md', additions: 4, deletions: 1, reserved: 'R2' }],
       body: 'Body', diff: 'diff --git a/x b/x\n+1', comments: [{ author: 'reviewer', created_at: '2026-12-05T00:00:00Z', body: 'LGTM' }],
@@ -100,9 +100,8 @@ describe('1.0 record mapping and hard-limit guards', () => {
           occasion: null, session: null, asks: null,
           head_oid: 'cafebabe1234', reserved: ['R1'],
           pr_checks: [
-            { name: 'tests', state: 'passing' },
-            { name: 'team-check', state: 'passing' },
-            { name: 'review-gate', state: 'passing' },
+            { name: 'project-tests', state: 'passing' },
+            { name: 'project-integrity', state: 'passing' },
           ],
         }, {
           id: 'list-1', kind: 'approve', title: 'Approve delegation G-4', where: 'Coordinator',
@@ -127,7 +126,7 @@ describe('1.0 record mapping and hard-limit guards', () => {
     expect(parsed.projects[0].waiting[0].asks?.what).toBe('answer')
     expect(parsed.projects[0].waiting[1].headOid).toBe('cafebabe1234')
     expect(parsed.projects[0].waiting[1].reserved).toEqual(['R1'])
-    expect(parsed.projects[0].waiting[1].prChecks?.map((c) => c.name)).toEqual(['tests', 'team-check', 'review-gate'])
+    expect(parsed.projects[0].waiting[1].prChecks?.map((c) => c.name)).toEqual(['project-tests', 'project-integrity'])
     expect(parsed.projects[0].waiting[2].delegation).toEqual({
       id: 'G-4', role: 'Coordinator', bounds: 'max 5 seeds', status: 'proposed',
     })

@@ -21,8 +21,7 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(2)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,7 +55,7 @@ def main(arguments):
         if arguments == ["--audit"]:
             return audit(root)
         if len(arguments) != 3 or not arguments[0].isdigit() or arguments[1] != "--head" or not re.fullmatch(r"[0-9a-f]{40}", arguments[2]):
-            sys.stderr.write("usage: deliver.py <pull request> --head <the whole commit, 40 characters>, or deliver.py --audit\n")
+            sys.stderr.write("usage: eet deliver <pull request> --head <the whole commit, 40 characters>, or eet deliver --audit\n")
             return WRONG_CALL
         outcome = delivery.deliver_with_ticket(root, int(arguments[0]), arguments[2])
     except delivery.Pending as why:

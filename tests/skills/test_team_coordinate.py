@@ -20,7 +20,7 @@ def first_column(rows):
 
 def test_the_coordinator_sets_its_role_first_and_works_on_the_records_branch():
     steps = spec.table(spec.section(SKILL, "1. Start"), "Step")
-    assert "role.py set coordinator records" in steps[0][1]
+    assert "eet role set coordinator records" in steps[0][1]
     assert "`records`" in steps[1][1]
     assert "published" in steps[2][1], "no stage starts from a draft plan"
 
@@ -83,7 +83,7 @@ def test_merging_is_the_procedure_of_the_task_workflow():
     design = spec.table(spec.section(WORKFLOW, "13.5 Procedure: merging a pull request"), "#")
     built = spec.table(spec.section(FLOW, "2. Merging"), "#")
     assert [row[1].replace("You", "Coordinator") for row in built] == [row[1] for row in design]
-    assert "deliver.py <number> --head <commit>" in built[2][2] and "deliver.py <number> --head <commit>" in design[2][2]
+    assert "eet deliver <number> --head <commit>" in built[2][2] and "eet deliver <number> --head <commit>" in design[2][2]
     assert "never merge a reserved pull request" in spec.section(FLOW, "2. Merging")
 
 
@@ -96,7 +96,7 @@ def test_the_causes_of_a_block_are_those_of_the_design():
 
 def test_a_run_is_launched_only_at_the_pinned_commit():
     section = spec.section(FLOW, "5. Runs")
-    assert "check.py --launch <task id>" in section
+    assert "eet check --launch <task id>" in section
     assert "Never from the main folder" in section
 
 

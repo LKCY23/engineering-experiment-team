@@ -17,7 +17,7 @@ Dark, then light.
 - `--ink-primary`: #EDEEF0 / #17181B
 - `--ink-secondary`: #9A9CA5 / #5F616A
 - `--accent-primary`: #7C8CF8 / #4F5BD5 (selection, focus ring, working state, primary commit action)
-- `--status-warning`: #E5A645 / #9A5B00 (needs the author, `review-gate` pending)
+- `--status-warning`: #E5A645 / #9A5B00 (needs the author, a check pending)
 - `--status-positive` / `--status-danger`: #4CC38A / #1F8A5B and #F0736A / #C4372F
 - Every state pairs a Lucide icon or dot with a word, never colour alone.
 
@@ -34,10 +34,10 @@ Dark, then light.
 - **Inbox (`/`)**: Flat hairline rows (`border-b`) grouped by project with inline actions:
   - *Permission*: `<Mono>` command/path preview + `Allow once` / `Allow session` / `Deny` buttons.
   - *Question (`AskUserQuestion`)*: compact radio/multi-select option buttons + optional custom reply input + `Reply`.
-  - *Pull request*: check triad (`tests`, `team-check`, `review-gate`), `R1`–`R6` badges, `Inspect diff` sheet button, and commit-pinned `Merge` (`R1`/`R4` opens confirmation `Dialog`).
+  - *Pull request*: the checks of `delivery.checks`, `R1`–`R6` badges, `Inspect diff` sheet button, and commit-pinned `Merge` (`R1`/`R4` opens confirmation `Dialog`).
   - *Delegation (`G-<n>`)*: bounds summary + `Approve` button.
 - **Unified `RolePanel` (`Sheet`, `600px` desktop / `100vw` mobile)**: Header with role badge, live state, optional custom title, and `Conversation` | `Overview` tab toggle. Conversation timeline holds `Load earlier`, user/assistant turns, collapsible `Thinking` and `Tool` disclosures (`<Mono>` output + `Show full output`), live streaming indicator + `Interrupt`, pinned pending approval/question bar, editable/cancellable busy-session queue strip, and `Cmd/Ctrl+Enter` composer.
-- **PR Diff Sheet (`Sheet`, `680px` desktop / `100vw` mobile)**: Head SHA, check triad (`tests`, `team-check`, `review-gate`), `R1`–`R6` badges, `+add/-del` file list, horizontally scrollable `<Mono>` unified diff (`bg-positive/10` / `bg-danger/10`), comment/close strip, and commit-pinned squash merge.
+- **PR Diff Sheet (`Sheet`, `680px` desktop / `100vw` mobile)**: Head SHA, the checks of `delivery.checks`, `R1`–`R6` badges, `+add/-del` file list, horizontally scrollable `<Mono>` unified diff (`bg-positive/10` / `bg-danger/10`), comment/close strip, and commit-pinned squash merge.
 - **Project Controls, Board & Roles (`Board` / `Roles` / Header)**: Interactive `Manual` / `Autopilot` mode capsule opening `ModeDialog` (mode switch with natural stop phrase, return-to-manual summary report, standing `allow-reserved` toggles for `R2`/`R3`/`R5`/`R6` with `R1`/`R4` locked, parallel writing-worker stepper `0`–`6`), plus `+ New session` dialog (linked worktree). On `Board`, project waiting items collapse to a compact single-line strip (`~40px` per row, keeping the 4-column task board above the fold; `AskUserQuestion` rows open `RolePanel` on click). On `Roles`, the duplicate waiting section is omitted so the role list leads immediately, with waiting roles surfacing an inline amber request summary in their row.
 - **Language & Keys**: `Cmd/Ctrl+K` command menu; Escape closes sheets/dialogs; every UI word lives in `src/words.ts` in both English and Chinese (`WORDS.zh` stays pure Chinese outside `GitHub` and `Claude`).
 - **Device Pairing & Management (`PairDialog` & `PairingGate`, 0.18.0)**: Quiet `Devices <n>` hairline button in the top header beside `Jump to ⌘K` (plus `Cmd/Ctrl+K` entry; hidden on read-only LAN). `PairDialog` (`Dialog`, `490px`) separates sections by `1px border-t` hairlines: reachable route selector pills (`Public encrypted`, `Private network`, `Local network`), side-by-side high-contrast SVG QR code (`144×144px` on white pad) + copyable `<Mono>` origin + `tabular-nums` 6-digit one-time pairing code (`90s` live countdown with refresh), and flat `divide-y` authorized device rows with inline `Revoke` confirmation. Unauthenticated mobile/browser entry renders `PairingGate` (`390px`-friendly centered 6-cell numeric OTP input with `44px+` touch targets, auto-advance/paste, and 90-day session footer).

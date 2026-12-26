@@ -184,14 +184,27 @@ def test_a_release_that_somebody_changed_is_not_used(both, tmp_path):
     refused(installed.switch, plugin_project(tmp_path), "0.27.0", says="somebody changed")
 
 
-def test_a_project_that_holds_the_files_is_still_updated_from_the_clone(both):
-    """The clone moves from release to release, and the releases beside it stay: both ways work on one computer."""
-    before = snapshot(installed.version_folder("0.26.0"))
-    here = installed.bring("owner/team", "v0.27.0")
-    assert here == installed.place() and (here / "VERSION").read_text() == "0.27.0\n"
-    installed.bring("owner/team", "v0.26.0")
-    assert (here / "VERSION").read_text() == "0.26.0\n"
-    assert snapshot(installed.version_folder("0.26.0")) == before and installed.versions() == ["0.26.0", "0.27.0"]
+def test_a_release_takes_over_the_program_and_the_commands_that_lead_to_an_old_one_go(both, tmp_path, monkeypatch):
+    """`/team-deploy` of an old release would put the team's files into a project again. What is the author's own stays."""
+    program, skills = both.home / ".local/bin/team-status", both.home / ".claude/skills"
+    old = installed.place() / "author/skills"
+    for name in ("team-deploy", "team-dashboard"):
+        (skills / name).symlink_to(old / name)
+    (skills / "mine").symlink_to(tmp_path)
+    folder = installed.version_folder("0.27.0")
+    installed.let_write([folder], True)
+    (folder / ".venv/bin").mkdir(parents=True)
+    (folder / ".venv/bin/team-status").write_text("")
+    project = plugin_project(tmp_path)
+    monkeypatch.setattr(installed, "place", lambda where=installed.place(): where)
+    monkeypatch.delenv("TEAM_INSTALLED")  # with it a copy is a try's, and moves no link; the home folder is the test's own all the while
+    said = deploy.put_on(deploy.Project(project), "v0.27.0")
+    assert "`team-status` in a terminal is now the one of this release" in said and os.readlink(program) == str(folder / ".venv/bin/team-status")
+    assert "/team-dashboard led to an old release" in said and "/team-deploy led to an old release" in said
+    assert [path.name for path in skills.iterdir()] == ["mine"]
+    (skills / "team-deploy").mkdir()
+    (skills / "team-dashboard").symlink_to(tmp_path)
+    assert installed.without_the_old_commands() == [] and len(list(skills.iterdir())) == 3
 
 
 # --- the project's release: a link that moves only while nobody holds a role ---
@@ -256,7 +269,8 @@ def test_a_project_is_not_switched_to_a_release_that_does_not_read_its_records(b
 
 
 def test_a_project_that_holds_the_team_s_files_is_put_on_no_release(both, project):
-    refused(installed.switch, project.root, "0.27.0", says="holds the team's files itself")
+    project.hold_the_files()
+    refused(installed.switch, project.root, "0.27.0", says="holds the team's own files")
 
 
 # --- what a hook makes of another release ---
@@ -353,22 +367,6 @@ def test_a_release_stays_while_the_server_runs_from_it_or_this_program_does(both
     refused(installed.prune, "0.26.0", says="the status server runs from it")
     done = run_tool(installed.version_folder("0.27.0"), "installed.py", "prune", "0.27.0")
     assert done.returncode == 2 and "this very program runs from it" in done.stderr
-
-
-def test_a_release_takes_over_the_program_and_not_the_author_s_personal_commands(both, monkeypatch):
-    """Those serve the projects that hold the files, and work from the clone alone, whose tags they read."""
-    clone = installed.bring("owner/team", "v0.26.0")
-    program = both.home / ".local/bin/team-status"
-    monkeypatch.delenv("TEAM_INSTALLED")  # with it a copy is a try's, and moves no link; the home folder is the test's own all the while
-    installed.links(clone)
-    skills = {path.name: os.readlink(path) for path in (both.home / ".claude/skills").iterdir()}
-    assert set(skills) == {"team-dashboard", "team-deploy"}
-    folder = both.home.parent / "share/team/versions/0.27.0"
-    installed.let_write([folder], True)
-    (folder / ".venv/bin").mkdir(parents=True)
-    (folder / ".venv/bin/team-status").write_text("")
-    assert installed.links(folder) == ["team-status"] and os.readlink(program) == str(folder / ".venv/bin/team-status")
-    assert {path.name: os.readlink(path) for path in (both.home / ".claude/skills").iterdir()} == skills
 
 
 def test_the_script_lists_installs_and_prunes(both, tmp_path):
@@ -476,12 +474,6 @@ def test_the_workflow_runs_on_the_project_s_own_default_branch(both, tmp_path):
     assert yaml.safe_load((project / PROJECT_CI[0]).read_text())[True]["push"] == {"branches": ["trunk"]}
 
 
-def test_neither_an_installation_nor_an_update_of_the_files_writes_the_project_s_checks(team, tmp_path):
-    project = new_project(tmp_path)
-    assert team.deploy("install", project).returncode == 0
-    assert not [path for path in snapshot(project) if path in PROJECT_CI]
-
-
 def test_a_second_setup_changes_nothing_but_adds_what_the_map_asks_for(both, tmp_path):
     project = new_project(tmp_path, files={".claude/settings.json": '{"permissions": {"deny": ["Read(./mine/**)"]}, "model": "x"}\n',
                                            "plan/research-plan.md": "# mine\n"})
@@ -508,24 +500,6 @@ def test_a_second_setup_changes_nothing_but_adds_what_the_map_asks_for(both, tmp
     assert done.returncode == 0 and "0.27.0, as a plugin" in done.stdout, done.stdout
 
 
-def test_a_project_that_holds_the_team_s_files_is_not_set_up_over_them(both, project):
-    done = setup(project.root)
-    assert done.returncode == 2 and "holds the team's files itself" in done.stderr
-    assert project.git("status", "--porcelain") == ""
-
-
-def test_the_files_are_not_put_into_a_project_that_uses_the_plugin(both, tmp_path):
-    project = new_project(tmp_path)
-    setup(project)
-    git(project, "add", "-A")
-    git(project, "commit", "-q", "-m", "set up")
-    done = both.deploy("install", project)
-    assert done.returncode == 2 and "this project loads the team as a plugin" in done.stderr
-    assert git(project, "status", "--porcelain") == ""
-    link_of(project).unlink()
-    assert both.deploy("install", project).returncode == 0
-
-
 def test_setup_keeps_the_release_that_a_project_uses(both, tmp_path):
     project = new_project(tmp_path)
     setup(project, installed.version_folder("0.26.0"))
@@ -549,15 +523,6 @@ def test_no_server_of_another_release_takes_over_while_roles_are_held(loaded, pr
     assert stopped == []
     slots.release_all(loaded.root, "the author")
     assert background.give_way(theirs) is True and stopped == [True]
-
-
-def test_a_session_of_the_app_with_its_own_copy_of_the_hooks_holds_up_no_server(project, project_list, monkeypatch):
-    from status.server import background
-    fixtures.hold(project.root, "session-1", "developer", "S1-T3")
-    assert background.in_the_way([project.root]) == []
-    with slots.change(project.root) as registry:
-        registry["slots"]["developer"]["host"] = "cli"
-    assert len(background.in_the_way([project.root])) == 1
 
 
 @pytest.fixture
@@ -589,4 +554,7 @@ def test_the_command_line_starts_a_project_only_with_the_release_it_uses(loaded,
 
 
 def test_the_checks_named_for_a_new_project_are_the_ones_of_its_own_workflow():
-    assert deploy.PROJECT_CHECKS == ["project-tests", "project-integrity"]
+    import yaml
+    jobs = yaml.safe_load((ROOT / "templates/project-ci/.github/workflows/project-ci.yml").read_text(encoding="utf-8"))["jobs"]
+    named = json.loads((ROOT / "templates/project.json").read_text(encoding="utf-8"))["delivery"]["checks"]
+    assert named == list(teamlib.DELIVERY_CHECKS) == [job["name"] for job in jobs.values()]

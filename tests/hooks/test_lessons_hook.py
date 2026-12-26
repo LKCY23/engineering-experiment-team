@@ -148,12 +148,6 @@ def test_whatever_goes_wrong_the_hook_prints_nothing_and_ends_with_zero(learned,
     assert done.returncode == 0
 
 
-def test_the_deployed_copy_works_from_where_deployment_puts_it(learned):
-    fixtures.hold(learned.root, "session-1", "reviewer", "S1-T3")
-    payload = {"hook_event_name": "SessionStart", "source": "compact", "session_id": "session-1"}
-    assert "L-reviewer-3" in learned.hook("lessons.py", payload, deployed=True).stdout
-
-
 # --- check.py --lessons ---
 
 def test_check_py_prints_the_lessons_in_effect_for_a_role(learned):

@@ -1810,3 +1810,23 @@ Not taken:  taking the code owners out where the team has an account of its own:
 Evidence:   tests/plugin/test_bridge.py, with a project that 0.24.0 itself wrote and judged; tests/ci/test_team_ci.py. No real
             project was brought over yet
 ```
+
+```
+D-80 · 2026-12-26 · The team's boundary, Phases 4 and 5: the plugin is the only way, and a project holds none of the team's files · class 3 · decided by the author
+Trigger:    the one project in use went over the bridge with 0.27.0, runs its own checks in GitHub, and has a pull request that
+            takes the last of the team's files out. What wrote, checked and renewed such files in a project serves nobody any more
+Decision:   (1) The team reaches a project as the plugin alone. This changes decision 6 of the design, of 28 Nov 2026: a copy with
+            a lock. (2) GitHub runs the project's own checks, `project-tests` and `project-integrity`. That a task was passed is
+            asked by the delivery, and by nothing in GitHub. (3) `deploy.py` has `setup`, `switch` and `status`. A project that
+            still holds the files goes over with 0.27.1. (4) Check 8 says that the project holds none of the team's own files.
+            (5) A record stays as it was written. Where it names a file of the team's as an input, check 7 takes the name as good
+            if the file was there in the commit that brought the record. A record that is written later is not excused.
+            (6) 0.28.0 is the one release of Phase 5
+Changes:    ci/ and author/skills/team-deploy/ are gone, with the settings fragment and the two blocks in templates/; tools/, hooks/,
+            status/, skills/, agents/, templates/project.json, docs/ (`_ZH.md`)
+Not taken:  changing the old briefs: they are records of what was given. Naming the old files in a list of exceptions of the
+            project: git knows already whether they were there. Keeping `bridge` and `remove` for a project that has not gone
+            over: 0.27.1 has them, and stays installed as it is
+Evidence:   the project in use, before and after its pull request: 11 of 11 checks; tests/deploy/, tests/plugin/, tests/tools/;
+            scripts/verify_plugin_cli.py
+```

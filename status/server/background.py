@@ -34,10 +34,8 @@ def version():
 
 
 def in_the_way(folders=None):
-    """The roles that are held in the listed projects by sessions that belong to the running server's release: those that it
-    started itself, and every one of a project that loads the team as a plugin. While there is one, no server of another
-    release takes its place. A session of the app in a project that holds the team's files has its own copy of the hooks, and
-    does not count."""
+    """The roles that are held in the listed projects. While there is one, no server of another release takes the running one's place:
+    the sessions have the hooks of its release."""
     found = []
     for folder in Projects().folders() if folders is None else folders:
         if not Path(folder).is_dir():
@@ -49,9 +47,7 @@ def in_the_way(folders=None):
             continue
         except build.teamlib.TeamError:
             continue  # no repository any more
-        own_copy = build.teamlib.tracked_installation(folder) is not None
-        found += ["%s: %s on %s" % (Path(folder).name, slot.get("role"), slot.get("task")) for slot in held
-                  if not (own_copy and slot.get("host") == "desktop")]
+        found += ["%s: %s on %s" % (Path(folder).name, slot.get("role"), slot.get("task")) for slot in held]
     return found
 
 

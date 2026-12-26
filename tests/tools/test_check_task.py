@@ -175,12 +175,11 @@ def test_1_the_reviewer_s_detached_checkout_with_its_unpushed_review_names_the_t
     assert code == 0, output
     project.git("push", "-q", "origin", "HEAD:s1/t2-work", cwd=review)
     ci = project.worktree("ci", start="origin/s1/t2-work", detach=True)
-    _, after_push, _ = check(project, "--task", "S1-T2", "--pr-body", cwd=ci, env={"GITHUB_HEAD_REF": "s1/t2-work"})
-    assert after_push == before_push, "the body the Reviewer pushed is the body CI makes"
+    _, after_push, _ = check(project, "--task", "S1-T2", "--pr-body", cwd=ci)
+    assert after_push == before_push, "the body the Reviewer pushed is the body that anybody makes at that commit"
 
 
-def test_1_a_detached_checkout_of_the_default_branch_names_no_branch_merged_into_it(project, monkeypatch):
-    monkeypatch.delenv("GITHUB_HEAD_REF", raising=False)  # the tool is called in this process; CI sets it
+def test_1_a_detached_checkout_of_the_default_branch_names_no_branch_merged_into_it(project):
     project.git("switch", "-q", "-c", "old-work")
     project.write("README.md", "A project, and a line.\n")
     project.commit("an old change")
@@ -578,22 +577,6 @@ def test_8_github_s_line_ends_and_a_last_empty_line_make_no_difference(project):
     assert code == 0, output
 
 
-def test_in_ci_the_pull_request_is_read_from_the_event_and_github_is_not_asked(project, tmp_path):
-    tree = handed_over(project)
-    project.git("push", "-q", cwd=tree)
-    review = project.worktree("ci", start="origin/s1/t2-work", detach=True)
-    event = tmp_path / "event.json"
-    event.write_text(json.dumps({"pull_request": {"title": TITLE, "body": body_of(project, tree)}}))
-    project.fake_gh({})
-    env = {"GITHUB_EVENT_PATH": str(event), "GITHUB_HEAD_REF": "s1/t2-work"}
-    code, output, _ = task_check(project, review, env=env)
-    assert code == 0, output
-    assert project.gh_calls() == []
-    event.write_text(json.dumps({"pull_request": {"title": "Loaders", "body": "typed by hand"}}))
-    _, output, _ = task_check(project, review, env=env)
-    assert failed(output) == [1] and "note: check 8" in output
-
-
 # --- the body of the pull request ---
 
 FORM = spec.fences(spec.section(spec.document("task-workflow.md"), "6. Pull requests"))[0]
@@ -707,20 +690,6 @@ def test_pr_body_needs_a_task(project):
     assert code == 1 and "--pr-body needs --task" in error
 
 
-def test_the_tests_do_not_see_the_variables_of_the_machine_that_runs_them(project, monkeypatch, tmp_path):
-    """On GitHub the tests run inside a workflow, whose own branch and event must not reach the fixtures."""
-    event = tmp_path / "event.json"
-    event.write_text(json.dumps({"pull_request": {"title": "another pull request", "body": "x"}}))
-    monkeypatch.setenv("GITHUB_HEAD_REF", "some/other-branch")
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
-    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
-    tree = handed_over(project)
-    github(project, tree)
-    code, output, _ = task_check(project, tree)
-    assert code == 0, output
-    assert "note: check 5" not in check(project, cwd=tree)[1]
-
-
 def test_an_inner_check_that_lists_no_command_gets_a_note_and_no_failure(project):
     """Issue 58: the form names what the worker ran; a record written before that is noted, not failed."""
     tree = handed_over(project)
@@ -787,10 +756,10 @@ def test_10_pr_tests_status_and_offline(project):
     head = project.head(tree)
     body = body_of(project, tree)
     project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": head,
-                                            "statusCheckRollup": [{"name": "tests", "conclusion": "FAILURE"}]})})
+                                            "statusCheckRollup": [{"name": "project-tests", "conclusion": "FAILURE"}]})})
     code, output, _ = task_check(project, tree)
     assert code == 2 and failed(output) == [10], output
-    assert "the pull request's `tests` check failed (failure)" in output
+    assert "the pull request's `project-tests` check failed (failure)" in output
     # Offline mode skips GitHub altogether.
     before_calls = len(project.gh_calls())
     project.fake_gh({})
@@ -801,49 +770,49 @@ def test_10_pr_tests_status_and_offline(project):
     project.review("S1-T2", 1, tree)
     body = body_of(project, tree)
     project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": reviewed,
-                                            "statusCheckRollup": [{"name": "tests", "status": "IN_PROGRESS", "conclusion": ""}]})})
+                                            "statusCheckRollup": [{"name": "project-tests", "status": "IN_PROGRESS", "conclusion": ""}]})})
     code, output, _ = task_check(project, tree)
     assert code == 2 and failed(output) == [10], output
     project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": "deadbeef",
-                                            "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS"}]})})
+                                            "statusCheckRollup": [{"name": "project-tests", "conclusion": "SUCCESS"}]})})
     code, output, _ = task_check(project, tree)
     assert code == 2 and failed(output) == [10], output
     project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
-                                            "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS"}]})})
+                                            "statusCheckRollup": [{"name": "project-tests", "conclusion": "SUCCESS"}]})})
     code, output, _ = task_check(project, tree)
     assert code == 0, output
     # TR-8: a cancelled run superseded by a passing run on the same commit passes check 10.
     project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
                                             "statusCheckRollup": [
-                                                {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T12:00:00Z"},
-                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:05:00Z"},
+                                                {"name": "project-tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "project-tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:05:00Z"},
                                             ]})})
     code, output, _ = task_check(project, tree)
     assert code == 0, output
     project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
                                             "statusCheckRollup": [
-                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
-                                                {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T12:01:00Z"},
+                                                {"name": "project-tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "project-tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T12:01:00Z"},
                                             ]})})
     code, output, _ = task_check(project, tree)
     assert code == 0, output
     # A solitary CANCELLED run or a later FAILURE still fails check 10.
     project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
-                                            "statusCheckRollup": [{"name": "tests", "conclusion": "CANCELLED"}]})})
+                                            "statusCheckRollup": [{"name": "project-tests", "conclusion": "CANCELLED"}]})})
     code, output, _ = task_check(project, tree)
     assert code == 2 and failed(output) == [10], output
     project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
                                             "statusCheckRollup": [
-                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
-                                                {"name": "tests", "conclusion": "FAILURE", "completedAt": "2026-12-06T12:05:00Z"},
+                                                {"name": "project-tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "project-tests", "conclusion": "FAILURE", "completedAt": "2026-12-06T12:05:00Z"},
                                             ]})})
     code, output, _ = task_check(project, tree)
     assert code == 2 and failed(output) == [10], output
     # A completed SUCCESS followed by an in-progress/queued duplicate (e.g. from gh pr edit) still counts as SUCCESS.
     project.fake_gh({"pr view": json.dumps({"title": TITLE, "body": body, "headRefOid": project.head(tree),
                                             "statusCheckRollup": [
-                                                {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
-                                                {"name": "tests", "status": "QUEUED", "conclusion": "", "startedAt": "2026-12-06T12:01:00Z"},
+                                                {"name": "project-tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T12:00:00Z"},
+                                                {"name": "project-tests", "status": "QUEUED", "conclusion": "", "startedAt": "2026-12-06T12:01:00Z"},
                                             ]})})
     code, output, _ = task_check(project, tree)
     assert code == 0, output
@@ -925,19 +894,20 @@ def test_non_protocol_file_committed_inside_task_folder_fails_check_2_and_projec
 
 def test_pre_0234_merged_brief_with_task_folder_may_write_is_grandfathered(project):
     project.add_task("S1-T1")
+    project.write("team/deploy-lock.json", '{"team_version": "0.1.0"}\n')  # the project held the team's files then, of a release before 0.23.4
     project.commit("task list")
     project.git("push", "-q", "origin", "main")
     tree = project.start_task("S1-T1", may_write=("src/**", "team/tasks/S1-T1/**"))
-    # Lock on default branch is 0.1.0 (< 0.23.4), simulating a pre-0.23.4 historical merge.
     project.work("S1-T1", tree)
     project.report("S1-T1", 1, tree)
     project.review("S1-T1", 1, tree)
     project.merge("S1-T1", tree)
     project.set_state("S1-T1", "closed")
+    project.git("rm", "-q", "team/deploy-lock.json")
     project.commit("close S1-T1")
     project.git("push", "-q", "origin", "main")
     code, output, _ = check(project)
-    assert 1 not in failed(output), output
+    assert failed(output) == [], output
 
 
 # --- issue 151: post-round-3 brief fails check 4 early; pre-round-3 brief amendments pass ---
@@ -982,23 +952,23 @@ def test_authorlib_check_triad_prefers_terminal_and_active_over_cancelled():
 
     # CANCELLED first, SUCCESS second -> passing
     assert state_map([
-        {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
-        {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T10:10:00Z"},
-    ])["tests"] == "passing"
+        {"name": "project-tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
+        {"name": "project-tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T10:10:00Z"},
+    ])["project-tests"] == "passing"
     # SUCCESS first, CANCELLED second in array order -> still passing
     assert state_map([
-        {"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T10:10:00Z"},
-        {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
-    ])["tests"] == "passing"
+        {"name": "project-tests", "conclusion": "SUCCESS", "completedAt": "2026-12-06T10:10:00Z"},
+        {"name": "project-tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
+    ])["project-tests"] == "passing"
     # CANCELLED + newer IN_PROGRESS rerun -> running
     assert state_map([
-        {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
-        {"name": "tests", "status": "IN_PROGRESS", "startedAt": "2026-12-06T10:05:00Z"},
-    ])["tests"] == "running"
+        {"name": "project-tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
+        {"name": "project-tests", "status": "IN_PROGRESS", "startedAt": "2026-12-06T10:05:00Z"},
+    ])["project-tests"] == "running"
     # Solitary CANCELLED -> failing
     assert state_map([
-        {"name": "tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
-    ])["tests"] == "failing"
+        {"name": "project-tests", "conclusion": "CANCELLED", "completedAt": "2026-12-06T10:00:00Z"},
+    ])["project-tests"] == "failing"
 
 
 # --- issue 144: report pull-request link optional on single-push hand-over ---
@@ -1108,7 +1078,7 @@ def test_10_refuses_passing_verdict_while_pull_request_is_still_draft(project):
         "body": body,
         "isDraft": True,
         "headRefOid": project.head(tree),
-        "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-10T12:00:00Z"}],
+        "statusCheckRollup": [{"name": "project-tests", "conclusion": "SUCCESS", "completedAt": "2026-12-10T12:00:00Z"}],
     })})
     code, output, _ = task_check(project, tree)
     assert code == 2 and failed(output) == [10] and "still a draft" in output, output
@@ -1119,7 +1089,7 @@ def test_10_refuses_passing_verdict_while_pull_request_is_still_draft(project):
         "body": body,
         "isDraft": False,
         "headRefOid": project.head(tree),
-        "statusCheckRollup": [{"name": "tests", "conclusion": "SUCCESS", "completedAt": "2026-12-10T12:01:00Z"}],
+        "statusCheckRollup": [{"name": "project-tests", "conclusion": "SUCCESS", "completedAt": "2026-12-10T12:01:00Z"}],
     })})
     code, output, _ = task_check(project, tree)
     assert code == 0, output

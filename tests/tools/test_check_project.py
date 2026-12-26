@@ -81,12 +81,6 @@ def test_outside_a_project_it_stops_with_a_reason(tmp_path, project):
     assert "team/project.json" in done.stderr
 
 
-def test_the_deployed_copy_gives_the_same_result(sound):
-    done = sound.tool("check.py", deployed=True)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "11 of 11 passed" in done.stdout
-
-
 # --- 1: headers and ids ---
 
 
@@ -608,27 +602,67 @@ def test_7_a_link_to_the_web_or_inside_a_fence_is_left_alone(sound):
     assert check(sound)[0] == 0
 
 
-# --- 8: the lock ---
+GONE = ".claude/team/teamlib.py"
 
 
-def test_8_a_deployed_file_edited_by_hand(sound):
-    sound.write(".claude/agents/developer.md", sound.read(".claude/agents/developer.md") + "\nOne more rule.\n")
+@pytest.fixture
+def left(grown):
+    """A project that held the team's own files while the brief of S1-T1 was merged, which names one of them; it holds none now."""
+    brief = "team/tasks/S1-T1/brief.md"
+    text = grown.read(brief).replace("inputs: []", "inputs: [src/model.py, %s, .claude/hooks/team/, team/deploy-lock.json]" % GONE)
+    grown.git("rm", "-q", brief)
+    grown.commit("before the brief")
+    for path in (GONE, ".claude/hooks/team/lessons.py", "team/deploy-lock.json"):
+        grown.write(path, "{}\n")
+    grown.write(brief, text)
+    grown.commit("S1-T1: a task, once more")
+    grown.git("rm", "-rq", ".claude", "team/deploy-lock.json")
+    grown.commit("the team's own files leave")
+    grown.git("push", "-q", "origin", "main")
+    return grown
+
+
+def test_7_a_record_that_named_a_file_of_the_team_s_stays_true_when_the_file_leaves(left):
+    code, output, _ = check(left)
+    assert 7 not in failed(output), output
+
+
+@pytest.mark.parametrize("name", [".claude/team/teamlab.py", ".claude/hooks/team/no_guard.py", ".github/workflows/team-ci.yml", "src/gone.py"])
+def test_7_a_name_that_was_wrong_when_it_was_written_is_a_fault_as_before(left, name):
+    """What never was there, of the team's or of anybody's, does not become right because the team's files left."""
+    path = "team/tasks/S1-T1/brief.md"
+    left.git("rm", "-q", path)
+    left.commit("without it")
+    left.write(path, left.git("show", "HEAD~1:" + path) .replace(GONE, name) + "\n")
+    left.commit("S1-T1: with another name")
+    _, output, _ = check(left)
+    assert 7 in failed(output) and "its input %s does not exist" % name in output
+
+
+def test_7_a_brief_written_since_does_not_name_a_file_that_is_gone(left):
+    path = "team/tasks/S1-T1/brief-2.md"
+    left.write(path, left.read("team/tasks/S1-T1/brief.md"))
+    _, output, _ = check(left)
+    assert "%s: its input %s does not exist" % (path, GONE) in output, "not committed yet"
+    left.commit("a new brief")
+    assert "%s: its input %s does not exist" % (path, GONE) in check(left)[1]
+
+
+# --- 8: no file of the team's own (what counts as one: tests/plugin/test_old_files.py) ---
+
+
+def test_8_a_file_of_the_team_s_own_in_the_project(sound):
+    sound.write(".claude/hooks/team/write_guard.py", "pass\n")
     _, output, _ = check(sound)
     only(output, 8)
-    assert ".claude/agents/developer.md was edited by hand" in output
+    assert "1 files of the team's own are here (first: .claude/hooks/team/write_guard.py)" in output
 
 
-def test_8_a_deployed_file_missing(sound):
-    (sound.root / ".claude/hooks/team/write_guard.py").unlink()
+def test_8_a_lock_from_the_time_when_the_project_held_them(sound):
+    sound.write("team/deploy-lock.json", '{"team_version": "0.26.0"}\n')
     _, output, _ = check(sound)
     only(output, 8)
-    assert ".claude/hooks/team/write_guard.py is in the lock, but missing" in output
-
-
-def test_8_no_lock(sound):
-    (sound.root / "team/deploy-lock.json").unlink()
-    _, output, _ = check(sound)
-    only(output, 8)
+    assert "team/deploy-lock.json is here" in output
 
 
 # --- 9: the checking protocol, for what does not need a commit ---
@@ -809,7 +843,6 @@ def test_10_4_unmarked_entries_fail_only_at_the_close_of_a_stage(sound):
 
 def test_10_a_project_with_its_own_form_of_log_is_not_read_entry_by_entry(sound):
     sound.set_map(decision_log_form="own")
-    sound.write("team/deploy-lock.json", sound.read("team/deploy-lock.json"))
     add_entry(sound, "### D-5 · 2026-12-11 · the number of sweeps · decided\n")
     code, output, _ = check(sound, "--closing")
     assert code == 0, output

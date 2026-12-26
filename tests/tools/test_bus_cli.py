@@ -55,7 +55,7 @@ def _wait(predicate, timeout=5.0):
 
 def _run_bus_with_guard(project, cwd, session_id, argv, env):
     """Run command_guard.py first (as Claude Code does), then run tools/bus.py."""
-    cmd_str = "python3 .claude/team/bus.py " + " ".join(
+    cmd_str = "eet bus " + " ".join(
         ("'%s'" % a.replace("'", "'\"'\"'")) if (" " in a or not a) else a for a in argv
     )
     guard = project.hook(
@@ -141,7 +141,7 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
         # 5. Reviewer sends signal back to Coordinator
         # The server wrote this marker before the session began: a hook of the session has to see it first.
         unseen = project.hook("command_guard.py", {"tool_name": "Bash", "session_id": rev_slot["session_id"], "tool_input": {
-            "command": "python3 .claude/team/bus.py send --to coordinator --message hi"}}, cwd=Path(rev_slot["worktree"]))
+            "command": "eet bus send --to coordinator --message hi"}}, cwd=Path(rev_slot["worktree"]))
         assert unseen.returncode == 2 and "have not seen the start of this session" in unseen.stderr
         begun = project.hook("mode_line.py", {"hook_event_name": "SessionStart", "source": "startup", "session_id": rev_slot["session_id"]},
                              cwd=Path(rev_slot["worktree"]))
@@ -157,7 +157,7 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
         # 5b. Runtime server guard refuses shell-expanded `/team-*` injection even when ticket was staged for `$MSG`
         g_var = project.hook(
             "command_guard.py",
-            {"tool_name": "Bash", "tool_input": {"command": 'python3 .claude/team/bus.py send --to coordinator --message "$MSG"'}, "session_id": rev_slot["session_id"]},
+            {"tool_name": "Bash", "tool_input": {"command": 'eet bus send --to coordinator --message "$MSG"'}, "session_id": rev_slot["session_id"]},
             cwd=Path(rev_slot["worktree"]),
         )
         assert g_var.returncode == 0, g_var.stderr
@@ -176,7 +176,7 @@ def test_bus_cli_end_to_end_spawn_send_status_rotate_retire_and_dashboard_parity
         assert r_rot.returncode == 0 and "Rotated slot reviewer" in r_rot.stdout
         late = ["send", "--to", "coordinator", "--message", "late"]
         old = project.hook("command_guard.py", {"tool_name": "Bash", "session_id": rev_slot["session_id"], "tool_input": {
-            "command": "python3 .claude/team/bus.py " + " ".join(late)}}, cwd=Path(rev_slot["worktree"]))
+            "command": "eet bus " + " ".join(late)}}, cwd=Path(rev_slot["worktree"]))
         assert old.returncode == 2 and "was released as the reviewer on S1-T1" in old.stderr
         # The server looks for itself: a ticket that was given a moment before the rotation carries nothing after it.
         teamlib.stage_bus_ticket(project.root, rev_slot["session_id"], "reviewer", "S1-T1", late, rev_slot["worktree"])

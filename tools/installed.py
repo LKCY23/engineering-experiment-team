@@ -5,12 +5,10 @@
     installed.py install <tag> --repository <owner/name>   one more release, beside the others
     installed.py prune <version>                           take one away that nothing refers to
 
-Two things lie in the one folder (`place`), and nothing that a project uses needs the folder in which the team is developed:
-
-- a clone of the team repository, at the tag of a published release. Projects that hold the team's files themselves are
-  updated from it (docs/deployment.md, Section 8). It moves from release to release, so no session's plugin is loaded from it;
-- `versions/<version>/`, one folder for each release, which is the plugin of that release and is never changed once it is
-  there, and `projects/<id>/current`, the link that tells which of them a project uses (docs/plugin.md, Section 2).
+All of it lies in one folder (`place`), and nothing that a project uses needs the folder in which the team is developed:
+`versions/<version>/`, one folder for each release, which is the plugin of that release and is never changed once it is there;
+`projects/<id>/current`, the link that tells which of them a project uses (docs/plugin.md, Section 2); and a clone of the team
+repository, `.git`, from which the releases are taken. Files of an old release may lie beside it, and nothing uses them.
 
 Exit codes: 0 done; 2 refused, and nothing was changed; 1 a wrong call.
 """
@@ -41,7 +39,7 @@ CREDENTIALS = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git
 
 
 class Missing(Exception):
-    """Why the installed copy cannot be used. Nothing was changed in a project."""
+    """Why a release cannot be used. Nothing was changed in a project."""
 
 
 def place():
@@ -81,7 +79,7 @@ def newest(repository):
 
 
 def fetched(repository, tag):
-    """The clone of the team repository with this release in it, checked and not switched. (its folder, whether it holds files)."""
+    """The clone of the team repository with this release in it, checked. Its folder."""
     here = place()
     version(tag)
     if not (here / ".git").exists():
@@ -95,9 +93,6 @@ def fetched(repository, tag):
     origin = run("git", "-C", here, "remote", "get-url", "origin")
     if origin != source(repository):
         raise Missing("%s is a copy of %s, and the project's team repository is %s" % (here, origin, repository))
-    used = (here / ".git" / "team-release").is_file()  # a copy that was never switched to a release holds no files yet
-    if used and run("git", "-C", here, "status", "--porcelain", "--untracked-files=no"):
-        raise Missing("somebody changed files in the installed copy %s, so it is not used" % here)
     run("git", *CREDENTIALS, "-C", here, "fetch", "--quiet", "--tags", "--prune", "origin")
     if not run("git", "-C", here, "rev-parse", "--verify", "--quiet", "refs/tags/" + tag, check=False):
         raise Missing("the release %s is not among the tags of %s" % (tag, repository))
@@ -105,23 +100,12 @@ def fetched(repository, tag):
     done = subprocess.run(["git", "-C", str(here), "merge-base", "--is-ancestor", "refs/tags/" + tag, main])
     if done.returncode != 0:
         raise Missing("the tag %s does not lie on the default branch of %s, so it is not used" % (tag, repository))
-    return here, used
-
-
-def bring(repository, tag):
-    """The clone at this release: cloned where it is missing, else fetched and switched. Returns its folder."""
-    here, used = fetched(repository, tag)
-    run("git", "-C", here, "checkout", "--quiet", "--detach", *([] if used else ["--force"]), "refs/tags/" + tag)
-    (here / ".git" / "team-release").write_text(tag + "\n", encoding="utf-8")
     return here
 
 
 def page(here, repository, tag):
     """The built status page of this release, from the release itself. Why it is not there, or None."""
     folder = here / "status" / "ui" / "dist"
-    mark = folder / ".release"
-    if mark.is_file() and mark.read_text(encoding="utf-8").strip() == tag:
-        return None
     try:
         data = run("gh", "release", "download", tag, "--repo", repository, "--pattern", PAGE, "--output", "-", raw=True, timeout=120)
     except Missing as why:
@@ -137,29 +121,26 @@ def page(here, repository, tag):
     return None
 
 
-def links(here):
-    """Point the author's personal commands and `team-status` CLI to this copy, where missing or already linked here.
+OLD_COMMANDS = ("team-dashboard", "team-deploy")  # personal commands that lead into the clone, from before 0.28.0
 
-    An installed release (`versions/<version>`) gets `team-status` alone. `/team-deploy` and `/team-dashboard` serve the projects
-    that hold the team's files, and read the tags of the clone, so they stay with it; the plugin brings its own `/team-dashboard`.
-    """
+
+def without_the_old_commands():
+    """Take the author's links to `/team-deploy` and `/team-dashboard` away. They lead to an old release: the first would put the
+    team's files into a project again, and the second start its server. A folder or a link of the author's own stays."""
+    gone = []
+    for name in () if os.environ.get("TEAM_INSTALLED") else OLD_COMMANDS:
+        link = Path("~/.claude/skills").expanduser() / name
+        if link.is_symlink() and os.readlink(link).endswith("/author/skills/" + name):
+            link.unlink()
+            gone.append(name)
+    return gone
+
+
+def links(here):
+    """Point the author's program `team-status` to this release, where it is missing or leads to another one."""
     done = []
     if os.environ.get("TEAM_INSTALLED"):
         return done  # a copy at another place than the usual one, as in a try, is not the author's
-    for name in () if (Path(here) / MANIFEST).is_file() else ("team-dashboard", "team-deploy"):
-        link = Path("~/.claude/skills").expanduser() / name
-        target = here / "author" / "skills" / name
-        if not target.is_dir() or (link.exists() and not link.is_symlink()):
-            continue  # a folder of the author's own is left alone
-        if link.is_symlink():
-            if os.readlink(link) == str(target):
-                continue
-            if not os.readlink(link).endswith("/author/skills/" + name):
-                continue
-            link.unlink()
-        link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(target)
-        done.append(name)
     cli_target = Path(here) / ".venv" / "bin" / "team-status"
     cli_link = Path("~/.local/bin/team-status").expanduser()
     if cli_target.is_file() and not (cli_link.exists() and not cli_link.is_symlink()):
@@ -204,11 +185,6 @@ def ensure_venv(here):
         return venv_python if venv_python.is_file() else Path(sys.executable)
     if os.environ.get("TEAM_SKIP_VENV_SYNC") != "1" and (folder / "pyproject.toml").is_file():
         sync(folder)
-    if (folder / ".venv" / "bin" / "team-status").is_file() and folder.parent != place() / VERSIONS:
-        try:
-            links(folder)
-        except OSError:
-            pass
     if venv_python.is_file() and os.access(venv_python, os.X_OK):
         return venv_python
     return Path(sys.executable)
@@ -219,10 +195,8 @@ def ensure_venv(here):
 
 
 def release_of(main):
-    """The version that a project uses: of the files that it holds, or of the release that it was put on. "none" where there is neither."""
+    """The version that a project uses: of the release that it was put on. "none" where it was put on none."""
     import teamlib
-    if teamlib.holds_the_team(main):
-        return teamlib.team_version(main)
     return chosen(teamlib.main_folder(main)) or "none"
 
 
@@ -313,7 +287,7 @@ def install(repository, tag):
     number = "%d.%d.%d" % version(tag)
     tag, folder = "v" + number, version_folder(number)
     with teamlib.locked(place().with_name(place().name + ".lock"), wait=300):
-        here, _ = fetched(repository, tag)
+        here = fetched(repository, tag)
         commit = run("git", "-C", here, "rev-list", "-n", "1", "refs/tags/" + tag)
         if (folder / MANIFEST).is_file():
             usable(number)
@@ -399,8 +373,7 @@ def switch(main, number):
     number, main = str(number).lstrip("v"), teamlib.main_folder(main).resolve()
     folder = usable(number)
     if teamlib.holds_the_team(main):
-        raise Missing("%s holds the team's files itself, and the plugin does not run beside them. A project like this is brought over the "
-                      "bridge first (docs/plugin.md, Section 7)" % (teamlib.tracked_installation(main) or main))
+        raise Missing(teamlib.holds_them(teamlib.tracked_installation(main) or main))
     needs = teamlib.record_format(main)
     if manifest(folder).get("record_format") != needs:
         raise Missing("the records of %s have the form %s, and the release %s reads the form %s. The project's records are brought "
@@ -433,7 +406,7 @@ def switch(main, number):
 
 def _own_links():
     home = Path("~").expanduser()
-    return [home / ".local/bin/team-status", home / ".claude/skills/team-dashboard", home / ".claude/skills/team-deploy"]
+    return [home / ".local/bin/team-status"] + [home / ".claude/skills" / name for name in OLD_COMMANDS]
 
 
 def uses_in(main, number):

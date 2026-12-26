@@ -272,7 +272,7 @@ def release_words(words):
 
 def release_slots(root, words):
     """The author frees a role, or every role, whoever holds it. Returns lines for the author."""
-    import slots  # here and not above: CI runs this file without it
+    import slots  # here and not above: it reads this file itself
     role, task = release_words(words)
     if role != "all":
         freed = slots.release(root, role, task, "the author freed it")
@@ -452,7 +452,7 @@ def landed(root):
 
 
 UNKNOWN = ("the record of what landed (%s) could not be read, so nobody knows what is certified. "
-           "`deliver.py --audit` reads it again from the default branch" % LANDED)
+           "`eet deliver --audit` reads it again from the default branch" % LANDED)
 
 
 def uncertified(root):
@@ -770,7 +770,7 @@ def merge_pr(root, number, expected_oid, confirm_reserved=False, actor="dashboar
     reserved = detail["reserved_classes"]
     if reserved and not confirm_reserved:
         raise ValueError("confirm_reserved_required: PR %d touches reserved classes (%s)" % (number, ", ".join(reserved)))
-    import delivery  # here and not above: CI runs this file without it
+    import delivery  # here and not above: it reads this file itself
     try:
         said, outcome = delivery.deliver_for_the_author(root, number, expected_oid, session=session, run=run)
     except teamlib.TeamError as error:

@@ -93,7 +93,7 @@ def test_through_a_linked_folder_a_session_outside_the_team_edits_what_it_could_
 
 
 def test_through_a_linked_folder_the_team_s_files_are_as_closed_as_ever(linked):
-    assert refused(write_call(linked, linked.link / ".claude/agents/developer.md"), "one of the team's deployed files")
+    assert refused(write_call(linked, linked.link / ".claude/agents/developer.md"), "a place of the team's own files")
     assert refused(write_call(linked, linked.link / "team/project.json"), "the project map")
 
 
@@ -127,7 +127,7 @@ def test_a_link_to_a_sealed_file_does_not_open_it(linked):
 def test_a_link_to_the_team_s_files_does_not_make_them_editable(linked):
     os.symlink(linked.root / ".claude/agents", linked.root / "notes")
     assert refused(write_call(linked, linked.root / "notes/developer.md"),
-                   ".claude/agents/developer.md is one of the team's deployed files")
+                   ".claude/agents/developer.md is a place of the team's own files")
 
 
 def test_a_link_out_of_a_role_s_folder_does_not_widen_what_the_role_may_write(linked):

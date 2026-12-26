@@ -1,14 +1,14 @@
 """How the team brings its own work to the default branch: checked, merged at one commit, and looked at after it landed
 (docs/task-workflow.md, Section 13.4).
 
-Every merge of the team goes through `deliver`: the Coordinator's command `deliver.py`, the author's `/team-approve`, the
-page, and an update of the team. It promises something about the team's own deliveries and nothing about anybody else's:
+Every merge of the team goes through `deliver`: the Coordinator's command `deliver.py`, the author's `/team-approve`, and the
+page. It promises something about the team's own deliveries and nothing about anybody else's:
 a pull request that is none of the team's is judged by the project's own checks and by the author.
 
 What is asked of GitHub is asked of the project's own folder. What is checked is checked in a scratch repository that
 borrows the project's objects: no worktree, no branch and no remote-tracking branch of the project changes.
 
-`check.py`, `teamlib.py` and `authorlib.py` do not import this file at load: CI runs them from a folder of their own.
+`authorlib.py` does not import this file at load, since this file reads it.
 """
 from __future__ import annotations
 
@@ -179,7 +179,7 @@ def task_folders(pmap, files):
 
 
 def kind_of(place, pmap, branch, files):
-    """("task", its id), or ("records" | "deployment" | "ordinary", None): by what it changes, and not by what it is called.
+    """("task", its id), or ("records" | "ordinary", None): by what it changes, and not by what it is called.
 
     The one name that counts is the branch `records`, which only the Coordinator pushes; and there every file has to be
     one of the Coordinator's records. So work that was not reviewed is a task's under any name.
@@ -196,8 +196,6 @@ def kind_of(place, pmap, branch, files):
         if not teamlib.TASK_ID.fullmatch(folders[0]):
             raise Refused("it changes %s/%s, which is no task's folder" % (pmap.path("tasks"), folders[0]))
         return "task", folders[0]
-    if any(teamlib.is_deployed(name) or name == teamlib.LOCK_FILE for name in files):
-        return "deployment", None
     return "ordinary", None
 
 
@@ -349,7 +347,7 @@ def message(root, pull, kind, task, reviewed, authority, checks):
     """The squash commit: its title is the pull request's, and its fields say what the merge rests on."""
     fields = [("Kind", kind)] + ([("Task", task), ("Review", reviewed[0]), ("Reviewed-Commit", reviewed[1])] if task else [])
     fields += [("Delivered-Head", pull.head), ("Checks", ", ".join(checks) or "none, by the project map"), ("Authority", authority),
-               ("Team-Version", teamlib.team_version(root))]
+               ("Team-Version", teamlib.loaded_version())]
     return "%s (#%d)" % (pull.title, pull.number), "\n".join("%s: %s" % field for field in fields)
 
 
@@ -400,9 +398,9 @@ def deliver(root, number, head, by="coordinator", session="", still_mine=None, r
             rules = teamlib.ProjectMap.load(place.place)  # the first installation: only the pull request has a map
         kind, task = kind_of(place, rules, pull.branch, files)
         approved = by == "author" or authorlib.approved_pull(root, pull.number, pull.head)
-        if kind in ("ordinary", "deployment") and not approved:
-            raise Refused("PR %d is %s, so the Coordinator does not deliver it: the author merges it" % (
-                pull.number, "none of the team's deliveries: it changes no task's folder" if kind == "ordinary" else "a change of the team's own files"))
+        if kind == "ordinary" and not approved:
+            raise Refused("PR %d is none of the team's deliveries: it changes no task's folder, so the Coordinator does not deliver it. "
+                          "The author merges it" % pull.number)
         reviewed, inputs = None, []
         if kind == "task":
             judge_task(place, task)
@@ -512,7 +510,7 @@ def kind_landed(place, files, branch):
         return "records", []
     if folders:
         return "task", folders
-    return "deployment" if any(teamlib.is_deployed(name) or name == teamlib.LOCK_FILE for name in files) else "ordinary", []
+    return "ordinary", []
 
 
 def judge_landed(place, commit, number, head, branch=None):

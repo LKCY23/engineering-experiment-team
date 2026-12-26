@@ -167,9 +167,8 @@ def test_the_author_s_commands_work_in_it(held):
 @pytest.fixture
 def twice(tmp_path):
     """A project that holds the team's files, and a session that has the plugin as well."""
-    class Both(Loaded):
-        copy_deployed_files = fixtures.Project.copy_deployed_files
-    project = Both(tmp_path)
+    project = Loaded(tmp_path)
+    project.hold_the_files()
     project.add_task("S1-T3")
     project.commit("board")
     project.git("push", "-q", "origin", "main")
@@ -179,18 +178,16 @@ def twice(tmp_path):
 
 def test_no_role_is_taken_up_where_the_team_is_loaded_twice(twice):
     import slots
-    assert "the team is loaded twice in this session" in twice.call("Bash", cwd=twice.own, command="eet role set developer S1-T3")
+    assert "every hook would run twice" in twice.call("Bash", cwd=twice.own, command="eet role set developer S1-T3")
     assert slots.load(twice.root)["slots"] == {}
     said = twice.told("SessionStart", cwd=twice.own, source="startup")
-    assert "The team is loaded twice" in said and "from its plain folder" in said
+    assert "every hook would run twice" in said and "`deploy.py bridge` of the release 0.27.1" in said
 
 
 def test_a_role_does_nothing_while_the_team_is_loaded_twice(twice):
     fixtures.hold(twice.own, "session-1", "developer", "S1-T3")
     for tool, fields in (("Write", {"file_path": str(twice.own / "src/model.py")}), ("Bash", {"command": "git push origin s1/t3-work"})):
-        assert "loaded twice" in twice.call(tool, cwd=twice.own, inputs=fields)
-        name = "write_guard.py" if tool == "Write" else "command_guard.py"
-        assert twice.hook(name, {"tool_name": tool, "tool_input": fields}, cwd=twice.own, deployed=True).returncode == 0, "its own copy alone lets it work"
+        assert "every hook would run twice" in twice.call(tool, cwd=twice.own, inputs=fields)
 
 
 @pytest.mark.parametrize("left", ["the hooks", "the settings", "the main folder"])
@@ -203,21 +200,13 @@ def test_a_part_of_the_project_s_copy_is_enough(twice, left):
         fixtures.shutil.rmtree(folder / ".claude")
     if left == "the settings":
         twice.write(".claude/settings.json", json.dumps({"hooks": {"Stop": [{"hooks": [{"command": "python3 .claude/hooks/team/x.py"}]}]}}))
-    assert "loaded twice" in twice.call("Bash", cwd=twice.own, command="eet role set developer S1-T3")
+    assert "still holds the team's own files from before that" in twice.call("Bash", cwd=twice.own, command="eet role set developer S1-T3")
 
 
 def test_the_author_s_word_is_carried_out_once_where_both_are_loaded(twice):
     assert twice.typed("team-mode", "autopilot") == (False, ""), "the project's own hook does it"
     refused, said = twice.typed("eet:team-mode", "autopilot")
-    assert refused and "nothing was done" in said and "loaded twice" in said
-
-
-def test_a_project_that_holds_the_files_keeps_its_rules_for_every_session(project):
-    """Nothing changes there before the project is moved: its hooks are in every session, and hold it as they did."""
-    done = project.hook("write_guard.py", {"tool_name": "Write", "tool_input": {"file_path": str(project.root / "team/project.json")}})
-    assert done.returncode == 2 and "is the project map" in done.stderr
-    done = project.hook("command_guard.py", {"tool_name": "Bash", "tool_input": {"command": "git push origin main"}})
-    assert done.returncode == 2
+    assert refused and "nothing was done" in said and "every hook would run twice" in said
 
 
 # --- whose call it is: a session that was started as a role, and one that went elsewhere ---
@@ -342,9 +331,9 @@ def test_but_the_way_to_the_worktree(held, command):
 
 BY_HAND = ["python3 {top}/tools/selfupdate.py --project . --to v9.9.9", "python3 {top}/tools/deploy.py install --project .", "python3 {top}/tools/deploy.py update --project .",
            "python3 {top}/tools/deploy.py remove --project .", "cd {top} && python3 -m tools.selfupdate --project . --to v9.9.9", "cd {top}/tools && python3 -m deploy update --project .",
-           "python3 {top}/author/skills/team-deploy/after_merge.py x", "python3 {top}/hooks/author_command.py < x.json", "cat x.json | EET_PLUGIN={top} python3 {top}/hooks/author_command.py",
+           "python3 {top}/hooks/author_command.py < x.json", "cat x.json | EET_PLUGIN={top} python3 {top}/hooks/author_command.py",
            "cd {top} && python3 -m hooks.author_command < x.json", "python3 \"$EET\"/hooks/author_command.py < x.json", "python3 {top}/hooks/status_recorder.py < x.json",
-           "python3 {top}/author/skills/team-deploy/act.py < x.json", "python3 $EET/tools/selfupdate.py --project . --to v9.9.9",
+           "python3 $EET/tools/selfupdate.py --project . --to v9.9.9",
            "cd {top} && python3 -mhooks.author_command < x.json", "cd {top} && python3 -Bmtools.selfupdate --project . --to v9.9.9",
            "PYTHONPATH={top} python3 -m hooks.author_command < x.json", "PYTHONPATH={top}/hooks python3 -m author_command < x.json",
            "PYTHONPATH={top} python3 -m tools.selfupdate --project . --to v9.9.9", "PYTHONPATH={top} python3 -m tools.deploy update --project .",

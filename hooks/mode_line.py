@@ -17,15 +17,11 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(0)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
-    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
-        sys.path.insert(0, os.path.abspath(_folder))
-        break
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "tools"))
 
 import json  # noqa: E402
 import re  # noqa: E402
@@ -73,11 +69,11 @@ def not_certified(root):
 def to_deliver(root):
     """What the author approved and this computer has not seen merged: the Coordinator delivers it."""
     return ["PR %d is approved by the author at %s: once its checks have passed, `%s %d --head %s`"
-            % (number, head[:7], teamlib.call_of("deliver", root), number, head) for number, head in sorted(authorlib.approved_pulls(root).items())]
+            % (number, head[:7], teamlib.call_of("deliver"), number, head) for number, head in sorted(authorlib.approved_pulls(root).items())]
 
 
 HEAD = "[Engineering Experiment Team] "
-INSIDE = re.compile(r"(?<![\w/`~.-])/((?:eet:)?team-(?:mode|approve|update|worker-parallel|dashboard|deploy|coordinate))\b")
+INSIDE = re.compile(r"(?<![\w/`~.-])/((?:eet:)?team-(?:mode|approve|update|worker-parallel|dashboard|coordinate))\b")
 
 
 def number(text):
@@ -101,33 +97,15 @@ def look(root, repository):
 
 
 def newer_release(root, pmap):
-    """One line on a newer release than the one that the main folder holds, or None."""
+    """One line on a newer release than the one that is loaded, or None."""
     tag, again = authorlib.newest(root)
     if again:
         look_again(root, pmap.data.get("team_repository"))
-    has = teamlib.team_version(teamlib.main_folder(root))
+    has = teamlib.loaded_version()
     if number(tag) and number(has) and number(tag) > number(has):
         return "%s of the team is available, and this project has %s. The author updates it by typing /team-update, in any " \
                "session of this project." % (tag.lstrip("v"), has)
     return None
-
-
-def begun_under_another(root, hook_input):
-    """One line for a role's session whose role texts changed in a newer release than it began under, or None."""
-    marker = teamlib.read_marker(root, hook_input.get("session_id", "")) or {}
-    main = teamlib.main_folder(root)
-    has = teamlib.team_version(main)
-    if has == "none" or not marker or marker.get("team") == has:
-        return None
-    role = marker.get("role") or ""
-    now_texts = teamlib.session_texts_digest(main, role)
-    began_texts = marker.get("texts") or teamlib.historical_texts_digest(main, marker.get("team") or "", role)
-    if now_texts and began_texts and now_texts == began_texts:
-        return None
-    return "This session began under %s of the team, and the project holds %s now. Its guards are the new ones, and the texts it " \
-           "has read are the old ones. Finish the step you are at; then tell the author that this session is to be started " \
-           "fresh (/clear, %sand the role again)." % (marker.get("team") or "an older release", has,
-                                                      "`/team-mode release coordinator`, " if role == "coordinator" else "")
 
 
 def command_inside(prompt):
@@ -217,16 +195,15 @@ def role_lines(root, hook_input, role, pmap):
     if teamlib.bus_host_mode(root) == "cli":
         if role == "coordinator":
             lines.append(
-                "Transport: cli (`" + teamlib.call_of("bus", root) + "`). Commands: "
-                "`bus.py spawn --role <role> --task <S#-T#> [--slot <name>] --prompt \"...\"`; "
-                "`bus.py send --to <role_or_slot> [--task <id>] --message \"...\"`; "
-                "`bus.py rotate --slot <name> [--task <id>] --reason <compaction|failed|stale> [--prompt \"...\"]`; "
-                "`bus.py retire --slot <name> --reason \"...\"`; `bus.py status`."
+                "Transport: cli (`" + teamlib.call_of("bus") + "`). Commands: "
+                "`eet bus spawn --role <role> --task <S#-T#> [--slot <name>] --prompt \"...\"`; "
+                "`eet bus send --to <role_or_slot> [--task <id>] --message \"...\"`; "
+                "`eet bus rotate --slot <name> [--task <id>] --reason <compaction|failed|stale> [--prompt \"...\"]`; "
+                "`eet bus retire --slot <name> --reason \"...\"`; `eet bus status`."
             )
         else:
             lines.append("Transport: cli (`{0}`). Send hand-overs and messages with "
-                         "`{0} send --to <role_or_slot> [--task <id>] --message \"...\"`.".format(teamlib.call_of("bus", root)))
-    lines += [line for line in [begun_under_another(root, hook_input)] if line]
+                         "`{0} send --to <role_or_slot> [--task <id>] --message \"...\"`.".format(teamlib.call_of("bus")))
     marker = teamlib.read_marker(root, session) or {}
     recorded_folder = marker.get("folder") or ""
     cwd_now = hook_input.get("cwd") or os.getcwd()

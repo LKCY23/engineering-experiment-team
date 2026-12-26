@@ -1,7 +1,7 @@
 # 团队仓库的维护
 
-> **版本 1.2，2026 年 11 月 30 日。已由作者接受。由 Claude 起草（AI-drafted）。**
-> 相对 1.1 的变化：中文版只在作者要求时才写；已有的十份保持同步（第 5 和 7 节，D-46）。1.1 中的变化：协调者读取团队的发布版本和议题（第 3 节，D-35）。1.0 中相对草稿 0.2 的变化：T1 按第 3 节的设计决定，T2 按已记录的内容决定。已无待定事项。草稿 0.2 曾完整地设计了来自项目的请求。
+> **版本 1.3，2026 年 12 月 26 日。已由作者接受。由 Claude 起草（AI-drafted）。**
+> 相对 1.2 的变化：团队是一个插件，项目中没有它的任何文件（第 5 和 6 节，D-80）。1.2 中的变化：中文版只在作者要求时才写；已有的十份保持同步（第 5 和 7 节，D-46）。1.1 中的变化：协调者读取团队的发布版本和议题（第 3 节，D-35）。1.0 中相对草稿 0.2 的变化：T1 按第 3 节的设计决定，T2 按已记录的内容决定。已无待定事项。草稿 0.2 曾完整地设计了来自项目的请求。
 > 这是针对 `docs/DESIGN.md` 中决定 13 的完整设计：团队仓库本身如何改动、测试、编排版本并保持最新。
 > 第 11 节列出各项决定。
 > 英文版为 `docs/maintenance.md`，两者逐节、逐表对应。
@@ -32,7 +32,7 @@
 
 ### 3.2 来自项目的请求，概要
 
-请求在项目中写成，经 `check.py --issue-body` 筛查通过后即可作为议题提交到团队仓库（当 `request_filing` 为 `manual` 时须先经作者批准）。议题只包含通用的部分；证据留在项目中。
+请求在项目中写成，经 `eet check --issue-body` 筛查通过后即可作为议题提交到团队仓库（当 `request_filing` 为 `manual` 时须先经作者批准）。议题只包含通用的部分；证据留在项目中。
 
 | # | 步骤 | 由谁 | 何时 |
 |---|---|---|---|
@@ -101,7 +101,7 @@ Evidence:  project p1, team/requests/TR-3.md, commit 4f2c9e1
 协调者在默认的 `auto` 模式下直接提交已起草请求的议题部分，或在 `request_filing` 为 `manual` 时只提交已批准请求的议题部分：
 
 ```
-python3 .claude/team/check.py --request TR-3 --issue-body > .scratch/issue-body.md && test -s .scratch/issue-body.md && gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file .scratch/issue-body.md
+eet check --request TR-3 --issue-body > .scratch/issue-body.md && test -s .scratch/issue-body.md && gh issue create --repo <team_repository> --title "<title>" --label lesson --body-file .scratch/issue-body.md
 ```
 
 然后它用 `gh issue view` 确认新建议题的正文非空，把议题编号写入请求文件，把状态设为 `filed`，并记入日志。
@@ -109,7 +109,7 @@ python3 .claude/team/check.py --request TR-3 --issue-body > .scratch/issue-body.
 | 由什么落实 | 规则 |
 |---|---|
 | 命令守卫 | 只允许协调者在团队仓库上运行 `gh issue create`，只允许带有指向状态为 `drafted` 或 `approved` 的请求的 `--request`（当 `request_filing` 为 `manual` 时仅限 `approved`），并且每项请求只允许一次。允许协调者用 `gh release view`、`gh release list` 和 `gh issue view` 在那里读取。拒绝团队仓库上的其他一切命令：评论、编辑、关闭、推送和拉取请求 |
-| `check.py --issue-body` | 只输出议题部分。作为一道简单的筛查，如果议题部分提到团队文件之外的路径，或含有看起来像数据的内容（数字表格、运行编号、文件内容），就拒绝 |
+| `eet check --issue-body` | 只输出议题部分。作为一道简单的筛查，如果议题部分提到团队文件之外的路径，或含有看起来像数据的内容（数字表格、运行编号、文件内容），就拒绝 |
 | `team check` | 每项请求的状态都有效；每项 `filed` 的请求都有议题编号（在 `request_filing` 为 `manual` 时还须在日志中有批准记录）；没有两项请求共用一个议题 |
 
 ### 3.6 在团队仓库中了结一个议题
@@ -155,7 +155,7 @@ Migration:  迁移说明，用于主版本的改动
 | 检查 | 验证什么 | 是否必需 |
 |---|---|---|
 | repo-checks | 运行 `tests/repo`：双语文档一致性、文档链接、角色文件头、`VERSION` 与 `CHANGELOG.md` 发布规则、凭据扫描以及本仓库的 CI 工作流 | 是 |
-| tests | 运行 `tests/` 的其余部分：每个钩子都拒绝了它的试验用例；`team check` 的每项检查都在专门构造的出错样例上报错；部署设计第 10 节的用例在样例项目上全部通过 | 是 |
+| tests | 运行 `tests/` 的其余部分：每个钩子都拒绝了它的试验用例；`team check` 的每项检查都在专门构造的出错样例上报错；部署设计第 9 节的用例在为测试建立的项目上全部通过 | 是 |
 | status-page | 当 `status/ui/` 或 `.github/workflows/ci.yml` 改动时（以及每次推送到 `main` 时）测试并构建 `status/ui` | 是 |
 
 每个作业默认运行在 `ubuntu-latest` 上，也可以通过设置仓库变量 `TEAM_CI_RUNNER` 切换到其他运行器（例如 `self-hosted` 机器）。
@@ -166,8 +166,8 @@ Migration:  迁移说明，用于主版本的改动
 |---|---|
 | 版本号 | 三段，如部署设计第 8 节：措辞的改动；不改变记录的新能力；记录格式或规则的改变 |
 | 一次发布 | 合并之后，维护者给合并提交打上标签 `v<version>`，并发布该版本：以 `CHANGELOG.md` 中的记录为发布说明，并附上构建好的状态页面，即由 `tools/release_page.sh` 生成的文件 `status-page.tar.gz`。项目只取已发布的版本（`/team-update`）。发布说明列出自上次发布以来关闭的每一个议题及其结果：已发布或已拒绝 |
-| 项目可以更新到什么 | 只能更新到打了标签的发布版本。`deploy.py` 从 git 中读取该标签的文件，绝不从工作文件夹读取；锁文件写明标签及其提交 |
-| 主版本发布 | 附带一份迁移说明 `migrations/<from>-to-<to>.md`，写明项目需要执行的步骤。没有 `--migrate` 时，`deploy.py update` 拒绝跨越主版本，并显示该说明 |
+| 项目可以更新到什么 | 只能更新到打了标签的发布版本。`installed.py` 取该标签的文件，绝不取工作文件夹中的文件；`.installed.json` 写明标签、它的提交和每个文件的校验和 |
+| 改变记录格式的发布 | 提高 `record_format`，并在发布说明中写明项目需要执行的步骤。项目记录的格式若不能被该发布读取，就不会在其中设置角色（`docs/plugin.md`，第 2 节） |
 
 ## 7. 文档与决定
 

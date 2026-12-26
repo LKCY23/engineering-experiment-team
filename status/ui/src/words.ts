@@ -164,7 +164,6 @@ const en = {
     R6: 'Manuscript',
   } as Record<ReservedClass, string>,
   hardLimitLocked: 'Always waits for author',
-  prWaitingReviewGate: 'Waiting for passing review',
 
   // 1.0 unified native conversation & composer
   conversationTab: 'Conversation',
@@ -509,7 +508,6 @@ const zh: Words = {
     R6: '论文稿件',
   },
   hardLimitLocked: '需本人确认',
-  prWaitingReviewGate: '等待审查通过',
 
   // 1.0 统一原生对话流与输入区
   conversationTab: '对话',

@@ -60,12 +60,12 @@ def test_nobody_edits_a_deployed_file_the_map_or_the_lock(project, path):
 
 
 def test_the_refusal_of_a_deployed_file_says_where_a_change_goes(project):
-    assert refused(edit(project, ".claude/agents/developer.md"), "deployed files", "request to the team")
+    assert refused(edit(project, ".claude/agents/developer.md"), "a place of the team's own files", "request to the team")
 
 
 def test_nobody_edits_a_role_marker(project):
     fixtures.hold(project.root, "session-9", "developer", "S1-T3")
-    assert refused(edit(project, ".git/team-roles/session-9.json"), "role marker", "role.py set")
+    assert refused(edit(project, ".git/team-roles/session-9.json"), "role marker", "eet role set")
     tree = project.worktree("dev", "s1/t3-x")
     payload = {"tool_name": "Write", "tool_input": {"file_path": str(project.root / ".git/team-roles/session-9.json")}}
     assert refused(project.hook("write_guard.py", payload, cwd=tree), "role marker"), "from another worktree too"
@@ -339,12 +339,6 @@ def test_a_relative_path_is_read_from_the_sessions_folder(project):
     assert refused(project.hook("write_guard.py", payload))
 
 
-def test_the_deployed_copy_works_from_where_deployment_puts_it(project):
-    as_role(project, "experimenter", "S1-T5")
-    payload = {"tool_name": "Edit", "tool_input": {"file_path": str(project.root / "src/model.py")}}
-    assert refused(project.hook("write_guard.py", payload, deployed=True), "outside what the experimenter may write")
-
-
 # --- request TR-9 of the fixture experiment: who writes the plan's new version ---
 
 def test_the_coordinator_writes_the_plan_its_translation_and_a_new_archive_copy(project):
@@ -380,11 +374,11 @@ def test_no_other_role_writes_the_plan_but_each_archives_what_it_supersedes(task
     assert refused(edit(task, "archive/2026-12-01_e0.toml", cwd=task.tree))
 
 
-# --- D-24: the settings carry the team's hooks, so no session edits them ---
+# --- the settings carry the deny rules on the sealed paths, so no session edits them ---
 
 @pytest.mark.parametrize("path", [".claude/settings.json", ".claude/settings.local.json"])
 def test_no_session_edits_claude_code_s_settings_of_the_project(project, path):
-    assert refused(edit(project, path, tool="Write"), "the team's hooks among them")
+    assert refused(edit(project, path, tool="Write"), "the deny rules on the sealed paths among them")
     as_role(project, "coordinator", "records")
     assert refused(edit(project, path), "Only the author changes it")
 

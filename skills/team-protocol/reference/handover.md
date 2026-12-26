@@ -58,7 +58,7 @@ Hand over:  at the end; one task has one hand-over: a pull request, and report-1
 | `Numbers` | `yes` or `no`, with a one-line reason. When `yes`, the brief goes through the Reviewer's contract check before dispatch; when `no`, `Reviewer's checks` may be omitted and the Reviewer still checks `git diff` at review time |
 | `owner` | The role that does the work: `developer` for code, `experimenter` for runs, `analyst` for results, `mathematician` for mathematics, `librarian` for a card |
 | `may_write` | Path patterns, besides the role's own folders, that this task may change (never inside `<tasks>/`, which holds protocol records only) |
-| `Runs on` | Required when `compute.host` is set in the project map (optional otherwise): where the task's runs and checks execute (`compute.host` for `runs` tasks and for `compute.host_tests` or host-only checks; `CI` for the full test suite when `ci_tests` is set; single-file tests and fast read-only checks locally). Validated by `check.py --task` |
+| `Runs on` | Required when `compute.host` is set in the project map (optional otherwise): where the task's runs and checks execute (`compute.host` for `runs` tasks and for `compute.host_tests` or host-only checks; `CI` for the full test suite when `ci_tests` is set; single-file tests and fast read-only checks locally). Validated by `eet check --task` |
 | `workers` | Only where the task has parallel pieces, or a build that rule E1 raised: the number of writing workers its owner may use at once. A brief without it allows none. The body then has a line `Parallel:`, after `May write:`, which names the pieces, their folders and the gain; for a raised build it names the rule E1 in their place. For parallel pieces the number is at most the limit of writing workers, which the author sets with `/team-worker-parallel` and which is otherwise the team's own, 2; a raised build has its one worker whatever the limit. A sub-session has no header field: the line `Parallel:` names it, with the log entry of the author's decision |
 | `Done when` | One condition for each line that begins with `- `, its command in backticks. A line indented under it without a dash continues that condition, such as the output it must print. No command of a condition deletes anything: one that needs an empty folder names a new folder under `.scratch/` |
 | `Hand over` | One task has one hand-over, at the end of the task. Multi-part work that needs staggered merges splits into separate tasks |
@@ -89,7 +89,7 @@ Only the Reviewer gives a weight; an inner check gives none. A finding of the we
 
 ## 4. Historical inner-check record (optional)
 
-Routine rounds do not start a fresh worker or write `inner-<n>.md`: the owner checks its own work in its own session before handing over. When an `inner-<n>.md` file is present (on historical tasks, or where an optional check worker was filed), `check.py` still validates this form, its commit order before `report-<n>.md`, and its answers under `Inner check` in `report-<n>.md`:
+Routine rounds do not start a fresh worker or write `inner-<n>.md`: the owner checks its own work in its own session before handing over. When an `inner-<n>.md` file is present (on historical tasks, or where an optional check worker was filed), `eet check` still validates this form, its commit order before `report-<n>.md`, and its answers under `Inner check` in `report-<n>.md`:
 
 ```
 ---
@@ -166,7 +166,7 @@ Models:      build opus/high
 | `Inner check` | Optional: included only when an `inner-<n>.md` file exists for this round, listing every finding as `fixed in <commit>` or `open: <why>` |
 | `Review <n-1>` | From round 2 on: every finding of the last review, as `fixed in <commit>`, `disputed: <evidence>`, or `answer: <fact>` |
 | `Workers` | Only where you used writing workers: a field `Workers:` before `Models`, with one line for each, as `<its branch>: <its piece>, merged in <commit>` or `<its branch>: <its piece>, given up` |
-| `run_commit` | Required for `runs` tasks (in the header as `run_commit: <sha>` or in the body as `Run commit: <sha>`): the exact ancestor commit that executed the runs; `check.py` refuses merge if branch code/configs or watched inputs changed after it |
+| `run_commit` | Required for `runs` tasks (in the header as `run_commit: <sha>` or in the body as `Run commit: <sha>`): the exact ancestor commit that executed the runs; `eet check` refuses merge if branch code/configs or watched inputs changed after it |
 | `Models` | The model and effort of each piece of work, and the rule that raised it, if any, by its name: `E1` to `E5`. Name a rule here only where it raised something: the learning report counts every rule this field names, and the words "raised by E<n>" anywhere else in the file |
 
 ## 6. The review
@@ -235,7 +235,7 @@ The Reviewer:
 |---|---|
 | 1 | Set the role. Fetch, and check out the tip of the task's branch, detached |
 | 2 | Load the configuration for the kind of work the review request names, and inspect `git diff` against the default branch first: run the full check whenever the diff can alter numbers, model behaviour, data selection or claims, regardless of what the brief's `Numbers` line stated; take a light pass only when the diff itself cannot alter numbers or claims |
-| 3 | Do the outer check. Write `review-<n>.md` and commit it. Before a "pass" verdict, run `eet check --task <id>` so every record and the pull request's `tests` check pass |
+| 3 | Do the outer check. Write `review-<n>.md` and commit it. Before a "pass" verdict, run `eet check --task <id>` so every record and the pull request's tests check pass |
 | 4 | Refresh the pull request's body, then push the review to the task's branch with `git push origin HEAD:<branch>`. On round-1 "changes requested" with no dispute or class 2 or 3 question, send the verdict directly to the owner's session (`local_<id>` from the review request, or `eet bus send` to the owner when `Transport: cli` is active); on "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked` or a dispute, tell the Coordinator |
 
 The commands of both are in `reference/pull-requests.md`.

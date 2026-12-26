@@ -2,18 +2,19 @@
 from __future__ import annotations
 
 import re
-import sys
 
 import yaml
 
 import spec
 
-sys.path.insert(0, str(spec.ROOT / "tools"))
-from deploy import as_tracked  # noqa: E402
-
 SKILLS = spec.ROOT / "skills"
 NAMES = ("team-protocol", "team-coordinate", "team-mode", "team-approve", "team-update", "team-worker-parallel", "team-review-code", "team-review-runs",
          "team-review-results", "team-review-math", "team-review-card")
+
+
+def bare(content: str) -> str:
+    """A text without the plugin's name in front of its skills, roles and commands."""
+    return re.sub(r"(?<![\w-])eet:(?=[a-z<])", "", content)
 
 
 def built() -> list[str]:
@@ -22,8 +23,8 @@ def built() -> list[str]:
 
 
 def text(skill: str, file: str = "SKILL.md") -> str:
-    """A file of a skill as the design documents speak of it: with the names that it has in a project that holds the team's files."""
-    return as_tracked((SKILLS / skill / file).read_text(encoding="utf-8"))
+    """A file of a skill, with the names of the skills and roles as the records and the design documents write them."""
+    return bare((SKILLS / skill / file).read_text(encoding="utf-8"))
 
 
 def header(skill: str) -> dict:

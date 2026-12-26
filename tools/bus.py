@@ -88,32 +88,26 @@ def _ensure_server():
         return port, secret
     if os.environ.get("TEAM_BUS_NO_AUTOSTART") == "1":
         return None, ""
-    # Try local installed copy (or team repository when running directly from source)
-    # The plugin starts the server of its own release: the sessions that it starts must have the same hooks as this one.
-    own = Path(__file__).resolve().parents[1]
-    candidates = [own] if teamlib.as_plugin() else [installed.place(), own]
-    for folder in candidates:
-        if not (folder / "status" / "server" / "__main__.py").is_file():
-            continue
-        py = installed.ensure_venv(folder)
-        try:
-            subprocess.run(
-                [str(py), "-m", "status.server", "start", "--reach", "local"],
-                cwd=str(folder), capture_output=True, text=True, timeout=30,
-            )
-        except (OSError, subprocess.SubprocessError):
-            continue
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline:
-            port, secret = _read_server_info()
-            if port and secret:
-                return port, secret
-            time.sleep(0.15)
+    # The server of this very release: the sessions that it starts must have the same hooks as this one.
+    folder = Path(__file__).resolve().parents[1]
+    try:
+        subprocess.run(
+            [str(installed.ensure_venv(folder)), "-m", "status.server", "start", "--reach", "local"],
+            cwd=str(folder), capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None, ""
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        port, secret = _read_server_info()
+        if port and secret:
+            return port, secret
+        time.sleep(0.15)
     return None, ""
 
 
 def _build_parser():
-    parser = argparse.ArgumentParser(prog="bus.py", description="Signaling bus CLI for the Engineering Experiment Team.")
+    parser = argparse.ArgumentParser(prog="eet bus", description="Signaling bus CLI for the Engineering Experiment Team.")
     subs = parser.add_subparsers(dest="subcommand", required=True)
 
     p_send = subs.add_parser("send", help="send a pointer signal to another role or slot")

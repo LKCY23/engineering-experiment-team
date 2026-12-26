@@ -112,7 +112,7 @@ def test_no_session_types_a_command_by_either_name(project, name):
     BusStore().acquire_cli_host(project.root)
     tree = project.worktree("dev", "s1/t3-work")
     fixtures.hold(tree, "session-1", "developer", "S1-T3")
-    done = bash(project, "python3 .claude/team/bus.py send --to reviewer --message '%s'" % name, cwd=tree)
+    done = bash(project, "eet bus send --to reviewer --message '%s'" % name, cwd=tree)
     assert done.returncode == 2 and "only a person types team commands" in done.stderr
 
 
@@ -133,7 +133,7 @@ def test_a_command_inside_a_message_is_pointed_out_by_either_name(project, name)
 
 def test_a_role_is_set_and_confirmed_under_both_names(listed):
     for session, name in (("session-1", "developer"), ("session-1", "eet:developer")):
-        command = "python3 .claude/team/role.py set %s S1-T3" % name
+        command = "eet role set %s S1-T3" % name
         assert bash(listed, command, session, cwd=listed.own).returncode == 0
         assert teamlib.read_marker(listed.root, session)["role"] == "developer"
         done = listed.tool("role.py", "set", name, "S1-T3", cwd=listed.own)
@@ -188,8 +188,8 @@ def test_a_session_with_a_damaged_marker_does_nothing_for_the_team_and_still_rea
     for path in ("src/model.py", "plan/research-plan.md"):
         assert said in edit(listed, path, cwd=listed.own).stderr
     for command in ("git commit -m x", "git push origin s1/t3-work", "git switch main", "gh pr create --draft", "gh pr merge 7",
-                    "python3 .claude/team/bus.py status", "python3 .claude/team/role.py set reviewer S1-T3",
-                    "python3 .claude/team/role.py set coordinator records", "python3 .claude/team/check.py --accept-note stage-1"):
+                    "eet bus status", "eet role set reviewer S1-T3",
+                    "eet role set coordinator records", "eet check --accept-note stage-1"):
         done = bash(listed, command, cwd=listed.own)
         assert done.returncode == 2 and said in done.stderr, command
     for tool in ("SendMessage", "mcp__ccd_session__start_session"):
@@ -295,7 +295,7 @@ def test_a_marker_of_the_server_counts_only_once_a_hook_of_the_session_saw_it(li
 
 def test_role_set_through_the_guard_is_itself_the_evidence(listed):
     written_by_the_server(listed)
-    assert bash(listed, "python3 .claude/team/role.py set developer S1-T3", cwd=listed.own).returncode == 0
+    assert bash(listed, "eet role set developer S1-T3", cwd=listed.own).returncode == 0
     assert listed.tool("role.py", "set", "developer", "S1-T3", cwd=listed.own).returncode == 0
     assert edit(listed, "src/model.py", cwd=listed.own).returncode == 0
 

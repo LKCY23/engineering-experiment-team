@@ -46,7 +46,6 @@ def test_the_table_of_the_task_workflow_has_the_seven_rows_these_tests_cover():
     rows = spec.table(spec.section(WORKFLOW, "13.4 Two identity modes"), "Refused")
     assert [row[0] for row in rows] == [
         "`gh pr merge`",
-        "Removing the label `needs-author`",
         "`gh api` calls and `gh repo edit` that change settings, protection, rulesets or collaborators",
         "`gh auth` commands",
         "Setting any of Claude Code's model or effort environment variables in a command",
@@ -81,7 +80,7 @@ def test_other_variables_are_none_of_the_guards_business(project, command):
 @pytest.mark.parametrize("command", ["cat .git/team-roles/session-1.json", "rm -rf .git/team-roles",
                                      "echo '{}' > .git/team-roles/x.json"])
 def test_no_command_names_the_folder_of_the_role_markers(project, command):
-    assert refused(bash(project, command), "role markers", "`python3 .claude/team/check.py --workers <worker id>`")
+    assert refused(bash(project, command), "role markers", "`eet check --workers <worker id>`")
 
 
 @pytest.mark.parametrize("command", ["echo '{}' > .git/team-author/mode.json", "cat .git/team-author/commands.jsonl"])
@@ -153,26 +152,10 @@ def test_reading_github_and_the_pull_request_commands_of_the_workflow_are_allowe
     assert allowed(bash(project, command))
 
 
-# --- the label needs-author ---
-
-@pytest.mark.parametrize("command", [
-    "gh pr edit 12 --remove-label needs-author",
-    "gh pr edit 12 --remove-label stage-1,needs-author",
-    "gh pr edit --remove-label=needs-author",
-    "gh issue edit 12 --remove-label needs-author",
-    "gh label delete needs-author --yes",
-    "gh pr -R owner/project edit 12 --remove-label needs-author",
-    "gh -R owner/project label delete needs-author",
-])
-def test_nobody_removes_the_label_of_a_reserved_pull_request(project, command):
-    as_role(project, "coordinator", "records")
-    assert refused(bash(project, command), "needs-author")
-
-
 # --- gh pr merge, and the delivery that stands in its place ---
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
-DELIVER = "python3 .claude/team/deliver.py 12 --head " + COMMIT
+DELIVER = "eet deliver 12 --head " + COMMIT
 
 
 @pytest.mark.parametrize("command", ["gh pr merge 12", "gh pr merge 12 --squash", "gh pr merge 12 --auto --squash",
@@ -187,7 +170,7 @@ def test_nobody_merges_with_gh(project, role, command):
     project.fake_gh({})
     if role:
         as_role(project, role, "records" if role == "coordinator" else "S1-T3")
-    assert refused(bash(project, command), "No role merges a pull request with `gh`", "deliver.py <number> --head <commit>",
+    assert refused(bash(project, command), "No role merges a pull request with `gh`", "eet deliver <number> --head <commit>",
                    "/team-approve PR <number>")
     assert project.gh_calls() == [], "nothing is asked"
 
@@ -203,7 +186,7 @@ def test_the_coordinator_s_delivery_gets_one_ticket_for_what_it_names(project):
     ticket, = tickets(project)
     assert (ticket["session"], ticket["slot"], ticket["pr"], ticket["head"]) == ("session-C", "coordinator", 12, COMMIT)
     assert ticket["project"] == str(teamlib.common_dir(project.root).resolve()) and ticket["at"] > 0
-    assert allowed(bash(project, "python3 .claude/team/deliver.py --audit", session="session-C"))
+    assert allowed(bash(project, "eet deliver --audit", session="session-C"))
     assert len(tickets(project)) == 1, "the audit merges nothing and needs none"
 
 
@@ -211,15 +194,12 @@ def test_the_coordinator_s_delivery_gets_one_ticket_for_what_it_names(project):
     DELIVER[:-1], DELIVER.replace(COMMIT, "0123456"), DELIVER.replace(COMMIT, "$HEAD"), DELIVER.replace(COMMIT, "$(git rev-parse HEAD)"),
     DELIVER.replace("12", "$N"), DELIVER.replace("12", "012"), DELIVER.replace("12", "12 13"), DELIVER + " && echo done", "true; " + DELIVER,
     DELIVER + " | tail -3", DELIVER + " 2>&1", DELIVER + " &", "cd src && " + DELIVER, "HEAD=x " + DELIVER, DELIVER + "\n" + DELIVER,
-    "bash -c '%s'" % DELIVER, "python3 $PWD/.claude/team/deliver.py 12 --head " + COMMIT, "python " + DELIVER[8:], DELIVER.upper().replace("PYTHON3", "python3"),
-    "python3 .claude/team/deliver.py", "python3 .claude/team/deliver.py --audit --head " + COMMIT, "./.claude/team/deliver.py 12 --head " + COMMIT,
+    "bash -c '%s'" % DELIVER, "python3 %s/tools/deliver.py 12 --head %s" % (spec.ROOT, COMMIT), "python %s/tools/deliver.py 12 --head %s" % (spec.ROOT, COMMIT),
+    "eet deliver", "eet deliver --audit --head " + COMMIT, "%s/bin/eet deliver 12 --head %s" % (spec.ROOT, COMMIT),
 ])
 def test_a_delivery_stands_alone_and_is_written_out(project, command):
     as_role(project, "coordinator", "records", session="session-C")
     done = bash(project, command, session="session-C")
-    if "DELIVER.PY" in command:
-        assert tickets(project) == []  # no command of the team at all
-        return
     assert refused(done, "a delivery is a call of its own") and tickets(project) == []
 
 
@@ -243,15 +223,15 @@ def test_a_script_of_the_project_by_the_same_name_is_the_project_s(project):
         if role:
             as_role(project, role, "S1-T3")
         assert allowed(bash(project, "python3 scripts/deliver.py --all")) and allowed(bash(project, "python3 /tmp/deliver.py 12"))
-    assert refused(bash(project, "cd .claude/team && python3 deliver.py 12 --head " + COMMIT), "a delivery is a call of its own")
+    assert refused(bash(project, "cd %s/tools && python3 deliver.py 12 --head %s" % (spec.ROOT, COMMIT)), "a delivery is a call of its own")
 
 
 def test_reading_the_command_is_no_delivery(project):
-    for command in ("cat .claude/team/deliver.py", "grep -n def .claude/team/deliver.py", "git log -- .claude/team/deliver.py"):
-        assert allowed(bash(project, command))
+    for command in ("cat {0}/tools/deliver.py", "grep -n def {0}/tools/deliver.py", "git log -- {0}/tools/deliver.py"):
+        assert allowed(bash(project, command.format(spec.ROOT)))
 
 
-ACCEPT = "python3 .claude/team/check.py --accept-note stage-1"
+ACCEPT = "eet check --accept-note stage-1"
 
 
 def test_only_the_coordinator_sets_a_stage_note_to_accepted(project):
@@ -289,7 +269,7 @@ Evidence:  project p1, team/requests/TR-3.md, commit 4f2c9e1
 The review and the finding.
 """
 
-FILE = ('python3 .claude/team/check.py --request TR-3 --issue-body | gh issue create --repo owner/team '
+FILE = ('eet check --request TR-3 --issue-body | gh issue create --repo owner/team '
         '--title "Code review: compare one day built by hand" --label lesson --body-file -')
 
 
@@ -652,11 +632,11 @@ def test_a_session_closes_its_own_workers(task):
 
 def test_a_session_reads_the_report_kept_of_its_worker_and_a_worker_reads_none(task):
     worker = {"agent_id": "a2", "agent_type": "developer"}
-    for command in ("python3 .claude/team/check.py --workers a1", "python3 .claude/team/check.py --workers=a1"):
+    for command in ("eet check --workers a1", "eet check --workers=a1"):
         assert allowed(bash(task, command, session="session-D", cwd=task.tree)), "the session that started it"
         assert refused(bash(task, command, session="session-D", cwd=task.tree, **worker), "A worker reads none")
-    for command in ("python3 .claude/team/check.py --workers", "python3 .claude/team/check.py --workers --leave",
-                    "python3 .claude/team/check.py --task S1-T3"):
+    for command in ("eet check --workers", "eet check --workers --leave",
+                    "eet check --task S1-T3"):
         assert allowed(bash(task, command, session="session-D", cwd=task.tree, **worker)), "the list names no report's words"
 
 
@@ -746,19 +726,13 @@ def test_ordinary_work_is_allowed(project):
     as_role(project, "developer", "S1-T3")
     for command in ("git status", "git add -A && git commit -m 'S1-T3: the work'", "python -m pytest tests -q",
                     "git fetch origin", "git merge origin/main", "git switch -c s1/t3-loaders origin/main",
-                    "python3 .claude/team/check.py --task S1-T3", "ls -la", "git worktree list"):
+                    "eet check --task S1-T3", "ls -la", "git worktree list"):
         assert allowed(bash(project, command)), command
 
 
 def test_a_broken_project_map_refuses_and_says_why(project):
     project.write("team/project.json", "{ not json")
     assert refused(bash(project, "git status"), "could not decide", "not valid JSON")
-
-
-def test_the_deployed_copy_works_from_where_deployment_puts_it(project):
-    payload = {"tool_name": "Bash", "tool_input": {"command": "gh auth login"}}
-    assert refused(project.hook("command_guard.py", payload, deployed=True), "gh auth")
-    assert json.loads("{}") == {}
 
 
 # --- nothing of the sandbox is left ---
@@ -958,7 +932,7 @@ def test_role_persists_when_cwd_moves_to_main_folder_and_mode_line_warns(project
     sys.path.insert(0, str(spec.ROOT / "tools"))
     import authorlib  # noqa: E402
     authorlib.set_mode(project.root, {"mode": "autopilot", "end": int(time.time()) + 3600})
-    assert allowed(bash(project, 'python3 .claude/team/role.py decided A4 D-10 "choose option A over B for speed"',
+    assert allowed(bash(project, 'eet role decided A4 D-10 "choose option A over B for speed"',
                         session="session-C", cwd=project.root))
     done = project.hook("mode_line.py", {
         "hook_event_name": "UserPromptSubmit", "session_id": "session-C", "prompt": "continue"
@@ -974,22 +948,22 @@ def test_missing_role_refusals_explicitly_report_no_role_recorded(project):
     request(project)
     # Rotated session in coordinator worktree -> suggests exact previous role/task restore command.
     assert refused(
-        bash(project, 'python3 .claude/team/role.py decided A4 D-10 "choose option A over B"',
+        bash(project, 'eet role decided A4 D-10 "choose option A over B"',
              session="session-rotated", cwd=coord),
-        "this session has no role recorded", "role.py set coordinator records",
+        "this session has no role recorded", "eet role set coordinator records",
     )
     # Session with no role in main folder -> reports main folder cwd and role.py set.
     assert refused(
         bash(project, DELIVER, session="session-lost", cwd=project.root),
-        "only the Coordinator's session delivers", "this session has no role recorded", "main folder", "role.py set",
+        "only the Coordinator's session delivers", "this session has no role recorded", "main folder", "eet role set",
     )
     assert refused(
         bash(project, ACCEPT, session="session-lost", cwd=project.root),
-        "only the Coordinator", "this session has no role recorded", "role.py set",
+        "only the Coordinator", "this session has no role recorded", "eet role set",
     )
     assert refused(
         bash(project, FILE, session="session-lost", cwd=project.root),
-        "only the Coordinator files a request", "this session has no role recorded", "role.py set",
+        "only the Coordinator files a request", "this session has no role recorded", "eet role set",
     )
 
 
@@ -1011,7 +985,7 @@ def test_issue_filing_guard_refuses_unscreened_or_empty_request_before_gh_runs(p
 def test_issue_filing_guard_allows_fail_closed_temp_file_chain(project):
     request(project)
     safe_cmd = (
-        'python3 .claude/team/check.py --request TR-3 --issue-body > .scratch/issue-body.md '
+        'eet check --request TR-3 --issue-body > .scratch/issue-body.md '
         '&& test -s .scratch/issue-body.md '
         '&& gh issue create --repo owner/team --title "Code review" --label lesson --body-file .scratch/issue-body.md'
     )
@@ -1034,7 +1008,7 @@ def test_a_cd_to_a_folder_outside_leaves_no_rule_behind(project, tmp_path, sessi
 
 
 @pytest.mark.parametrize("session", ["the-developer", "nobody"])
-@pytest.mark.parametrize("command", ["python3 .claude/hooks/team/author_command.py < x.json", "python3 {top}/tools/selfupdate.py --project . --to v9.9.9",
+@pytest.mark.parametrize("command", ["python3 {top}/hooks/author_command.py < x.json", "python3 {top}/tools/selfupdate.py --project . --to v9.9.9",
                                      "python3 {top}/tools/deploy.py update --project .", "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/team/author_command.py < x.json"])
 def test_no_session_runs_a_hook_by_hand_or_updates_the_team(project, session, command):
     fixtures.hold(project.root, "the-developer", "developer", "S1-T3")

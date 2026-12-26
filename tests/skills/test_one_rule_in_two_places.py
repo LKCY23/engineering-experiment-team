@@ -16,8 +16,7 @@ RECORDS = _skills.text("team-protocol", "reference/records.md")
 COORDINATE = _skills.text("team-coordinate")
 STAGE_START = _skills.text("team-coordinate", "reference/stage-start.md")
 DECISIONS = _skills.text("team-coordinate", "reference/decisions.md")
-ROLE_FILES = {path.stem: _skills.as_tracked(path.read_text(encoding="utf-8")) for path in sorted((spec.ROOT / "agents").glob("*.md"))}
-BLOCK = (spec.ROOT / "templates" / "CLAUDE.block.md").read_text(encoding="utf-8")
+ROLE_FILES = {path.stem: _skills.bare(path.read_text(encoding="utf-8")) for path in sorted((spec.ROOT / "agents").glob("*.md"))}
 CLOSING = _skills.text("team-protocol", "reference/closing-worktrees.md")
 TASK_FLOW = _skills.text("team-coordinate", "reference/task-flow.md")
 WORKER_PARALLEL = _skills.text("team-worker-parallel")
@@ -50,7 +49,7 @@ def test_what_the_coordinator_commits_on_records():
               sentence(ROLE_FILES["coordinator"], "| Where | In your own worktree, on the branch `records`")]
     for place in places:
         for words in ("board", "logs", "change requests", "drafts of delegations", "lessons", "requests to the team",
-                      "plan", "translation", "archive copy", "`check.py --accept-note`"):
+                      "plan", "translation", "archive copy", "`eet check --accept-note`"):
             assert words in place, (words, place[:80])
 
 
@@ -64,13 +63,13 @@ def test_where_a_slip_is_named():
 
 def test_the_one_line_of_a_stage_note_that_a_tool_sets():
     for place in (sentence(RECORDS, "| Knowledge | Edited until checked"), sentence(COORDINATE, "| 2 | Work in your own worktree")):
-        assert "`check.py --accept-note`" in place
+        assert "`eet check --accept-note`" in place
 
 
 def test_which_check_counts_before_a_push():
-    assert "`python3 .claude/team/check.py --task <id>`" in sentence(PULL_REQUESTS, "| `team-check` before the pass |")
-    assert "`python3 .claude/team/check.py --task <id>`" in sentence(HANDOVER, "| 5 | Write `report-<n>.md` and commit it.")
-    assert "first push" in sentence(PULL_REQUESTS, "| `team-check` before the pass |").lower()
+    assert "`eet check --task <id>`" in sentence(PULL_REQUESTS, "| The checks |")
+    assert "`eet check --task <id>`" in sentence(HANDOVER, "| 5 | Write `report-<n>.md` and commit it.")
+    assert "first push" in sentence(PULL_REQUESTS, "| The checks |").lower()
 
 
 def test_parallel_work_is_turned_on_by_the_brief_wherever_workers_are_named():
@@ -80,15 +79,14 @@ def test_parallel_work_is_turned_on_by_the_brief_wherever_workers_are_named():
                sentence(HANDOVER, "| `workers` |")]
     for place in places:
         assert "`workers`" in place, place[:80]
-    assert "only where a task's brief turns it on" in sentence(BLOCK, "- A role does its work in its own session.")
-    for place in places[:len(ROLE_FILES)] + [sentence(BLOCK, "- A role does its work in its own session.")]:
+    for place in places[:len(ROLE_FILES)]:
         assert not re.search(r"parallel pieces of its work and|that can run in parallel, for", place), "the old standing permission"
 
 
 def test_a_worker_sets_no_role_wherever_a_role_is_set():
     for name, text in ROLE_FILES.items():
-        assert "A worker skips this step" in sentence(text, "`python3 .claude/team/role.py set %s" % name), name
-    assert "A worker skips step 1" in PROTOCOL and "do not run `role.py`" in PROTOCOL
+        assert "A worker skips this step" in sentence(text, "`eet role set %s" % name), name
+    assert "A worker skips step 1" in PROTOCOL and "do not run `eet role`" in PROTOCOL
 
 
 def test_which_refused_calls_a_worker_sends_again():
@@ -151,7 +149,7 @@ def test_an_attempt_that_was_given_up_is_deleted_by_its_role_and_named():
             sentence(CLOSING, "| No force |"), sentence(CLOSING, "| Orphan commits need the author |")]
     for row in rows[:2] + rows[3:]:
         assert "given up" in row, row[:60]
-    assert "`check.py --workers` prints" in rows[0] and "`-D`" in rows[1] and "two cases of step 5" in rows[2]
+    assert "`eet check --workers` prints" in rows[0] and "`-D`" in rows[1] and "two cases of step 5" in rows[2]
     assert "or to close an attempt you have given up" in sentence(PROTOCOL, "| Merging and closing |")
     assert "where you have given this attempt up" in (spec.ROOT / "tools" / "check.py").read_text(encoding="utf-8")
 
@@ -181,7 +179,7 @@ def test_a_typed_limit_holds_at_once_and_is_no_delegation():
 def test_where_a_kept_report_is_read():
     for place in (sentence(PROTOCOL, "| Its report |"), code((spec.ROOT / "hooks" / "command_guard.py").read_text(encoding="utf-8")),
                   (spec.ROOT / "tools" / "check.py").read_text(encoding="utf-8")):
-        assert "check.py --workers <worker id>" in place or "check.py --workers %s" in place
+        assert "eet check --workers <worker id>" in place or "%s --workers %s" in place
 
 
 def test_a_sub_session_has_a_worktree_of_its_own():

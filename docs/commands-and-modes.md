@@ -1,8 +1,9 @@
 # Slash commands and the two modes: the complete design
 
-> Version 1.4, 5 Dec 2026, by the maintainer. Accepted by the author: version 1.1 with the answers of Section 15, and what D-66, D-70 and D-71 change with their merges.
-> Changed since 1.3: natural leading verbs in `/team-mode autopilot` (such as `work until 1:00` or `工作到 1:00`) are read directly and `caffeinate -t` refreshes when `role.py mode-reading` commits an end time; `command_guard` stages `role.py decided|mode-reading|approval-reading` into a pending file that `role.py` commits only when it actually runs; `/team-mode allow-reserved` and `/team-mode clear-reserved` grant standing manual-mode reserved merge permission (R2, R3, R5, R6; never R1, R4, sealed paths, `autopilot.wait`, or `records` changes to the plan) persisted across mode switches (D-71).
-> Changed since 1.2: the modes are called manual and autopilot, in the commands, the records and the texts, and the old words are refused (D-70). The return to manual waits at most 20 seconds for GitHub, and typed again shows the last report. In autopilot a stage note stays submitted.
+> Version 1.5, 26 Dec 2026, by the maintainer. Accepted by the author: version 1.1 with the answers of Section 15, and what D-66, D-70, D-71 and D-80 change with their merges.
+> Changed since 1.4: a project holds no file of the team, so `/team-deploy` is gone, `/team-update` changes nothing in a project, and `/team-dashboard` starts the page of the release that the session has (Section 9, D-80). Sections 10 to 15 are the record of the design as it was decided on 1 Dec 2026.
+> Changed in 1.4: natural leading verbs in `/team-mode autopilot` (such as `work until 1:00` or `工作到 1:00`) are read directly and `caffeinate -t` refreshes when `role.py mode-reading` commits an end time; `command_guard` stages `role.py decided|mode-reading|approval-reading` into a pending file that `role.py` commits only when it actually runs; `/team-mode allow-reserved` and `/team-mode clear-reserved` grant standing manual-mode reserved merge permission (R2, R3, R5, R6; never R1, R4, sealed paths, `autopilot.wait`, or `records` changes to the plan) persisted across mode switches (D-71).
+> Changed in 1.3: the modes are called manual and autopilot, in the commands, the records and the texts, and the old words are refused (D-70). The return to manual waits at most 20 seconds for GitHub, and typed again shows the last report. In autopilot a stage note stays submitted.
 > Changed in 1.2: the system sandbox is gone (`docs/protection.md`, D-66). The author's record is closed by the write guard and by the command guard, by its name, and `/team-mode here` lists what it holds as typed while the author was away.
 > Changed in 1.1: while the author is away the Coordinator decides by itself, a change of the plan and every pull request included, and only the four hard limits wait; the second key is gone; looking things up and downloading what is public needs no word of the author (D-64).
 > "Tried" means tried today in a throwaway project with Claude Code 2.1.330. "Not tried" is said where it holds.
@@ -99,7 +100,7 @@ Why this is in the design: until 0.11.0 the third hard limit named "a download",
 
 ### 4.3 What the author reviews
 
-Each decision is a class 3 log entry with the field `Autopilot`, the rule, and every option that was not taken with the reason, written before anything is done about it. `python3 .claude/team/role.py decided A4 D-325 "..."` puts it on the list that `/team-mode manual` shows; a merge on a reserved path is put there by the delivery (`tools/delivery.py`). When the mode is manual again, each is confirmed or overridden. An override opens a task to redo the work, as at a stage's close today. **This is the price of the mode:** what was built on an overridden choice is done again.
+Each decision is a class 3 log entry with the field `Autopilot`, the rule, and every option that was not taken with the reason, written before anything is done about it. `eet role decided A4 D-325 "..."` puts it on the list that `/team-mode manual` shows; a merge on a reserved path is put there by the delivery (`tools/delivery.py`). When the mode is manual again, each is confirmed or overridden. An override opens a task to redo the work, as at a stage's close today. **This is the price of the mode:** what was built on an overridden choice is done again.
 
 A frozen item is never edited in place: a change is a new version, and every run says which version it used. A stage note is accepted and a lesson becomes active at the author's review of the stage; no work waits for either. In autopilot the command guard refuses `check.py --accept-note`: an accepted note makes the records pull request reserved, and every record after it would wait for the author's merge.
 
@@ -165,7 +166,7 @@ At an end the team finishes nothing new: running work is handed over and merged 
 | 4 | It acts: the brief, the merge, or the change of the plan with its new version and the archive copy of the old one |
 
 ```
-python3 .claude/team/role.py decided A4 D-325 "non-working days use the working day before, since no test day is read"
+eet role decided A4 D-325 "non-working days use the working day before, since no test day is read"
 ```
 
 The command guard validates the call (checking the session's role and arguments) and stages a pending envelope in the git folder, and `role.py` commits it into `mode.json` only when the shell command actually executes — so a host-refused call leaves the author's record untouched. Without the committed record `team check` fails on the entry, on the author's machine, so the list that the author reviews is complete.
@@ -233,9 +234,8 @@ Evidence:   ...
 | `/team-mode [autopilot [your words] \| manual \| allow-reserved <class...> \| clear-reserved [<class...>] \| release <...>]` | Any session of the project | Section 4.4 | The Coordinator's goes on; any other shows the answer |
 | `/team-approve [PR 14 ... \| G-4 ... \| all \| your words]` | Any session of the project | Below | Shows the answer |
 | `/team-worker-parallel [N]` | Any session of the project | Records the number; it holds from the next start of a writing worker | Shows the answer |
-| `/team-dashboard [local \| lan \| public \| stop \| forget] [--public-origin https://...] [--allow-lan-writes]` | Any session, in or outside a project | Connects this project, syncs installed `.venv`, starts or stops the control-plane server, gives the addresses; dashboard mutations log `"via": "dashboard"` in `commands.jsonl` | Shows them |
-| `/team-update [show \| migrate \| release]` | Any session of the project | Section 9.4 | Shows the answer |
-| `/team-deploy [release \| what to change in the map \| merge \| settings]` | Any session, in or outside a project | Below | Prepares the map where one is needed |
+| `/team-dashboard [local \| lan \| public \| stop \| forget] [--public-origin https://...] [--allow-lan-writes]` | Any session, in or outside a project | Connects this project, starts or stops the control-plane server, gives the addresses; dashboard mutations log `"via": "dashboard"` in `commands.jsonl` | Shows them |
+| `/team-update [show \| release]` | Any session of the project | Section 9.3 | Shows the answer |
 
 ### 9.1 `/team-approve`
 
@@ -257,32 +257,19 @@ A draft or a closed pull request is refused. Where the review is missing, the an
 
 ### 9.2 `/team-dashboard`
 
-The hook takes the team's installed copy (Section 9.4), connects the project in which the command was typed, and starts the page as today: one process in the background, found again by a later call. Outside a project the session does it, as today.
+The hook connects the project in which the command was typed, and starts the page of the release that the session has loaded: one process in the background, found again by a later call. Outside a project the session does it, with the same skill.
 
-### 9.3 `/team-deploy` inside the project
+### 9.3 `/team-update`
 
-The command brings a hook of its own with it, in its header: Claude Code registers it when the author types the command, in any session (tried). So it also works in a project that holds an older release, and the update to 0.10.0 is typed in the project (D-62). The session asks for one of six fixed steps with a call such as `echo team-deploy look`; the hook does it and answers.
-
-| Case | How |
-|---|---|
-| First installation | `look`, `prepare`, the map with the author, `prepare`, `open` |
-| Update to a new release | `look`, `prepare`, `open`. The author types `/team-deploy merge`; the main folder follows by itself; `finish` takes the worktree away |
-| Change of the map | The session writes the proposed map to `.scratch/team-map.json` and shows the changed lines; then as an update |
-| GitHub settings | `/team-deploy settings` shows the differences and sets exactly them |
-
-The hook reads the author's last typed line from the session's transcript before it merges or sets anything.
-
-### 9.4 `/team-update`
-
-The project updates itself, as a package does. The hook brings the newest published release into an installed copy on this computer, checks that its tag lies on the default branch of the team repository and that nobody changed the copy, and starts the new release's own `selfupdate.py`: worktree, update, checks, pull request, merge of exactly that commit once GitHub's checks are green, main folder. The typed command is the author's yes. `show` only tells what is new; `migrate` takes a release that changes a record format.
+The hook installs the newest published release, or the one that is named, beside the others on this computer. It checks that the tag lies on the default branch of the team repository. The new release's own `selfupdate.py` then puts the project on it, while nobody holds a role there (`docs/plugin.md`, Section 2). Nothing in the project changes: there is no commit and no pull request. The typed command is the author's yes. `show` only tells what is new.
 
 | Told, without being asked | When |
 |---|---|
 | A newer release exists | In one line at the start of a session of the author's or of the Coordinator's. GitHub is asked at most every twelve hours, beside the session |
-| This session began under an older release whose texts for this role changed | At each turn of a role's session when its agent file, its team skills or the settings entries changed since it began, until it is started fresh |
+| This session has another release than the one its marker names, or than the project uses | At its next call: it reads and changes nothing, until it is started fresh |
 | A command of the team stands inside a message, so it did not run | At that turn |
 
-The folder in which the team is developed is used by nothing of this. The status page with its built page, and the author's personal commands, come from the installed copy.
+The folder in which the team is developed is used by nothing of this. The status page with its built page, and the author's commands, come from the installed release.
 
 ## 10. An evening, a night, a morning
 

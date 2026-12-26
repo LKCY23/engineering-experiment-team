@@ -12,7 +12,7 @@ Claude Code made it one. It puts such a worktree on the worker's branch, cut fro
 task's branch, so that the worker's first step already stands on it, and it puts the
 worker's rules into its context, with the real names. At its end it keeps the worker's
 report and records what git shows of its worktree: its branch, its last commit and what
-is uncommitted. What a worker left is for its session to settle, which `check.py --workers`
+is uncommitted. What a worker left is for its session to settle, which `eet check --workers`
 shows it how to do; nothing is refused at a worker's end.
 
 A worker's run ends in one of two ways. In the desktop app the worker hands its report back
@@ -34,15 +34,11 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(0)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
-    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
-        sys.path.insert(0, os.path.abspath(_folder))
-        break
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "tools"))
 
 import json  # noqa: E402
 import time  # noqa: E402
@@ -57,7 +53,7 @@ def rules(record):
     """What a worker is told at its start: its own rules, and none that are meant for a session."""
     lines = ["[Engineering Experiment Team] You are a worker of the %s, on %s, started by its session."
              % (record["role"], "the records" if record["task"] == "records" else "task " + str(record["task"])),
-             "- You have that session's role and task. Do not run `role.py`: a worker sets no role."]
+             "- You have that session's role and task. Do not run `eet role`: a worker sets no role."]
     if record.get("worktree"):
         lines += ["- You work in a worktree of your own, on the branch `%s`, cut from `%s`. It is ready: make no "
                   "other branch." % (record["branch"], record["from"]) if record.get("on_branch") else

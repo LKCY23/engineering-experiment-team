@@ -59,19 +59,11 @@ def test_a_terminal_starts_and_resumes_a_role_with_the_plugin_its_agent_and_the_
     assert "CLAUDE_CODE_PLUGIN_DIRS" not in env and "EET_PLUGIN" not in env
 
 
-@pytest.mark.parametrize("resumed", [False, True])
-def test_a_project_that_holds_the_team_s_files_is_started_as_before(project, monkeypatch, resumed):
-    if resumed:
-        transcript("sess-1")
-    argv, _ = launched(project.root, monkeypatch)
-    assert argv == (["/bin/claude", "--resume", "sess-1"] if resumed else
-                    ["/bin/claude", "--session-id", "sess-1", "--agent", "reviewer", "-n", "reviewer · S1-T3"])
-
-
-def test_no_session_loads_its_plugin_from_the_clone_that_moves(loaded, monkeypatch):
-    monkeypatch.setenv("TEAM_INSTALLED", str(ROOT))
-    with pytest.raises(teamlib.TeamError, match="moves from release to release"):
-        team_plugin.folder_for(loaded.root)
+def test_a_project_that_still_holds_the_team_s_files_starts_no_session(loaded):
+    loaded.hold_the_files()
+    for call in (team_plugin.check_release, lambda root: team_plugin.options_for(root, "reviewer")):
+        with pytest.raises(teamlib.TeamError, match="`deploy.py bridge` of the release 0.27.1"):
+            call(loaded.root)
 
 
 # --- team-status resume ---
@@ -256,16 +248,6 @@ def test_a_turn_from_the_bus_goes_into_no_pane_of_another_release(loaded, monkey
     finally:
         runtime.close()
     assert came[0][0] is False and "uses the release 0.1.0" in came[0][1]
-
-
-def test_the_sdk_leaves_a_project_with_the_team_s_files_as_it_is(project):
-    project.add_task("S1-T3")
-    project.commit("board")
-    project.git("push", "-q", "origin", "main")
-    seen = []
-    turns(project, seen, "developer", count=2)
-    assert [options["agent"] for options in seen] == ["developer", None]
-    assert [bool(options["resume"]) for options in seen] == [False, True] and not any(options["plugin_dir"] for options in seen)
 
 
 def test_what_the_sdk_is_given_names_the_plugin_the_agent_and_the_settings(monkeypatch, tmp_path):

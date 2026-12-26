@@ -13,7 +13,7 @@ import sys
 
 import fixtures
 
-GREEN = [{"name": name, "conclusion": "SUCCESS"} for name in ("tests", "team-check", "review-gate")]
+GREEN = [{"name": name, "conclusion": "SUCCESS"} for name in ("project-tests", "project-integrity")]
 
 SCRIPT = r'''#!%(python)s
 import fcntl, json, os, subprocess, sys, tempfile

@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import sys
 import time
 
@@ -229,7 +230,7 @@ def test_free_words_are_read_by_the_coordinator_and_hold_no_rule_until_then(team
     mode = authorlib.mode(team.root)
     assert mode.autopilot and mode.unread
     assert all(mode.rule(name, teamlib.ProjectMap.load(team.root)) for name in authorlib.RULES)
-    reading = "python3 .claude/team/role.py mode-reading --end 23:59 --off A4 --bar S2-T1 --watch 'until something looks odd'"
+    reading = "eet role mode-reading --end 23:59 --off A4 --bar S2-T1 --watch 'until something looks odd'"
     assert refused(bash(team, reading, "session-developer"), "the Coordinator's session")
     assert run_role(team, reading, "session-coordinator").returncode == 0
     mode = authorlib.mode(team.root)
@@ -241,14 +242,14 @@ def test_free_words_are_read_by_the_coordinator_and_hold_no_rule_until_then(team
 @pytest.mark.parametrize("arguments", ["", "--end soon", "--off A9", "--bar everything", "--merge env/**", "--stage three"])
 def test_a_reading_narrows_the_mode_in_fixed_parts_and_in_no_other_way(team, arguments):
     said(typed(team, "team-mode", "autopilot as long as it takes", session="session-coordinator"))
-    assert refused(bash(team, "python3 .claude/team/role.py mode-reading " + arguments, "session-coordinator"))
+    assert refused(bash(team, "eet role mode-reading " + arguments, "session-coordinator"))
     assert authorlib.mode(team.root).unread
 
 
 def test_role_py_prints_the_reading_for_the_author(team):
     assert team.tool("role.py", "mode-reading", "--stage", "3").returncode == 2
     said(typed(team, "team-mode", "autopilot until the baselines are in", session="session-coordinator"))
-    assert bash(team, "python3 .claude/team/role.py mode-reading --stage 3", "session-coordinator").returncode == 0
+    assert bash(team, "eet role mode-reading --stage 3", "session-coordinator").returncode == 0
     done = team.tool("role.py", "mode-reading", "--stage", "3")
     assert done.returncode == 0 and "to the close of stage 3" in done.stdout
 
@@ -263,7 +264,7 @@ def test_a_task_behind_the_end_is_not_taken_up(team):
     said(typed(team, "team-mode", "autopilot stage 3"))
     def take(task):
         return team.hook("command_guard.py", {"tool_name": "Bash", "session_id": "session-new", "tool_input": {
-            "command": "python3 .claude/team/role.py set developer " + task}}, cwd=tree)
+            "command": "eet role set developer " + task}}, cwd=tree)
     assert refused(take("S4-T1"), "ends with stage 3")
     assert take("S1-T5").returncode == 0
     said(typed(team, "team-mode", "manual"))
@@ -338,7 +339,7 @@ def test_no_program_types_a_command_of_the_team(team):
 
 # --- what the Coordinator decides ---
 
-DECIDED = "python3 .claude/team/role.py decided %s D-325 'the working day before, since no test day is read'"
+DECIDED = "eet role decided %s D-325 'the working day before, since no test day is read'"
 
 
 def test_the_coordinator_decides_and_only_in_autopilot(team):
@@ -355,12 +356,12 @@ def test_the_coordinator_decides_and_only_in_autopilot(team):
 @pytest.mark.parametrize("sentence, passes", [("取前一个工作日，因为不读取测试日", True), ("取前一个工作日", False)])
 def test_a_reason_in_a_language_without_spaces_is_counted_by_its_characters(team, sentence, passes):
     said(typed(team, "team-mode", "autopilot"))
-    done = bash(team, "python3 .claude/team/role.py decided A4 D-325 '%s'" % sentence, "session-coordinator")
+    done = bash(team, "eet role decided A4 D-325 '%s'" % sentence, "session-coordinator")
     assert (done.returncode == 0) == passes, done.stderr
 
 
 def test_in_autopilot_the_stage_note_stays_submitted(team):
-    accept = "python3 .claude/team/check.py --accept-note stage-1"
+    accept = "eet check --accept-note stage-1"
     said(typed(team, "team-mode", "autopilot"))
     assert refused(bash(team, accept, "session-coordinator"), "the stage note stays submitted", "the author's list")
     said(typed(team, "team-mode", "manual"))
@@ -373,8 +374,8 @@ def test_role_py_says_when_a_decision_was_not_recorded(team):
 
 
 @pytest.mark.parametrize("command", [DECIDED % "A9", (DECIDED % "A4").replace("D-325", "325"),
-                                     "python3 .claude/team/role.py decided A4 D-325",
-                                     "python3 .claude/team/role.py decided A4 D-325 ok"])
+                                     "eet role decided A4 D-325",
+                                     "eet role decided A4 D-325 ok"])
 def test_a_decision_names_rule_entry_and_reason(team, command):
     said(typed(team, "team-mode", "autopilot"))
     assert refused(bash(team, command, "session-coordinator"))
@@ -555,7 +556,7 @@ def test_an_approval_before_the_checks_have_passed_is_kept_for_the_coordinator(t
     monkeypatch.setenv("PATH", str(team.bin) + os.pathsep + os.environ["PATH"])
     head = pull_request(team, ["data/list.csv"], checks="")
     text = said(typed(team, "team-approve", "PR 14"))
-    assert "approved at this commit, and not merged yet" in text and "`tests` is not reported" in text and merges(team) == []
+    assert "approved at this commit, and not merged yet" in text and "`project-tests` is not reported" in text and merges(team) == []
     assert "To deliver: PR 14 is approved by the author at %s" % head[:7] in line(team, "session-coordinator")
     assert "To deliver" not in line(team, "session-developer")
     with pytest.raises(delivery.Pending):
@@ -571,7 +572,7 @@ def test_an_approval_ends_with_a_further_commit(team, monkeypatch):
     pull_request(team, ["data/list.csv"], checks="")
     said(typed(team, "team-approve", "PR 14"))
     head = pull_request(team, ["data/list.csv", "data/more.csv"])
-    with pytest.raises(delivery.Refused, match="the author merges it"):
+    with pytest.raises(delivery.Refused, match="The author merges it"):
         delivery.deliver(team.root, 14, head)
     assert merges(team) == []
 
@@ -634,7 +635,7 @@ def test_all_takes_what_is_listed_and_green_and_never_the_teams_rules(team):
     assert "approve it by its number" in said(typed(team, "team-approve", "all")) and len(merges(team)) == before
 
 
-READ = "python3 .claude/team/role.py approval-reading PR 14 G-1"
+READ = "eet role approval-reading PR 14 G-1"
 
 
 def test_free_words_approve_nothing_until_the_author_confirms_the_reading(team):
@@ -674,9 +675,9 @@ def test_words_select_from_the_list_alone_and_never_the_teams_rules(team):
     pull_request(team, ["CLAUDE.md"])
     said(typed(team, "team-approve", "everything"))
     assert refused(bash(team, READ, "session-A"), "R1")
-    assert refused(bash(team, "python3 .claude/team/role.py approval-reading PR 15", "session-A"), "not on the author's list")
-    assert refused(bash(team, "python3 .claude/team/role.py approval-reading G-7", "session-A"), "not on the author's list")
-    assert refused(bash(team, "python3 .claude/team/role.py approval-reading everything", "session-A"), "no item")
+    assert refused(bash(team, "eet role approval-reading PR 15", "session-A"), "not on the author's list")
+    assert refused(bash(team, "eet role approval-reading G-7", "session-A"), "not on the author's list")
+    assert refused(bash(team, "eet role approval-reading everything", "session-A"), "no item")
 
 
 # --- /team-worker-parallel ---
@@ -702,19 +703,20 @@ def test_a_typed_limit_holds_at_once_and_asks_nothing_of_the_coordinator(team):
 
 @pytest.fixture
 def page(team):
-    """An installed copy of the team with a program in place of the page."""
+    """The folder of a release, with a program in place of the page: the command starts the page of the release that it belongs to."""
     home, top = team.base / "home", team.base / "the team"
     (top / "status" / "server").mkdir(parents=True)
     (top / "status" / "__init__.py").write_text("")
     (top / "status" / "server" / "__init__.py").write_text("")
-    (top / "author" / "skills" / "team-dashboard").mkdir(parents=True)
     (top / "status" / "ui" / "dist").mkdir(parents=True)
     (top / "status" / "ui" / "dist" / "index.html").write_text("")
     (top / "status" / "server" / "background.py").write_text("")
     (top / "status" / "server" / "__main__.py").write_text(
         "import os, sys\nprint('ran', *sys.argv[1:])\nprint('http://127.0.0.1:8765/?k=secret') if 'start' in sys.argv else None\n"
         "sys.exit(1 if os.environ.get('PAGE_FAILS') in sys.argv else 0)\n")
-    (home / ".claude" / "skills").mkdir(parents=True)
+    for part in ("hooks", "tools"):
+        shutil.copytree(fixtures.ROOT / part, top / part, ignore=shutil.ignore_patterns("__pycache__"))
+    home.mkdir()
     team.page_home, team.page_top = home, top
     return team
 
@@ -722,7 +724,7 @@ def page(team):
 def dashboard(project, words="", session="session-developer", **env):
     payload = {"hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command", "command_name": "team-dashboard",
                "command_args": words, "command_source": "userSettings", "session_id": session}
-    return project.hook("author_command.py", payload, env=dict({"HOME": str(project.page_home), "TEAM_INSTALLED": str(project.page_top)}, **env))
+    return project.hook(project.page_top / "hooks" / "author_command.py", payload, env=dict({"HOME": str(project.page_home)}, **env))
 
 
 def test_the_page_is_started_from_the_project_itself_with_or_without_a_role(page):
@@ -763,8 +765,6 @@ def test_what_goes_wrong_with_the_page_is_said(page):
     os.utime(source, (later, later))
     pnpm.write_text("#!/bin/sh\nexit 1\n")
     assert "older than its sources" in said(dashboard(page)) and "ran start" in said(dashboard(page))
-    page.fake_gh({"api repos/owner/team/releases/latest": [1, ""]})
-    assert refused(dashboard(page, TEAM_INSTALLED=str(page.base / "nowhere")), "the team's release could not be fetched")
 
 
 # --- the line at the start of a turn ---
@@ -837,11 +837,11 @@ def test_natural_leading_verbs_and_chinese_ends_are_read_directly(team, words, p
 def test_host_refused_role_py_leaves_mode_and_decisions_unchanged(team):
     """Issue 106 (TR-4): command_guard stages pending state; only role.py execution commits it."""
     said(typed(team, "team-mode", "autopilot tonight, stop on blockers", session="session-coordinator"))
-    first = "python3 .claude/team/role.py mode-reading --end 23:59 --watch 'wrong reading'"
+    first = "eet role mode-reading --end 23:59 --watch 'wrong reading'"
     assert bash(team, first, "session-coordinator").returncode == 0
     # Host permission prompt refuses the Bash call -> role.py never runs.
     assert authorlib.mode(team.root).unread, "mode must remain unread when role.py never executed"
-    corrected = "python3 .claude/team/role.py mode-reading --end 23:59 --watch 'stop on blockers'"
+    corrected = "eet role mode-reading --end 23:59 --watch 'stop on blockers'"
     assert run_role(team, corrected, "session-coordinator").returncode == 0
     mode = authorlib.mode(team.root)
     assert not mode.unread and "stop on blockers" in mode.line() and "wrong reading" not in mode.line()

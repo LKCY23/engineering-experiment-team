@@ -18,15 +18,11 @@ if sys.version_info < (3, 12):
                      % (sys.version_info[0], sys.version_info[1], sys.executable))
     sys.exit(0)
 
-# A deployed file compiles nothing into the project: Python would leave `__pycache__/` beside
-# `teamlib.py`, an untracked file inside the team's own folder.
+# An installed release is not changed once it is there: Python would leave `__pycache__/` in it.
 sys.dont_write_bytecode = True
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _folder in (os.path.join(_HERE, os.pardir, os.pardir, "team"), os.path.join(_HERE, os.pardir, "tools")):
-    if os.path.isfile(os.path.join(_folder, "teamlib.py")):
-        sys.path.insert(0, os.path.abspath(_folder))
-        break
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "tools"))
 
 import json  # noqa: E402
 
@@ -52,7 +48,7 @@ def for_a_session(hook_input, root, pmap):
     if role is None:
         if slots.started_as(hook_input):
             return  # it is no session of the author's, and `mode_line.py` says what it does first
-        print(NO_ROLE % teamlib.call_of("role", root))
+        print(NO_ROLE % teamlib.call_of("role"))
         return
     print("[Engineering Experiment Team] You work in this session as the %s%s. The skill `%steam-protocol` holds "
           "the procedure." % (role, ", on the task " + task if task and task != "records" else "",

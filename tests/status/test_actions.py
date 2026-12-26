@@ -54,9 +54,8 @@ def test_inspect_pr_diff_truncation_and_reserved_classification(project):
         ],
         "comments": [{"author": {"login": "reviewer"}, "createdAt": "2026-12-05T00:00:00Z", "body": "Looks good"}],
         "statusCheckRollup": [
-            {"name": "tests", "conclusion": "SUCCESS"},
-            {"name": "team-check", "conclusion": "SUCCESS"},
-            {"name": "review-gate", "status": "PENDING", "conclusion": ""},
+            {"name": "project-tests", "conclusion": "SUCCESS"},
+            {"name": "project-integrity", "conclusion": "SUCCESS"},
         ],
     }
     runner, _ = _fake_gh_runner(pr, diff_text="+" + ("x" * 200))
@@ -64,9 +63,8 @@ def test_inspect_pr_diff_truncation_and_reserved_classification(project):
     assert detail["number"] == 55 and detail["head_oid"] == "abcdef1234567890"
     assert detail["reserved_classes"] == ["R2"]
     assert detail["checks"] == [
-        {"name": "tests", "state": "passing"},
-        {"name": "team-check", "state": "passing"},
-        {"name": "review-gate", "state": "pending"},
+        {"name": "project-tests", "state": "passing"},
+        {"name": "project-integrity", "state": "passing"},
     ]
     assert detail["diff_truncated"] is True and "[diff truncated]" in detail["diff"]
 
@@ -112,7 +110,7 @@ def test_merge_pr_keeps_the_approval_while_a_check_runs_and_says_why_it_is_refus
     assert res["merged"] is False and res["state"] == "OPEN" and "not merged yet" in res["summary"]
     assert authorlib.approved_pulls(project.root) == {56: head}
     hub.set(56, statusCheckRollup=[dict(GREEN[0], conclusion="FAILURE")] + GREEN[1:])
-    with pytest.raises(ValueError, match="not_delivered: PR 56 was not merged: a check has not passed: `tests` says failure"):
+    with pytest.raises(ValueError, match="not_delivered: PR 56 was not merged: a check has not passed: `project-tests` says failure"):
         actions.merge_pr(project.root, 56, head)
     assert authorlib.approved_pulls(project.root) == {} and hub.merges() == []
 
@@ -197,14 +195,12 @@ def test_project_record_populates_pr_reserved_checks_and_proposed_delegation(pro
             "url": "https://example.invalid/pr/48",
             "body": "",
             "updatedAt": "2026-12-05T10:00:00Z",
-            "labels": [{"name": "needs-author"}],
             "files": [
                 {"path": ".claude/agents/analyst.md", "additions": 2, "deletions": 1},
             ],
             "statusCheckRollup": [
-                {"name": "tests", "conclusion": "SUCCESS"},
-                {"name": "team-check", "conclusion": "SUCCESS"},
-                {"name": "review-gate", "conclusion": "SUCCESS"},
+                {"name": "project-tests", "conclusion": "SUCCESS"},
+                {"name": "project-integrity", "conclusion": "SUCCESS"},
             ],
         },
     }
@@ -215,9 +211,8 @@ def test_project_record_populates_pr_reserved_checks_and_proposed_delegation(pro
     assert pr_item["head_oid"] == "cafebabe12345678"
     assert pr_item["reserved"] == ["R1"]
     assert pr_item["pr_checks"] == [
-        {"name": "tests", "state": "passing"},
-        {"name": "team-check", "state": "passing"},
-        {"name": "review-gate", "state": "passing"},
+        {"name": "project-tests", "state": "passing"},
+        {"name": "project-integrity", "state": "passing"},
     ]
 
     del_item = by_id["list-1"]

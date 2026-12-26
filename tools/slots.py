@@ -16,8 +16,7 @@ A slot is `starting`, `active` or `released`. Four rules hold on both hosts:
 The lock is never held while a session starts. Whoever starts one reserves the slot, lets go of the lock, starts the
 session and then confirms it, because the new session's own hook takes the lock to claim the slot.
 
-It uses only Python's standard library. `check.py`, `teamlib.py` and `authorlib.py` do not import it at load: CI runs them
-from a folder that holds those three files alone.
+It uses only Python's standard library.
 """
 from __future__ import annotations
 
@@ -247,7 +246,7 @@ def abandon(folder, name, token, reason, now=None):
 def _how_to_free(role, task, folder):
     if role == "coordinator":
         return "Only the author frees the Coordinator's role, after `/clear` as well, by typing `/team-mode release coordinator`"
-    return "If that session is gone, the Coordinator frees the role: %s release %s %s \"why\"" % (teamlib.call_of("role", folder), role, task)
+    return "If that session is gone, the Coordinator frees the role: %s release %s %s \"why\"" % (teamlib.call_of("role"), role, task)
 
 
 def _refuse_a_shared_worktree(registry, worktree, apart, now=None):
@@ -430,7 +429,7 @@ def standing(folder, session, started=None):
                 "it may read, and say what it knows" % (_what(gone.get("role"), gone.get("task")), _stamp(gone.get("at")), gone.get("reason")))
     if record is None or (record.get("role"), record.get("task")) != (marker["role"], marker["task"]):
         return ("this session says it is %s, and the team's record does not show it as the holder. Set the role again: "
-                "%s set %s %s" % (_what(marker["role"], marker["task"]), teamlib.call_of("role", folder), marker["role"], marker["task"]))
+                "%s set %s %s" % (_what(marker["role"], marker["task"]), teamlib.call_of("role"), marker["role"], marker["task"]))
     return None
 
 
