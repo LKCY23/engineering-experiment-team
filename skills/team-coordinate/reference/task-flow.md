@@ -11,7 +11,7 @@
 | 5 | Owner | Opens the branch, the task folder and a draft pull request; does the work; self-checks in its session; writes a concise `report-<n>.md`; marks the pull request ready | handed over |
 | 6 | Owner | Sends the review request directly to the Reviewer's session: the task id, the branch, the kind of work, and the owner's session (`local_<id>` and name, or its `eet bus` slot when `Transport: cli` is active) | in review |
 | 7 | Reviewer | Does the diff-driven outer check, commits the review, and sends round-1 "changes requested" directly to the owner, or sends "pass", round-2 "changes requested", "blocked", non-empty `Not checked` or a dispute to you | changes requested, or passed |
-| 8 | You, on "changes requested" | Round 1 went directly from the Reviewer to the owner (`board.md` needs no relay edit). On the second "changes requested" of a task, rule E1 raises the owner's build, which then runs in a writing worker: unless the brief already names a number under `workers`, send `brief-2.md` with `workers: 1` and a line `Parallel` that names the rule, together with the verdict. There are at most three rounds | in progress |
+| 8 | You, on "changes requested" | Round 1 went directly from the Reviewer to the owner (`board.md` needs no relay edit). On the second "changes requested" of a task, rule E1 raises the owner's build, which then runs in a writing worker: unless the brief already names a number under `workers`, send `brief-2.md` with `workers: 1` and a line `Parallel` that names the rule, together with the verdict | in progress |
 | 9 | You, on "pass" | Merging, as in Section 2 | passed |
 | 10 | GitHub, or the author | Merges | merged |
 | 11 | You | Confirm the merge. Start the closing of the task's worktrees. Complete the board and the logs | closed |
@@ -26,7 +26,7 @@
 | 4 | The delivery, or the author | Checks the review, GitHub's checks, what is reserved, and whether the default branch changed what this work changes or rests on. It merges at exactly that commit, and compares what landed. What it refuses goes back to its owner with its words, or on the author's list; exit code 3 means that a check has not finished. Reserved: the author approves with `/team-approve PR <number>`, which merges at once, or leaves the merge to you where a check still runs: your mode line then says "To deliver" |
 | 5 | You | Read what the delivery says. UNCERTIFIED goes on the author's list. Then start the closing of `reference/closing-worktrees.md` of the skill `eet:team-protocol` |
 
-The map decides what is reserved, and the delivery reads it. A pull request that the delivery lets you merge is merged: you hold none back because of its subject. Where you think the map lacks a path, that goes on the author's list, and the pull request merges.
+The map decides what is reserved, and the delivery reads it. What the delivery lets you merge is merged, whatever its subject. A path that you think the map lacks goes on the author's list.
 
 Where the default branch changed a file of the pull request, or one that its brief names under `inputs`, the review does not stand: the owner merges the default branch in and hands over again, and the Reviewer looks at what changed. Any other movement of the default branch leaves the review as it is.
 
@@ -40,12 +40,13 @@ In the manual mode you never merge a reserved pull request unless the author has
 
 | Case | What you do |
 |---|---|
-| Multi-part work | One task has one hand-over. Split work that needs staggered merges into separate small tasks instead of adding checkpoints inside one task |
+| Multi-part work | One task has one hand-over. Split work that needs staggered merges into separate tasks |
 | The brief must change | Send the change as `brief-2.md`, which names what it replaces |
+| A `to fix` on code whose fix lies outside `May write` | Widen the brief with `brief-2.md`, or name to the Reviewer a task that lands before the next large batch. More time in the plan settles no cost finding |
 | A dispute the Reviewer does not withdraw | Both positions are on file. You decide; a dispute about what the contract means goes to whoever wrote that part |
 | The list "not checked" of a review is not empty | Accept it in writing, with a log entry, or send the task back |
 | Blocked after three rounds | The pull request stays an open draft. Diagnose the cause as in Section 4, then drop the task (`dropped.md`); if the work continues, open a new task id whose brief cites the dropped task (never send a changed brief on the same task id after round 3) |
-| Dropped | Close the pull request without a merge, and log why. Bring the task folder to the branch `records` as the task's branch has it: after `git fetch origin`, run `git checkout origin/<the task's branch> -- <tasks>/<id>` in your worktree. You write none of those files yourself: a guard refuses it, since a report counts only from its owner and a review only from the Reviewer. Then write the note `dropped.md` in that folder, and commit both |
+| Dropped | Close the pull request without a merge, and log why. Bring the task folder to the branch `records` as the task's branch has it: after `git fetch origin`, run `git checkout origin/<the task's branch> -- <tasks>/<id>` in your worktree. A guard refuses it if you write those files yourself. Then write the note `dropped.md` in that folder, and commit both |
 | A defect found after a pass | Log it. Open a new task that names the old one; the old folder is not edited. The Reviewer's outer check for that kind of work is raised by one step for the rest of the stage. Ask the roles concerned for a lesson |
 
 ## 4. When work is blocked

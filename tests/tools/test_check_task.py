@@ -602,7 +602,7 @@ def test_the_body_at_the_first_push_when_only_the_brief_exists(project):
     body = body_of(project, tree)
     assert "State:           in progress\n" in body
     assert "Records, in team/tasks/S1-T2/:\n  brief.md\n\n" in body
-    assert "  [ ] python -m pytest tests   not yet run by the Reviewer" in body
+    assert "  [ ] python -m pytest tests   not yet confirmed by the Reviewer" in body
     assert "Not done:        the work is not handed over yet" in body
     assert "team check:      10 of 10 passed" in body
 

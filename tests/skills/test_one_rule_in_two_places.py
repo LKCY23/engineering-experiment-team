@@ -196,3 +196,45 @@ def test_how_a_role_is_started_in_a_worktree_that_is_there():
     for place in (row, guard, design):
         assert "`use_worktree: false`" in place and "`cd <worktree> && eet role set <role> <task>`" in place and "`cd <worktree> &&`" in place
     assert "`preset`" not in row and "`preset`" not in guard and "needs no `preset`" in design
+
+
+REVIEW_CODE = _skills.text("team-review-code")
+CHECKING = spec.document("checking-protocol.md")
+
+
+def test_when_a_change_of_code_gets_the_full_check():
+    """Issue 162: a change that alters no number but the cost of repeated code took the light pass."""
+    places = [sentence(REVIEW_CODE, "| Can alter experiment numbers"), sentence(ROLE_FILES["reviewer"], "| The outer check |"),
+              sentence(PROTOCOL, "| Outer check |"), sentence(CHECKING, "The Reviewer works in one configuration per kind of work.")]
+    for place in places:
+        assert "the cost of a hot path" in place and "full check" in place, place[:80]
+
+
+def test_the_light_pass_of_code_runs_nothing():
+    """Issue 140: a small change of tooling is read, with CI and the owner's evidence."""
+    assert "Run nothing but `eet check --task <id>`" in sentence(REVIEW_CODE, "| Can alter none of these")
+    assert "for `code`, by reading alone" in sentence(ROLE_FILES["reviewer"], "| The outer check |")
+    assert "with nothing run" in sentence(CHECKING, "The Reviewer works in one configuration per kind of work.")
+
+
+def test_what_a_to_fix_does_to_the_verdict_on_code():
+    places = [sentence(REVIEW_CODE, 'The verdict is "pass" only when'), sentence(ROLE_FILES["reviewer"], "| The verdict |"),
+              sentence(HANDOVER, "Only the Reviewer gives a weight"), sentence(TASK_FLOW, "| A `to fix` on code")]
+    for place in places:
+        assert "`to fix`" in place and "`May write`" in place, place[:80]
+    for place in (places[0], places[2], places[3], sentence(CHECKING, '2. no finding with the weight "blocks" is open')):
+        assert "before the next large batch" in place, place[:80]
+
+
+def test_which_tests_are_never_retired():
+    row = sentence(HANDOVER, "| `Retired tests` |")
+    for words in ("published or frozen numbers", "reference values", "core invariants", "held-out guards", "its reason"):
+        assert words in row, words
+    assert "`Retired tests`" in sentence(ROLE_FILES["developer"], "| Retiring tests |")
+    assert "`Retired tests:`" in sentence(REVIEW_CODE, "| 5. Is it worth keeping? |")
+
+
+def test_the_developers_and_the_reviewers_five_questions_are_the_same():
+    for words in ("is it right", "does it fit together", "does it work at real size", "does it fail safely", "is it worth keeping"):
+        for place in (sentence(ROLE_FILES["developer"], "| Tests |"), REVIEW_CODE, sentence(CHECKING, "| 12 |")):
+            assert words in place.lower(), words

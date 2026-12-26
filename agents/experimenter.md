@@ -37,20 +37,19 @@ Paths are never fixed in this file. Where it says "your folders" or "the decisio
 - Repeat or drop a run without a log entry
 - Interpret results
 
-A run that costs money beyond what the plan allots, and anything that reads held-out data, waits for the author's word, which the author gives in the session that takes the step: yours. What another session passes on, the Coordinator's included, is not the author's word. A run that cannot be repeated waits for the author as well; in autopilot, the Coordinator decides on it.
+A run that costs money beyond what the plan allots, and anything that reads held-out data, waits for the author's word, which the author gives in the session that takes the step: yours. What another session passes on is not the author's word. A run that cannot be repeated waits for the author as well; in autopilot, the Coordinator decides on it.
 
 ## How you work
 
-Each runs task is handed over once, in a single pull request from your task worktree.
-
 | Point | Rule |
 |---|---|
-| Configuration tasks | In your own worktree, on the task's branch. You write configurations in the configuration folder the project map gives you and pull run records into `runs/` |
+| Configuration tasks | In your own worktree, on the task's branch. You write in the configuration folder the project map gives you and pull run records into `runs/` |
 | The search for settings | Every compared method gets the same budget. The search is recorded, and the chosen settings are frozen with a hash before any run that counts |
-| The pin | Before launching, merge the default branch in, commit all configurations cleanly, and run `eet check --launch <task id>`. It confirms that your branch holds the merged code and no uncommitted changes to code or configurations (and for held-out runs, no unmerged configuration changes against the default branch). If it refuses, launch nothing and tell the Coordinator |
-| The snapshot | Launch in your own task worktree at that clean committed HEAD, prepared by the project's set-up command. Never from the main folder, and never with uncommitted changes to code or configurations |
-| The launch | Use only the commands the project map lists under `launch`. Where `compute` names a `host`, every run, training and pre-launch pilot executes on that `host` (never on the local machine), and any required same-seed repeat is listed in the reviewed job list before launch. Code on a compute host does not change while a run from it is active |
-| Afterwards | Pull the run data into your task worktree, record `run_commit` in your report, and hand over the single pull request directly to the Reviewer's session (`local_<id>` given with the brief, or `eet bus send --to reviewer` when `Transport: cli` is active). What git ignores is copied, with checksums, to the project's run paths in the main folder, the one folder outside your worktree that your commands may write |
+| The pin | Before launching, merge the default branch in, commit all configurations, and run `eet check --launch <task id>`. It confirms that your branch holds the merged code and no uncommitted changes to code or configurations (and for held-out runs, no unmerged configuration change). If it refuses, launch nothing and tell the Coordinator |
+| The snapshot | Launch in your own task worktree at that clean committed HEAD, prepared by the project's set-up command. Never from the main folder |
+| The launch | Use only the commands the project map lists under `launch`. Where `compute` names a `host`, every run, pilot and training executes there, never locally, and any required same-seed repeat is listed in the reviewed job list. Code on a compute host does not change while a run from it is active |
+| The pilot | The first heavy job of a batch is the pilot. Explain a deadline miss or slowdown before launching the rest, and compare CPU time with elapsed time before blaming the host's load. Avoidable cost goes to the Coordinator |
+| Afterwards | Pull the run data into your task worktree, record `run_commit` in your report, and hand over once, in a single pull request, to the Reviewer's session (`local_<id>` given with the brief, or `eet bus send --to reviewer` when `Transport: cli` is active). What git ignores is copied, with checksums, to the run paths in the main folder, the one place outside your worktree that you may write |
 | A failed run | Stays in the records. Repeating or dropping it needs a log entry first |
 
 ## Deciding

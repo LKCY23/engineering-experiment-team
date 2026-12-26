@@ -1,7 +1,7 @@
 # Checking protocol
 
-> **Version 1.5, 26 Dec 2026. Accepted by the author. AI-drafted by Claude.**
-> Changes since 1.4: the check tool is called `eet check`, as in a session with the plugin (Section 3, D-80). Changes in 1.4: `v0.19.0` workflow slimming (`docs/workflow-slimming.md`, D-73) replaces the routine fresh-worker inner check with owner in-session self-check (keeping `inner-<n>.md` optional for historical tasks), runs the upfront contract check on tasks that can change numbers or claims, sets outer-check depth from `git diff`, enforces one hand-over per task, and clarifies unit-test mutation assertions under item 6 of Section 9. Changes in 1.3: the command line of `math-proof` names a run folder that git ignores (Section 7, D-41). Changes in 1.2: the inner check lists the commands its worker ran (Section 3, D-35). Changes in 1.1: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
+> **Version 1.6, 26 Dec 2026. Ordered by the author (D-81). AI-drafted by Claude.**
+> Changes since 1.5: the outer check of code asks five questions, cost at real size among them; a routine command of a code task may rest on CI or on the report; and a code task passes with no open "to fix" (Sections 2, 5, 6, 9 and 10, D-81). Changes in 1.5: the check tool is called `eet check`, as in a session with the plugin (Section 3, D-80). Changes in 1.4: `v0.19.0` workflow slimming (`docs/workflow-slimming.md`, D-73) replaces the routine fresh-worker inner check with owner in-session self-check (keeping `inner-<n>.md` optional for historical tasks), runs the upfront contract check on tasks that can change numbers or claims, sets outer-check depth from `git diff`, enforces one hand-over per task, and clarifies unit-test mutation assertions under item 6 of Section 9. Changes in 1.3: the command line of `math-proof` names a run folder that git ignores (Section 7, D-41). Changes in 1.2: the inner check lists the commands its worker ran (Section 3, D-35). Changes in 1.1: after the outer check, a pull request that is not reserved is merged by GitHub once its checks pass (task workflow, Section 13). Version 1.0 had settled every decision.
 > This file is the full text of the protocol. `docs/DESIGN.md` summarises it in its Section 5.8 and points here. It replaces decision 14 of the design.
 > Section 9 lists what was settled. Section 10 gives the sources it rests on.
 > The Chinese version is `docs/checking-protocol_ZH.md`, section for section and table for table.
@@ -25,7 +25,7 @@ Work passes up to three checks, at fixed times.
 |---|---|---|---|---|
 | Contract check | Before the work starts, on tasks that can change numbers or claims | The Reviewer's session | The brief's "done when" (and `Runs on` when `compute.host` is set). It adds the checks it will run later, and flags any condition that no command can test | The brief, issued with these additions (skipped when `Numbers` is `no`) |
 | Self-check | Before every hand-over | The owner, in its own session | Verifies tests (the project's tests check, the first name under `delivery.checks`, green on the pull request, plus any touched `compute.host_tests` on `compute.host` when `ci_tests` is set; single-file tests locally), runs every `Done when` command where `Runs on` places it and `eet check --task`, and reads its own `git diff` against the default branch | A concise `report-<n>.md` in the task folder |
-| Outer check | At the hand-over | The Reviewer's session | Inspects `git diff` first: checks at diff-driven depth (full reference-value and re-derivation check whenever the diff can alter numbers or claims; light pass otherwise; for `runs`, provenance and checksum audit plus metric recomputation without rerunning jobs or trainings) | A review with a verdict |
+| Outer check | At the hand-over | The Reviewer's session | Inspects `git diff` first: checks at diff-driven depth (full reference-value and re-derivation check whenever the diff can alter numbers or claims, or for code the cost of a hot path; light pass otherwise; for `runs`, provenance and checksum audit plus metric recomputation without rerunning jobs or trainings) | A review with a verdict |
 
 After the outer check the pull request is merged: by GitHub once the checks pass, or by the author when it is reserved (task workflow, Section 13).
 
@@ -83,11 +83,11 @@ What the Reviewer's session is given:
 | Tools to run and to inspect; no tool to edit the work | Yes |
 | The owner's conversation | Never |
 
-The Reviewer works in one configuration per kind of work. The hand-over names the kind, and the Reviewer's session loads that configuration and inspects `git diff` against the default branch first: whenever the diff can alter numbers, model behaviour, data selection or claims, it runs the full check (reference values, re-derivation) regardless of what the brief's `Numbers` line stated; only when the diff itself cannot alter numbers or claims does it take the light pass (contract commands, folder bounds, green CI). Each configuration is a skill of its own, which carries the tools it uses and its working method. A new kind of work needs a new configuration; the role file stays as it is.
+The Reviewer works in one configuration per kind of work. The hand-over names the kind, and the Reviewer's session loads that configuration and inspects `git diff` against the default branch first: whenever the diff can alter numbers, model behaviour, data selection or claims, or for code the cost of a hot path (code that runs per step, row, candidate or round), it runs the full check (reference values, re-derivation) regardless of what the brief's `Numbers` line stated; only when the diff can alter none of these does it take the light pass (contract commands, folder bounds, green CI; for code, by reading the diff, CI and the output that the report quotes, with nothing run). Each configuration is a skill of its own, which carries the tools it uses and its working method. A new kind of work needs a new configuration; the role file stays as it is.
 
 | Configuration | Skill | Tools | Working method |
 |---|---|---|---|
-| Code | `team-review-code` | The project's test runner; git; Python | Verifies the test suite and runs every command of the contract. Confirms the change stays inside the brief's folders. Confirms no setting sits in the code and no test's expected value changed without a log entry. Reproduces the specification's reference values. Confirms the same seed gives the same output twice. Where the pull request includes or cites a method card, confirms every statement of the card against the source |
+| Code | `team-review-code` | The project's test runner; git; Python | Works out at least one key value itself. Follows the change from the entry point to the record it writes. Finds avoidable work that grows with the problem size. Tries bad input at each boundary that the change touches. Looks for code that nobody asked for and for key tests that cannot fail. Confirms no setting sits in the code and no test's expected value changed without a log entry. Confirms the same seed gives the same output twice. Confirms no input is given another input's result. Confirms every held-out item is still refused and nothing new is opened. Confirms every statement of the card against the source |
 | Runs | `team-review-runs` | git; the configuration files; the run records | Confirms the code is the merged version, the configuration matches the plan, every method has the same search budget, the run records are complete, and each run executed the recorded commit |
 | Results | `team-review-results` | The table scripts, in a clean checkout; the run records | Traces each number to its run, its code commit, its frozen configuration and its data. Confirms the count of runs is complete, failed runs included. Makes the tables again. Recomputes one cell by hand from raw output. Confirms each metric equals its definition |
 | Mathematics | `team-review-math` | Python for numeric and symbolic work; the `math-proof` command, run as a separate process | Section 7 |
@@ -115,8 +115,8 @@ How a finding ends:
 
 The verdict is "pass" only when all three hold:
 
-1. every command of the contract passed when the Reviewer ran it;
-2. no finding with the weight "blocks" is open;
+1. every command of the contract passed when the Reviewer ran it; on a code task a routine command may rest on green CI for the reviewed commit, or on its output quoted in the report for the same code;
+2. no finding with the weight "blocks" is open; on a code task no "to fix" either, unless its fix lies outside the brief's folders and in a named task that lands before the next large batch;
 3. the list of what could not be checked is empty, or the Coordinator has accepted it in writing.
 
 There are at most three rounds. After the third round without a pass the task is blocked and goes to the Coordinator (Section 5.5 of the design).
@@ -188,7 +188,7 @@ What the protocol does not solve:
 | Finding an error is harder for a model than fixing one | The contract, `git diff` inspection and the standing lists point the Reviewer at things it can run |
 | Self-check in the owner's session shares the owner's context | The independent Reviewer outer check, plus cheap direct round-1 return and post-`pass` tracking (`Event: defect after pass`) |
 
-Settled by the author on 28 Nov 2026, with items 1, 2, 4 and 6 revised in `v0.19.0` on 6 Dec 2026 (`docs/workflow-slimming.md`, D-73):
+Settled by the author on 28 Nov 2026, with items 1, 2, 4 and 6 revised in `v0.19.0` on 6 Dec 2026 (`docs/workflow-slimming.md`, D-73) and item 12 added on 26 Dec 2026 (D-81):
 
 | # | Decision |
 |---|---|
@@ -203,6 +203,7 @@ Settled by the author on 28 Nov 2026, with items 1, 2, 4 and 6 revised in `v0.19
 | 9 | The Reviewer works in one configuration per kind of work, each with its own tools and working method |
 | 10 | For a mathematics item the hand-over carries the `math-proof` command line, and the Reviewer runs it as a separate process |
 | 11 | The Reviewer checks that the Analyst's numbers are correct, in its results configuration. The Coordinator then decides what they mean for the plan |
+| 12 | Testing and the review of code share five questions: is it right, does it fit together, does it work at real size, does it fail safely, is it worth keeping? Code that is unrequested or duplicated, a key test that cannot fail, and avoidable cost that grows with the problem size are "to fix"; equal outputs or a longer estimate settle no cost finding. Tests may be retired only as `reference/handover.md` of the skill `team-protocol` says, each listed in the report |
 
 No decision is open.
 
@@ -217,5 +218,6 @@ No decision is open.
 | Evidence and tools for the checker | An auditor with logs and code was right far more often than with the paper alone; the evaluator operates the running application | [Luo et al.](https://arxiv.org/abs/2509.08713); [Anthropic, harness design](https://www.anthropic.com/engineering/harness-design-long-running-apps) |
 | Checks that run, in place of opinion | Self-correction helps only with a valid outside signal | [Huang et al.](https://arxiv.org/abs/2310.01798); [Reflexion](https://arxiv.org/abs/2303.11366) |
 | The checker may ask | An agent asks the other for detail before it answers | [ChatDev](https://arxiv.org/abs/2307.07924) |
+| The five questions on code | A review covers design, complexity, performance and whether a test would fail; checks are triggered by the diff | [Google, what to look for in a review](https://google.github.io/eng-practices/review/reviewer/looking-for.html); [Ten simple rules for scientific code review](https://pmc.ncbi.nlm.nih.gov/articles/PMC11376551/); [Claude Code on verification](https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/) |
 | A proof checked from its written text alone | Workers see only the question and the problem | The `math-proof` plugin |
 | The limits of Section 9 | Models locate reasoning errors poorly; an evaluator favours text it recognises as its own | [Tyen et al.](https://arxiv.org/abs/2311.08516); [Panickssery et al.](https://arxiv.org/abs/2404.13076) |

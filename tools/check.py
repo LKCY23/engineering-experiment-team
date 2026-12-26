@@ -1522,7 +1522,7 @@ def pr_body(project, task_id):
                 name += " (%s%s)" % (verdict, ", on commit %s" % header.get("commit") if verdict == "pass" else "")
             records.append(name)
         lines.append("  round %d:  %s" % (number, " · ".join(records)))
-    lines.extend(["", "Done when, as last run by the Reviewer:"])
+    lines.extend(["", "Done when, as last confirmed by the Reviewer:"])
     reviews = this.rounds("review")
     open_findings = []
     if reviews:
@@ -1534,7 +1534,7 @@ def pr_body(project, task_id):
         open_findings = ["%s (%s)" % (finding["id"], finding.get("weight", ""))
                          for finding in teamlib.findings(body) if finding.get("weight") in ("blocks", "to fix")]
     else:
-        lines.extend("  [ ] %s   not yet run by the Reviewer" % command for command in commands_of_brief(brief_body))
+        lines.extend("  [ ] %s   not yet confirmed by the Reviewer" % command for command in commands_of_brief(brief_body))
     reports = this.rounds("report")
     parts = teamlib.labelled(this.record("report-%d.md" % reports[-1])[1]) if reports else {}
     checks = task_checks(project, task_id, github=False)

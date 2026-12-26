@@ -1831,3 +1831,32 @@ Not taken:  changing the old briefs: they are records of what was given. Naming 
 Evidence:   the project in use, before and after its pull request: 11 of 11 checks; tests/deploy/, tests/plugin/, tests/tools/;
             scripts/verify_plugin_cli.py
 ```
+
+```
+D-81 · 2026-12-26 · Testing and the review of code share five questions, cost at real size among them (issues 162 and 140) · class 3 · decided by the author
+Trigger:    in the project in use, slow code passed review again and again, and the author found it, not a role. The lists for
+            testing and for review asked almost only whether numbers are right on a small case. `S7-T44`'s review named both causes
+            of a slowdown and left the fix optional. Four code tasks passed with a `to fix` open, since nothing said what that
+            weight does
+Decision:   (1) The Developer and the Reviewer work from the same five questions: is it right, does it fit together, does it work
+            at real size, does it fail safely, is it worth keeping? The nine rows of the code configuration become these five and
+            the checks that a diff triggers.
+            (2) On a code task a routine command may rest on green CI or on the output that the report quotes. What decides a
+            number, a held-out guard or the cost of a hot path the Reviewer checks itself. The light pass runs nothing, and is
+            not for a change of a hot path's cost.
+            (3) Unrequested or duplicated code, a key test that cannot fail, and avoidable cost that grows with the problem size
+            are `to fix`. Style is a `note`. Equal outputs or a longer estimate settle no cost finding.
+            (4) On a code task a `to fix` is closed before the pass, or its fix lies outside `May write` and in a named task that
+            lands before the next large batch. The other four configurations stay as they are: mathematics alone had over 80 such
+            findings, and three rounds would not hold them.
+            (5) Tests may be retired within the limits of `reference/handover.md`, each listed in the report.
+            (6) The first heavy job of a batch is the pilot
+Corrects:   D-73 and `docs/workflow-slimming.md` said that `S2-T7`'s review caught a wrong voltage-unbalance formula. That review
+            (F3) says "No number is wrong today": the code was right, and no test could have told it from the wrong formula
+Changes:    skills/team-review-code/, skills/team-protocol/, skills/team-coordinate/reference/task-flow.md,
+            agents/{developer,reviewer,experimenter}.md, tools/check.py, docs/{checking-protocol,DESIGN,task-workflow,
+            workflow-slimming}.md (`_ZH.md`); the skill `research-engineering-code` 0.5.0, in its own repository
+Not taken:  a new role, record file or round; limits of time in CI, since times change with the machine; a benchmark for every
+            pull request; tiers of review (issue 150)
+Evidence:   issue 162; tests/skills/{test_team_review.py,test_one_rule_in_two_places.py}; the replay, in the pull request
+```

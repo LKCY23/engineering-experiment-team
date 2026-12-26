@@ -85,11 +85,11 @@ Affects:   what depends on it
 Weight:    blocks | to fix | note | question
 ```
 
-Only the Reviewer gives a weight; an inner check gives none. A finding of the weight `question` asks for a fact the report does not give, and the owner answers it in its next report.
+Only the Reviewer gives a weight; an inner check gives none. A `question` asks for a fact the report does not give, and the owner answers it in its next report. On a code task a `to fix` is fixed before the pass, or its fix lies outside `May write` and in a named task that lands before the next large batch.
 
 ## 4. Historical inner-check record (optional)
 
-Routine rounds do not start a fresh worker or write `inner-<n>.md`: the owner checks its own work in its own session before handing over. When an `inner-<n>.md` file is present (on historical tasks, or where an optional check worker was filed), `eet check` still validates this form, its commit order before `report-<n>.md`, and its answers under `Inner check` in `report-<n>.md`:
+Routine rounds write no `inner-<n>.md`. Where one is present, `eet check` validates this form, its commit order before `report-<n>.md`, and its answers under `Inner check` there:
 
 ```
 ---
@@ -123,7 +123,7 @@ Answers:
 Q1 The test fixture calls it: tests/loaders/conftest.py:12.
 ```
 
-Under `Ran`, the worker lists every command it ran, in order, one to a line, and every call that was refused, with the word `refused` and the message. Write `Ran: nothing` when it only read. Write `Findings: none` or `Questions: none` when there are none.
+Under `Ran` stands every command the worker ran, in order, one to a line, and every refused call, with the word `refused` and the message. Write `Ran: nothing` when it only read. Write `Findings: none` or `Questions: none` when there are none.
 
 ## 5. The report
 
@@ -164,6 +164,8 @@ Models:      build opus/high
 | First line | The task and its state (`<id> · handed over`), optionally followed by ` · <pull request link>` when the pull request is already open; `eet check` and the Reviewer resolve the pull request from the branch, so never guess a number or leave a placeholder |
 | `Done when` | Every command of the brief, as run, with exit status and key output lines only |
 | `Inner check` | Optional: included only when an `inner-<n>.md` file exists for this round, listing every finding as `fixed in <commit>` or `open: <why>` |
+| `Cost` | Only where the code runs per step, row, candidate or round: one line with the largest real size, the time and the top hotspot |
+| `Retired tests` | Only where tests were taken out: each test, with its reason. Tests of a one-off campaign script (archived with it), and duplicate or excessive internal bad-input tests, may go. Tests of published or frozen numbers, reference values, core invariants and held-out guards stay |
 | `Review <n-1>` | From round 2 on: every finding of the last review, as `fixed in <commit>`, `disputed: <evidence>`, or `answer: <fact>` |
 | `Workers` | Only where you used writing workers: a field `Workers:` before `Models`, with one line for each, as `<its branch>: <its piece>, merged in <commit>` or `<its branch>: <its piece>, given up` |
 | `run_commit` | Required for `runs` tasks (in the header as `run_commit: <sha>` or in the body as `Run commit: <sha>`): the exact ancestor commit that executed the runs; `eet check` refuses merge if branch code/configs or watched inputs changed after it |
@@ -171,7 +173,7 @@ Models:      build opus/high
 
 ## 6. The review
 
-Written by the Reviewer, after it has run everything itself.
+Written by the Reviewer, after its checks.
 
 ```
 ---
@@ -209,12 +211,12 @@ Models:      outer check opus/high
 |---|---|
 | `verdict` | `pass`, `changes requested` or `blocked`. The first line repeats it |
 | `commit` | The commit that was reviewed. After a pass nobody pushes, so exactly that state is merged |
-| `Checks run` | Each command, run by the Reviewer itself: `[x]` passed, `[ ]` failed, with its output |
+| `Checks run` | Each command, run by the Reviewer itself: `[x]` passed, `[ ]` failed, with its output. On a code task a routine command may rest on evidence: its line ends in `(CI)` or `(report-<n>)` |
 | `Findings` | Each in the form of Section 3, with a weight |
 | `Earlier findings` | From round 2 on: every finding of the earlier reviews that was not yet closed. A finding is withdrawn only on evidence, which is named |
 | `Not checked` | What the review did not cover |
 
-The verdict is "pass" only when all three hold: every command of the brief passed when the Reviewer ran it; no finding of the weight `blocks` is open; and `Not checked` is empty, or the Coordinator has accepted it in writing.
+The verdict is "pass" only when all three hold: every command of the brief passed when the Reviewer ran it, or on a code task by evidence that `eet:team-review-code` accepts; no finding of the weight `blocks` is open, nor on a code task a `to fix` (Section 3); and `Not checked` is empty, or the Coordinator has accepted it in writing.
 
 ## 7. The steps of a round
 
@@ -225,17 +227,17 @@ The owner:
 | 1 | Set the role. Fetch. Cut the branch named in the brief from the tip of the default branch. Save the brief as `brief.md` and commit it alone. Push, and open the pull request as a draft |
 | 2 | Do the work, in commits that begin with the task id |
 | 3 | Merge the default branch in, if it has moved. Never rebase once a review exists |
-| 4 | Self-check in your own session: run the test suite and every `Done when` command, and read your own `git diff` against the default branch line by line. Do not start a fresh worker or write `inner-<n>.md` |
+| 4 | Self-check in your own session, as your role file says, with no fresh worker and no `inner-<n>.md` |
 | 5 | Write `report-<n>.md` and commit it. Refresh the pull request's body. Run `eet check --task <id>`: all ten checks pass before you push. Push. Mark the pull request ready. Send the review request directly to the Reviewer's session (`local_<id>` given with the brief; or look it up with `list_sessions` `{"linked": true}`; or run `eet bus send --to reviewer` when `Transport: cli` is active), naming the task id, the branch, the kind of work, and your own session |
-| 6 | On "changes requested" (received directly from the Reviewer after round 1, or from the Coordinator with rule E1 after round 2): pull with `git pull --ff-only origin <branch>`, answer every finding, and start the next round at step 2 |
+| 6 | On "changes requested": pull with `git pull --ff-only origin <branch>`, answer every finding, and start the next round at step 2 |
 
 The Reviewer:
 
 | # | Step |
 |---|---|
 | 1 | Set the role. Fetch, and check out the tip of the task's branch, detached |
-| 2 | Load the configuration for the kind of work the review request names, and inspect `git diff` against the default branch first: run the full check whenever the diff can alter numbers, model behaviour, data selection or claims, regardless of what the brief's `Numbers` line stated; take a light pass only when the diff itself cannot alter numbers or claims |
+| 2 | Load the configuration for the kind of work the review request names, and inspect `git diff` against the default branch first. It alone sets the depth, whatever the brief's `Numbers` line says (the skill, Section 4) |
 | 3 | Do the outer check. Write `review-<n>.md` and commit it. Before a "pass" verdict, run `eet check --task <id>` so every record and the pull request's tests check pass |
-| 4 | Refresh the pull request's body, then push the review to the task's branch with `git push origin HEAD:<branch>`. On round-1 "changes requested" with no dispute or class 2 or 3 question, send the verdict directly to the owner's session (`local_<id>` from the review request, or `eet bus send` to the owner when `Transport: cli` is active); on "pass", round-2 "changes requested" (rule E1), round-3 "blocked", non-empty `Not checked` or a dispute, tell the Coordinator |
+| 4 | Refresh the pull request's body, then push the review to the task's branch with `git push origin HEAD:<branch>`. Send the verdict to the owner or to the Coordinator, as your role file says |
 
 The commands of both are in `reference/pull-requests.md`.

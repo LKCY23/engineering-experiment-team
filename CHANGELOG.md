@@ -2,6 +2,20 @@
 
 Every change to the team's files has an entry here, newest first. A release turns its entry into the release notes (`docs/maintenance.md`, Section 6).
 
+## 0.29.0, not yet released
+
+Issues closed since 0.28.0: #162, testing and code review; #140, whose first part came with 0.21.0.
+
+Testing and the review of code work from the same five questions (D-81): is it right, does it fit together, does it work at real size, does it fail safely, is it worth keeping?
+
+**After the update** a task that has passed and is not merged needs its pull request's body refreshed once, with `eet check --task <id> --pr-body`, since one line of the body has new words. Deliver such tasks before the update where you can. Start fresh sessions of the roles.
+
+- **The code configuration (`skills/team-review-code/`):** the five questions, and checks that only a matching diff triggers. A routine command may rest on green CI or on the output that the report quotes; what decides a number, a held-out guard or the cost of a hot path the Reviewer checks itself. The light pass runs nothing (#140), and is not for a change of a hot path's cost.
+- **`to fix` on a code task** is closed before the pass, or its fix lies outside `May write` and in a named task that lands before the next large batch. Before, a task could pass with one open. Unrequested or duplicated code, a key test that cannot fail, and avoidable cost that grows with the problem size have this weight. The other four configurations stay as they were.
+- **The Developer (`agents/developer.md`)** profiles code that runs per step, row, candidate or round once at the largest real size, and reports a `Cost:` line. Tests may be retired within stated limits, each listed under `Retired tests:`. Both fields are optional, and the form of the records is the same.
+- **The Experimenter (`agents/experimenter.md`)** treats the first heavy job of a batch as the pilot, and explains a deadline miss or a slowdown before launching the rest.
+- **The body of a pull request (`tools/check.py`)** says "as last confirmed by the Reviewer".
+
 ## 0.28.0, 26 Dec 2026
 
 Issues closed since 0.27.1: #163, the boundary work, with this last phase.
